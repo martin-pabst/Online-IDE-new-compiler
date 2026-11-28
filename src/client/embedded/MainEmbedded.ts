@@ -2,6 +2,7 @@ import jQuery from "jquery";
 import * as monaco from 'monaco-editor';
 import * as PIXI from 'pixi.js';
 import { AssemblyLanguageDebugger } from "../../compiler/assembly/debugger/AssemblyLanguageDebugger.js";
+import { PythonDebugger } from "../../compiler/python/debugger/PythonDebugger.js";
 import { BreakpointManager } from "../../compiler/common/BreakpointManager.js";
 import { Compiler } from "../../compiler/common/Compiler.js";
 import { Debugger } from "../../compiler/common/debugger/Debugger.js";
@@ -1000,7 +1001,9 @@ export class MainEmbedded implements MainBase {
         if (positionOrRange["startLineNumber"]) positionOrRange = Range.getStartPosition(<IRange>positionOrRange);
         if (setCursor) this.getMainEditor().setPosition(<IPosition>positionOrRange);
         this.getMainEditor().revealPositionInCenterIfOutsideViewport(<IPosition>positionOrRange);
-        this.getMainEditor().focus();
+        // only if the user wants to go to this position (link clicked). The program pointer is shown many times
+        // per second at low speed and must not take the keyboard focus away from the output area.
+        if (setCursor) this.getMainEditor().focus();
     }
 
 
@@ -1032,6 +1035,9 @@ export class MainEmbedded implements MainBase {
                     break;
                 case "assembly":
                     this.debugger = new AssemblyLanguageDebugger(dd, !this.isEmbedded(), this);
+                    break;
+                case "python":
+                    this.debugger = new PythonDebugger(dd, !this.isEmbedded(), this);
                     break;
             }
 
@@ -1114,13 +1120,17 @@ export class MainEmbedded implements MainBase {
     onCompilationFinished(executable: Executable | undefined): void {
         this.interpreter.setExecutable(executable);
 
+        this.refreshErrorDisplay();
+
+        this.drawClassDiagrams(!this.rightDiv.isClassDiagramActive());
+
+    }
+
+    refreshErrorDisplay(): void {
         if (this.bottomDiv && this.fileExplorer) {
             let errors = this.bottomDiv?.errorManager?.showErrors(this.currentWorkspace);
             this.fileExplorer.renderErrorCount(this.currentWorkspace, errors);
         }
-
-        this.drawClassDiagrams(!this.rightDiv.isClassDiagramActive());
-
     }
 
     adjustWidthToWorld(): void {

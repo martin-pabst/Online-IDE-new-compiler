@@ -4,6 +4,7 @@ import { ProgrammingLanguage } from "./ProgrammingLanguage";
 import { ErrorMarker } from "../monacoproviders/ErrorMarker";
 import { ByAssemblyLanguage } from "../../assembly/byassembly/ByAssemblyLanguage";
 import { ProgrammingLanguageData } from "./ProgrammingLanguageData";
+import { PythonLanguage } from "../../python/PythonLanguage";
 
 export class ProgrammingLanguageManager {
     private languages: ProgrammingLanguage[] = [];
@@ -13,6 +14,7 @@ export class ProgrammingLanguageManager {
         ProgrammingLanguageManager.instance = this;
         this.languages.push(JavaLanguage.getInstance());
         this.languages.push(ByAssemblyLanguage.getInstance());
+        this.languages.push(PythonLanguage.getInstance());
     }
 
     public static getInstance(): ProgrammingLanguageManager {
@@ -47,6 +49,9 @@ export class ProgrammingLanguageManager {
         ];
         if(includeAll || settings.getValue("programmingLanguages.ByAssembly.enabled") == "yes"){
             languages.push(this.getLanguageByName(ProgrammingLanguageData.ByAssembly.name));
+        }
+        if(includeAll || settings.getValue("programmingLanguages.Python.enabled") == "yes"){
+            languages.push(this.getLanguageByName(ProgrammingLanguageData.Python.name));
         }
         return languages;
     }

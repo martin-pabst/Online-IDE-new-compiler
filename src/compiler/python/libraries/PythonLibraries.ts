@@ -1,0 +1,56 @@
+import { lm } from "../../../tools/language/LanguageManager";
+
+/**
+ * A python library programs can import. It's loaded when a program imports one of its importNames (see
+ * runtime/scripts/ide_imports.py), there's no need to activate it.
+ *
+ * kind "pyodide": package of the pyodide distribution. The wheels lie in ../pyodide-packages: after changing the
+ * packages below run node src/development/DownloadPyodidePackages.js.
+ * Planned: libraries written in typescript (registered as javascript modules in the python engine).
+ */
+export type PythonLibrary = {
+    id: string,
+    kind: "pyodide",
+    /** name shown to the user */
+    identifier: string,
+    description: () => string,
+    /** pyodide packages to load (their dependencies are loaded automatically) */
+    packages: string[],
+    /** top level module names: importing one of them loads the library (and the language server gets stubs) */
+    importNames: string[]
+}
+
+export const PythonLibraries: PythonLibrary[] = [
+    {
+        id: "numpy", kind: "pyodide", identifier: "numpy", packages: ["numpy"], importNames: ["numpy"],
+        description: () => lm({ "de": "Rechnen mit Vektoren, Matrizen und großen Datenmengen", "en": "Computing with vectors, matrices and large data sets" })
+    },
+    {
+        id: "matplotlib", kind: "pyodide", identifier: "matplotlib", packages: ["matplotlib"], importNames: ["matplotlib", "mpl_toolkits", "pylab"],
+        description: () => lm({ "de": "Diagramme zeichnen (werden mit plt.show() in der Ausgabe angezeigt)", "en": "Drawing diagrams (plt.show() shows them in the output area)" })
+    },
+    {
+        id: "pandas", kind: "pyodide", identifier: "pandas", packages: ["pandas"], importNames: ["pandas"],
+        description: () => lm({ "de": "Tabellen (DataFrames) und Datenanalyse", "en": "Tables (data frames) and data analysis" })
+    },
+    {
+        id: "scipy", kind: "pyodide", identifier: "scipy", packages: ["scipy"], importNames: ["scipy"],
+        description: () => lm({ "de": "Wissenschaftliches Rechnen (Statistik, Optimierung, ...)", "en": "Scientific computing (statistics, optimization, ...)" })
+    },
+    {
+        id: "sympy", kind: "pyodide", identifier: "sympy", packages: ["sympy"], importNames: ["sympy"],
+        description: () => lm({ "de": "Symbolisches Rechnen (Computeralgebra)", "en": "Symbolic mathematics (computer algebra)" })
+    },
+    {
+        id: "networkx", kind: "pyodide", identifier: "networkx", packages: ["networkx"], importNames: ["networkx"],
+        description: () => lm({ "de": "Graphen und Netzwerke", "en": "Graphs and networks" })
+    },
+    {
+        id: "pillow", kind: "pyodide", identifier: "Pillow", packages: ["pillow"], importNames: ["PIL"],
+        description: () => lm({ "de": "Bildverarbeitung", "en": "Image processing" })
+    },
+    {
+        id: "scikit-learn", kind: "pyodide", identifier: "scikit-learn", packages: ["scikit-learn"], importNames: ["sklearn"],
+        description: () => lm({ "de": "Maschinelles Lernen", "en": "Machine learning" })
+    },
+];

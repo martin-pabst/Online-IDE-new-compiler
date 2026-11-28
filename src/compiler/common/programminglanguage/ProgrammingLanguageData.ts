@@ -8,7 +8,7 @@ type PLData = {
     workspaceCssClass: (withRepository: boolean) => string
 }
 
-export var ProgrammingLanguageData: Record<"Java" | "ByAssembly", PLData> = {
+export var ProgrammingLanguageData: Record<"Java" | "ByAssembly" | "Python", PLData> = {
     Java: {
         name: "Java",
         monacoLanguageSelector: "myJava",
@@ -27,6 +27,14 @@ export var ProgrammingLanguageData: Record<"Java" | "ByAssembly", PLData> = {
             "fr": "Langage machine simple (assembleur)"
         }),
         workspaceCssClass: (withRepository: boolean) => withRepository ? "img_workspace-assembly-repository" : "img_workspace-assembly"
+    },
+    Python: {
+        name: "Python",
+        // monaco's built-in python language (Monarch tokenizer, indentation rules)
+        monacoLanguageSelector: "python",
+        fileEndingWithOutDot: "py",
+        translatedName: () => "Python",
+        workspaceCssClass: (withRepository: boolean) => withRepository ? "img_workspace-python-repository" : "img_workspace-python"
     }
 };
 

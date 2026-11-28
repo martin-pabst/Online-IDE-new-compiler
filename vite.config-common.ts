@@ -23,9 +23,13 @@ const buildDate = curr_date + "." + curr_month + "." + curr_year + ", " + hour +
 
 
 import type { UserConfig } from 'vite'
+import { pythonPlugin } from './vite.plugin-python.ts'
 
 export default {
     appType: 'mpa', // to serve 404 on "not found" (instead of erroneously serving index.html)
+    plugins: [pythonPlugin()],
+    // pyodide loads parts of itself at runtime, it must not be pre-bundled
+    optimizeDeps: { exclude: ['pyodide'] },
     build: {
         sourcemap: true,
         emptyOutDir: true,
@@ -43,8 +47,9 @@ export default {
             // sql.js ships one build for node and browser: its node-only code requires fs, path and crypto,
             // which vite replaces by empty modules. That's harmless, so don't report it in every build.
             onLog(level, log, defaultHandler) {
+                // pyodide.mjs as well (it imports node modules only when running in node)
                 if (level === 'warn' && log.message.includes('has been externalized for browser compatibility')
-                    && log.message.includes('/node_modules/sql.js/')) {
+                    && (log.message.includes('/node_modules/sql.js/') || log.message.includes('/node_modules/pyodide/'))) {
                     return;
                 }
                 defaultHandler(level, log);

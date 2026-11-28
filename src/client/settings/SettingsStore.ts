@@ -36,6 +36,7 @@ export type SettingsType = {
     "explorer.workspaceOrder": "user-defined" | "comparator",
     "programmingLanguages.java.enabled": "yes" | "no",
     "programmingLanguages.ByAssembly.enabled": "yes" | "no",
+    "programmingLanguages.Python.enabled": "yes" | "no",
 
     "compiler.shadowedSymbolErrorLevel": "ignore" | "info" | "warning" | "error",
     "compiler.equalityOperatorForStringsCompares": "values" | "references",
@@ -82,6 +83,7 @@ export var SettingDefaultValues: SettingsType = {
 
     "programmingLanguages.java.enabled": "yes",
     "programmingLanguages.ByAssembly.enabled": "no",
+    "programmingLanguages.Python.enabled": "no",
     "programmingLanguages.ByAssembly.defaultArchitecture": ByArchitecture.getArchitectures()[0].identifier,
     
     "schooladmin.functionality.pruefungen": "enabled",

@@ -498,9 +498,28 @@ export var AllSettingsMetadata: GroupOfSettingMetadata[] = [
                         type: 'enumeration',
                         optionValues: ByArchitecture.getArchitectures().map(arch => arch.identifier),
                         optionTexts: ByArchitecture.getArchitectures().map(arch => arch.getLocalizedName()),
-                        
+
                     }
 
+                ]
+            },
+            {
+                settingType: 'group',
+                name: SettingsMessages.PythonName,
+                description: SettingsMessages.PythonDescription,
+                settings: [
+                    {
+                        key: "programmingLanguages.Python.enabled",
+                        settingType: 'setting',
+                        name: SettingsMessages.PythonEnabledName,
+                        description: SettingsMessages.PythonEnabledDescription,
+                        type: 'enumeration',
+                        optionValues: ["yes", "no"],
+                        optionTexts: [
+                            SettingsMessages.yes,
+                            SettingsMessages.no
+                        ]
+                    }
                 ]
             }
         ]

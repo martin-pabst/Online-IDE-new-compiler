@@ -43,6 +43,10 @@ export interface IMain {
 
     showFile(file?: CompilerFile): void;
 
+    /**
+     * Shows the file and reveals the position. With setCursor (default) the cursor is placed there and the editor
+     * gets the keyboard focus (user clicked a link), otherwise the focus stays where it is (e.g. program pointer).
+     */
     showProgramPosition(file?: CompilerFile, positionOrRange?: IPosition | IRange, setCursor?: boolean): void;
 
     getDisassembler(): Disassembler | undefined;
@@ -65,6 +69,12 @@ export interface IMain {
     getSettings(): Settings;
 
     setHorizontalSliderPosition(fraction: number): void;
+
+    /**
+     * Updates error list and error counts of the current workspace (e.g. after errors have been reported
+     * asynchronously by a language server)
+     */
+    refreshErrorDisplay(): void;
 
 
 }

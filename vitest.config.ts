@@ -40,12 +40,34 @@ function javaTestFilePlugin(): Plugin {
   };
 }
 
+/**
+ * Same for src/test/python/*.py files (see src/test/PythonTestHarness.ts).
+ */
+function pythonTestFilePlugin(): Plugin {
+  const harness = path.resolve(import.meta.dirname, 'src/test/PythonTestHarness.ts');
+  return {
+    name: 'python-test-files',
+    enforce: 'pre',
+    transform(code, id) {
+      const file = id.split('?')[0];
+      if (!file.endsWith('.py') || !file.replace(/\\/g, '/').includes('/src/test/python/')) return null;
+      let harnessImport = path.relative(path.dirname(file), harness).replace(/\\/g, '/');
+      if (!harnessImport.startsWith('.')) harnessImport = './' + harnessImport;
+      return {
+        code: `import { runPythonTestFile } from ${JSON.stringify(harnessImport)};\n` +
+          `runPythonTestFile(${JSON.stringify(code)}, ${JSON.stringify(path.basename(file))});\n`,
+        map: { mappings: '' }
+      };
+    }
+  };
+}
+
 export default defineConfig({
-  plugins: [javaTestFilePlugin()],
+  plugins: [javaTestFilePlugin(), pythonTestFilePlugin()],
   test: {
     reporters: [new MyDefaultReporter()],
 
-    include: ['**/*.{test,spec}.?(c|m)[jt]s?(x)', 'src/test/java/*.java'],
+    include: ['**/*.{test,spec}.?(c|m)[jt]s?(x)', 'src/test/java/*.java', 'src/test/python/*.py'],
 
     // Without isolation each worker imports compiler and runtime library (and sets up jsdom) only once
     // instead of once per test file. With isolation, this costs ~14 s per .java file.

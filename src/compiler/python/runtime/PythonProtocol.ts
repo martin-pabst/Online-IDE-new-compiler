@@ -1,0 +1,205 @@
+/**
+ * Protocol between the main thread (PythonRuntime, PythonWorkerHost) and the python engine
+ * (PythonEngine, running in a web worker or - in tests - in process).
+ *
+ * The engine needs to block while the program is paused, waits for input or (in paced mode) for permission
+ * to execute the next line. Depending on the browser it does so in one of three ways:
+ *  - "sab":   SharedArrayBuffer + Atomics.wait (only if the page is cross-origin isolated). Everything works,
+ *             the main thread gets the engine's attention at any time via pyodide's interrupt buffer.
+ *  - "jspi":  WebAssembly JavaScript Promise Integration (pyodide.ffi.run_sync). Everything works, but line
+ *             events are always on (slower), the engine yields to its event loop periodically to receive
+ *             messages.
+ *  - "basic": neither of them: programs run at full speed, can't be paused and can't read input.
+ */
+
+export type BlockingMode = "sab" | "jspi" | "basic";
+
+/**
+ * Commands for the paused program. Request isn't a command: the debugger view sent a DebugRequest, the program
+ * answers it and stays paused.
+ */
+export const DebugCommand = { Continue: 1, StepInto: 2, StepOver: 3, StepOut: 4, Request: 5 } as const;
+export type DebugCommand = (typeof DebugCommand)[keyof typeof DebugCommand];
+
+/** signal numbers written into pyodide's interrupt buffer */
+export const SIGINT = 2;        // KeyboardInterrupt -> stops the program
+export const SIGATTENTION = 10; // SIGUSR1: python signal handler reads control state (breakpoints, pause request, ...)
+
+// Layout of the control buffer (Int32Array indices) in mode "sab":
+export const CTL_CMD_READY = 0;     // 1: command for paused program is ready
+export const CTL_CMD = 1;           // DebugCommand
+export const CTL_PERMITS = 2;       // paced mode: number of lines the program may execute
+export const CTL_VERSION = 3;       // incremented by main thread whenever control state changes
+export const CTL_PAUSE_REQUEST = 4; // 1: pause at next line
+export const CTL_PACED = 5;         // 1: paced mode (execute lines only with permit)
+export const CTL_POS_FILE = 6;      // position of the line the program waits at (paced mode)
+export const CTL_POS_LINE = 7;
+export const CTL_WAKE = 8;          // 1: wake up from sleep (program is stopped)
+export const CTL_STDIN_STATE = 9;   // see STDIN_...
+export const CTL_STDIN_LENGTH = 10;
+export const CTL_CONSUMED = 11;     // number of permits consumed so far
+export const CTL_REQUEST_LENGTH = 12; // length of the DebugRequest (json, utf-8) in the request buffer
+export const CTL_SIZE = 16;
+
+export const STDIN_IDLE = 0, STDIN_WAITING = 1, STDIN_READY = 2, STDIN_EOF = 3;
+
+/** Breakpoints: one byte per line (1: breakpoint, 2: one-time breakpoint), room for MAX_FILES files with MAX_LINES lines */
+export const MAX_FILES = 64, MAX_LINES = 8192;
+export function breakpointIndex(fileIndex: number, line: number): number {
+    return fileIndex < MAX_FILES && line < MAX_LINES ? fileIndex * MAX_LINES + line : -1;
+}
+
+export interface SharedBuffers {
+    control: SharedArrayBuffer;
+    stdin: SharedArrayBuffer;
+    breakpoints: SharedArrayBuffer;
+    interrupt: SharedArrayBuffer;
+    /** DebugRequest of the debugger view */
+    request: SharedArrayBuffer;
+}
+
+export function createSharedBuffers(): SharedBuffers {
+    return {
+        control: new SharedArrayBuffer(4 * CTL_SIZE),
+        stdin: new SharedArrayBuffer(64 * 1024),
+        breakpoints: new SharedArrayBuffer(MAX_FILES * MAX_LINES),
+        interrupt: new SharedArrayBuffer(4),
+        request: new SharedArrayBuffer(64 * 1024),
+    };
+}
+
+/** Breakpoint as sent to the engine */
+export type BreakpointInfo = { file: number, line: number, once: boolean };
+
+/**
+ * Control state as seen by the engine. In mode "sab" the engine reads it from the shared buffers,
+ * otherwise the main thread sends it with each "control" message.
+ */
+export interface ControlState {
+    paced: boolean;
+    pauseRequested: boolean;
+    breakpoints: BreakpointInfo[];
+}
+
+export interface StackEntry { function: string, file: number, line: number }
+
+export interface PauseSnapshot {
+    file: number;
+    line: number;
+    /** frames of project files, innermost first */
+    stack: StackEntry[];
+}
+
+/**
+ * Request of the debugger view while the program is paused, answered by ide_inspect.py. frame: index into
+ * PauseSnapshot.stack.
+ */
+export type DebugRequest =
+    /** variables of a stack frame */
+    | { id: number, kind: "frame", frame: number }
+    /** elements/attributes of an expandable value */
+    | { id: number, kind: "children", ref: number }
+    /** watch expression */
+    | { id: number, kind: "evaluate", expression: string, frame: number };
+
+export interface DebugVariable {
+    name: string;
+    /** short repr */
+    value: string;
+    type: string;
+    /** > 0: value has children (request "children"); valid while the program stays paused */
+    ref: number;
+    /** placeholder for further children which aren't sent */
+    more?: number;
+}
+
+export interface DebugResponse {
+    id: number;
+    /** request "frame": local variables (module level: global variables); "evaluate": the expression's value */
+    variables?: DebugVariable[];
+    /** request "frame" for a function: global variables */
+    globals?: DebugVariable[] | null;
+    error?: string;
+}
+
+/** Error of the python program, prepared by ide_runner.py (only lines of project files) */
+export interface ProgramError {
+    type: string;
+    message: string;
+    file: number | null;    // index into files
+    line: number | null;
+    column: number | null;
+    traceback: string;
+    /** frames of project files, outermost first */
+    frames: { file: number, line: number, function: string }[];
+}
+
+export type RunStatus = "finished" | "stopped" | "exited" | "error";
+
+export interface ProjectFile {
+    /** path relative to the project folder, e.g. "main.py" or "utils/helper.py" */
+    path: string;
+    text: string;
+    /**
+     * The file's path in the IDE if it differs from path (python file without suffix, ".py" has been added, see
+     * PythonCompiler.#collectRunFiles): the engine creates a symbolic link there, so that open() finds the file
+     * under its name in the IDE, and tracebacks show this name.
+     */
+    alias?: string;
+}
+
+export interface RunRequest {
+    runId: number;
+    files: ProjectFile[];
+    /** index of file to start */
+    entry: number;
+    /**
+     * Libraries the IDE provides: top level module name -> pyodide packages to load if the program imports this
+     * module (see PythonLibraryManager.getLibraryModules and ide_imports.py)
+     */
+    libraryModules: Record<string, string[]>;
+    pauseAtStart: boolean;
+    control: ControlState;
+}
+
+export interface EngineConfig {
+    indexURL: string;
+    packageBaseUrl: string;
+    mode: BlockingMode;
+    buffers?: SharedBuffers;
+}
+
+/** Messages main thread -> engine */
+export type ToEngine =
+    | { type: "init", config: EngineConfig }
+    | { type: "run", request: RunRequest }
+    // the following messages are only used in modes "jspi" and "basic" (in mode "sab" the shared buffers are used):
+    | { type: "control", control: ControlState }
+    | { type: "permits", count: number }
+    | { type: "command", runId: number, command: DebugCommand }
+    | { type: "input", runId: number, text: string | undefined }
+    | { type: "debugRequest", runId: number, request: DebugRequest }
+    | { type: "stop", runId: number };
+
+/** Messages engine -> main thread */
+export type FromEngine =
+    | { type: "ready", pythonVersion: string, loadMs: number, mode: BlockingMode }
+    | { type: "initFailed", error: string }
+    | { type: "stdout", runId: number, text: string }
+    | { type: "stderr", runId: number, text: string }
+    /**
+     * loading python packages: names of packages, details: seconds (loaded) or error message (failed).
+     * "deferred": imported while the program runs, but the program can't wait (no JSPI): they are loaded after the
+     * program has ended.
+     */
+    | { type: "packages", runId: number, event: "loading" | "loaded" | "failed" | "deferred", names: string, details?: string }
+    | { type: "started", runId: number }
+    | { type: "input", runId: number, prompt: string }
+    | { type: "image", runId: number, png: Uint8Array }
+    | { type: "paused", runId: number, snapshot: PauseSnapshot }
+    | { type: "debugResponse", runId: number, response: DebugResponse }
+    /** mode "jspi": engine waits for permits (paced mode) at given position */
+    | { type: "waitingForPermit", runId: number, file: number, line: number, consumed: number }
+    | { type: "resumed", runId: number }
+    | { type: "done", runId: number, status: RunStatus, error: ProgramError | null, statementCount: number | null }
+    | { type: "fatal", runId: number, error: string };

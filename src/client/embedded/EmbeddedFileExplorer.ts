@@ -103,9 +103,10 @@ export class EmbeddedFileExplorer {
     getUniqueFilename(): string {
         let newFileName = EmbeddedMessages.NewFileName();
 
+        let suffix = "." + (this.main.getCurrentProgrammingLanguage()?.fileEndingWithOutDot ?? "java");
         let i = 0;
-        let name: string = newFileName + " " + i + ".java";
-        while (this.treeview.nodes.some(node => node.caption == (name = newFileName + " " + i + ".java"))) {
+        let name: string = newFileName + " " + i + suffix;
+        while (this.treeview.nodes.some(node => node.caption == (name = newFileName + " " + i + suffix))) {
             i++;
         }
 

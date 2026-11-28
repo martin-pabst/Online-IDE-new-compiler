@@ -54,6 +54,7 @@ import { ProgrammingLanguageManager } from '../../compiler/common/programminglan
 import { Repl } from '../../compiler/common/repl/Repl.js';
 import { Debugger } from '../../compiler/common/debugger/Debugger.js';
 import { AssemblyLanguageDebugger } from '../../compiler/assembly/debugger/AssemblyLanguageDebugger.js';
+import { PythonDebugger } from '../../compiler/python/debugger/PythonDebugger.js';
 
 
 export class Main implements MainBase {
@@ -336,11 +337,16 @@ export class Main implements MainBase {
 
         // this can wait => give the main thread time to do its chores:
         setTimeout(() => {
-            let errors = this.bottomDiv?.errorManager?.showErrors(this.currentWorkspace);
-            this.projectExplorer.renderErrorCount(this.currentWorkspace, errors);
+            this.refreshErrorDisplay();
             this.drawClassDiagrams(!this.rightDiv.isClassDiagramActive());
         }, 20);
 
+    }
+
+    refreshErrorDisplay(): void {
+        if (!this.currentWorkspace) return;
+        let errors = this.bottomDiv?.errorManager?.showErrors(this.currentWorkspace);
+        this.projectExplorer.renderErrorCount(this.currentWorkspace, errors);
     }
 
 
@@ -431,7 +437,9 @@ export class Main implements MainBase {
         if (positionOrRange["startLineNumber"]) positionOrRange = Range.getStartPosition(<IRange>positionOrRange);
         if (setCursor) this.getMainEditor().setPosition(<IPosition>positionOrRange)
         this.getMainEditor().revealPositionInCenterIfOutsideViewport(<IPosition>positionOrRange);
-        this.getMainEditor().focus();
+        // only if the user wants to go to this position (link clicked). The program pointer is shown many times
+        // per second at low speed and must not take the keyboard focus away from the output area.
+        if (setCursor) this.getMainEditor().focus();
     }
 
     markFilesAsStartable(files: GUIFile[], active: boolean) {
@@ -473,6 +481,9 @@ export class Main implements MainBase {
                 break;
             case "assembly":
                 this.debugger = new AssemblyLanguageDebugger(this.debuggerDiv, !this.isEmbedded(), this);
+                break;
+            case "python":
+                this.debugger = new PythonDebugger(this.debuggerDiv, !this.isEmbedded(), this);
                 break;
         }
 

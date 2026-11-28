@@ -6,7 +6,7 @@ import { IMain } from "../IMain";
 import { FileTypeManager } from "../module/FileTypeManager";
 import { DebM } from "./DebuggerMessages";
 
-export type DebuggerType = "java" | "assembly";
+export type DebuggerType = "java" | "assembly" | "python";
 
 export abstract class Debugger {
     protected treeviewAccordion: TreeviewAccordion;

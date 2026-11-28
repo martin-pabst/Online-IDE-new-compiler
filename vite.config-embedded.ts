@@ -1,5 +1,6 @@
 import type { UserConfig } from 'vite'
 import commonConfig from './vite.config-common.ts'
+import { isPyodideAsset } from './vite.plugin-python.ts'
 
 import prefixer from 'postcss-prefix-selector'
 
@@ -17,7 +18,8 @@ export default {
                 entryFileNames: _assetInfo => {
                     return 'online-ide-embedded.js'; // im Hauptverzeichnis
                 },
-                assetFileNames: assetInfo => assetInfo.names.some(name => name.endsWith('css')) ? 'online-ide-embedded.css' : 'assets/[name]-[hash][extname]',
+                assetFileNames: assetInfo => assetInfo.names.some(name => name.endsWith('css')) ? 'online-ide-embedded.css'
+                    : isPyodideAsset(assetInfo.originalFileNames) ? 'assets/pyodide/[name][extname]' : 'assets/[name]-[hash][extname]',
                 codeSplitting: {
                     groups: [{
                         debugName: 'css, npm packages, own sourcecode',

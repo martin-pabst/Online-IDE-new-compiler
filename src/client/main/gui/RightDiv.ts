@@ -130,6 +130,9 @@ export class RightDiv {
         this.tabManager.insertIntoRightDiv(this.newControlsContainer);
 
         this.tabManager.addTab(this.outputTab = new Tab('Output',RightDivMessages.output(), ['jo_run']));
+        // focusable (by click and by Interpreter when a program starts, not by tab key): keys pressed for a running
+        // program must not go into the editor
+        this.outputTab.bodyDiv.tabIndex = -1;
         DOM.makeDiv(this.outputTab.bodyDiv, 'jo_run-programend').textContent = RightDivMessages.programEnd();
 
         let $inputDiv = jQuery(`

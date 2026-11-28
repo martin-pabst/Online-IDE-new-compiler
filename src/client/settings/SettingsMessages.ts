@@ -680,6 +680,30 @@ export class SettingsMessages {
         'fr': `Paramètres pour le langage de programmation Langage Machine.`
     });
 
+    static PythonEnabledName = () => lm({
+        'de': `Python zur Sprachauswahl hinzufügen`,
+        'en': `Add Python to language selection`,
+        'fr': `Ajouter Python à la sélection de langue`
+    });
+
+    static PythonEnabledDescription = () => lm({
+        'de': `Hier können Sie einstellen, ob die Sprache "Python" in der Sprachauswahl hinzugefügt werden soll.`,
+        'en': `Here you can set whether the language "Python" should be added to the language selection.`,
+        'fr': `Ici, vous pouvez définir si le langage "Python" doit être ajouté à la sélection de langue.`
+    });
+
+    static PythonName = () => lm({
+        'de': `Python`,
+        'en': `Python`,
+        'fr': `Python`
+    });
+
+    static PythonDescription = () => lm({
+        'de': `Einstellungen zur Programmiersprache Python.`,
+        'en': `Settings for the programming language Python.`,
+        'fr': `Paramètres pour le langage de programmation Python.`
+    });
+
     static ProgrammingLanguagesSettingsName = () => lm({
         'de': `Programmiersprachen`,
         'en': `Programming Languages`,

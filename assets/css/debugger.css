@@ -92,6 +92,10 @@
         color: #b7b374;
     }
 
+    .jo_debugger_error {
+        color: #ff6060;
+    }
+
 
     .jo_revealCallstackEntry {
         background-color: #1b66d656;

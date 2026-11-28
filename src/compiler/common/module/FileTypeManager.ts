@@ -18,7 +18,8 @@ export class FileTypeManager {
         { name: "XML-Datei", file_type: 1, iconclass: "img_file-xml", language: "xml", suffix: ".xml" },
         { name: "CSV-Datei", file_type: 1, iconclass: "img_file-csv", language: "csv", suffix: ".csv" },
         { name: "Markup", file_type: 1, iconclass: "img_file-md", language: "md", suffix: ".md" },
-        { name: "Assembler-Quelltext", file_type: 0, iconclass: "img_file-assembly", language: ProgrammingLanguageData.ByAssembly.monacoLanguageSelector, suffix: "." + ProgrammingLanguageData.ByAssembly.fileEndingWithOutDot }
+        { name: "Assembler-Quelltext", file_type: 0, iconclass: "img_file-assembly", language: ProgrammingLanguageData.ByAssembly.monacoLanguageSelector, suffix: "." + ProgrammingLanguageData.ByAssembly.fileEndingWithOutDot },
+        { name: "Python-Quelltext", file_type: 0, iconclass: "img_file-python", language: ProgrammingLanguageData.Python.monacoLanguageSelector, suffix: "." + ProgrammingLanguageData.Python.fileEndingWithOutDot }
     ];
 
     static fileTypeToIconClass(file_type: number): string {

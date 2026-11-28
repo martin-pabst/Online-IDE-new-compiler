@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset='utf-8'>
+    <title>Embedded-Test (Python)</title>
+    <meta name='viewport' content='width=device-width, initial-scale=1'>
+
+    <script type="module" src="/src/client/embedded/EmbeddedStarter.ts"></script>
+</head>
+
+<body>
+    <h1>Python</h1>
+
+    <div class="java-online" style="width: calc(100% - 10px); height: 600px; margin-left: 5px" data-java-online="{
+        'id': 'abcd-python',
+        'speed': 'max',
+        'withFileList': true,
+        'hideEditor': false,
+        'hideStartPanel': false,
+        'libraries': [],
+        'programmingLanguage': 'Python'
+    }">
+        <script type="text/plain" title="main.py" data-type="java">
+from helper import greet
+
+def fibonacci(n):
+    a, b = 0, 1
+    for i in range(n):
+        a, b = b, a + b
+    return a
+
+name = input("Wie heißt du? ")
+print(greet(name))
+
+for i in range(10):
+    print(f"fib({i}) = {fibonacci(i)}")
+
+print("Fertig!")
+</script>
+        <script type="text/plain" title="helper.py" data-type="java">
+def greet(name):
+    return "Hallo " + name + "!"
+</script>
+    </div>
+
+</body>
+
+</html>

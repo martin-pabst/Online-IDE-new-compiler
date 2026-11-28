@@ -23,6 +23,7 @@ import { ThreadState } from "./ThreadState.ts";
 import { IThrowable, Stacktrace } from "./ThrowableType.ts";
 import { CPU } from "../../assembly/CPU.ts";
 import { Memory } from "../../assembly/Memory.ts";
+import type { ExternalRuntime } from "./ExternalRuntime.ts";
 
 
 export type ThreadStateInfoAfterRun = {
@@ -80,6 +81,11 @@ export class Thread {
      * For Assembler programs
      */
     __cpu: CPU;
+
+    /**
+     * For programs that run outside of the interpreter's steps (Python programs run in a web worker).
+     */
+    externalRuntime?: ExternalRuntime;
 
 
     get assertionObservers() {

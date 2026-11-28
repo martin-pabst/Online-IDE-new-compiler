@@ -1,0 +1,702 @@
+import type { PyodideAPI } from "pyodide";
+import {
+    BlockingMode, CTL_CMD, CTL_CMD_READY, CTL_CONSUMED, CTL_PACED, CTL_PAUSE_REQUEST, CTL_PERMITS, CTL_POS_FILE,
+    CTL_POS_LINE, CTL_REQUEST_LENGTH, CTL_STDIN_LENGTH, CTL_STDIN_STATE, CTL_VERSION, CTL_WAKE, ControlState, DebugCommand,
+    DebugRequest, FromEngine, MAX_FILES, MAX_LINES, ProgramError, ProjectFile, RunRequest, RunStatus, SharedBuffers, STDIN_EOF, STDIN_IDLE, STDIN_READY,
+    STDIN_WAITING, ToEngine
+} from "./PythonProtocol";
+
+import ideBasePy from "./scripts/ide_base.py?raw";
+import ideDebuggerPy from "./scripts/ide_debugger.py?raw";
+import ideImportsPy from "./scripts/ide_imports.py?raw";
+import ideInspectPy from "./scripts/ide_inspect.py?raw";
+import ideRunnerPy from "./scripts/ide_runner.py?raw";
+import idePlotPy from "./scripts/ide_plot.py?raw";
+
+const IDE_MODULES = "/home/pyodide/.ide";
+const PROJECT = "/home/pyodide/project";
+
+/** value of a promise in mode "jspi" if the program has been stopped meanwhile (see ide_base.py) */
+const STOP = "__ide_stop__";
+
+type PendingKind = "command" | "input" | "permit" | "yield" | "sleep";
+
+type RunResult = { status: RunStatus, error: ProgramError | null, statementCount: number | null };
+
+/**
+ * Runs python programs with pyodide. Lives inside the python web worker (see PythonWorker.ts); tests use it
+ * in process (mode "basic").
+ *
+ * It provides the javascript module ide_ctl for the python helper modules in ./scripts and implements its
+ * blocking functions for the three blocking modes (see PythonProtocol.ts).
+ */
+export class PythonEngine {
+
+    #runId: number = -1;
+    #files: string[] = [];
+
+    // mode "sab":
+    #ctl?: Int32Array;
+    #stdinBytes?: Uint8Array;
+    #breakpoints?: Uint8Array;
+    #requestBytes?: Uint8Array;
+    #lastVersion: number = -1;
+
+    // modes "jspi" and "basic":
+    #control: ControlState = { paced: false, pauseRequested: false, breakpoints: [] };
+    #controlDirty: boolean = true;
+    #permits: number = 0;
+    #consumed: number = 0;
+    #stopped: boolean = false;
+    #pending?: { kind: PendingKind, resolve: (value: any) => void, timer?: any };
+
+    // packages imported while the program ran which couldn't be loaded then (see ide_imports.py)
+    #deferredPackages: string[] = [];
+
+    // mode "jspi": requests of the debugger view the paused program hasn't answered yet, command received while
+    // the program answered a request
+    #debugRequests: DebugRequest[] = [];
+    #queuedCommand?: DebugCommand;
+
+    // output buffer
+    #outputChunks: { stream: "stdout" | "stderr", text: string }[] = [];
+    #outputLength: number = 0;
+    #lastFlush: number = 0;
+
+    /**
+     * For tests (mode "basic"): lines returned by input()
+     */
+    inputQueue: string[] = [];
+
+    /**
+     * @param canSuspend JavaScript Promise Integration is available: programs are started with callPromising, so
+     * python code can wait for promises (run_sync), e.g. while a library is loaded (see ide_imports.py)
+     */
+    private constructor(private pyodide: PyodideAPI, public readonly mode: BlockingMode, private canSuspend: boolean,
+        private post: (message: FromEngine, transfer?: Transferable[]) => void, buffers?: SharedBuffers) {
+        if (buffers) {
+            this.#ctl = new Int32Array(buffers.control);
+            this.#stdinBytes = new Uint8Array(buffers.stdin);
+            this.#breakpoints = new Uint8Array(buffers.breakpoints);
+            this.#requestBytes = new Uint8Array(buffers.request);
+            pyodide.setInterruptBuffer(new Int32Array(buffers.interrupt));
+        }
+        this.#setupStreams();
+        this.#registerIdeModule();
+        this.#installHelperModules();
+    }
+
+    /**
+     * @param requestedMode "sab" if buffers are given, otherwise "jspi" is used if available
+     */
+    static async create(pyodide: PyodideAPI, buffers: SharedBuffers | undefined,
+        post: (message: FromEngine, transfer?: Transferable[]) => void, allowJspi: boolean = true): Promise<PythonEngine> {
+        const jspi = allowJspi && await PythonEngine.#jspiAvailable(pyodide);
+        const mode: BlockingMode = buffers ? "sab" : jspi ? "jspi" : "basic";
+        return new PythonEngine(pyodide, mode, jspi, post, buffers);
+    }
+
+    static async #jspiAvailable(pyodide: PyodideAPI): Promise<boolean> {
+        try {
+            let f = pyodide.runPython("from pyodide.ffi import can_run_sync\ndef __ide_can_run_sync():\n    return can_run_sync()\n__ide_can_run_sync");
+            let result = await f.callPromising();
+            f.destroy();
+            return result === true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    getPythonVersion(): string {
+        return this.pyodide.runPython("import sys\nsys.version.split()[0]");
+    }
+
+    #setupStreams() {
+        const stdoutDecoder = new TextDecoder();
+        const stderrDecoder = new TextDecoder();
+        this.pyodide.setStdout({
+            write: (bytes: Uint8Array) => {
+                this.#write("stdout", stdoutDecoder.decode(bytes, { stream: true }));
+                return bytes.length;
+            }
+        });
+        this.pyodide.setStderr({
+            write: (bytes: Uint8Array) => {
+                this.#write("stderr", stderrDecoder.decode(bytes, { stream: true }));
+                return bytes.length;
+            }
+        });
+        if (this.mode == "sab") {
+            this.pyodide.setStdin({ stdin: () => this.#readLineSab() ?? null });
+        } else {
+            this.pyodide.setStdin({ stdin: () => this.inputQueue.length > 0 ? this.inputQueue.shift() : null });
+        }
+    }
+
+    #write(stream: "stdout" | "stderr", text: string) {
+        if (text.length == 0) return;
+        let last = this.#outputChunks[this.#outputChunks.length - 1];
+        if (last && last.stream == stream) {
+            last.text += text;
+        } else {
+            this.#outputChunks.push({ stream: stream, text: text });
+        }
+        this.#outputLength += text.length;
+        // first output after a while is shown immediately, otherwise output is collected for some milliseconds.
+        // Before blocking (pause, input, sleep, ...) and at the end of the program the buffer is flushed, in
+        // mode "sab" the main thread additionally requests a flush periodically.
+        if (this.#outputLength > 8192 || performance.now() - this.#lastFlush > 15) {
+            this.flush();
+        }
+    }
+
+    flush() {
+        for (let chunk of this.#outputChunks) {
+            this.post({ type: chunk.stream, runId: this.#runId, text: chunk.text });
+        }
+        this.#outputChunks = [];
+        this.#outputLength = 0;
+        this.#lastFlush = performance.now();
+    }
+
+    #installHelperModules() {
+        let FS = this.pyodide.FS;
+        FS.mkdirTree(IDE_MODULES);
+        FS.mkdirTree(PROJECT);
+        for (const [module, source] of [["ide_base", ideBasePy], ["ide_inspect", ideInspectPy], ["ide_debugger", ideDebuggerPy],
+        ["ide_imports", ideImportsPy], ["ide_runner", ideRunnerPy], ["ide_plot", idePlotPy]]) {
+            FS.writeFile(`${IDE_MODULES}/${module}.py`, source);
+        }
+        this.pyodide.runPython(`import sys\nif "${IDE_MODULES}" not in sys.path:\n    sys.path.insert(0, "${IDE_MODULES}")\nimport ide_runner`);
+    }
+
+    #registerIdeModule() {
+        this.pyodide.registerJsModule("ide_ctl", {
+            mode: this.mode,
+            flush: () => this.flush(),
+            sleep: (ms: number) => this.#sleep(ms),
+            readLine: (prompt: string) => this.#readLine(prompt),
+            readControl: () => this.#readControl(),
+            waitForPermit: (file: number, line: number) => this.#waitForPermit(file, line),
+            waitForCommand: (snapshotJson: string) => this.#waitForCommand(snapshotJson),
+            // requests of the debugger view while the program is paused (see ide_inspect.py)
+            takeRequest: () => this.#takeRequest(),
+            answerRequest: (responseJson: string) => {
+                this.post({ type: "debugResponse", runId: this.#runId, response: JSON.parse(responseJson) });
+                return this.#waitForCommand(undefined);
+            },
+            yieldToEventLoop: () => this.#yieldToEventLoop(),
+            // library imported while the program runs (see ide_imports.py)
+            loadPackages: (packagesJson: string) => this.#loadPackagesWhileRunning(JSON.parse(packagesJson)),
+            deferPackages: (packagesJson: string) => {
+                const packages: string[] = JSON.parse(packagesJson);
+                this.#deferredPackages.push(...packages);
+                this.post({ type: "packages", runId: this.#runId, event: "deferred", names: packages.join(", ") });
+            },
+            showImage: (data: any) => {
+                const png: Uint8Array = data.toJs();
+                data.destroy();
+                this.post({ type: "image", runId: this.#runId, png: png }, [png.buffer]);
+            }
+        });
+    }
+
+    // ---------------- blocking functions of module ide_ctl --------------------------------
+
+    #sleep(ms: number): Promise<any> | undefined {
+        const deadline = performance.now() + ms;
+        switch (this.mode) {
+            case "sab": {
+                const ctl = this.#ctl!;
+                let left: number;
+                while ((left = deadline - performance.now()) > 0 && Atomics.load(ctl, CTL_WAKE) == 0) {
+                    Atomics.wait(ctl, CTL_WAKE, 0, Math.min(left, 100));
+                    this.pyodide.checkInterrupt();
+                }
+                return undefined;
+            }
+            case "jspi":
+                if (this.#stopped) return Promise.resolve(STOP);
+                return new Promise(resolve => {
+                    let timer = setTimeout(() => { this.#pending = undefined; resolve(undefined); }, ms);
+                    this.#pending = { kind: "sleep", resolve: resolve, timer: timer };
+                });
+            case "basic":
+                while (performance.now() < deadline) { /* busy waiting: nothing can block */ }
+                return undefined;
+        }
+    }
+
+    #readLine(prompt: string): Promise<any> | string | undefined {
+        switch (this.mode) {
+            case "sab":
+                return this.#readLineSab(prompt);
+            case "jspi":
+                if (this.#stopped) return Promise.resolve(STOP);
+                this.post({ type: "input", runId: this.#runId, prompt: prompt });
+                return new Promise(resolve => {
+                    this.#pending = { kind: "input", resolve: resolve };
+                });
+            case "basic":
+                if (this.inputQueue.length > 0) return this.inputQueue.shift();
+                return undefined;
+        }
+    }
+
+    #readLineSab(prompt: string = ""): string | undefined {
+        const ctl = this.#ctl!;
+        Atomics.store(ctl, CTL_STDIN_STATE, STDIN_WAITING);
+        this.post({ type: "input", runId: this.#runId, prompt: prompt });
+        let state: number;
+        while ((state = Atomics.load(ctl, CTL_STDIN_STATE)) == STDIN_WAITING) {
+            Atomics.wait(ctl, CTL_STDIN_STATE, STDIN_WAITING, 100);
+            this.pyodide.checkInterrupt();
+        }
+        Atomics.store(ctl, CTL_STDIN_STATE, STDIN_IDLE);
+        if (state == STDIN_EOF) return undefined;
+        const length = Atomics.load(ctl, CTL_STDIN_LENGTH);
+        return new TextDecoder().decode(this.#stdinBytes!.slice(0, length));
+    }
+
+    /**
+     * @returns control state as json string if it changed since last call, otherwise undefined
+     */
+    #readControl(): string | undefined {
+        if (this.mode == "sab") {
+            const ctl = this.#ctl!;
+            const version = Atomics.load(ctl, CTL_VERSION);
+            if (version == this.#lastVersion) return undefined;
+            this.#lastVersion = version;
+            const breakpoints: { file: number, line: number, once: boolean }[] = [];
+            const bps = this.#breakpoints!;
+            for (let file = 0; file < Math.min(this.#files.length, MAX_FILES); file++) {
+                const offset = file * MAX_LINES;
+                for (let line = 0; line < MAX_LINES; line++) {
+                    const value = bps[offset + line];
+                    if (value != 0) breakpoints.push({ file: file, line: line, once: value == 2 });
+                }
+            }
+            const control: ControlState = {
+                paced: Atomics.load(ctl, CTL_PACED) == 1,
+                pauseRequested: Atomics.exchange(ctl, CTL_PAUSE_REQUEST, 0) == 1,
+                breakpoints: breakpoints
+            }
+            return JSON.stringify(control);
+        }
+
+        if (!this.#controlDirty) return undefined;
+        this.#controlDirty = false;
+        const json = JSON.stringify(this.#control);
+        this.#control.pauseRequested = false;
+        return json;
+    }
+
+    /**
+     * Paced mode: waits for permission to execute the line.
+     * @returns true if permission is granted, otherwise control state (json string) or undefined: python
+     * code has to check control state again (pause requested, paced mode switched off)
+     */
+    #waitForPermit(file: number, line: number): boolean | string | undefined | Promise<any> {
+        switch (this.mode) {
+            case "sab": {
+                this.flush();
+                const ctl = this.#ctl!;
+                Atomics.store(ctl, CTL_POS_FILE, file);
+                Atomics.store(ctl, CTL_POS_LINE, line);
+                const versionAtStart = this.#lastVersion;
+                while (true) {
+                    const permits = Atomics.load(ctl, CTL_PERMITS);
+                    if (permits > 0) {
+                        if (Atomics.compareExchange(ctl, CTL_PERMITS, permits, permits - 1) == permits) {
+                            Atomics.add(ctl, CTL_CONSUMED, 1);
+                            return true;
+                        }
+                        continue;
+                    }
+                    if (Atomics.load(ctl, CTL_VERSION) != this.#lastVersion) {
+                        // main thread changed control state (e.g. pause requested)
+                        return this.#readControl();
+                    }
+                    if (this.#lastVersion != versionAtStart) {
+                        // control state has been read meanwhile by signal handler (called by checkInterrupt)
+                        return undefined;
+                    }
+                    Atomics.wait(ctl, CTL_PERMITS, 0, 100);
+                    this.pyodide.checkInterrupt();
+                }
+            }
+            case "jspi":
+                if (this.#stopped) return Promise.resolve(STOP);
+                if (this.#permits > 0) {
+                    this.#permits--;
+                    this.#consumed++;
+                    return true;
+                }
+                this.flush();
+                this.post({ type: "waitingForPermit", runId: this.#runId, file: file, line: line, consumed: this.#consumed });
+                return new Promise(resolve => {
+                    this.#pending = { kind: "permit", resolve: resolve };
+                });
+            case "basic":
+                return true;
+        }
+    }
+
+    /**
+     * Program is paused: waits for the next command. DebugCommand.Request means that the debugger view sent a
+     * request (see #takeRequest); the program answers it and calls this method again (answerRequest).
+     * @param snapshotJson undefined: still the same pause (after answering a request)
+     */
+    #waitForCommand(snapshotJson: string | undefined): number | Promise<any> {
+        this.flush();
+        const snapshot = snapshotJson === undefined ? undefined : JSON.parse(snapshotJson);
+        switch (this.mode) {
+            case "sab": {
+                const ctl = this.#ctl!;
+                if (snapshot) {
+                    Atomics.store(ctl, CTL_CMD_READY, 0);
+                    this.post({ type: "paused", runId: this.#runId, snapshot: snapshot });
+                }
+                while (Atomics.load(ctl, CTL_CMD_READY) != 1) {
+                    Atomics.wait(ctl, CTL_CMD_READY, 0, 100);
+                    this.pyodide.checkInterrupt();
+                }
+                Atomics.store(ctl, CTL_CMD_READY, 0);
+                const command = Atomics.load(ctl, CTL_CMD);
+                if (command != DebugCommand.Request) this.post({ type: "resumed", runId: this.#runId });
+                return command;
+            }
+            case "jspi":
+                if (this.#stopped) return Promise.resolve(STOP);
+                if (snapshot) this.post({ type: "paused", runId: this.#runId, snapshot: snapshot });
+                if (this.#queuedCommand !== undefined) {
+                    const command = this.#queuedCommand;
+                    this.#queuedCommand = undefined;
+                    this.post({ type: "resumed", runId: this.#runId });
+                    return command;
+                }
+                if (this.#debugRequests.length > 0) return DebugCommand.Request;
+                return new Promise(resolve => {
+                    this.#pending = { kind: "command", resolve: resolve };
+                });
+            case "basic":
+                return DebugCommand.Continue;
+        }
+    }
+
+    /**
+     * ide_ctl.takeRequest: the DebugRequest (json) the debugger view sent to the paused program
+     */
+    #takeRequest(): string {
+        if (this.mode == "sab") {
+            const length = Atomics.load(this.#ctl!, CTL_REQUEST_LENGTH);
+            return new TextDecoder().decode(this.#requestBytes!.slice(0, length));
+        }
+        return JSON.stringify(this.#debugRequests.shift() ?? {});
+    }
+
+    #yieldToEventLoop(): Promise<any> | undefined {
+        if (this.mode != "jspi") return undefined;
+        if (this.#stopped) return Promise.resolve(STOP);
+        return new Promise(resolve => {
+            // setTimeout(0) would be throttled to 4 ms, a MessageChannel isn't
+            const channel = new MessageChannel();
+            channel.port1.onmessage = () => {
+                channel.port1.close();
+                resolve(this.#stopped ? STOP : this.#readControl());
+            };
+            channel.port2.postMessage(0);
+        });
+    }
+
+    #resolvePending(kind: PendingKind | "any", value: any): boolean {
+        const pending = this.#pending;
+        if (!pending || (kind != "any" && pending.kind != kind)) return false;
+        this.#pending = undefined;
+        if (pending.timer) clearTimeout(pending.timer);
+        pending.resolve(value);
+        return true;
+    }
+
+    // ---------------- messages from main thread (modes "jspi" and "basic") ----------------
+
+    handleMessage(message: ToEngine) {
+        switch (message.type) {
+            case "control":
+                this.#control = message.control;
+                this.#controlDirty = true;
+                if (this.#pending?.kind == "permit" && (message.control.pauseRequested || !message.control.paced)) {
+                    this.#resolvePending("permit", this.#readControl());
+                }
+                break;
+            case "permits":
+                this.#permits += message.count;
+                if (this.#pending?.kind == "permit" && this.#permits > 0) {
+                    this.#permits--;
+                    this.#consumed++;
+                    this.#resolvePending("permit", true);
+                }
+                break;
+            case "command":
+                if (message.runId == this.#runId) {
+                    // requests the program hasn't answered yet are obsolete
+                    this.#debugRequests = [];
+                    if (this.#resolvePending("command", message.command)) {
+                        this.post({ type: "resumed", runId: this.#runId });
+                    } else {
+                        // the program is answering a request of the debugger view
+                        this.#queuedCommand = message.command;
+                    }
+                }
+                break;
+            case "debugRequest":
+                if (message.runId == this.#runId) {
+                    this.#debugRequests.push(message.request);
+                    this.#resolvePending("command", DebugCommand.Request);
+                }
+                break;
+            case "input":
+                if (message.runId == this.#runId) this.#resolvePending("input", message.text);
+                break;
+            case "stop":
+                if (message.runId == this.#runId) {
+                    this.#stopped = true;
+                    this.#resolvePending("any", STOP);
+                }
+                break;
+        }
+    }
+
+    // ---------------- running programs ----------------------------------------------------
+
+    /**
+     * Runs a program: loads the libraries it imports, then executes it.
+     */
+    async run(request: RunRequest): Promise<void> {
+        this.#prepare(request);
+        try {
+            await this.#loadPackages(this.#importedPackages(request.files, request.entry, request.libraryModules));
+        } catch (err) {
+            this.#done(this.#errorToResult(err));
+            return;
+        }
+        this.#done(this.canSuspend ? await this.#executeAsync(request) : this.#executeSync(request));
+
+        // libraries imported while the program ran which couldn't be loaded then: the next run finds them
+        // (runs are executed one after the other, see PythonWorker.ts)
+        const deferred = this.#deferredPackages;
+        this.#deferredPackages = [];
+        if (deferred.length > 0) {
+            try {
+                await this.#loadPackages(deferred);
+            } catch (err) {
+                console.error(err);
+            }
+        }
+    }
+
+    /**
+     * Runs a program synchronously (mode "basic" or "sab"). Libraries have to be loaded before
+     * (see loadImportedPackages). Used by tests.
+     */
+    runSynchronously(request: RunRequest) {
+        this.#prepare(request);
+        this.#done(this.#executeSync(request));
+    }
+
+    /**
+     * Loads the libraries imported by the given files (for tests: runSynchronously can't load them).
+     */
+    async loadImportedPackages(files: ProjectFile[], libraryModules: Record<string, string[]>) {
+        await this.#loadPackages(this.#importedPackages(files, undefined, libraryModules));
+    }
+
+    /**
+     * pyodide packages of the libraries imported by the python files of the project (see ide_imports.py)
+     */
+    #importedPackages(files: ProjectFile[], entry: number | undefined, libraryModules: Record<string, string[]>): string[] {
+        const sources = files.filter((file, index) => index == entry || file.path.endsWith(".py")).map(file => file.text);
+        const ideImports = this.pyodide.pyimport("ide_imports");
+        let moduleNames: string[];
+        try {
+            moduleNames = JSON.parse(ideImports.find_imports(JSON.stringify(sources)));
+        } finally {
+            ideImports.destroy();
+        }
+        const packages = new Set<string>();
+        for (const name of moduleNames) {
+            if (Object.hasOwn(libraryModules, name)) libraryModules[name].forEach(p => packages.add(p));
+        }
+        return Array.from(packages);
+    }
+
+    /**
+     * ide_ctl.loadPackages: library imported while the program runs (see ide_imports.py)
+     * @returns promise of STOP if the program has been stopped meanwhile
+     */
+    #loadPackagesWhileRunning(packages: string[]): Promise<string | undefined> {
+        if (this.#stopped) return Promise.resolve(STOP);
+        this.flush();
+        return this.#loadPackages(packages)
+            .catch(err => {
+                this.post({ type: "packages", runId: this.#runId, event: "failed", names: packages.join(", "), details: String((err as Error)?.message ?? err) });
+            })
+            .then(() => this.#stopped ? STOP : undefined);
+    }
+
+    #prepare(request: RunRequest) {
+        this.#runId = request.runId;
+        this.#files = request.files.map(f => f.path);
+        this.#control = request.control;
+        this.#controlDirty = true;
+        this.#lastVersion = -1;
+        this.#permits = 0;
+        this.#consumed = 0;
+        this.#stopped = false;
+        this.#pending = undefined;
+        this.#deferredPackages = [];
+        this.#debugRequests = [];
+        this.#queuedCommand = undefined;
+        this.#outputChunks = [];
+        this.#outputLength = 0;
+        this.#lastFlush = 0;
+    }
+
+    #requestJson(request: RunRequest): string {
+        return JSON.stringify({
+            files: this.#files, entry: request.entry, pauseAtStart: request.pauseAtStart,
+            libraryModules: request.libraryModules,
+            aliases: Object.fromEntries(request.files.filter(f => f.alias).map(f => [f.path, f.alias]))
+        });
+    }
+
+    #executeSync(request: RunRequest): RunResult {
+        try {
+            this.#beforeRun(request);
+            const runner = this.pyodide.pyimport("ide_runner");
+            try {
+                return this.#convertResult(runner.run(this.#requestJson(request)));
+            } finally {
+                runner.destroy();
+            }
+        } catch (err) {
+            return this.#errorToResult(err);
+        } finally {
+            this.#afterRun();
+        }
+    }
+
+    /**
+     * Runs the program with callPromising, so that python code can wait for promises (run_sync): blocking
+     * functions in mode "jspi", loading libraries while the program runs in all modes (see ide_imports.py).
+     */
+    async #executeAsync(request: RunRequest): Promise<RunResult> {
+        try {
+            this.#beforeRun(request);
+            if (this.#stopped) return { status: "stopped", error: null, statementCount: null };
+            const runner = this.pyodide.pyimport("ide_runner");
+            try {
+                return this.#convertResult(await runner.run.callPromising(this.#requestJson(request)));
+            } finally {
+                runner.destroy();
+            }
+        } catch (err) {
+            return this.#errorToResult(err);
+        } finally {
+            this.#afterRun();
+        }
+    }
+
+    #beforeRun(request: RunRequest) {
+        this.#writeProject(request);
+        // plt.show() has to send the diagrams to the IDE. If matplotlib is loaded while the program runs, its
+        // diagrams are shown by #afterRun.
+        if ("matplotlib" in this.pyodide.loadedPackages) this.pyodide.runPython("import ide_plot");
+        this.post({ type: "started", runId: this.#runId });
+    }
+
+    #convertResult(result: any): RunResult {
+        const [status, errorJson, count] = result.toJs();
+        result.destroy();
+        return {
+            status: status,
+            error: errorJson ? JSON.parse(errorJson) : null,
+            statementCount: typeof count == "number" ? count : null
+        }
+    }
+
+    #errorToResult(err: any): RunResult {
+        const text = String((err as Error)?.message ?? err);
+        if (text.includes("KeyboardInterrupt")) {
+            return { status: "stopped", error: null, statementCount: null };
+        }
+        // error outside of the user's program (shouldn't happen)
+        return {
+            status: "error", statementCount: null,
+            error: { type: "InternalError", message: text, file: null, line: null, column: null, traceback: String((err as Error)?.stack ?? err), frames: [] }
+        };
+    }
+
+    #afterRun() {
+        try {
+            // diagrams still open at the end of the program (plt.show() forgotten)
+            this.pyodide.runPython('import sys\nif "matplotlib.pyplot" in sys.modules:\n    import ide_plot\n    ide_plot.flush()');
+        } catch (err) {
+            this.#write("stderr", `${(err as Error)?.message ?? err}\n`);
+        }
+        this.flush();
+    }
+
+    #done(result: RunResult) {
+        this.post({ type: "done", runId: this.#runId, status: result.status, error: result.error, statementCount: result.statementCount });
+    }
+
+    #writeProject(request: RunRequest) {
+        this.pyodide.runPython("import ide_runner\nide_runner.clear_project()");
+        const FS = this.pyodide.FS;
+        for (const file of request.files) {
+            const path = `${PROJECT}/${file.path}`;
+            const dir = path.slice(0, path.lastIndexOf("/"));
+            FS.mkdirTree(dir);
+            FS.writeFile(path, file.text);
+        }
+        // python files without suffix are written as "<name>.py" (importable), the link lets open("<name>") find
+        // them as well
+        for (const file of request.files) {
+            if (!file.alias) continue;
+            try {
+                FS.symlink(`${PROJECT}/${file.path}`, `${PROJECT}/${file.alias}`);
+            } catch (err) {
+                // path taken (e.g. by a folder of the same name): the file is still reachable as "<name>.py"
+            }
+        }
+    }
+
+    async #loadPackages(packages: string[]) {
+        const missing = packages.filter(p => !(p in this.pyodide.loadedPackages));
+        if (missing.length == 0) return;
+
+        const loadStart = performance.now();
+        const failed: string[] = [];
+        let failure = "";
+        await this.pyodide.loadPackage(missing, {
+            checkIntegrity: false,
+            messageCallback: (text: string) => {
+                const loading = text.match(/^Loading (.+)$/);
+                if (loading) this.post({ type: "packages", runId: this.#runId, event: "loading", names: loading[1] });
+            },
+            errorCallback: (text: string) => {
+                const name = text.match(/while loading (\S+?):/)?.[1];
+                if (name) failed.push(name);
+                else if (!failure && text.trim()) failure = text.trim();
+            }
+        });
+        if (failed.length > 0 || failure) {
+            this.post({ type: "packages", runId: this.#runId, event: "failed", names: failed.join(", "), details: failure });
+        } else {
+            const seconds = ((performance.now() - loadStart) / 1000).toFixed(1);
+            this.post({ type: "packages", runId: this.#runId, event: "loaded", names: missing.join(", "), details: seconds });
+        }
+    }
+
+}

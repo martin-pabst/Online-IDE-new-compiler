@@ -29,6 +29,7 @@ import { ArrayClassSimulator } from "../../java/runtime/system/javalang/ArrayCla
 import { JavaExecutable } from "../../java/JavaExecutable.ts";
 import { Debugger } from "../debugger/Debugger.ts";
 import type { IThrowable } from "./ThrowableType.ts";
+import type { ExternalRuntime } from "./ExternalRuntime.ts";
 
 
 type InterpreterEvents = "stop" | "done" | "resetRuntime" | "stateChanged" |
@@ -183,6 +184,15 @@ export class Interpreter {
 
     executeOneStep(stepInto: boolean) {
 
+        let externalRuntime = this.#getExternalRuntime();
+        if (externalRuntime && this.scheduler.state == SchedulerState.paused) {
+            // the external runtime pauses again on its own and then calls pauseAtExternalRuntimePosition
+            externalRuntime.step(stepInto ? "into" : "over");
+            this.hideProgrampointerPosition();
+            this.setState(SchedulerState.running);
+            return;
+        }
+
         if (this.scheduler.state != SchedulerState.paused) {
             if (this.scheduler.state == SchedulerState.not_initialized) {
                 return;
@@ -248,7 +258,37 @@ export class Interpreter {
         }
     }
 
+    /**
+     * External runtime of the currently running or paused program, if any (see ExternalRuntime)
+     */
+    #getExternalRuntime(): ExternalRuntime | undefined {
+        if (!this.isRunningOrPaused()) return undefined;
+        let thread = this.#mainThread;
+        if (!thread || thread.state == ThreadState.terminated || thread.state == ThreadState.terminatedWithException) return undefined;
+        return thread.externalRuntime;
+    }
+
+    /**
+     * Called by an external runtime (see ExternalRuntime) when its program has stopped at a statement
+     * because of a pause request, a single step or a breakpoint.
+     */
+    pauseAtExternalRuntimePosition() {
+        if (this.scheduler.state == SchedulerState.running) {
+            this.#pauseIntern();
+        } else if (this.scheduler.state == SchedulerState.paused) {
+            this.showProgramPointer(this.scheduler.getNextStepPosition());
+            this.updateDebugger();
+        }
+    }
+
     pause() {
+        let externalRuntime = this.#getExternalRuntime();
+        if (externalRuntime) {
+            // pausing takes effect as soon as the runtime calls pauseAtExternalRuntimePosition
+            if (this.scheduler.state == SchedulerState.running) externalRuntime.requestPause();
+            return;
+        }
+
         if (this.scheduler.getNextStepPosition()) {
             this.#pauseIntern();
         } else {
@@ -407,6 +447,15 @@ export class Interpreter {
     }
 
     #stepOut() {
+        let externalRuntime = this.#getExternalRuntime();
+        if (externalRuntime) {
+            if (this.scheduler.state != SchedulerState.paused) return;
+            externalRuntime.step("out");
+            this.hideProgrampointerPosition();
+            this.setState(SchedulerState.running);
+            return;
+        }
+
         this.scheduler.stepOut(() => {
             this.pause();
         })
@@ -499,9 +548,7 @@ export class Interpreter {
     setState(state: SchedulerState) {
         if (state == SchedulerState.running) {
             this.exceptionMarker?.removeExceptionMarker();
-            if (this.main && !this.main.isEmbedded()) {
-                (<HTMLDivElement>document.getElementById('jo_runtab'))?.focus();
-            }
+            this.#focusOutputPanel();
         }
 
         if (state == SchedulerState.stopped) {
@@ -532,6 +579,18 @@ export class Interpreter {
         this.eventManager.fire("stateChanged", this.scheduler.state, state);
 
         this.scheduler.setState(state);
+    }
+
+    /**
+     * When a program starts, keyboard input should go to the program (and not into the editor's source code).
+     * The embedded IDE only takes the focus from its own editor, never from other elements of the page.
+     */
+    #focusOutputPanel() {
+        if (!this.main) return;
+        const outputPanel = this.main.getRightDiv()?.outputTab?.bodyDiv;
+        if (!outputPanel || outputPanel.contains(document.activeElement)) return;
+        if (this.main.isEmbedded() && !this.main.getMainEditor()?.hasWidgetFocus()) return;
+        outputPanel.focus({ preventScroll: true });
     }
 
     #enableButtonsAccordingToState(state: SchedulerState) {

@@ -900,7 +900,11 @@ export class ProjectExplorer {
             editor.updateOptions({ readOnly: true });
             this.fileTreeview.setCaption(ProjectExplorerMessages.noFile());
         } else {
-            editor.updateOptions({ readOnly: this.main.getCurrentWorkspace()?.readonly && !this.main.user.is_teacher });
+            // caption may still read "no file" (e.g. after adding the first file to an empty workspace)
+            let workspace = this.main.getCurrentWorkspace();
+            if (workspace) this.fileTreeview.setCaption(workspace.name);
+
+            editor.updateOptions({ readOnly: workspace?.readonly && !this.main.user.is_teacher });
             this.dontScrollIntoViewOnNextSetActive = true;
             editor.setModel(file.getMonacoModel());
             if ([SchedulerState.running, SchedulerState.paused].indexOf(this.main.getInterpreter().scheduler.state) < 0) {

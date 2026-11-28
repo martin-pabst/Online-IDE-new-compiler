@@ -1,5 +1,6 @@
 import { searchForWorkspaceRoot, type UserConfig } from 'vite'
 import commonConfig from './vite.config-common.ts'
+import { isPyodideAsset } from './vite.plugin-python.ts'
 
 let serverIP: string = 'localhost';
 // let serverIP: string = '172.30.95.53';
@@ -18,6 +19,7 @@ export default {
                 register: './register.html',
             },
             output: {
+                assetFileNames: assetInfo => isPyodideAsset(assetInfo.originalFileNames) ? 'assets/pyodide/[name][extname]' : 'assets/[name]-[hash][extname]',
                 codeSplitting: {
                     groups: [{
                         debugName: 'one chunk per npm package',
@@ -58,6 +60,10 @@ export default {
             '/servlet/pushWebsocket': { target: 'ws://' + serverIP + ':5500', ws: true }
             // '/servlet/subscriptionwebsocket': { target: 'ws://localhost:5500', ws: true },
         }, 
+        headers: {
+            'Cross-Origin-Opener-Policy': 'same-origin',
+            'Cross-Origin-Embedder-Policy': 'require-corp',
+        },
         port: 3000
     }
 

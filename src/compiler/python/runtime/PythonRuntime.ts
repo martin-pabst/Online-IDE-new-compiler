@@ -1,0 +1,663 @@
+import { DOM } from "../../../tools/DOM";
+import type { IMain } from "../../common/IMain";
+import type { ExternalRuntime } from "../../common/interpreter/ExternalRuntime";
+import type { Interpreter } from "../../common/interpreter/Interpreter";
+import { Thread } from "../../common/interpreter/Thread";
+import { ThreadState } from "../../common/interpreter/ThreadState";
+import type { CompilerFile } from "../../common/module/CompilerFile";
+import type { ProgramPointerPositionInfo } from "../../common/monacoproviders/ProgramPointerManager";
+import type { IRange } from "../../common/range/Range";
+import { PythonMessages } from "../language/PythonMessages";
+import type { PythonModule } from "../PythonModule";
+import type { PythonHost } from "./PythonHost";
+import {
+    BreakpointInfo, breakpointIndex, ControlState, CTL_CMD, CTL_CMD_READY, CTL_PACED, CTL_PAUSE_REQUEST, CTL_PERMITS,
+    CTL_POS_FILE, CTL_POS_LINE, CTL_REQUEST_LENGTH, CTL_STDIN_LENGTH, CTL_STDIN_STATE, CTL_VERSION, CTL_WAKE, DebugCommand,
+    DebugRequest, DebugResponse, FromEngine, MAX_FILES, MAX_LINES, PauseSnapshot, ProgramError, RunStatus, SIGATTENTION,
+    SIGINT, STDIN_EOF, STDIN_READY
+} from "./PythonProtocol";
+
+/** Omit for each member of a union type */
+type DistributiveOmit<T, K extends PropertyKey> = T extends any ? Omit<T, K> : never;
+
+export type RunFile = {
+    file: CompilerFile,
+    /**
+     * path relative to project folder. Python files without suffix get ".py" (see PythonCompiler.#collectRunFiles),
+     * so that they can be imported.
+     */
+    path: string,
+    /** path as shown in the IDE (differs from path if ".py" has been added) */
+    displayPath: string,
+    /** python files only */
+    module?: PythonModule
+};
+
+type RuntimeState = "notStarted" | "starting" | "running" | "paused" | "done";
+
+type DoneInfo = { status: RunStatus, error: ProgramError | null, statementCount: number | null };
+
+const STDERR_COLOR = 0xff6060;
+const INFO_COLOR = 0x808080;
+
+/**
+ * Executes one python program for the interpreter: the program's only step (PythonStep) calls executeStep
+ * which drives the python engine (PythonWorkerHost/PythonEngine). Pausing, single steps and the program
+ * pointer are handled via the ExternalRuntime interface.
+ *
+ * Speed: at maximum speed the program runs freely in the engine ("free mode"). With a speed limit
+ * ("paced mode") the engine needs a permit for each line: each interpreter step grants one.
+ */
+export class PythonRuntime implements ExternalRuntime {
+
+    static #nextRunId = 1;
+    readonly runId: number = PythonRuntime.#nextRunId++;
+
+    #state: RuntimeState = "notStarted";
+    #thread?: Thread;
+    #pauseAtStart: boolean = false;
+    #pauseRequestedBeforeStart: boolean = false;
+    #position?: { file: number, line: number };
+    #commandPending: boolean = false;
+    #paced: boolean = false;
+    #permitsSent: number = 0;
+    #permitsConsumed: number = 0;
+    #permitsToSend: number = 0;
+    #done?: DoneInfo;
+    #stopRequested: boolean = false;
+    #stopTimer?: any;
+    #lastAttention: number = 0;
+    #basicModeHintShown: boolean = false;
+
+    #listener = (message: FromEngine) => this.#onMessage(message);
+    #breakpointListener = () => this.#sendControl(false);
+
+    /** libraries imported while the program ran which couldn't be loaded then (see ide_imports.py) */
+    #deferredLibraries: string[] = [];
+
+    /** debugger view: state of the program at the current pause, requests (sent one after the other) */
+    #snapshot?: PauseSnapshot;
+    #debugRequests: { request: DebugRequest, resolve: (response: DebugResponse | undefined) => void }[] = [];
+    #debugRequestInFlight?: { request: DebugRequest, resolve: (response: DebugResponse | undefined) => void };
+    #nextDebugRequestId: number = 1;
+
+    /**
+     * @param libraryModules libraries the IDE provides: top level module name -> pyodide packages
+     * (see PythonLibraryManager.getLibraryModules)
+     */
+    constructor(private host: PythonHost, private interpreter: Interpreter, private files: RunFile[],
+        private entry: number, private libraryModules: Record<string, string[]>, private main?: IMain) {
+    }
+
+    attach(thread: Thread) {
+        this.#thread = thread;
+        thread.externalRuntime = this;
+        thread.callbackAfterTerminated = () => this.#requestStop();
+    }
+
+    // ----------------- ExternalRuntime -----------------------------------------------
+
+    getCurrentPosition(): ProgramPointerPositionInfo | undefined {
+        let position = this.#position;
+        const shared = this.host.shared;
+        if (this.#state == "running" && this.#paced && shared && this.host.mode == "sab") {
+            const line = Atomics.load(shared.ctl, CTL_POS_LINE);
+            position = line > 0 ? { file: Atomics.load(shared.ctl, CTL_POS_FILE), line: line } : undefined;
+        }
+        if (!position) return undefined;
+        const runFile = this.files[position.file];
+        if (!runFile) return undefined;
+        return {
+            programOrmoduleOrFile: runFile.file,
+            range: { startLineNumber: position.line, startColumn: 1, endLineNumber: position.line, endColumn: 1 }
+        };
+    }
+
+    requestPause(): void {
+        if (this.host.status == "ready" && this.host.mode == "basic") {
+            this.#showBasicModeHint();
+            return;
+        }
+        switch (this.#state) {
+            case "notStarted":
+            case "starting":
+                this.#pauseRequestedBeforeStart = true;
+                break;
+            case "running":
+                this.#sendControl(true);
+                break;
+        }
+    }
+
+    step(kind: "into" | "over" | "out"): void {
+        if (this.#state != "paused" || this.#commandPending) return;
+        const command = kind == "into" ? DebugCommand.StepInto : kind == "over" ? DebugCommand.StepOver : DebugCommand.StepOut;
+        this.#sendCommand(command);
+    }
+
+    pauseAtFirstStatement(): void {
+        this.#pauseAtStart = true;
+    }
+
+    getExecutedStatementCount(): number | undefined {
+        return this.#done?.statementCount ?? undefined;
+    }
+
+    // ----------------- debugger view (PythonDebugger) ---------------------------------
+
+    /**
+     * Stack of the paused program (undefined if it isn't paused)
+     */
+    getPauseSnapshot(): PauseSnapshot | undefined {
+        return this.#isPausedForRequests() ? this.#snapshot : undefined;
+    }
+
+    getRunFile(index: number): RunFile | undefined {
+        return this.files[index];
+    }
+
+    /**
+     * Asks the paused program for variables, children of values or the value of a watch expression
+     * (see ide_inspect.py). Resolves with undefined if the program doesn't stay paused until it answers.
+     */
+    requestDebugInfo(request: DistributiveOmit<DebugRequest, "id">): Promise<DebugResponse | undefined> {
+        if (!this.#isPausedForRequests()) return Promise.resolve(undefined);
+        const fullRequest = { ...request, id: this.#nextDebugRequestId++ } as DebugRequest;
+        return new Promise(resolve => {
+            this.#debugRequests.push({ request: fullRequest, resolve: resolve });
+            this.#sendNextDebugRequest();
+        });
+    }
+
+    #isPausedForRequests(): boolean {
+        return this.#state == "paused" && !this.#commandPending;
+    }
+
+    #sendNextDebugRequest() {
+        if (this.#debugRequestInFlight || this.#debugRequests.length == 0) return;
+        if (!this.#isPausedForRequests()) {
+            this.#cancelDebugRequests();
+            return;
+        }
+        const next = this.#debugRequests.shift()!;
+        const shared = this.host.shared;
+        if (this.host.mode == "sab" && shared) {
+            const bytes = new TextEncoder().encode(JSON.stringify(next.request));
+            if (bytes.length > shared.request.length) {
+                next.resolve({ id: next.request.id, error: "too long" });
+                this.#sendNextDebugRequest();
+                return;
+            }
+            this.#debugRequestInFlight = next;
+            shared.request.set(bytes);
+            Atomics.store(shared.ctl, CTL_REQUEST_LENGTH, bytes.length);
+            Atomics.store(shared.ctl, CTL_CMD, DebugCommand.Request);
+            Atomics.store(shared.ctl, CTL_CMD_READY, 1);
+            Atomics.notify(shared.ctl, CTL_CMD_READY);
+        } else {
+            this.#debugRequestInFlight = next;
+            this.host.send({ type: "debugRequest", runId: this.runId, request: next.request });
+        }
+    }
+
+    #onDebugResponse(response: DebugResponse) {
+        const inFlight = this.#debugRequestInFlight;
+        // responses to cancelled requests are ignored
+        if (!inFlight || inFlight.request.id != response.id) return;
+        this.#debugRequestInFlight = undefined;
+        inFlight.resolve(response);
+        this.#sendNextDebugRequest();
+    }
+
+    /**
+     * The program continues (or ends): requests which haven't been answered yet won't be answered.
+     */
+    #cancelDebugRequests() {
+        const requests = this.#debugRequests;
+        const inFlight = this.#debugRequestInFlight;
+        this.#debugRequests = [];
+        this.#debugRequestInFlight = undefined;
+        inFlight?.resolve(undefined);
+        requests.forEach(r => r.resolve(undefined));
+    }
+
+    // ----------------- step function --------------------------------------------------
+
+    /**
+     * Called by the interpreter each time it executes the program's step (see PythonStep).
+     */
+    executeStep(thread: Thread): number {
+        switch (this.#state) {
+            case "notStarted":
+                this.#start();
+                break;
+            case "paused":
+                // scheduler runs again, but runtime is paused: continue button has been pressed
+                if (!this.#commandPending) this.#sendCommand(DebugCommand.Continue);
+                break;
+            case "running":
+                this.#updatePacedMode();
+                if (this.#paced) {
+                    if (this.#outstandingPermits() < this.#permitCap()) {
+                        this.#grantPermit();
+                        // execute next step in this time slice
+                        return 0;
+                    }
+                } else if (this.host.mode == "sab" && performance.now() - this.#lastAttention > 100) {
+                    // let the engine flush its output buffer
+                    this.#attention();
+                }
+                break;
+        }
+
+        if (this.#state == "done") {
+            this.#finish(thread);
+            return 0;
+        }
+
+        thread.state = ThreadState.yieldUntilNextTick;
+        return 0;
+    }
+
+    // ----------------- starting -------------------------------------------------------
+
+    #start() {
+        this.#state = "starting";
+        this.host.addListener(this.#listener);
+        for (const runFile of this.files) runFile.module?.breakpointListeners.add(this.#breakpointListener);
+
+        if (this.host.runsSynchronously && this.host.status == "ready") {
+            this.#sendRun();
+            return;
+        }
+
+        const wasReady = this.host.status == "ready";
+        const startTime = performance.now();
+        if (!wasReady) this.#printInfo(PythonMessages.loadingPython());
+
+        this.host.ensureReady().then(() => {
+            if (!wasReady) {
+                this.#printInfo(PythonMessages.pythonLoaded(this.host.pythonVersion ?? "", ((performance.now() - startTime) / 1000).toFixed(1)));
+            }
+            return this.host.whenIdle();
+        }).then(() => {
+            // the previous program may have been terminated forcibly, then the engine has to be loaded again
+            return this.host.ensureReady();
+        }).then(() => {
+            if (this.#stopRequested) {
+                this.#setDone({ status: "stopped", error: null, statementCount: null });
+            } else {
+                this.#sendRun();
+            }
+        }).catch((err) => {
+            this.#printError(PythonMessages.pythonCouldNotBeLoaded(String(err?.message ?? err)));
+            this.#setDone({ status: "error", error: null, statementCount: null });
+        });
+    }
+
+    #sendRun() {
+        this.#paced = this.#shouldBePaced();
+
+        if (this.host.mode == "basic" && (this.#pauseAtStart || this.#pauseRequestedBeforeStart)) {
+            this.#showBasicModeHint();
+        }
+
+        const control: ControlState = {
+            paced: this.#paced,
+            pauseRequested: this.#pauseRequestedBeforeStart,
+            breakpoints: this.#collectBreakpoints()
+        };
+
+        const shared = this.host.shared;
+        if (this.host.mode == "sab" && shared) {
+            shared.ctl.fill(0);
+            Atomics.store(shared.interrupt, 0, 0);
+            this.#writeSharedControl(control);
+        }
+
+        this.host.setBusy(this.runId);
+        this.#state = "running";
+        this.host.send({
+            type: "run",
+            request: {
+                runId: this.runId,
+                files: this.files.map(f => ({
+                    path: f.path, text: f.file.getText(),
+                    alias: f.displayPath != f.path ? f.displayPath : undefined
+                })),
+                entry: this.entry,
+                libraryModules: this.libraryModules,
+                pauseAtStart: this.#pauseAtStart,
+                control: control
+            }
+        });
+    }
+
+    // ----------------- control state --------------------------------------------------
+
+    #shouldBePaced(): boolean {
+        return this.host.mode != "basic" && typeof this.#thread?.maxStepsPerSecond == "number";
+    }
+
+    #updatePacedMode() {
+        const paced = this.#shouldBePaced();
+        if (paced != this.#paced) {
+            this.#paced = paced;
+            this.#sendControl(false);
+        }
+    }
+
+    #permitCap(): number {
+        return Math.max(1, Math.ceil((this.#thread?.maxStepsPerSecond ?? 1) / 30));
+    }
+
+    #outstandingPermits(): number {
+        if (this.host.mode == "sab" && this.host.shared) return Atomics.load(this.host.shared.ctl, CTL_PERMITS);
+        return this.#permitsSent - this.#permitsConsumed;
+    }
+
+    #grantPermit() {
+        if (this.host.mode == "sab" && this.host.shared) {
+            Atomics.add(this.host.shared.ctl, CTL_PERMITS, 1);
+            Atomics.notify(this.host.shared.ctl, CTL_PERMITS);
+            return;
+        }
+        this.#permitsSent++;
+        // all permits of this time slice are sent in one message
+        if (this.#permitsToSend++ == 0) {
+            queueMicrotask(() => {
+                const count = this.#permitsToSend;
+                this.#permitsToSend = 0;
+                if (this.#state != "done") this.host.send({ type: "permits", count: count });
+            });
+        }
+    }
+
+    #collectBreakpoints(): BreakpointInfo[] {
+        const breakpoints: BreakpointInfo[] = [];
+        this.files.forEach((runFile, index) => {
+            runFile.module?.breakpoints.forEach((once, line) => {
+                breakpoints.push({ file: index, line: line, once: once });
+            });
+        });
+        return breakpoints;
+    }
+
+    #writeSharedControl(control: ControlState) {
+        const shared = this.host.shared!;
+        for (let i = 0; i < Math.min(this.files.length, MAX_FILES); i++) {
+            shared.breakpoints.fill(0, i * MAX_LINES, (i + 1) * MAX_LINES);
+        }
+        for (const bp of control.breakpoints) {
+            const index = breakpointIndex(bp.file, bp.line);
+            if (index >= 0) shared.breakpoints[index] = bp.once ? 2 : 1;
+        }
+        Atomics.store(shared.ctl, CTL_PACED, control.paced ? 1 : 0);
+        if (control.pauseRequested) Atomics.store(shared.ctl, CTL_PAUSE_REQUEST, 1);
+        Atomics.add(shared.ctl, CTL_VERSION, 1);
+    }
+
+    /**
+     * Sends changed control state (breakpoints, paced mode, pause request) to the engine.
+     */
+    #sendControl(pauseRequested: boolean) {
+        if (this.#state != "running" && this.#state != "paused") return;
+        const control: ControlState = { paced: this.#paced, pauseRequested: pauseRequested, breakpoints: this.#collectBreakpoints() };
+        switch (this.host.mode) {
+            case "sab":
+                this.#writeSharedControl(control);
+                Atomics.notify(this.host.shared!.ctl, CTL_PERMITS);
+                this.#attention();
+                break;
+            case "jspi":
+                this.host.send({ type: "control", control: control });
+                break;
+        }
+    }
+
+    /**
+     * mode "sab": lets the engine call its python signal handler which reads control state and flushes output
+     */
+    #attention() {
+        const shared = this.host.shared;
+        if (!shared) return;
+        this.#lastAttention = performance.now();
+        // don't overwrite a pending stop request (SIGINT)
+        Atomics.compareExchange(shared.interrupt, 0, 0, SIGATTENTION);
+    }
+
+    #sendCommand(command: DebugCommand) {
+        this.#commandPending = true;
+        this.#cancelDebugRequests();
+        const shared = this.host.shared;
+        if (this.host.mode == "sab" && shared) {
+            Atomics.store(shared.ctl, CTL_CMD, command);
+            Atomics.store(shared.ctl, CTL_CMD_READY, 1);
+            Atomics.notify(shared.ctl, CTL_CMD_READY);
+        } else {
+            this.host.send({ type: "command", runId: this.runId, command: command });
+        }
+    }
+
+    // ----------------- messages from engine ----------------------------------------------
+
+    #onMessage(message: FromEngine) {
+        if (!("runId" in message) || message.runId != this.runId) return;
+        switch (message.type) {
+            case "stdout":
+                this.interpreter.printManager.print(message.text, false, undefined);
+                break;
+            case "stderr":
+                this.interpreter.printManager.print(message.text, false, STDERR_COLOR);
+                break;
+            case "packages":
+                switch (message.event) {
+                    case "loading": this.#printInfo(PythonMessages.loadingPackages(message.names)); break;
+                    case "loaded": this.#printInfo(PythonMessages.packagesLoaded(message.details ?? "")); break;
+                    case "failed": this.#printError(PythonMessages.packagesFailed(message.names, message.details ?? "")); break;
+                    // shown after the program's output (see #finish)
+                    case "deferred": this.#deferredLibraries.push(message.names); break;
+                }
+                break;
+            case "input":
+                this.#readInput();
+                break;
+            case "image":
+                this.#printImage(message.png);
+                break;
+            case "paused":
+                this.#onPaused(message.snapshot);
+                break;
+            case "debugResponse":
+                this.#onDebugResponse(message.response);
+                break;
+            case "resumed":
+                if (this.#state == "paused") this.#state = "running";
+                this.#commandPending = false;
+                this.#position = undefined;
+                this.#cancelDebugRequests();
+                break;
+            case "waitingForPermit":
+                this.#position = { file: message.file, line: message.line };
+                this.#permitsConsumed = message.consumed;
+                break;
+            case "done":
+                this.#setDone(message);
+                break;
+            case "fatal":
+                this.#printError(PythonMessages.internalError(message.error));
+                break;
+        }
+    }
+
+    #onPaused(snapshot: PauseSnapshot) {
+        if (this.#state == "done") return;
+        this.#state = "paused";
+        this.#commandPending = false;
+        this.#position = { file: snapshot.file, line: snapshot.line };
+        this.#snapshot = snapshot;
+        this.interpreter.printManager.flush();
+        this.interpreter.pauseAtExternalRuntimePosition();
+    }
+
+    #readInput() {
+        const inputManager = this.interpreter.inputManager;
+        if (!inputManager) {
+            this.#sendInput(undefined);
+            return;
+        }
+        // the prompt has already been printed by python
+        this.interpreter.printManager.flush();
+        inputManager.readInput("", undefined, (value: string) => ({ convertedValue: value, errorMessage: undefined }),
+            (value: string) => this.#sendInput(value));
+    }
+
+    #sendInput(text: string | undefined) {
+        if (this.#state == "done") return;
+        const shared = this.host.shared;
+        if (this.host.mode == "sab" && shared) {
+            if (text === undefined) {
+                Atomics.store(shared.ctl, CTL_STDIN_STATE, STDIN_EOF);
+            } else {
+                const bytes = new TextEncoder().encode(text).slice(0, shared.stdin.length);
+                shared.stdin.set(bytes);
+                Atomics.store(shared.ctl, CTL_STDIN_LENGTH, bytes.length);
+                Atomics.store(shared.ctl, CTL_STDIN_STATE, STDIN_READY);
+            }
+            Atomics.notify(shared.ctl, CTL_STDIN_STATE);
+        } else {
+            this.host.send({ type: "input", runId: this.runId, text: text });
+        }
+    }
+
+    // ----------------- stopping and finishing --------------------------------------------
+
+    #requestStop() {
+        if (this.#state == "done" || this.#stopRequested) return;
+        this.#stopRequested = true;
+
+        switch (this.#state) {
+            case "notStarted":
+                this.#setDone({ status: "stopped", error: null, statementCount: null });
+                return;
+            case "starting":
+                // run hasn't been sent yet, #start checks #stopRequested
+                return;
+        }
+
+        const shared = this.host.shared;
+        if (this.host.mode == "sab" && shared) {
+            Atomics.store(shared.interrupt, 0, SIGINT);
+            Atomics.store(shared.ctl, CTL_WAKE, 1);
+            for (const index of [CTL_WAKE, CTL_CMD_READY, CTL_PERMITS, CTL_STDIN_STATE]) {
+                Atomics.notify(shared.ctl, index);
+            }
+        } else {
+            this.host.send({ type: "stop", runId: this.runId });
+        }
+
+        // a program in mode "basic" can't receive the stop message while running
+        const timeout = this.host.mode == "basic" ? 300 : 2000;
+        this.#stopTimer = setTimeout(() => {
+            if (this.#state == "done") return;
+            this.host.terminate();
+            if (this.host.mode != "basic") this.#printError(PythonMessages.programWasStoppedForcibly());
+            this.#setDone({ status: "stopped", error: null, statementCount: null });
+        }, timeout);
+    }
+
+    #setDone(done: DoneInfo) {
+        if (this.#state == "done") return;
+        this.#done = done;
+        this.#state = "done";
+        this.#position = undefined;
+        this.#cancelDebugRequests();
+        if (this.#stopTimer) clearTimeout(this.#stopTimer);
+        this.host.removeListener(this.#listener);
+        for (const runFile of this.files) runFile.module?.breakpointListeners.delete(this.#breakpointListener);
+    }
+
+    #finish(thread: Thread) {
+        const done = this.#done!;
+        if (done.status == "error" && done.error) this.#reportError(done.error);
+        if (this.#deferredLibraries.length > 0) {
+            this.#printInfo(PythonMessages.librariesLoadedAfterRun(this.#deferredLibraries.join(", ")));
+        }
+        if (done.status == "error") {
+            thread.state = ThreadState.terminatedWithException;
+            return;
+        }
+        thread.return(undefined);
+    }
+
+    // ----------------- output ---------------------------------------------------------
+
+    #printInfo(text: string) {
+        this.interpreter.printManager.print(text, true, INFO_COLOR);
+    }
+
+    #printError(text: string) {
+        this.interpreter.printManager.print(text, true, STDERR_COLOR);
+    }
+
+    #showBasicModeHint() {
+        if (this.#basicModeHintShown) return;
+        this.#basicModeHintShown = true;
+        this.#printInfo(PythonMessages.noPauseInThisBrowser());
+    }
+
+    #printImage(png: Uint8Array) {
+        const printManager = this.interpreter.printManager;
+        if (printManager.isTestPrintManager()) return;
+        const img = document.createElement("img");
+        img.src = URL.createObjectURL(new Blob([<Uint8Array<ArrayBuffer>>png], { type: "image/png" }));
+        img.style.maxWidth = "100%";
+        img.style.display = "block";
+        printManager.printHtmlElement(img);
+    }
+
+    #rangeOf(line: number | null, column: number | null): IRange | undefined {
+        if (line == null) return undefined;
+        const c = column ?? 1;
+        return { startLineNumber: line, startColumn: c, endLineNumber: line, endColumn: c + 1 };
+    }
+
+    #reportError(error: ProgramError) {
+        const printManager = this.interpreter.printManager;
+        const heading = error.message ? `${error.type}: ${error.message}` : error.type;
+        const errorFile = error.file != null ? this.files[error.file]?.file : undefined;
+        const errorRange = this.#rangeOf(error.line, error.column);
+
+        if (printManager.isTestPrintManager() || !this.main) {
+            printManager.print(error.traceback || heading, true, STDERR_COLOR);
+        } else {
+            const outerDiv = DOM.makeDiv(undefined, 'jo_exceptionPrinter_outer');
+            outerDiv.style.marginTop = '10px';
+            DOM.makeDiv(outerDiv, 'jo_exceptionPrinter_heading').textContent = heading;
+
+            // innermost frame first (as in java stack traces)
+            let frames = error.frames.slice().reverse();
+            if (frames.length == 0 && error.file != null && error.line != null) {
+                frames = [{ file: error.file, line: error.line, function: "<module>" }];
+            }
+            frames.forEach((frame, index) => {
+                const runFile = this.files[frame.file];
+                if (!runFile) return;
+                const range = index == 0 && errorRange ? errorRange : this.#rangeOf(frame.line, 1)!;
+                const div = DOM.makeDiv(outerDiv, 'jo_exceptionPrinter_stacktrace');
+                const where = frame.function == "<module>" ? PythonMessages.inMainProgram() : PythonMessages.inFunction(frame.function);
+                DOM.makeSpan(div).textContent = where + " (";
+                const link = DOM.makeSpan(div, "jo_stacktraceLink");
+                link.textContent = PythonMessages.fileAndLine(runFile.displayPath, frame.line);
+                DOM.makeSpan(div).textContent = ")";
+                link.addEventListener("click", () => this.main?.showProgramPosition(runFile.file, range));
+            });
+
+            printManager.printHtmlElement(outerDiv);
+
+            if (errorFile && errorRange) {
+                this.interpreter.exceptionMarker?.markExceptionByFileAndRange(errorFile, errorRange);
+            }
+        }
+    }
+}

@@ -299,6 +299,13 @@
       background-image: url('../icons/dark/file-json.svg');
    }
 
+   .img_file-python {
+      width: 16px;
+      height: 16px;
+      background-repeat: no-repeat;
+      background-image: url('../icons/dark/file-python.svg');
+   }
+
    .img_file-text {
       width: 16px;
       height: 16px;
@@ -882,6 +889,7 @@
    .img_file-empty { background-image: url('../icons/light/file-empty.svg'); }
    .img_file-java { background-image: url('../icons/light/file-java.svg'); }
    .img_file-json { background-image: url('../icons/light/file-json.svg'); }
+   .img_file-python { background-image: url('../icons/light/file-python.svg'); }
    .img_file-text { background-image: url('../icons/light/file-text.svg'); }
    .img_file-xml { background-image: url('../icons/light/file-xml.svg'); }
    .img_flag-english { background-image: url('../icons/light/flag-english.svg'); }

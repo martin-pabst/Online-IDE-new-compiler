@@ -13,6 +13,7 @@ import { Helpers, KlassObjectRegistry, StepParams } from "./StepFunction.ts";
 import { Thread, ThreadStateInfoAfterRun } from "./Thread";
 import { ThreadState } from "./ThreadState.ts";
 import { Module } from "../module/Module.ts";
+import type { ExternalRuntime } from "./ExternalRuntime.ts";
 
 export type SetOneTimeBreakpointAtFirstVisibleLineMode = "stepInto" | "stepOver" | "run";
 
@@ -45,6 +46,8 @@ export class Scheduler {
 
     runsSynchronously: boolean = false;
     #isJUnitTestMethod: boolean = false;
+
+    #externalRuntimeOfMainThread?: ExternalRuntime;
 
 
     constructor(public interpreter: Interpreter) {
@@ -202,6 +205,7 @@ export class Scheduler {
 
                         break;
                     case ThreadState.changeSpeedRequested:
+                    case ThreadState.yieldUntilNextTick:
                         currentThread.state = ThreadState.running;
                         this.stepCountSinceStartOfProgram += numberOfStepsInThisRun;
                         return SchedulerExitState.nothingMoreToDo
@@ -244,13 +248,19 @@ export class Scheduler {
                     let printManager = this.interpreter.printManager;
                     if (!printManager.isTestPrintManager()) {
                         let dt = performance.now() - this.#timeStampProgramStarted;
-                        let stepsPerSecond = Math.round(this.stepCountSinceStartOfProgram / dt * 1000);
+                        let stepCount: number | undefined = this.stepCountSinceStartOfProgram;
+                        if (this.#externalRuntimeOfMainThread) {
+                            // the interpreter's own steps only drive the external runtime
+                            stepCount = this.#externalRuntimeOfMainThread.getExecutedStatementCount?.();
+                        }
                         this.interpreter.printManager.stopLogging();
                         this.interpreter.printManager.print("", true, undefined);
-                        this.interpreter.printManager.print(InterpreterMessages.ExecutionTime() + ": " +
-                            Math.round(dt * 100) / 100 + " ms, " +
-                            this.stepCountSinceStartOfProgram + " steps, " +
-                            this.#printMillions(stepsPerSecond) + " steps/s", true, undefined);
+                        let message = InterpreterMessages.ExecutionTime() + ": " + Math.round(dt * 100) / 100 + " ms";
+                        if (typeof stepCount == "number") {
+                            let stepsPerSecond = Math.round(stepCount / dt * 1000);
+                            message += ", " + stepCount + " steps, " + this.#printMillions(stepsPerSecond) + " steps/s";
+                        }
+                        this.interpreter.printManager.print(message, true, undefined);
                     }
                 }
                 this.#terminateAllThreads();
@@ -405,6 +415,10 @@ export class Scheduler {
             return undefined;
         }
 
+        if (currentThread.externalRuntime) {
+            return currentThread.externalRuntime.getCurrentPosition();
+        }
+
 
         let programState = currentThread.currentProgramState;
         let step = programState?.currentStepList[programState.stepIndex];
@@ -423,6 +437,7 @@ export class Scheduler {
         this.runningThreads = [];
         this.#suspendedThreads = [];
         this.#currentThreadIndex = 0;
+        this.#externalRuntimeOfMainThread = undefined;
 
         this.keepThread = false;
     }
@@ -445,7 +460,11 @@ export class Scheduler {
             mainThread.pushProgram(staticInitStep.program);
         }
 
-        if (setOneTimeBreakpointAtFirstVisibleLineMode == "stepInto") {
+        this.#externalRuntimeOfMainThread = mainThread.externalRuntime;
+
+        if (setOneTimeBreakpointAtFirstVisibleLineMode == "stepInto" && mainThread.externalRuntime) {
+            mainThread.externalRuntime.pauseAtFirstStatement();
+        } else if (setOneTimeBreakpointAtFirstVisibleLineMode == "stepInto") {
             for (let i = mainThread.programStack.length - 1; i >= 0; i--) {
                 let ps = mainThread.programStack[i]!;
                 for (let step of ps.currentStepList) {

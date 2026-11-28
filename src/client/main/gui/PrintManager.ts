@@ -254,6 +254,15 @@ export class PrintManager extends IPrintManager {
         this.flush();
         this.$lines.push(jQuery(htmlElement));
         this.$outputDiv.append(jQuery(htmlElement));
+
+        // subsequent output goes below the element (and not into the line div above it)
+        this.$lastDiv = jQuery('<div></div>');
+        this.$outputDiv.append(this.$lastDiv);
+        this.$lines.push(this.$lastDiv);
+        this.lastSpan = "";
+        this.$lastSpan = null;
+        this.currentLinelength = 0;
+        this.beginOfLineState = true;
     }
 
 }
