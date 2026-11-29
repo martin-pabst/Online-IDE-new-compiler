@@ -300,15 +300,27 @@ export class Main implements MainBase {
 
         }, 200);
 
-        jQuery(window).on('unload', async function () {
+        // pagehide is more reliable than unload (mobile, bfcache); unload stays as fallback. Both are guarded to run only once.
+        let leavingPageHandled = false;
+        let handleLeavingPage = () => {
+            if (leavingPageHandled) return;
 
             if (navigator.sendBeacon && that.user != null) {
-                await that.networkManager.sendUpdatesAsync(false, true);
+                leavingPageHandled = true;
+                // Not awaited on purpose: the beacon is queued synchronously, anything after an await might not run anymore.
+                that.networkManager.sendUpdatesAsync(false, true);
                 that.interpreter.eventManager.fire("resetRuntime");
 
                 PushClientManager.getInstance().close();
             }
+        };
 
+        window.addEventListener('pagehide', handleLeavingPage);
+        jQuery(window).on('unload', handleLeavingPage);
+
+        // The session has been ended by the beacon, so a page restored from the bfcache needs a fresh login.
+        window.addEventListener('pageshow', (event) => {
+            if (event.persisted) location.reload();
         });
 
 
