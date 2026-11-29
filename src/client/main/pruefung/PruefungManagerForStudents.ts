@@ -116,7 +116,8 @@ export class PruefungManagerForStudents {
             let request: ReportPruefungStudentStateRequest = { pruefungId: this.pruefung.id, running: true }
             ajaxAsync('/servlet/reportPruefungState', request).then(
                 (response: ReportPruefungStudentStateResponse) => {
-                    if (response.pruefungState != "running") {
+                    // Network errors or error responses carry no pruefungState and must not end the exam mode.
+                    if (response?.pruefungState != null && response.pruefungState != "running") {
                         this.stopPruefung(true);
                     }
                 }
