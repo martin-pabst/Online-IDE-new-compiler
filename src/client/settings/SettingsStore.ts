@@ -83,7 +83,7 @@ export var SettingDefaultValues: SettingsType = {
 
     "programmingLanguages.java.enabled": "yes",
     "programmingLanguages.ByAssembly.enabled": "no",
-    "programmingLanguages.Python.enabled": "no",
+    "programmingLanguages.Python.enabled": "yes",
     "programmingLanguages.ByAssembly.defaultArchitecture": ByArchitecture.getArchitectures()[0].identifier,
     
     "schooladmin.functionality.pruefungen": "enabled",
