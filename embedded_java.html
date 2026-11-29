@@ -39,16 +39,24 @@
         
     }">
     <script type="text/plain" title="Program.java" data-type="java">
+int c;
+c = 5;
+c++;
 
-        int f1(int a, int b){
+int b;
+b = c + 7;
+b = b * 2;
 
-            return a + b;
+int a;
+a = b * 2 + c;
+a--;
+c = 3 + 2 * a;
+c--;
 
-        }
-
-    println(f1(3, f1(4, 5)));
-
-    </script>
+println("a: " + a); 
+println("b: " + b); 
+println("c: " + c);
+</script>
     </div>
 
 
