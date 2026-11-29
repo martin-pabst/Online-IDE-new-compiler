@@ -246,7 +246,9 @@ export type SendUpdatesRequest = {
     owner_id: number,
     userId: number,
     currentWorkspaceId: number,
-    getModifiedWorkspaces: boolean
+    getModifiedWorkspaces: boolean,
+    logout?: boolean,
+    gui_state?: string
 }
 
 export type SendUpdatesResponse = {
