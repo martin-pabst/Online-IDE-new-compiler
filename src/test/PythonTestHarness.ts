@@ -30,6 +30,7 @@ import { PythonLibraryManager } from "../compiler/python/libraries/PythonLibrary
 import type { FromEngine, ProgramError, RunStatus } from "../compiler/python/runtime/PythonProtocol";
 import { getLine, getLineNumber, threeDez } from "../tools/StringTools";
 import { StoreOutputPrintManager } from "./StoreOutputPrintManager";
+import fs from "fs";
 import path from "path";
 
 type TestInfo = {
@@ -50,7 +51,15 @@ function getHost(): Promise<PythonInProcessHost> {
             const indexURL = path.resolve(import.meta.dirname, "../../node_modules/pyodide") + path.sep;
             // packages of the workspace (without packageBaseUrl pyodide would download them from its CDN)
             const packageBaseUrl = path.resolve(import.meta.dirname, "../compiler/python/pyodide-packages") + path.sep;
-            const host = new PythonInProcessHost(() => loadPyodide({ indexURL: indexURL, packageBaseUrl: packageBaseUrl }));
+            // the IDE's spritesheet for spritelibrary.py (in the browser the engine reads it with XMLHttpRequest)
+            const resources = {
+                systemSpritesheet: {
+                    png: path.resolve(import.meta.dirname, "../../assets/graphics/spritesheet.png"),
+                    json: path.resolve(import.meta.dirname, "../../assets/graphics/spritesheet.json.txt")
+                },
+                readBinary: (file: string) => new Uint8Array(fs.readFileSync(file))
+            };
+            const host = new PythonInProcessHost(() => loadPyodide({ indexURL: indexURL, packageBaseUrl: packageBaseUrl }), resources);
             await host.ensureReady();
             PythonHosts.setFactory(() => host);
             return host;

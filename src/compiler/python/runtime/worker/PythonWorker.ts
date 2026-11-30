@@ -16,6 +16,21 @@ let lastRun: Promise<void> = Promise.resolve();
 
 const post = (message: FromEngine, transfer: Transferable[] = []) => self.postMessage(message, transfer);
 
+/**
+ * Python programs read files of the IDE (e.g. its spritesheet) while they run: synchronous requests are allowed in
+ * web workers.
+ */
+function readBinarySynchronously(url: string): Uint8Array {
+    const request = new XMLHttpRequest();
+    request.open("GET", url, false);
+    request.responseType = "arraybuffer";
+    request.send();
+    if (request.status < 200 || request.status >= 300) {
+        throw new Error(`${url}: ${request.status} ${request.statusText}`);
+    }
+    return new Uint8Array(request.response);
+}
+
 async function init(config: EngineConfig): Promise<void> {
     const started = performance.now();
     try {
@@ -23,7 +38,10 @@ async function init(config: EngineConfig): Promise<void> {
             indexURL: config.indexURL,
             packageBaseUrl: config.packageBaseUrl
         });
-        engine = await PythonEngine.create(pyodide, config.buffers, post, config.mode != "basic");
+        engine = await PythonEngine.create(pyodide, config.buffers, post, config.mode != "basic", {
+            systemSpritesheet: config.systemSpritesheet,
+            readBinary: readBinarySynchronously
+        });
         post({
             type: "ready",
             pythonVersion: engine.getPythonVersion(),

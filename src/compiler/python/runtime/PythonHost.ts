@@ -54,4 +54,10 @@ export interface PythonHost {
     readonly failureMessage?: string;
 
     readonly pythonVersion?: string;
+
+    /**
+     * Pixels of the user spritesheet the engine has got (see RunRequest.userSpritesheet), null: none, undefined:
+     * not known (e.g. engine has been started anew).
+     */
+    sentUserSpritesheet?: Uint8Array | null;
 }

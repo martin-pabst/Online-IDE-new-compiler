@@ -1,10 +1,14 @@
 import type { PyodideAPI } from "pyodide";
-import { BlockingMode, CTL_FRAME_PENDING, FromEngine } from "../PythonProtocol";
+import type { EngineResources } from "../PythonEngine";
+import { BlockingMode, CTL_FRAME_PENDING, FromEngine, UserSpritesheet } from "../PythonProtocol";
 import { GlPresenter } from "./GlPresenter";
 import { PygameEventQueue } from "./PygameEventQueue";
 
 /** without acknowledgement of shown frames (modes "jspi" and "basic"): at most ~60 frames per second */
 const MIN_FRAME_INTERVAL_MS = 15;
+
+/** folder in pyodide's file system for the IDE's spritesheet (see spritelibrary.py) */
+const SPRITES_FOLDER = "/home/pyodide/.ide/sprites";
 
 /**
  * pygame support of the python engine (see PythonEngine; main thread side: PygameScreen).
@@ -12,6 +16,9 @@ const MIN_FRAME_INTERVAL_MS = 15;
  * pygame draws into its display surface; ide_pygame.py sends this surface at each pygame.display.flip()/update()
  * to presentRaw/present (javascript module ide_pygame_ctl), which turn it into an ImageBitmap and post it to the
  * main thread. Input events come back through a ring buffer in shared memory (mode "sab") or as messages.
+ *
+ * It also provides the spritesheets for spritelibrary.py: the IDE's spritesheet (read when a program needs it for
+ * the first time) and the one of the workspace (sent with the run request when it has changed).
  */
 export class PygameEngineSupport {
 
@@ -26,9 +33,13 @@ export class PygameEngineSupport {
     #context2d?: OffscreenCanvasRenderingContext2D | null;
     #lastFrameTime: number = 0;
 
+    #systemSpritesheetRead: boolean = false;
+    #userSpritesheet: UserSpritesheet | null = null;
+    #userSpritesheetVersion: number = 0;
+
     constructor(private pyodide: PyodideAPI, private mode: BlockingMode,
         private post: (message: FromEngine, transfer?: Transferable[]) => void,
-        private ctl?: Int32Array, eventBuffer?: SharedArrayBuffer) {
+        private ctl?: Int32Array, eventBuffer?: SharedArrayBuffer, private resources?: EngineResources) {
         if (eventBuffer) this.#queue = new PygameEventQueue(new Int32Array(eventBuffer));
         PygameEngineSupport.#installSdlEnvironment(pyodide);
         pyodide.registerJsModule("ide_pygame_ctl", this.#moduleFunctions());
@@ -95,14 +106,44 @@ export class PygameEngineSupport {
             setMouseVisible: (visible: boolean) => {
                 this.post({ type: "pygameMouseVisible", runId: this.#runId, visible: visible });
             },
-            takeEvents: () => this.#takeEvents()
+            takeEvents: () => this.#takeEvents(),
+            systemSpritesheet: () => this.#systemSpritesheet(),
+            // python gets undefined as None (null would be pyodide.ffi.jsnull)
+            userSpritesheet: () => {
+                const sheet = this.#userSpritesheet;
+                return sheet ? [this.#userSpritesheetVersion, sheet.width, sheet.height, sheet.pixels, sheet.frames] : undefined;
+            }
         };
     }
 
-    startRun(runId: number) {
+    /**
+     * @param userSpritesheet undefined: unchanged
+     */
+    startRun(runId: number, userSpritesheet: UserSpritesheet | null | undefined) {
         this.#runId = runId;
         this.#receivedEvents = [];
         this.#lastFrameTime = 0;
+        if (userSpritesheet !== undefined) {
+            this.#userSpritesheet = userSpritesheet;
+            this.#userSpritesheetVersion++;
+        }
+    }
+
+    /**
+     * Writes the IDE's spritesheet into pyodide's file system (only once).
+     * @returns the folder containing system.png and system.json, undefined if the engine doesn't know the spritesheet
+     */
+    #systemSpritesheet(): string | undefined {
+        const resources = this.resources;
+        if (!resources?.systemSpritesheet) return undefined;
+        if (!this.#systemSpritesheetRead) {
+            const FS = this.pyodide.FS;
+            FS.mkdirTree(SPRITES_FOLDER);
+            FS.writeFile(`${SPRITES_FOLDER}/system.json`, resources.readBinary(resources.systemSpritesheet.json));
+            FS.writeFile(`${SPRITES_FOLDER}/system.png`, resources.readBinary(resources.systemSpritesheet.png));
+            this.#systemSpritesheetRead = true;
+        }
+        return SPRITES_FOLDER;
     }
 
     /**

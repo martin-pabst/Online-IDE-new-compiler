@@ -173,6 +173,27 @@ export interface RunRequest {
     libraryModules: Record<string, string[]>;
     pauseAtStart: boolean;
     control: ControlState;
+    /**
+     * Sprite libraries of the workspace (user spritesheet, see spritelibrary.py). undefined: unchanged since the
+     * engine's previous run, null: none.
+     */
+    userSpritesheet?: UserSpritesheet | null;
+}
+
+export interface UserSpritesheet {
+    width: number;
+    height: number;
+    /** RGBA, 4 bytes per pixel */
+    pixels: Uint8Array;
+    /** frames of the spritesheet ("library#index" -> frame) as json, see PixiSpritesheetData.frames */
+    frames: string;
+}
+
+/** URLs of the IDE's spritesheet (the same as for java's SpriteLibrary, see spritelibrary.py) */
+export interface SystemSpritesheetUrls {
+    png: string;
+    /** PixiSpritesheetData as json */
+    json: string;
 }
 
 export interface EngineConfig {
@@ -180,6 +201,7 @@ export interface EngineConfig {
     packageBaseUrl: string;
     mode: BlockingMode;
     buffers?: SharedBuffers;
+    systemSpritesheet?: SystemSpritesheetUrls;
 }
 
 /** Messages main thread -> engine */

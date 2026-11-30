@@ -29,7 +29,6 @@ export class PythonLibraryManager implements LibraryManager {
     static getLibraryModules(): Record<string, string[]> {
         const modules: Record<string, string[]> = {};
         for (const lib of PythonLibraries) {
-            if (lib.kind != "pyodide") continue;
             for (const moduleName of lib.importNames) modules[moduleName] = lib.packages.slice();
         }
         return modules;

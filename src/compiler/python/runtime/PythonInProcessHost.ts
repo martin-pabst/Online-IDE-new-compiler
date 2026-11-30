@@ -1,6 +1,6 @@
 import type { PyodideAPI } from "pyodide";
 import type { HostStatus, PythonHost } from "./PythonHost";
-import { PythonEngine } from "./PythonEngine";
+import { EngineResources, PythonEngine } from "./PythonEngine";
 import type { FromEngine, ToEngine } from "./PythonProtocol";
 
 /**
@@ -18,10 +18,11 @@ export class PythonInProcessHost implements PythonHost {
     readonly runsSynchronously = true;
     pythonVersion?: string;
     failureMessage?: string;
+    sentUserSpritesheet?: Uint8Array | null;
 
     get status() { return this.#status; }
 
-    constructor(private loadPyodide: () => Promise<PyodideAPI>) {
+    constructor(private loadPyodide: () => Promise<PyodideAPI>, private resources?: EngineResources) {
     }
 
     ensureReady(): Promise<void> {
@@ -29,7 +30,7 @@ export class PythonInProcessHost implements PythonHost {
             this.#status = "loading";
             this.#readyPromise = (async () => {
                 const pyodide = await this.loadPyodide();
-                this.engine = await PythonEngine.create(pyodide, undefined, (message) => this.#dispatch(message), false);
+                this.engine = await PythonEngine.create(pyodide, undefined, (message) => this.#dispatch(message), false, this.resources);
                 this.pythonVersion = this.engine.getPythonVersion();
                 this.#status = "ready";
             })();

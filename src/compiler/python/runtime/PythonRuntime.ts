@@ -14,7 +14,7 @@ import {
     BreakpointInfo, breakpointIndex, ControlState, CTL_CMD, CTL_CMD_READY, CTL_FRAME_PENDING, CTL_PACED, CTL_PAUSE_REQUEST,
     CTL_PERMITS, CTL_POS_FILE, CTL_POS_LINE, CTL_REQUEST_LENGTH, CTL_STDIN_LENGTH, CTL_STDIN_STATE, CTL_VERSION, CTL_WAKE,
     DebugCommand, DebugRequest, DebugResponse, FromEngine, MAX_FILES, MAX_LINES, PauseSnapshot, ProgramError, RunStatus,
-    SIGATTENTION, SIGINT, STDIN_EOF, STDIN_READY
+    SIGATTENTION, SIGINT, STDIN_EOF, STDIN_READY, UserSpritesheet
 } from "./PythonProtocol";
 import { PygameEventQueue } from "./pygame/PygameEventQueue";
 import { PygameScreen } from "./pygame/PygameScreen";
@@ -337,9 +337,25 @@ export class PythonRuntime implements ExternalRuntime {
                 entry: this.entry,
                 libraryModules: this.libraryModules,
                 pauseAtStart: this.#pauseAtStart,
-                control: control
+                control: control,
+                userSpritesheet: this.#userSpritesheetForRun()
             }
         });
+    }
+
+    /**
+     * The sprite libraries of the workspace (the same GraphicsManager holds for java's Sprite class). They are only
+     * sent if the engine hasn't got them yet.
+     * @returns undefined: engine has got them already
+     */
+    #userSpritesheetForRun(): UserSpritesheet | null | undefined {
+        const graphicsManager = this.interpreter.graphicsManager;
+        const data = graphicsManager?.pixiSpritesheetData;
+        const pixels = data && graphicsManager.pngImageData ? graphicsManager.pngImageData : null;
+        if (pixels === this.host.sentUserSpritesheet) return undefined;
+        this.host.sentUserSpritesheet = pixels;
+        if (!pixels) return null;
+        return { width: data.meta.size.w, height: data.meta.size.h, pixels: pixels, frames: JSON.stringify(data.frames) };
     }
 
     // ----------------- control state --------------------------------------------------

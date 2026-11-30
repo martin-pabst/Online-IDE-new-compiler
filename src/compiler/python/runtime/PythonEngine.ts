@@ -2,7 +2,7 @@ import type { PyodideAPI } from "pyodide";
 import {
     BlockingMode, CTL_CMD, CTL_CMD_READY, CTL_CONSUMED, CTL_PACED, CTL_PAUSE_REQUEST, CTL_PERMITS, CTL_POS_FILE,
     CTL_POS_LINE, CTL_REQUEST_LENGTH, CTL_STDIN_LENGTH, CTL_STDIN_STATE, CTL_VERSION, CTL_WAKE, ControlState, DebugCommand,
-    DebugRequest, FromEngine, MAX_FILES, MAX_LINES, ProgramError, ProjectFile, RunRequest, RunStatus, SharedBuffers, STDIN_EOF, STDIN_IDLE, STDIN_READY,
+    DebugRequest, FromEngine, MAX_FILES, MAX_LINES, ProgramError, ProjectFile, RunRequest, RunStatus, SharedBuffers, STDIN_EOF, STDIN_IDLE, STDIN_READY, SystemSpritesheetUrls,
     STDIN_WAITING, ToEngine
 } from "./PythonProtocol";
 
@@ -13,6 +13,7 @@ import ideInspectPy from "./scripts/ide_inspect.py?raw";
 import ideRunnerPy from "./scripts/ide_runner.py?raw";
 import idePlotPy from "./scripts/ide_plot.py?raw";
 import idePygamePy from "./scripts/ide_pygame.py?raw";
+import spritelibraryPy from "./scripts/spritelibrary.py?raw";
 import { PygameEngineSupport } from "./pygame/PygameEngineSupport";
 
 const IDE_MODULES = "/home/pyodide/.ide";
@@ -24,6 +25,17 @@ const STOP = "__ide_stop__";
 type PendingKind = "command" | "input" | "permit" | "yield" | "sleep";
 
 type RunResult = { status: RunStatus, error: ProgramError | null, statementCount: number | null };
+
+/**
+ * Files the engine reads while a program runs. They are read synchronously, because python can't wait for
+ * promises in every blocking mode.
+ */
+export interface EngineResources {
+    /** the IDE's spritesheet (see spritelibrary.py) */
+    systemSpritesheet?: SystemSpritesheetUrls;
+    /** web worker: synchronous XMLHttpRequest, tests: file system */
+    readBinary(url: string): Uint8Array;
+}
 
 /**
  * Runs python programs with pyodide. Lives inside the python web worker (see PythonWorker.ts); tests use it
@@ -79,7 +91,8 @@ export class PythonEngine {
      * python code can wait for promises (run_sync), e.g. while a library is loaded (see ide_imports.py)
      */
     private constructor(private pyodide: PyodideAPI, public readonly mode: BlockingMode, private canSuspend: boolean,
-        private post: (message: FromEngine, transfer?: Transferable[]) => void, buffers?: SharedBuffers) {
+        private post: (message: FromEngine, transfer?: Transferable[]) => void, buffers?: SharedBuffers,
+        resources?: EngineResources) {
         if (buffers) {
             this.#ctl = new Int32Array(buffers.control);
             this.#stdinBytes = new Uint8Array(buffers.stdin);
@@ -89,18 +102,19 @@ export class PythonEngine {
         }
         this.#setupStreams();
         this.#registerIdeModule();
-        this.#pygame = new PygameEngineSupport(pyodide, mode, post, this.#ctl, buffers?.pygameEvents);
+        this.#pygame = new PygameEngineSupport(pyodide, mode, post, this.#ctl, buffers?.pygameEvents, resources);
         this.#installHelperModules();
     }
 
     /**
-     * @param requestedMode "sab" if buffers are given, otherwise "jspi" is used if available
+     * Blocking mode: "sab" if buffers are given, otherwise "jspi" if available and allowed, otherwise "basic".
      */
     static async create(pyodide: PyodideAPI, buffers: SharedBuffers | undefined,
-        post: (message: FromEngine, transfer?: Transferable[]) => void, allowJspi: boolean = true): Promise<PythonEngine> {
+        post: (message: FromEngine, transfer?: Transferable[]) => void, allowJspi: boolean = true,
+        resources?: EngineResources): Promise<PythonEngine> {
         const jspi = allowJspi && await PythonEngine.#jspiAvailable(pyodide);
         const mode: BlockingMode = buffers ? "sab" : jspi ? "jspi" : "basic";
-        return new PythonEngine(pyodide, mode, jspi, post, buffers);
+        return new PythonEngine(pyodide, mode, jspi, post, buffers, resources);
     }
 
     static async #jspiAvailable(pyodide: PyodideAPI): Promise<boolean> {
@@ -171,7 +185,9 @@ export class PythonEngine {
         FS.mkdirTree(IDE_MODULES);
         FS.mkdirTree(PROJECT);
         for (const [module, source] of [["ide_base", ideBasePy], ["ide_inspect", ideInspectPy], ["ide_debugger", ideDebuggerPy],
-        ["ide_imports", ideImportsPy], ["ide_runner", ideRunnerPy], ["ide_plot", idePlotPy], ["ide_pygame", idePygamePy]]) {
+        ["ide_imports", ideImportsPy], ["ide_runner", ideRunnerPy], ["ide_plot", idePlotPy], ["ide_pygame", idePygamePy],
+        // modules for the programs (see PythonLibraries.ts, kind "ide")
+        ["spritelibrary", spritelibraryPy]]) {
             FS.writeFile(`${IDE_MODULES}/${module}.py`, source);
         }
         this.pyodide.runPython(`import sys\nif "${IDE_MODULES}" not in sys.path:\n    sys.path.insert(0, "${IDE_MODULES}")\nimport ide_runner`);
@@ -581,7 +597,7 @@ export class PythonEngine {
         this.#outputChunks = [];
         this.#outputLength = 0;
         this.#lastFlush = 0;
-        this.#pygame.startRun(request.runId);
+        this.#pygame.startRun(request.runId, request.userSpritesheet);
     }
 
     #requestJson(request: RunRequest): string {

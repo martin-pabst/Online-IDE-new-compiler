@@ -1,3 +1,5 @@
+import { lm } from "../../../tools/language/LanguageManager";
+import { SpriteLibrary } from "../../java/runtime/graphics/SpriteLibrary.js";
 import { PythonLibraries } from "../libraries/PythonLibraries";
 import { PYGAME_LOCALS_CLASSES, PYGAME_LOCALS_INTS, PYGAME_LOCALS_STRINGS, PYGAME_NAMES, PYGAME_SUBMODULES } from "./PygameStubNames";
 
@@ -46,8 +48,45 @@ function getSpecialStubs(): Record<string, string> {
             "\ndef __getattr__(name: str) -> Any: ...\n",
         // from pygame.locals import *
         "pygame/locals": pygameLocals,
-        "pygame/constants": pygameLocals
+        "pygame/constants": pygameLocals,
+        "spritelibrary": getSpritelibraryStub()
     };
+}
+
+/**
+ * Stub of the IDE's module spritelibrary (runtime/scripts/spritelibrary.py). The names of the IDE's sprite
+ * libraries are the ones of java's enum SpriteLibrary; the ones of the workspace are found by __getattr__.
+ */
+function getSpritelibraryStub(): string {
+    const names = Array.from(new Set(SpriteLibrary.filter(entry => entry.index == null || entry.index == 0).map(entry => entry.name)));
+    const libraryDoc = lm({
+        "de": 'Bezeichner der Sprite-Bibliotheken: SpriteLibrary.Plattforms == "Plattforms". Die Sprite-Bibliotheken des Workspace (Sprite-Manager) gibt es hier auch.',
+        "en": 'Identifiers of the sprite libraries: SpriteLibrary.Plattforms == "Plattforms". The sprite libraries of the workspace (sprite manager) are here as well.'
+    });
+    const loadDoc = lm({
+        "de": "Liefert das Bild mit der Nummer index aus einer Sprite-Bibliothek als pygame.Surface (mit Transparenz), z. B. " +
+            "spritelibrary.load(SpriteLibrary.Plattforms, 10). Es ist dasselbe Bild wie bei new Sprite(x, y, SpriteLibrary.Plattforms, 10) " +
+            "in Java. Jeder Aufruf liefert eine neue Surface.",
+        "en": "Returns image number index of a sprite library as pygame.Surface (with transparency), e.g. " +
+            "spritelibrary.load(SpriteLibrary.Plattforms, 10). It's the same image as new Sprite(x, y, SpriteLibrary.Plattforms, 10) " +
+            "in java. Each call returns a new surface."
+    });
+    return `from typing import Iterator
+from pygame import Surface
+
+class _SpriteLibraries:
+    """${libraryDoc}"""
+${names.map(name => `    ${name}: str\n`).join("")}
+    def __getattr__(self, name: str) -> str: ...
+    def __iter__(self) -> Iterator[str]: ...
+
+SpriteLibrary: _SpriteLibraries
+"""${libraryDoc}"""
+
+def load(library: str, index: int) -> Surface:
+    """${loadDoc}"""
+    ...
+`;
 }
 
 export function getPythonLibraryStubFiles(): Record<string, string> {

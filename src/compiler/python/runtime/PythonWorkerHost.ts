@@ -10,6 +10,9 @@ import pyodideAsmMjsUrl from "pyodide/pyodide.asm.mjs?url";
 import "pyodide/pyodide.asm.wasm?url";
 import "pyodide/python_stdlib.zip?url";
 import "pyodide/pyodide-lock.json?url";
+// the IDE's spritesheet (see spritelibrary.py), the same files as for java's SpriteLibrary
+import spritesheetPngUrl from '/assets/graphics/spritesheet.png';
+import spritesheetJsonUrl from '/assets/graphics/spritesheet.json.txt';
 
 /**
  * Python packages (numpy, matplotlib, ...) aren't part of the pyodide npm package. They lie in ../pyodide-packages
@@ -37,6 +40,7 @@ export class PythonWorkerHost implements PythonHost {
     #buffers?: SharedBuffers;
     failureMessage?: string;
     pythonVersion?: string;
+    sentUserSpritesheet?: Uint8Array | null;
 
     readonly runsSynchronously = false;
 
@@ -56,6 +60,7 @@ export class PythonWorkerHost implements PythonHost {
                 return;
             }
             this.#worker = worker;
+            this.sentUserSpritesheet = undefined;
 
             // SharedArrayBuffer (and Atomics.wait in the worker) are only available on cross-origin isolated pages
             let useSharedBuffers = typeof SharedArrayBuffer !== "undefined" && globalThis.crossOriginIsolated === true;
@@ -106,7 +111,11 @@ export class PythonWorkerHost implements PythonHost {
                 indexURL: indexURL,
                 packageBaseUrl: pyodidePackageUrls.length > 0 ? folderOf(pyodidePackageUrls[0]) : indexURL,
                 mode: useSharedBuffers ? "sab" : "jspi",
-                buffers: this.#buffers
+                buffers: this.#buffers,
+                systemSpritesheet: {
+                    png: new URL(spritesheetPngUrl, document.baseURI).href,
+                    json: new URL(spritesheetJsonUrl, document.baseURI).href
+                }
             };
             worker.postMessage({ type: "init", config: config } satisfies ToEngine);
         });

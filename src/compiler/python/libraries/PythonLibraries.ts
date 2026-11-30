@@ -6,11 +6,13 @@ import { lm } from "../../../tools/language/LanguageManager";
  *
  * kind "pyodide": package of the pyodide distribution. The wheels lie in ../pyodide-packages: after changing the
  * packages below run node src/development/DownloadPyodidePackages.js.
+ * kind "ide": python module of the IDE (in ../runtime/scripts, installed by PythonEngine), packages: the pyodide
+ * packages it needs.
  * Planned: libraries written in typescript (registered as javascript modules in the python engine).
  */
 export type PythonLibrary = {
     id: string,
-    kind: "pyodide",
+    kind: "pyodide" | "ide",
     /** name shown to the user */
     identifier: string,
     description: () => string,
@@ -57,5 +59,12 @@ export const PythonLibraries: PythonLibrary[] = [
         // pygame-ce ("community edition") is the pygame fork pyodide provides; it's imported as pygame
         id: "pygame", kind: "pyodide", identifier: "pygame", packages: ["pygame-ce"], importNames: ["pygame"],
         description: () => lm({ "de": "2D-Spiele und Grafik (Ausgabe im Grafikbereich)", "en": "2D games and graphics (shown in the graphics area)" })
+    },
+    {
+        id: "spritelibrary", kind: "ide", identifier: "spritelibrary", packages: ["pygame-ce"], importNames: ["spritelibrary"],
+        description: () => lm({
+            "de": "Bilder der Sprite-Bibliotheken für pygame: spritelibrary.load(SpriteLibrary.Plattforms, 10)",
+            "en": "Images of the sprite libraries for pygame: spritelibrary.load(SpriteLibrary.Plattforms, 10)"
+        })
     },
 ];
