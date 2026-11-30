@@ -29,7 +29,9 @@ const ANALYSIS_SETTINGS = {
         // libraries are provided as stubs only (see PythonLibraryStubs)
         reportMissingModuleSource: "none",
         // a script in a school IDE often uses names like "input" or "list" as variable names
-        reportShadowedImports: "none"
+        reportShadowedImports: "none",
+        // "from pygame.locals import *" is the way pygame's documentation recommends
+        reportWildcardImportFromLibrary: "none"
     }
 };
 

@@ -46,6 +46,12 @@ def flush_output() -> None:
     ide_ctl.flush()
 
 
+def sleep(seconds: float) -> None:
+    """Waits without blocking the stop button (replaces time.sleep, used by pygame's clock in ide_pygame.py)."""
+    flush_output()
+    block(ide_ctl.sleep(max(0.0, float(seconds)) * 1000))
+
+
 def is_user_file(filename: str) -> bool:
     return filename.startswith(PROJECT + "/")
 

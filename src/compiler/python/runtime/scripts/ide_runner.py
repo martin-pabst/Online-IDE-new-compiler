@@ -5,6 +5,7 @@ files: lines inside pyodide only confuse students.
 """
 import ast
 import builtins
+import importlib
 import json
 import os
 import shutil
@@ -15,7 +16,7 @@ import traceback
 import ide_ctl
 import ide_debugger
 import ide_imports
-from ide_base import PROJECT, block, flush_output, is_user_file, relative
+from ide_base import PROJECT, block, flush_output, is_user_file, relative, sleep
 
 # pygame shouldn't print an advertisement when it's imported.
 os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
@@ -39,12 +40,6 @@ def clear_project() -> None:
             os.remove(path)
 
 
-def _sleep(seconds: float) -> None:
-    """Replaces time.sleep: waits without blocking the stop button."""
-    flush_output()
-    block(ide_ctl.sleep(max(0.0, float(seconds)) * 1000))
-
-
 def _input(prompt="") -> str:
     """Replaces input(): the IDE shows an input field in its output area."""
     prompt = str(prompt)
@@ -57,8 +52,26 @@ def _input(prompt="") -> str:
     return str(line)
 
 
-time.sleep = _sleep
+time.sleep = sleep
 builtins.input = _input
+
+# pygame is adapted to the IDE right after it has been imported for the first time (ide_pygame replaces some of its
+# functions). It stays imported for later runs. numpy is only needed for pygame.surfarray (see
+# ide_pygame._enable_numpy_modules).
+ide_imports.add_post_import_hook("pygame", lambda module: importlib.import_module("ide_pygame"), ("numpy",))
+
+
+def _libraries(function_name: str) -> None:
+    """Lets library adapters prepare (begin_run) and clean up (end_run) each run. They are only called if the
+    library has been imported (in this or an earlier run)."""
+    for name in ("ide_pygame",):
+        adapter = sys.modules.get(name)
+        if adapter is None:
+            continue
+        try:
+            getattr(adapter, function_name)()
+        except Exception as error:  # an adapter must not spoil the run's result
+            print(f"{name}.{function_name}: {error!r}", file=sys.stderr)
 
 
 def _forget_user_modules() -> None:
@@ -125,11 +138,19 @@ def run(request_json: str):
     if PROJECT not in sys.path:
         sys.path.insert(0, PROJECT)
 
+    _libraries("begin_run")
+    try:
+        return _run(path, file_paths, file_index, aliases, bool(request["pauseAtStart"]))
+    finally:
+        _libraries("end_run")
+
+
+def _run(path: str, file_paths: list, file_index: dict, aliases: dict, pause_at_start: bool):
     namespace = {"__name__": "__main__", "__file__": path, "__builtins__": builtins}
     try:
         try:
             code, last_expression = _compile(path)
-            ide_debugger.start(file_paths, bool(request["pauseAtStart"]))
+            ide_debugger.start(file_paths, pause_at_start)
             try:
                 exec(code, namespace)
                 if last_expression is not None:

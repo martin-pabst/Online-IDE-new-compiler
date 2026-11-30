@@ -10,10 +10,14 @@
 
 The libraries the IDE provides are given by the main thread (top level module name -> pyodide packages, see
 PythonLibraries.ts).
+
+Post import hooks (add_post_import_hook) adapt a library to the IDE right after it has been imported, e.g. pygame
+(see ide_pygame.py).
 """
 import ast
 import importlib
 import importlib.machinery
+import importlib.util
 import json
 import sys
 
@@ -58,10 +62,11 @@ class LibraryFinder:
     def __init__(self):
         self.library_modules: dict = {}     # top level module name -> pyodide packages
         self.attempted: set = set()         # modules this finder tried to load in the current run
+        self.optional: frozenset = frozenset()  # libraries which aren't loaded (see add_post_import_hook)
 
     def find_spec(self, fullname, path=None, target=None):
-        if path is not None or fullname in self.attempted:
-            # submodule (its package is already there) or loading failed before
+        if path is not None or fullname in self.attempted or fullname in self.optional:
+            # submodule (its package is already there), loading failed before or optional import of a library
             return None
         packages = self.library_modules.get(fullname)
         if not packages:
@@ -83,6 +88,68 @@ class LibraryFinder:
 
 _finder = LibraryFinder()
 sys.meta_path.append(_finder)
+
+
+class _HookLoader:
+    """Wraps the loader of a module: calls the hook after the module has been executed."""
+
+    def __init__(self, loader, hook, optional_imports: frozenset):
+        self.loader = loader
+        self.hook = hook
+        self.optional_imports = optional_imports
+
+    def create_module(self, spec):
+        return self.loader.create_module(spec)
+
+    def exec_module(self, module):
+        previous = _finder.optional
+        _finder.optional = previous | self.optional_imports
+        try:
+            self.loader.exec_module(module)
+        finally:
+            _finder.optional = previous
+        self.hook(module)
+
+    def __getattr__(self, name):
+        # get_resource_reader, get_data, is_package, ...
+        return getattr(self.loader, name)
+
+
+class PostImportFinder:
+    """First entry of sys.meta_path: lets the IDE adapt a library right after it has been imported for the first
+    time, whichever way it is imported (see add_post_import_hook)."""
+
+    def __init__(self):
+        self.hooks: dict = {}           # module name -> (function(module), optional imports)
+        self.searching: set = set()
+
+    def find_spec(self, fullname, path=None, target=None):
+        entry = self.hooks.get(fullname)
+        if entry is None or fullname in self.searching:
+            return None
+        # the other finders (including LibraryFinder, which loads the library if necessary) find the module
+        self.searching.add(fullname)
+        try:
+            spec = importlib.util.find_spec(fullname)
+        finally:
+            self.searching.discard(fullname)
+        if spec is None or spec.loader is None:
+            return None
+        spec.loader = _HookLoader(spec.loader, *entry)
+        return spec
+
+
+_post_import_finder = PostImportFinder()
+sys.meta_path.insert(0, _post_import_finder)
+
+
+def add_post_import_hook(module_name: str, hook, optional_imports=()) -> None:
+    """hook(module) is called after the module has been imported for the first time.
+
+    optional_imports: libraries the module imports only if they are there (e.g. pygame imports numpy for
+    pygame.surfarray). While the module is imported, they aren't loaded by LibraryFinder.
+    """
+    _post_import_finder.hooks[module_name] = (hook, frozenset(optional_imports))
 
 
 def prepare(library_modules: dict) -> None:

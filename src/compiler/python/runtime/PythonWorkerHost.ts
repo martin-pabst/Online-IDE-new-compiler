@@ -65,7 +65,8 @@ export class PythonWorkerHost implements PythonHost {
                 stdin: new Uint8Array(this.#buffers.stdin),
                 breakpoints: new Uint8Array(this.#buffers.breakpoints),
                 interrupt: new Int32Array(this.#buffers.interrupt),
-                request: new Uint8Array(this.#buffers.request)
+                request: new Uint8Array(this.#buffers.request),
+                pygameEvents: new Int32Array(this.#buffers.pygameEvents)
             } : undefined;
 
             worker.onmessage = (event: MessageEvent<FromEngine>) => {

@@ -11,11 +11,13 @@ import { PythonMessages } from "../language/PythonMessages";
 import type { PythonModule } from "../PythonModule";
 import type { PythonHost } from "./PythonHost";
 import {
-    BreakpointInfo, breakpointIndex, ControlState, CTL_CMD, CTL_CMD_READY, CTL_PACED, CTL_PAUSE_REQUEST, CTL_PERMITS,
-    CTL_POS_FILE, CTL_POS_LINE, CTL_REQUEST_LENGTH, CTL_STDIN_LENGTH, CTL_STDIN_STATE, CTL_VERSION, CTL_WAKE, DebugCommand,
-    DebugRequest, DebugResponse, FromEngine, MAX_FILES, MAX_LINES, PauseSnapshot, ProgramError, RunStatus, SIGATTENTION,
-    SIGINT, STDIN_EOF, STDIN_READY
+    BreakpointInfo, breakpointIndex, ControlState, CTL_CMD, CTL_CMD_READY, CTL_FRAME_PENDING, CTL_PACED, CTL_PAUSE_REQUEST,
+    CTL_PERMITS, CTL_POS_FILE, CTL_POS_LINE, CTL_REQUEST_LENGTH, CTL_STDIN_LENGTH, CTL_STDIN_STATE, CTL_VERSION, CTL_WAKE,
+    DebugCommand, DebugRequest, DebugResponse, FromEngine, MAX_FILES, MAX_LINES, PauseSnapshot, ProgramError, RunStatus,
+    SIGATTENTION, SIGINT, STDIN_EOF, STDIN_READY
 } from "./PythonProtocol";
+import { PygameEventQueue } from "./pygame/PygameEventQueue";
+import { PygameScreen } from "./pygame/PygameScreen";
 
 /** Omit for each member of a union type */
 type DistributiveOmit<T, K extends PropertyKey> = T extends any ? Omit<T, K> : never;
@@ -80,6 +82,10 @@ export class PythonRuntime implements ExternalRuntime {
     #debugRequests: { request: DebugRequest, resolve: (response: DebugResponse | undefined) => void }[] = [];
     #debugRequestInFlight?: { request: DebugRequest, resolve: (response: DebugResponse | undefined) => void };
     #nextDebugRequestId: number = 1;
+
+    /** display of a pygame program (created when the program opens it) */
+    #pygameScreen?: PygameScreen;
+    #pygameEventQueue?: PygameEventQueue;
 
     /**
      * @param libraryModules libraries the IDE provides: top level module name -> pyodide packages
@@ -312,6 +318,9 @@ export class PythonRuntime implements ExternalRuntime {
         if (this.host.mode == "sab" && shared) {
             shared.ctl.fill(0);
             Atomics.store(shared.interrupt, 0, 0);
+            // the engine is idle: input events of the previous run are discarded
+            shared.pygameEvents.fill(0);
+            this.#pygameEventQueue = new PygameEventQueue(shared.pygameEvents);
             this.#writeSharedControl(control);
         }
 
@@ -465,6 +474,19 @@ export class PythonRuntime implements ExternalRuntime {
             case "image":
                 this.#printImage(message.png);
                 break;
+            case "pygameDisplay":
+                if (this.#pygameScreen) {
+                    this.#pygameScreen.setSize(message.width, message.height);
+                } else {
+                    this.#createPygameScreen(message.width, message.height);
+                }
+                break;
+            case "pygameFrame":
+                this.#showPygameFrame(message.bitmap);
+                break;
+            case "pygameMouseVisible":
+                this.#pygameScreen?.setMouseVisible(message.visible);
+                break;
             case "paused":
                 this.#onPaused(message.snapshot);
                 break;
@@ -614,6 +636,38 @@ export class PythonRuntime implements ExternalRuntime {
         img.style.maxWidth = "100%";
         img.style.display = "block";
         printManager.printHtmlElement(img);
+    }
+
+    // ----------------- pygame ---------------------------------------------------------
+
+    /**
+     * The program opened pygame's display: it's shown in the graphics area (not in tests, which have none)
+     */
+    #createPygameScreen(width: number, height: number): PygameScreen | undefined {
+        if (!this.interpreter.graphicsManager?.graphicsDiv) return undefined;
+        this.#pygameScreen = new PygameScreen(this.interpreter, width, height, (events) => this.#sendPygameEvents(events));
+        return this.#pygameScreen;
+    }
+
+    #showPygameFrame(bitmap: ImageBitmap) {
+        const screen = this.#pygameScreen ?? this.#createPygameScreen(bitmap.width, bitmap.height);
+        if (screen) {
+            screen.showFrame(bitmap);
+        } else {
+            bitmap.close();
+        }
+        // the engine may send the next frame
+        const shared = this.host.shared;
+        if (this.host.mode == "sab" && shared) Atomics.store(shared.ctl, CTL_FRAME_PENDING, 0);
+    }
+
+    #sendPygameEvents(events: number[][]) {
+        if (this.#state == "done") return;
+        if (this.host.mode == "sab" && this.#pygameEventQueue) {
+            for (const event of events) this.#pygameEventQueue.push(event);
+        } else {
+            this.host.send({ type: "pygameEvents", runId: this.runId, events: events.flat() });
+        }
     }
 
     #rangeOf(line: number | null, column: number | null): IRange | undefined {

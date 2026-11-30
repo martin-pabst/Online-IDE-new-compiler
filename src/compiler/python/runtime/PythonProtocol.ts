@@ -11,6 +11,7 @@
  *             messages.
  *  - "basic": neither of them: programs run at full speed, can't be paused and can't read input.
  */
+import { createPygameEventBuffer } from "./pygame/PygameEventQueue";
 
 export type BlockingMode = "sab" | "jspi" | "basic";
 
@@ -39,6 +40,7 @@ export const CTL_STDIN_STATE = 9;   // see STDIN_...
 export const CTL_STDIN_LENGTH = 10;
 export const CTL_CONSUMED = 11;     // number of permits consumed so far
 export const CTL_REQUEST_LENGTH = 12; // length of the DebugRequest (json, utf-8) in the request buffer
+export const CTL_FRAME_PENDING = 13; // 1: the main thread hasn't shown the last pygame frame yet (see PygameScreen)
 export const CTL_SIZE = 16;
 
 export const STDIN_IDLE = 0, STDIN_WAITING = 1, STDIN_READY = 2, STDIN_EOF = 3;
@@ -56,6 +58,8 @@ export interface SharedBuffers {
     interrupt: SharedArrayBuffer;
     /** DebugRequest of the debugger view */
     request: SharedArrayBuffer;
+    /** keyboard and mouse input for pygame (ring buffer, see PygameEventQueue) */
+    pygameEvents: SharedArrayBuffer;
 }
 
 export function createSharedBuffers(): SharedBuffers {
@@ -65,6 +69,7 @@ export function createSharedBuffers(): SharedBuffers {
         breakpoints: new SharedArrayBuffer(MAX_FILES * MAX_LINES),
         interrupt: new SharedArrayBuffer(4),
         request: new SharedArrayBuffer(64 * 1024),
+        pygameEvents: createPygameEventBuffer(),
     };
 }
 
@@ -187,6 +192,8 @@ export type ToEngine =
     | { type: "command", runId: number, command: DebugCommand }
     | { type: "input", runId: number, text: string | undefined }
     | { type: "debugRequest", runId: number, request: DebugRequest }
+    /** keyboard and mouse input for pygame: PygameInputEvents, flattened (see PygameEventQueue) */
+    | { type: "pygameEvents", runId: number, events: number[] }
     | { type: "stop", runId: number };
 
 /** Messages engine -> main thread */
@@ -204,6 +211,12 @@ export type FromEngine =
     | { type: "started", runId: number }
     | { type: "input", runId: number, prompt: string }
     | { type: "image", runId: number, png: Uint8Array }
+    /** pygame: the program opened the display (pygame.display.set_mode) */
+    | { type: "pygameDisplay", runId: number, width: number, height: number }
+    /** pygame: content of the display (pygame.display.flip/update) */
+    | { type: "pygameFrame", runId: number, bitmap: ImageBitmap }
+    /** pygame: pygame.mouse.set_visible */
+    | { type: "pygameMouseVisible", runId: number, visible: boolean }
     | { type: "paused", runId: number, snapshot: PauseSnapshot }
     | { type: "debugResponse", runId: number, response: DebugResponse }
     /** mode "jspi": engine waits for permits (paced mode) at given position */

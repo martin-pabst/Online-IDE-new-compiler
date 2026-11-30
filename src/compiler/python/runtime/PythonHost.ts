@@ -6,6 +6,8 @@ export type SharedViews = {
     breakpoints: Uint8Array;
     interrupt: Int32Array;
     request: Uint8Array;
+    /** input events for pygame (see PygameEventQueue) */
+    pygameEvents: Int32Array;
 }
 
 export type HostStatus = "notStarted" | "loading" | "ready" | "failed";

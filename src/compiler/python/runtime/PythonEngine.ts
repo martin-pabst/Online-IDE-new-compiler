@@ -12,6 +12,8 @@ import ideImportsPy from "./scripts/ide_imports.py?raw";
 import ideInspectPy from "./scripts/ide_inspect.py?raw";
 import ideRunnerPy from "./scripts/ide_runner.py?raw";
 import idePlotPy from "./scripts/ide_plot.py?raw";
+import idePygamePy from "./scripts/ide_pygame.py?raw";
+import { PygameEngineSupport } from "./pygame/PygameEngineSupport";
 
 const IDE_MODULES = "/home/pyodide/.ide";
 const PROJECT = "/home/pyodide/project";
@@ -41,6 +43,10 @@ export class PythonEngine {
     #breakpoints?: Uint8Array;
     #requestBytes?: Uint8Array;
     #lastVersion: number = -1;
+    // how many milliseconds Atomics.wait wakes up too late on average (see #sleep)
+    #oversleep: number = 0;
+
+    #pygame: PygameEngineSupport;
 
     // modes "jspi" and "basic":
     #control: ControlState = { paced: false, pauseRequested: false, breakpoints: [] };
@@ -83,6 +89,7 @@ export class PythonEngine {
         }
         this.#setupStreams();
         this.#registerIdeModule();
+        this.#pygame = new PygameEngineSupport(pyodide, mode, post, this.#ctl, buffers?.pygameEvents);
         this.#installHelperModules();
     }
 
@@ -164,7 +171,7 @@ export class PythonEngine {
         FS.mkdirTree(IDE_MODULES);
         FS.mkdirTree(PROJECT);
         for (const [module, source] of [["ide_base", ideBasePy], ["ide_inspect", ideInspectPy], ["ide_debugger", ideDebuggerPy],
-        ["ide_imports", ideImportsPy], ["ide_runner", ideRunnerPy], ["ide_plot", idePlotPy]]) {
+        ["ide_imports", ideImportsPy], ["ide_runner", ideRunnerPy], ["ide_plot", idePlotPy], ["ide_pygame", idePygamePy]]) {
             FS.writeFile(`${IDE_MODULES}/${module}.py`, source);
         }
         this.pyodide.runPython(`import sys\nif "${IDE_MODULES}" not in sys.path:\n    sys.path.insert(0, "${IDE_MODULES}")\nimport ide_runner`);
@@ -207,10 +214,21 @@ export class PythonEngine {
         const deadline = performance.now() + ms;
         switch (this.mode) {
             case "sab": {
+                // Atomics.wait may wake up late (with a coarse system timer up to ~15 ms, so pygame's
+                // clock.tick(60) would give only ~32 frames per second): it waits for the time left minus the
+                // average lateness, the rest is busy waiting. Rare outliers (measured: median 0.5 ms, max 15 ms)
+                // hardly change the average, so busy waiting stays short.
                 const ctl = this.#ctl!;
                 let left: number;
                 while ((left = deadline - performance.now()) > 0 && Atomics.load(ctl, CTL_WAKE) == 0) {
-                    Atomics.wait(ctl, CTL_WAKE, 0, Math.min(left, 100));
+                    const coarse = Math.min(left - this.#oversleep - 1, 100);
+                    if (coarse > 0) {
+                        const start = performance.now();
+                        if (Atomics.wait(ctl, CTL_WAKE, 0, coarse) == "timed-out") {
+                            const late = Math.max(0, performance.now() - start - coarse);
+                            this.#oversleep = Math.min(this.#oversleep * 0.9 + late * 0.1, 20);
+                        }
+                    }
                     this.pyodide.checkInterrupt();
                 }
                 return undefined;
@@ -455,6 +473,9 @@ export class PythonEngine {
                     this.#resolvePending("command", DebugCommand.Request);
                 }
                 break;
+            case "pygameEvents":
+                this.#pygame.receiveEvents(message.runId, message.events);
+                break;
             case "input":
                 if (message.runId == this.#runId) this.#resolvePending("input", message.text);
                 break;
@@ -560,6 +581,7 @@ export class PythonEngine {
         this.#outputChunks = [];
         this.#outputLength = 0;
         this.#lastFlush = 0;
+        this.#pygame.startRun(request.runId);
     }
 
     #requestJson(request: RunRequest): string {

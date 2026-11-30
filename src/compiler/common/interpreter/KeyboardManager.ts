@@ -3,8 +3,9 @@ import { SchedulerState } from "./SchedulerState";
 
 
 export type KeyPressedListener = (key: string) => void;
-export type KeyUpListener = (key: string) => void;
-export type KeyDownListener = (key: string, isShift: boolean, isCtrl: boolean, isAlt: boolean) => void;
+/** event: the browser's event (e.g. for KeyboardEvent.code and KeyboardEvent.repeat) */
+export type KeyUpListener = (key: string, event?: KeyboardEvent) => void;
+export type KeyDownListener = (key: string, isShift: boolean, isCtrl: boolean, isAlt: boolean, event?: KeyboardEvent) => void;
 
 export interface InternalKeyboardListener {
     onKeyDown(key: string, isShift: boolean, isCtrl: boolean, isAlt: boolean): void;
@@ -49,8 +50,8 @@ export class KeyboardManager {
             that.pressedKeysLowerCase.set(key.toLowerCase(), true);
             that.pressedKeys.set(key, true);
 
-            for (let kpc of that.keyDownCallbacks) {
-                kpc(key, e.shiftKey, e.ctrlKey, e.altKey);
+            for (let kpc of that.keyDownCallbacks.slice()) {
+                kpc(key, e.shiftKey, e.ctrlKey, e.altKey, <KeyboardEvent>e.originalEvent);
             }
 
             // prevent <html>-Element from scrolling in embedded mode
@@ -75,8 +76,8 @@ export class KeyboardManager {
             that.pressedKeysLowerCase.set(key.toLowerCase(), false);
             that.pressedKeys.set(key, false);
 
-            for (let kpc of that.keyUpCallbacks) {
-                kpc(key);
+            for (let kpc of that.keyUpCallbacks.slice()) {
+                kpc(key, <KeyboardEvent>e.originalEvent);
             }
 
             // in ActionManager.init there is a
@@ -163,15 +164,21 @@ export class KeyboardManager {
     }
 
     removeKeyPressedListener(listener: KeyPressedListener) {
-        this.keyPressedCallbacks.splice(this.keyPressedCallbacks.indexOf(listener), 1);
+        KeyboardManager.#remove(this.keyPressedCallbacks, listener);
     }
 
     removeKeyUpListener(listener: KeyUpListener) {
-        this.keyUpCallbacks.splice(this.keyUpCallbacks.indexOf(listener), 1);
+        KeyboardManager.#remove(this.keyUpCallbacks, listener);
     }
 
     removeKeyDownListener(listener: KeyDownListener) {
-        this.keyDownCallbacks.splice(this.keyDownCallbacks.indexOf(listener), 1);
+        KeyboardManager.#remove(this.keyDownCallbacks, listener);
+    }
+
+    // listeners may have been removed already by unsubscribeAllListeners
+    static #remove<T>(list: T[], listener: T) {
+        let index = list.indexOf(listener);
+        if (index >= 0) list.splice(index, 1);
     }
 
 }

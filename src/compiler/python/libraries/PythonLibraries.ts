@@ -53,4 +53,9 @@ export const PythonLibraries: PythonLibrary[] = [
         id: "scikit-learn", kind: "pyodide", identifier: "scikit-learn", packages: ["scikit-learn"], importNames: ["sklearn"],
         description: () => lm({ "de": "Maschinelles Lernen", "en": "Machine learning" })
     },
+    {
+        // pygame-ce ("community edition") is the pygame fork pyodide provides; it's imported as pygame
+        id: "pygame", kind: "pyodide", identifier: "pygame", packages: ["pygame-ce"], importNames: ["pygame"],
+        description: () => lm({ "de": "2D-Spiele und Grafik (Ausgabe im Grafikbereich)", "en": "2D games and graphics (shown in the graphics area)" })
+    },
 ];

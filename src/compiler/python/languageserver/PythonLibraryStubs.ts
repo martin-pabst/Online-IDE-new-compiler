@@ -1,4 +1,5 @@
 import { PythonLibraries } from "../libraries/PythonLibraries";
+import { PYGAME_LOCALS_CLASSES, PYGAME_LOCALS_INTS, PYGAME_LOCALS_STRINGS, PYGAME_NAMES, PYGAME_SUBMODULES } from "./PygameStubNames";
 
 /**
  * The language server has no python environment, so it doesn't know libraries like numpy which are loaded at
@@ -20,6 +21,7 @@ const SUBMODULES: Record<string, string[]> = {
     "PIL": ["Image", "ImageDraw", "ImageFilter", "ImageFont", "ImageOps", "ImageEnhance", "ImageColor"],
     "sklearn": ["linear_model", "model_selection", "datasets", "tree", "neighbors", "cluster", "metrics", "preprocessing",
         "ensemble", "svm", "naive_bayes", "neural_network", "decomposition", "pipeline"],
+    "pygame": ["locals", ...PYGAME_SUBMODULES],
 };
 
 /** libraries that have real stubs in typeshed */
@@ -30,15 +32,33 @@ const STUB_SOURCE = `from typing import Any
 def __getattr__(name: str) -> Any: ...
 `;
 
+/**
+ * Stubs which declare names explicitly, so that star imports define them (module -> stub source)
+ */
+function getSpecialStubs(): Record<string, string> {
+    const declare = (names: string, type: string) => names.split(" ").filter(n => n).map(n => `${n}: ${type}\n`).join("");
+    const pygameLocals = "from typing import Any\n\n" + declare(PYGAME_LOCALS_INTS, "int") +
+        declare(PYGAME_LOCALS_STRINGS, "str") + declare(PYGAME_LOCALS_CLASSES, "Any") +
+        "\ndef __getattr__(name: str) -> Any: ...\n";
+    return {
+        // from pygame import *: constants, classes and functions of pygame
+        "pygame": "from typing import Any\nfrom pygame.locals import *\n\n" + declare(PYGAME_NAMES, "Any") +
+            "\ndef __getattr__(name: str) -> Any: ...\n",
+        // from pygame.locals import *
+        "pygame/locals": pygameLocals,
+        "pygame/constants": pygameLocals
+    };
+}
+
 export function getPythonLibraryStubFiles(): Record<string, string> {
     const files: Record<string, string> = {};
+    const specialStubs = getSpecialStubs();
     for (const library of PythonLibraries) {
         for (const moduleName of library.importNames) {
             if (HAS_TYPESHED_STUBS.includes(moduleName)) continue;
-            const base = `/typeshed-fallback/stubs/online-ide-${library.id}/${moduleName}`;
-            files[`${base}/__init__.pyi`] = STUB_SOURCE;
-            for (const submodule of SUBMODULES[moduleName] ?? []) {
-                files[`${base}/${submodule}/__init__.pyi`] = STUB_SOURCE;
+            const base = `/typeshed-fallback/stubs/online-ide-${library.id}`;
+            for (const module of [moduleName, ...(SUBMODULES[moduleName] ?? []).map(s => `${moduleName}/${s}`)]) {
+                files[`${base}/${module}/__init__.pyi`] = specialStubs[module] ?? STUB_SOURCE;
             }
         }
     }
