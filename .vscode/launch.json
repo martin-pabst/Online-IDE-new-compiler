@@ -42,6 +42,13 @@
         {
             "type": "chrome",
             "request": "launch",
+            "name": "Debug Emb. Python",
+            "url": "http://localhost:3000/embedded_python.html",
+            "webRoot": "${workspaceFolder}"
+        },
+        {
+            "type": "chrome",
+            "request": "launch",
             "name": "Debug Treeviewtest Chrome",
             "url": "http://localhost:3000/treeviewTest.html",
             "webRoot": "${workspaceFolder}"

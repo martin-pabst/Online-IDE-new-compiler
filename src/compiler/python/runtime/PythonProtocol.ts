@@ -100,7 +100,9 @@ export type DebugRequest =
     /** elements/attributes of an expandable value */
     | { id: number, kind: "children", ref: number }
     /** watch expression */
-    | { id: number, kind: "evaluate", expression: string, frame: number };
+    | { id: number, kind: "evaluate", expression: string, frame: number }
+    /** the user changed a value: the value of expression replaces the value at place edit (DebugVariable.edit) */
+    | { id: number, kind: "set", edit: number, expression: string, frame: number };
 
 export interface DebugVariable {
     name: string;
@@ -109,6 +111,11 @@ export interface DebugVariable {
     type: string;
     /** > 0: value has children (request "children"); valid while the program stays paused */
     ref: number;
+    /**
+     * > 0: the value can be replaced (request "set"): it is in a variable, list element, dict value or attribute,
+     * and value shows it completely. Valid while the program stays paused.
+     */
+    edit?: number;
     /** placeholder for further children which aren't sent */
     more?: number;
 }
@@ -119,6 +126,7 @@ export interface DebugResponse {
     variables?: DebugVariable[];
     /** request "frame" for a function: global variables */
     globals?: DebugVariable[] | null;
+    /** request "set": no error means that the value has been replaced */
     error?: string;
 }
 

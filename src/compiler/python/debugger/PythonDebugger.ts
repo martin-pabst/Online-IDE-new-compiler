@@ -1,3 +1,4 @@
+import { DOM } from "../../../tools/DOM";
 import { Treeview } from "../../../tools/components/treeview/Treeview";
 import { TreeviewNode } from "../../../tools/components/treeview/TreeviewNode";
 import { Debugger } from "../../common/debugger/Debugger";
@@ -32,7 +33,8 @@ function escapeHtml(text: string): string {
 /**
  * Debugger view of python programs, shown while a program runs. When it's paused, the view shows
  * - variables of the selected stack frame (in functions also the global variables), values of lists, dicts,
- *   sets and objects can be expanded,
+ *   sets and objects can be expanded. Values of variables, list elements, dict entries and attributes can be
+ *   changed (if they are shown completely),
  * - watch expressions, evaluated in the selected stack frame,
  * - files of the workspace (only in the online IDE: the embedded IDE shows its own file list),
  * - the call stack: clicking an entry selects its frame.
@@ -219,6 +221,7 @@ export class PythonDebugger extends Debugger {
             const node = this.#addNode(treeview, value.ref > 0, this.#caption(value, path, identifierClass), entry, parent);
             if (value.type) node.setTooltip(value.type);
             if (value.ref > 0) this.#makeExpandable(node, entry, value.ref);
+            if (value.edit) this.#makeEditable(node, value.edit);
         });
     }
 
@@ -252,7 +255,8 @@ export class PythonDebugger extends Debugger {
         const previous = this.#previousValues.get(path);
         this.#currentValues.set(path, value.value);
         const valueClass = "jo_debugger_value" + (previous !== undefined && previous != value.value ? " jo_debugger_pulse" : "");
-        const valueHtml = `<span class="${valueClass}">${escapeHtml(value.value)}</span>`;
+        // jo_valueSpan: the text the user edits (see #makeEditable)
+        const valueHtml = `<span class="${valueClass}"><span class="jo_valueSpan">${escapeHtml(value.value)}</span></span>`;
         if (!value.name) return valueHtml;
 
         if (!identifierClass) {
@@ -260,6 +264,85 @@ export class PythonDebugger extends Debugger {
             identifierClass = /^[\[\d'"(\-{]/.test(value.name) ? "jo_debugger_index" : "jo_debugger_fieldIdentifier";
         }
         return `<span class="${identifierClass}">${escapeHtml(value.name)}</span> = ${valueHtml}`;
+    }
+
+    // ----------------- changing values ------------------------------------------------
+
+    /**
+     * Makes the value of node editable as in the java debugger view (DebuggerSymbolEntry.setCaption): a click on
+     * the node starts editing, Enter or leaving the value ends it, Escape cancels it. The text is a python
+     * expression, evaluated in the selected stack frame; its value replaces the value shown.
+     * @param edit place of the value (see ide_inspect.py), valid only during the current generation
+     */
+    #makeEditable(node: ValueNode, edit: number) {
+        const valueSpan = node.captionDiv.querySelector<HTMLSpanElement>(".jo_valueSpan");
+        if (!valueSpan) return;
+        valueSpan.classList.add("jo_valueSpanEditable");
+        const generation = this.#generation;
+        const shownText = valueSpan.textContent ?? "";
+        let editing = false;
+        let requestPending = false;
+        let errorSpan: HTMLSpanElement | undefined;
+
+        const setValue = async (text: string) => {
+            requestPending = true;
+            const response = await this.#runtime?.requestDebugInfo({ kind: "set", edit: edit, expression: text, frame: this.#frame });
+            requestPending = false;
+            if (generation != this.#generation) return;
+            if (response && !response.error) {
+                // other values may have changed as well (the list containing the value, variables referencing the
+                // same object, watch expressions): show all values again, changed ones are highlighted
+                this.#previousValues = new Map(this.#currentValues);
+                this.#refresh();
+                return;
+            }
+            valueSpan.textContent = shownText;
+            if (response?.error) {
+                errorSpan = DOM.makeSpan(node.captionDiv, "jo_debugger_error");
+                errorSpan.textContent = " " + response.error;
+            }
+        };
+
+        const endEditing = (commit: boolean) => {
+            if (!editing) return;
+            editing = false;
+            valueSpan.contentEditable = "false";
+            valueSpan.blur();
+            // contenteditable turns spaces at the end and consecutive spaces into non-breaking spaces (matched by \s)
+            const text = (valueSpan.textContent ?? "").replace(/\s/g, " ");
+            // edit is only valid during the generation the node belongs to
+            if (!commit || text == shownText || generation != this.#generation) {
+                valueSpan.textContent = shownText;
+                return;
+            }
+            setValue(text);
+        };
+
+        node.onClickHandler = () => {
+            if (editing || requestPending || generation != this.#generation) return;
+            editing = true;
+            errorSpan?.remove();
+            errorSpan = undefined;
+            valueSpan.contentEditable = "true";
+            valueSpan.focus();
+            // select the whole value, so that typing replaces it
+            setTimeout(() => {
+                const selection = window.getSelection();
+                if (!selection || document.activeElement != valueSpan) return;
+                const range = document.createRange();
+                range.selectNodeContents(valueSpan);
+                selection.removeAllRanges();
+                selection.addRange(range);
+            }, 1);
+        };
+
+        valueSpan.addEventListener("blur", () => endEditing(true));
+        valueSpan.addEventListener("keydown", (event) => {
+            if (event.key == "Enter" || event.key == "Escape") {
+                event.preventDefault();
+                endEditing(event.key == "Enter");
+            }
+        });
     }
 
     #rememberExpandedNodes(treeview: Treeview<ValueEntry, ValueEntry>) {
