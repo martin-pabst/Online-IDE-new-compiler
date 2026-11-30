@@ -54,14 +54,20 @@ export class DebuggerSymbolEntry {
     render(value: any, changeValueFunction?: (newValue) => void) {
 
         if (value == null) {
-            this.setCaption(" = ", "null", "jo_debugger_value");
+            // a String variable/field/array element with value null may get a new value in the debugger, too.
+            // Type String (class) holds String objects (local variables), type string (primitive) holds
+            // js strings (fields, array elements).
+            let typeIdentifier = this.type?.identifier;
+            let setChangedValue = changeValueFunction && (typeIdentifier == "String" || typeIdentifier == "string") ?
+                this.getStringChangeFunction(changeValueFunction, typeIdentifier == "String") : undefined;
+            this.setCaption(" = ", "null", "jo_debugger_value", true, false, setChangedValue);
             this.removeChildren();
         } else if (Array.isArray(value)) {
             this.renderArray(value, DebuggerSymbolEntry.quickArrayOutputMaxLength);
+        } else if (value instanceof StringClass) {
+            // instanceof instead of comparing constructor.name: class names are mangled in production builds
+            this.renderStringClass(value, changeValueFunction);
         } else if (typeof value == "object") {
-            if(value.constructor.name == 'StringClass'){
-                this.renderStringClass(value, changeValueFunction);
-            }
             this.renderObject(<RuntimeObject>value);
         } else {
             this.renderPrimitiveValue(value, changeValueFunction);
@@ -80,8 +86,13 @@ export class DebuggerSymbolEntry {
         this.children = [];
     }
 
+    /**
+     * @param setChangedValue if given, the value gets editable. It is called with the text the user entered and
+     * returns the text to display for the new value, or undefined if the text is no valid value (then the old
+     * value is displayed again and the variable keeps it).
+     */
     setCaption(delimiter: string, value: string, valuecss: string, pulseIfValueChanged: boolean = true, valueIsClean: boolean = false,
-        setChangedValue?: (newValue: string) => void
+        setChangedValue?: (newValue: string) => string | undefined
     ) {
 
         if (!valueIsClean) {
@@ -121,7 +132,13 @@ export class DebuggerSymbolEntry {
                     jQuery(this).attr('contentEditable', "false");
                     let newValue = jQuery(this).text();
                     if(oldValue != newValue){
-                        setChangedValue(newValue)
+                        let displayedValue = setChangedValue(newValue);
+                        if(typeof displayedValue == "undefined"){
+                            jQuery(this).text(oldValue);    // invalid input
+                        } else {
+                            jQuery(this).text(displayedValue);
+                            oldValue = displayedValue;
+                        }
                     }
                 };
     
@@ -170,47 +187,95 @@ export class DebuggerSymbolEntry {
     }
 
     renderStringClass(value: StringClass, changeValueFunction?: (newValue) => void){
-        let s: string = value == null ? "null" : `"${value.value}"`;
-        this.setCaption(" = ", s, "jo_debugger_value", true, false, (newValue: string) => {
-            if(newValue == "null"){
-                if(changeValueFunction) changeValueFunction(null);
-                return;
-            } else if(changeValueFunction) {
-                newValue = "" + newValue;
-                if(newValue.startsWith('"')) newValue = newValue.substring(1);
-                if(newValue.endsWith('"')) newValue = newValue.substring(0, newValue.length - 1);
-                if(value == null){
-                    value = new StringClass(newValue);
-                } else {
-                    value.value = newValue;
-                }
-                changeValueFunction(value);
+        let setChangedValue = changeValueFunction ? this.getStringChangeFunction(changeValueFunction, true) : undefined;
+        this.setCaption(" = ", `"${value.value}"`, "jo_debugger_value", true, false, setChangedValue);
+        this.removeChildren();
+    }
+
+    /**
+     * Change function for strings: null sets the value to null, any other text (optionally enclosed
+     * in quotes, so "null" gives the string null) to a new String object (asStringObject == true)
+     * or to a js string.
+     */
+    getStringChangeFunction(changeValueFunction: (newValue) => void, asStringObject: boolean): (text: string) => string {
+        return (text: string) => {
+            let newValue: StringClass | string | null = null;
+            if (text != "null") {
+                if (text.startsWith('"')) text = text.substring(1);
+                if (text.endsWith('"')) text = text.substring(0, text.length - 1);
+                // Strings are immutable and the old object may be referenced elsewhere (other variables,
+                // collections, ...), so replace it instead of changing it:
+                newValue = asStringObject ? new StringClass(text) : text;
             }
-        });
+            changeValueFunction(newValue);
+            // render again right away, as only non-null values are shown in quotes:
+            setTimeout(() => this.render(newValue, changeValueFunction));
+            return text;
+        }
     }
 
     renderPrimitiveValue(value: any, changeValueFunction?: (newValue) => void) {
-        if (typeof value == "string") {
-            this.setCaption(" = ", `"${value}"`, "jo_debugger_value", true, false, (newValue: string) => {
-                if (changeValueFunction) {
-                    changeValueFunction(newValue);
-                }
-            });
-        } else {
-            this.setCaption(" = ", "" + value, "jo_debugger_value", true, false, (newValue: string) => {
-                if (changeValueFunction) {
-                    if (typeof value == 'boolean') {
-                        changeValueFunction(newValue == 'true');
-                    } else if (typeof value == 'number') {
-                        try {
-                            let numbervalue = Number.parseFloat(newValue);
-                            changeValueFunction(numbervalue);
-                        } catch (ex) { }
-                    }
-                }
-            });
+        let setChangedValue: ((text: string) => string | undefined) | undefined;
+        if (changeValueFunction) {
+            if (typeof value == "string" && this.type?.identifier != "char") {
+                setChangedValue = this.getStringChangeFunction(changeValueFunction, false);
+            } else {
+                setChangedValue = (newValue: string) => {
+                    let parsed = this.parsePrimitiveValue(newValue, value);
+                    if (!parsed) return undefined;
+                    changeValueFunction(parsed.value);
+                    return "" + parsed.value;
+                };
+            }
         }
+
+        let caption = typeof value == "string" ? `"${value}"` : "" + value;
+        this.setCaption(" = ", caption, "jo_debugger_value", true, false, setChangedValue);
         this.removeChildren();
+    }
+
+    static integerRanges: { [typeIdentifier: string]: [number, number] } = {
+        "byte": [-128, 127],
+        "short": [-32768, 32767],
+        "int": [-2147483648, 2147483647],
+        "long": [Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]  // long values are js numbers
+    }
+
+    /**
+     * Converts the text the user entered in the debugger into a value of the same type as currentValue,
+     * respecting the declared type (int, char, float, ...) of the variable/field/array element.
+     * Returns undefined if the text is no valid value of this type.
+     */
+    parsePrimitiveValue(text: string, currentValue: any): { value: any } | undefined {
+        let typeIdentifier = this.type?.identifier;
+
+        switch (typeof currentValue) {
+            case "boolean":
+                text = text.trim();
+                if (text == "true") return { value: true };
+                if (text == "false") return { value: false };
+                return undefined;
+            case "number":
+                text = text.trim();
+                let range = DebuggerSymbolEntry.integerRanges[typeIdentifier];
+                if (range) {
+                    if (typeIdentifier == "long") text = text.replace(/[lL]$/, "");
+                    if (!/^[+-]?\d+$/.test(text)) return undefined;
+                    let n = Number(text);
+                    if (n < range[0] || n > range[1]) return undefined;
+                    return { value: n == 0 ? 0 : n };    // no -0 in integer variables
+                }
+                text = text.replace(/[fFdD]$/, "");
+                if (text == "") return undefined;   // Number("") is 0
+                let d = Number(text);
+                if (!Number.isFinite(d)) return undefined;
+                return { value: typeIdentifier == "float" ? Math.fround(d) : d };
+            case "string":
+                // char (strings are handled by getStringChangeFunction): a string of length 1; accept a, 'a' and "a"
+                if (text.length == 3 && (text[0] == "'" || text[0] == '"') && text[2] == text[0]) text = text[1];
+                return text.length == 1 ? { value: text } : undefined;
+        }
+        return undefined;
     }
 
 

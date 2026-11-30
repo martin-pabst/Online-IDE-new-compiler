@@ -337,6 +337,11 @@ export class TreeviewNode<E, K> {
                         if (this.treeview.nodeClickedCallback) this.treeview.nodeClickedCallback(this._externalObject!);
                     }
 
+                } else {
+                    // Treeviews without selection (e.g. the debugger's variables view, which makes
+                    // values editable on click) need to be notified about clicks, too.
+                    if (this._onClickHandler) this._onClickHandler(this._externalObject!);
+                    if (this.treeview.nodeClickedCallback) this.treeview.nodeClickedCallback(this._externalObject!);
                 }
 
             }
