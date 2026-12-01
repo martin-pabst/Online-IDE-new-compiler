@@ -99,6 +99,14 @@ export class Treeview<E, K> extends AccordionElement {
      */
     private lastClickedNode?: TreeviewNode<E, K>;
 
+    /**
+     * True after the user clicked the caption line: addNewNode then creates new nodes at the top of the root folder.
+     * Selection and focus are kept (e.g. the focused node of the file treeview is the file shown in the editor),
+     * but not shown, so that the user doesn't expect new nodes next to the selected node.
+     * See setNewNodesIntoRootFolder.
+     */
+    private newNodesIntoRootFolder: boolean = false;
+
     private dragDropDestinations: Treeview<any, any>[] = [];
     private dragDropSources: DragAndDropSource[] = [];
 
@@ -325,6 +333,18 @@ export class Treeview<E, K> extends AccordionElement {
             }, TreeviewMessages.collapseAll())
         }
 
+        // Clicking the caption line hides the selection, and the next new node is created at the top of the
+        // root folder (see setNewNodesIntoRootFolder). Otherwise there would be no way to create new nodes
+        // in the root folder if it only contains folders.
+        // Listens to pointerup because the caption's buttons and its expand/collapse component stop
+        // propagation of pointerup (but not of click).
+        if (this.config.withSelection && this.config.withFolders && (this.config.buttonAddElements || this.config.buttonAddFolders)) {
+            this.captionLineDiv.addEventListener("pointerup", (ev) => {
+                if (ev.button == 2) return;
+                this.setNewNodesIntoRootFolder(true);
+            });
+        }
+
     }
 
     buttonAddElementsClicked(x: number, y: number) {
@@ -421,9 +441,12 @@ export class Treeview<E, K> extends AccordionElement {
     /**
      * Node relative to which addNewNode inserts new nodes: the node clicked last if it is still selected,
      * otherwise the first selected node. Nodes that have been removed from this treeview are ignored.
-     * Returns undefined if there is no such node.
+     * Returns undefined if there is no such node or if the user clicked the caption line
+     * (see setNewNodesIntoRootFolder).
      */
     getReferenceNodeForNewNodes(): TreeviewNode<E, K> | undefined {
+        if (this.newNodesIntoRootFolder) return undefined;
+
         let isInTreeview = (node: TreeviewNode<E, K> | undefined) =>
             node != null && !node.isRootNode() && this.nodes.indexOf(node) >= 0;
 
@@ -436,6 +459,21 @@ export class Treeview<E, K> extends AccordionElement {
 
     setLastClickedNode(node: TreeviewNode<E, K>) {
         this.lastClickedNode = node;
+        this.setNewNodesIntoRootFolder(false);
+    }
+
+    /**
+     * true: the selection is kept but not shown (css class jo_treeview_selection_hidden), and new nodes are created
+     * at the top of the root folder. Set when the user clicks the caption line; reset as soon as the user clicks
+     * or drags a node or a node gets selected programmatically (e.g. a new node after it has been created).
+     */
+    setNewNodesIntoRootFolder(value: boolean) {
+        this.newNodesIntoRootFolder = value;
+        this._outerDiv.classList.toggle('jo_treeview_selection_hidden', value);
+    }
+
+    isSelectionHidden(): boolean {
+        return this.newNodesIntoRootFolder;
     }
 
     /**
@@ -564,6 +602,7 @@ export class Treeview<E, K> extends AccordionElement {
         node.setFocus(true);
         this.lastSelectedElement = node;
         this.lastClickedNode = node;
+        this.setNewNodesIntoRootFolder(false);
         node.expand();
         if (this.scrollToSelectedElementEnabled()) {
             node.scrollIntoView();
