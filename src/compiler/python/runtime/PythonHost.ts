@@ -8,6 +8,8 @@ export type SharedViews = {
     request: Uint8Array;
     /** input events for pygame (see PygameEventQueue) */
     pygameEvents: Int32Array;
+    /** gamepads and microphone for the library system (see SYS_... in PythonProtocol) */
+    system: Int32Array;
 }
 
 export type HostStatus = "notStarted" | "loading" | "ready" | "failed";

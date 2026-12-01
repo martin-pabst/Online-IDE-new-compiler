@@ -75,4 +75,12 @@ export const PythonLibraries: PythonLibrary[] = [
             "en": "The Online-IDE's 2D graphics library (World, Circle, Rectangle, Sprite, Turtle, Group, Button, ...): from graphics2d import *"
         })
     },
+    {
+        // python module ../runtime/scripts/system.py (see SystemEngineSupport, SystemLibrarySupport)
+        id: "system", kind: "ide", identifier: "system", packages: [], importNames: ["system"],
+        description: () => lm({
+            "de": "Die Klassen SystemTools (Ausgabe löschen, Geschwindigkeit, Pause, ...), Files (Dateien des Workspace lesen und schreiben), Gamepad und Sound wie in Java: from system import *",
+            "en": "The classes SystemTools (clear output, speed, pause, ...), Files (read and write files of the workspace), Gamepad and Sound as in java: from system import *"
+        })
+    },
 ];

@@ -41,6 +41,7 @@ export const CTL_STDIN_LENGTH = 10;
 export const CTL_CONSUMED = 11;     // number of permits consumed so far
 export const CTL_REQUEST_LENGTH = 12; // length of the DebugRequest (json, utf-8) in the request buffer
 export const CTL_FRAME_PENDING = 13; // 1: the main thread hasn't shown the last pygame frame yet (see PygameScreen)
+export const CTL_SPEED = 14;        // speed in lines per second, -1: maximum speed (SystemTools.get_speed)
 export const CTL_SIZE = 16;
 
 export const STDIN_IDLE = 0, STDIN_WAITING = 1, STDIN_READY = 2, STDIN_EOF = 3;
@@ -60,7 +61,23 @@ export interface SharedBuffers {
     request: SharedArrayBuffer;
     /** keyboard and mouse input for pygame (ring buffer, see PygameEventQueue) */
     pygameEvents: SharedArrayBuffer;
+    /** gamepads and microphone volume for the library system (see SYS_...) */
+    system: SharedArrayBuffer;
 }
+
+/*
+ * Library system (see runtime/scripts/system.py): layout of the shared buffer "system" (Int32Array indices) in mode
+ * "sab". The main thread writes the state of the gamepads and the microphone volume, the engine reads it whenever the
+ * program asks.
+ */
+export const SYS_VOLUME = 0;                // microphone volume * 1000000, -1000000: not available (yet)
+export const SYS_GAMEPADS = 1;              // MAX_GAMEPADS gamepads with GAMEPAD_FIELDS numbers each:
+export const MAX_GAMEPADS = 4, MAX_GAMEPAD_BUTTONS = 32, MAX_GAMEPAD_AXES = 8;
+export const GAMEPAD_CONNECTED = 0;         //   1: connected
+export const GAMEPAD_BUTTONS = 1;           //   bit i: button i is pressed
+export const GAMEPAD_AXES = 2;              //   MAX_GAMEPAD_AXES values * 1000000
+export const GAMEPAD_FIELDS = 2 + MAX_GAMEPAD_AXES;
+export const SYS_SIZE = SYS_GAMEPADS + MAX_GAMEPADS * GAMEPAD_FIELDS;
 
 export function createSharedBuffers(): SharedBuffers {
     return {
@@ -70,7 +87,19 @@ export function createSharedBuffers(): SharedBuffers {
         interrupt: new SharedArrayBuffer(4),
         request: new SharedArrayBuffer(64 * 1024),
         pygameEvents: createPygameEventBuffer(),
+        system: new SharedArrayBuffer(4 * SYS_SIZE),
     };
+}
+
+/**
+ * State of the gamepads and the microphone for the library system (modes "jspi" and "basic"; mode "sab" uses the
+ * shared buffer "system")
+ */
+export interface SystemState {
+    /** microphone volume, -1: not available (yet) */
+    volume: number;
+    /** index: gamepad index, null: not connected */
+    gamepads: ({ buttons: boolean[], axes: number[] } | null)[];
 }
 
 /** Breakpoint as sent to the engine */
@@ -84,6 +113,8 @@ export interface ControlState {
     paced: boolean;
     pauseRequested: boolean;
     breakpoints: BreakpointInfo[];
+    /** speed in lines per second, -1: maximum speed (SystemTools.get_speed) */
+    speed: number;
 }
 
 export interface StackEntry { function: string, file: number, line: number }
@@ -178,6 +209,8 @@ export interface RunRequest {
      * engine's previous run, null: none.
      */
     userSpritesheet?: UserSpritesheet | null;
+    /** gamepads and microphone when the program starts (library system, modes "jspi" and "basic") */
+    systemState?: SystemState;
 }
 
 export interface UserSpritesheet {
@@ -219,6 +252,8 @@ export interface EngineConfig {
     systemSpritesheet?: SystemSpritesheetUrls;
     /** font files for graphics2d: "sans", "sans-bold", "sans-italic", "sans-bold-italic", "mono", ... -> url */
     fonts?: Record<string, string>;
+    /** names of the sounds of the library system (Sound.play_sound, see SoundTools) */
+    sounds?: string[];
 }
 
 /** Messages main thread -> engine */
@@ -233,6 +268,8 @@ export type ToEngine =
     | { type: "debugRequest", runId: number, request: DebugRequest }
     /** keyboard and mouse input for pygame: PygameInputEvents, flattened (see PygameEventQueue) */
     | { type: "pygameEvents", runId: number, events: number[] }
+    /** library system: gamepads and microphone changed */
+    | { type: "systemState", runId: number, state: SystemState }
     | { type: "stop", runId: number };
 
 /** Messages engine -> main thread */
@@ -264,6 +301,19 @@ export type FromEngine =
     | { type: "clipboard", runId: number, text: string }
     /** graphics2d: the browser downloads a file (Bitmap.download_as_png_file) */
     | { type: "download", runId: number, filename: string, data: Uint8Array }
+    /** library system: SystemTools.clear_screen */
+    | { type: "clearScreen", runId: number }
+    /** library system: SystemTools.set_speed (negative: maximum speed) */
+    | { type: "setSpeed", runId: number, stepsPerSecond: number }
+    /** library system: Sound.play_sound */
+    | { type: "playSound", runId: number, sound: string }
+    /** library system: Files.write/append changed a file of the workspace (file: index into RunRequest.files) */
+    | { type: "writeFile", runId: number, file: number, text: string, append: boolean }
+    /**
+     * library system: the program uses gamepads or the microphone for the first time, so the main thread starts
+     * sending their state
+     */
+    | { type: "systemInput", runId: number, input: "gamepads" | "volume" }
     | { type: "paused", runId: number, snapshot: PauseSnapshot }
     | { type: "debugResponse", runId: number, response: DebugResponse }
     /** mode "jspi": engine waits for permits (paced mode) at given position */

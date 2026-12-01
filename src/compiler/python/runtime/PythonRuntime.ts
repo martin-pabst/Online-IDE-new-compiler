@@ -12,12 +12,13 @@ import type { PythonModule } from "../PythonModule";
 import type { PythonHost } from "./PythonHost";
 import {
     BreakpointInfo, breakpointIndex, ControlState, CTL_CMD, CTL_CMD_READY, CTL_FRAME_PENDING, CTL_PACED, CTL_PAUSE_REQUEST,
-    CTL_PERMITS, CTL_POS_FILE, CTL_POS_LINE, CTL_REQUEST_LENGTH, CTL_STDIN_LENGTH, CTL_STDIN_STATE, CTL_VERSION, CTL_WAKE,
+    CTL_PERMITS, CTL_POS_FILE, CTL_POS_LINE, CTL_REQUEST_LENGTH, CTL_SPEED, CTL_STDIN_LENGTH, CTL_STDIN_STATE, CTL_VERSION, CTL_WAKE,
     DebugCommand, DebugRequest, DebugResponse, FromEngine, MAX_FILES, MAX_LINES, PauseSnapshot, ProgramError, RunStatus,
     SIGATTENTION, SIGINT, STDIN_EOF, STDIN_READY, UserSpritesheet
 } from "./PythonProtocol";
 import { PygameEventQueue } from "./pygame/PygameEventQueue";
 import { PygameScreen } from "./pygame/PygameScreen";
+import { SystemLibrarySupport } from "./system/SystemLibrarySupport";
 
 /** Omit for each member of a union type */
 type DistributiveOmit<T, K extends PropertyKey> = T extends any ? Omit<T, K> : never;
@@ -62,6 +63,8 @@ export class PythonRuntime implements ExternalRuntime {
     #position?: { file: number, line: number };
     #commandPending: boolean = false;
     #paced: boolean = false;
+    /** speed the engine knows (see #currentSpeed) */
+    #speed: number = -1;
     #permitsSent: number = 0;
     #permitsConsumed: number = 0;
     #permitsToSend: number = 0;
@@ -86,6 +89,9 @@ export class PythonRuntime implements ExternalRuntime {
     /** display of a pygame program (created when the program opens it) */
     #pygameScreen?: PygameScreen;
     #pygameEventQueue?: PygameEventQueue;
+
+    /** library system (SystemTools, Files, Gamepad, Sound), created when the run request is sent */
+    #system?: SystemLibrarySupport;
 
     /**
      * @param libraryModules libraries the IDE provides: top level module name -> pyodide packages
@@ -303,6 +309,7 @@ export class PythonRuntime implements ExternalRuntime {
 
     #sendRun() {
         this.#paced = this.#shouldBePaced();
+        this.#speed = this.#currentSpeed();
 
         if (this.host.mode == "basic" && (this.#pauseAtStart || this.#pauseRequestedBeforeStart)) {
             this.#showBasicModeHint();
@@ -311,7 +318,8 @@ export class PythonRuntime implements ExternalRuntime {
         const control: ControlState = {
             paced: this.#paced,
             pauseRequested: this.#pauseRequestedBeforeStart,
-            breakpoints: this.#collectBreakpoints()
+            breakpoints: this.#collectBreakpoints(),
+            speed: this.#speed
         };
 
         const shared = this.host.shared;
@@ -323,6 +331,9 @@ export class PythonRuntime implements ExternalRuntime {
             this.#pygameEventQueue = new PygameEventQueue(shared.pygameEvents);
             this.#writeSharedControl(control);
         }
+        // mode "sab": writes the state of gamepads and microphone into shared memory, otherwise it's sent with the request
+        this.#system = new SystemLibrarySupport(this.interpreter, this.host, this.runId, this.files);
+        const systemState = this.#system.start();
 
         this.host.setBusy(this.runId);
         this.#state = "running";
@@ -338,7 +349,8 @@ export class PythonRuntime implements ExternalRuntime {
                 libraryModules: this.libraryModules,
                 pauseAtStart: this.#pauseAtStart,
                 control: control,
-                userSpritesheet: this.#userSpritesheetForRun()
+                userSpritesheet: this.#userSpritesheetForRun(),
+                systemState: systemState
             }
         });
     }
@@ -364,12 +376,25 @@ export class PythonRuntime implements ExternalRuntime {
         return this.host.mode != "basic" && typeof this.#thread?.maxStepsPerSecond == "number";
     }
 
+    /**
+     * Speed slider or SystemTools.set_speed: switches paced mode on/off, tells the engine the new speed
+     */
     #updatePacedMode() {
         const paced = this.#shouldBePaced();
-        if (paced != this.#paced) {
+        const speed = this.#currentSpeed();
+        if (paced != this.#paced || speed != this.#speed) {
             this.#paced = paced;
+            this.#speed = speed;
             this.#sendControl(false);
         }
+    }
+
+    /**
+     * speed in lines per second as the program sees it (SystemTools.get_speed), -1: maximum speed
+     */
+    #currentSpeed(): number {
+        const speed = this.interpreter.getStepsPerSecond();
+        return speed < 0 ? -1 : Math.min(Math.round(speed), 2147483647);
     }
 
     #permitCap(): number {
@@ -418,6 +443,7 @@ export class PythonRuntime implements ExternalRuntime {
             if (index >= 0) shared.breakpoints[index] = bp.once ? 2 : 1;
         }
         Atomics.store(shared.ctl, CTL_PACED, control.paced ? 1 : 0);
+        Atomics.store(shared.ctl, CTL_SPEED, control.speed);
         if (control.pauseRequested) Atomics.store(shared.ctl, CTL_PAUSE_REQUEST, 1);
         Atomics.add(shared.ctl, CTL_VERSION, 1);
     }
@@ -427,7 +453,9 @@ export class PythonRuntime implements ExternalRuntime {
      */
     #sendControl(pauseRequested: boolean) {
         if (this.#state != "running" && this.#state != "paused") return;
-        const control: ControlState = { paced: this.#paced, pauseRequested: pauseRequested, breakpoints: this.#collectBreakpoints() };
+        const control: ControlState = {
+            paced: this.#paced, pauseRequested: pauseRequested, breakpoints: this.#collectBreakpoints(), speed: this.#speed
+        };
         switch (this.host.mode) {
             case "sab":
                 this.#writeSharedControl(control);
@@ -468,6 +496,7 @@ export class PythonRuntime implements ExternalRuntime {
 
     #onMessage(message: FromEngine) {
         if (!("runId" in message) || message.runId != this.runId) return;
+        if (this.#system?.handleMessage(message)) return;
         switch (message.type) {
             case "stdout":
                 this.interpreter.printManager.print(message.text, false, undefined);
@@ -622,6 +651,7 @@ export class PythonRuntime implements ExternalRuntime {
         this.#state = "done";
         this.#position = undefined;
         this.#cancelDebugRequests();
+        this.#system?.stop();
         if (this.#stopTimer) clearTimeout(this.#stopTimer);
         this.host.removeListener(this.#listener);
         for (const runFile of this.files) runFile.module?.breakpointListeners.delete(this.#breakpointListener);

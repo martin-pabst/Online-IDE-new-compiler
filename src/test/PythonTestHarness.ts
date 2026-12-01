@@ -29,6 +29,7 @@ import { PythonHosts } from "../compiler/python/runtime/PythonHosts";
 import { PythonLibraryManager } from "../compiler/python/libraries/PythonLibraryManager";
 import { GRAPHICS2D_FONTS, type FromEngine, type ProgramError, type RunStatus } from "../compiler/python/runtime/PythonProtocol";
 import { getLine, getLineNumber, threeDez } from "../tools/StringTools";
+import { SoundTools } from "../tools/SoundTools";
 import { StoreOutputPrintManager } from "./StoreOutputPrintManager";
 import fs from "fs";
 import path from "path";
@@ -60,6 +61,8 @@ function getHost(): Promise<PythonInProcessHost> {
                 // fonts of graphics2d
                 fonts: Object.fromEntries(Object.entries(GRAPHICS2D_FONTS).map(([name, file]) =>
                     [name, path.resolve(import.meta.dirname, "../../assets/fonts", file)])),
+                // sounds of the library system
+                sounds: SoundTools.sounds.map(sound => sound.name),
                 readBinary: (file: string) => new Uint8Array(fs.readFileSync(file))
             };
             const host = new PythonInProcessHost(() => loadPyodide({ indexURL: indexURL, packageBaseUrl: packageBaseUrl }), resources);

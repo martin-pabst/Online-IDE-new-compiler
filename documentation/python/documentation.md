@@ -1170,6 +1170,41 @@ runtime files (`assets/pyodide/`, see `isPyodideAsset`; `no-inline` keeps Vite f
 `assetsInlineLimit` as data URLs). `packageBaseUrl` is the folder of these URLs. The test harness passes the
 folder as `packageBaseUrl` as well (in Node, Pyodide would otherwise download missing packages from its CDN).
 
+### 7.1 The library `system`
+
+`system` (`runtime/scripts/system.py`, kind `"ide"`, no Pyodide packages) gives Python programs the Java classes
+`SystemTools`, `Files`, `Gamepad` and `Sound` with Python names:
+
+```python
+from system import *
+
+SystemTools.set_speed(5)                  # like the speed slider (lines per second, negative: maximum)
+Files.append("log.txt", "done\n")         # changes the file of the workspace
+if Gamepad.is_button_down(0, 1):
+    Sound.play_sound(Sound.short_bell)
+SystemTools.pause(1000)
+```
+
+`SystemTools.getStepCount` and `SystemTools.addKeyListener` of the Java class have been left out: counting all
+lines needs line events (slow), and Python programmers don't use key listeners.
+
+Most of this needs the main thread (output, speed, workspace, audio, gamepads, microphone). The engine
+side `system/SystemEngineSupport.ts` registers the JavaScript module `ide_system_ctl`; the main thread side
+`system/SystemLibrarySupport.ts` is created by `PythonRuntime` for each run:
+
+| Python | how |
+|---|---|
+| `clear_screen`, `play_sound`, `Files.write/append` | messages `clearScreen`, `playSound`, `writeFile` (the main thread calls `printManager.clear()`, `SoundTools.play`, `CompilerFile.setText`); `Files` also writes the file in Pyodide's file system, so the program reads the new content at once |
+| `Files.read` | reads the file in `/home/pyodide/project/` (`ide_base.RUN_FILES` maps the IDE's paths to these paths; as in Java the bare file name is enough) |
+| `set_speed` | message `setSpeed` → `interpreter.setStepsPerSecond`; `ide_debugger.set_speed` switches paced mode on/off at once |
+| `get_speed` | `ControlState.speed` (`CTL_SPEED` in mode "sab"); `PythonRuntime.#updatePacedMode` sends it whenever the speed changes |
+| `Gamepad.*`, `Sound.get_volume` | the state at the program's start comes with the run request (mode "sab": shared buffer `system`). The first call sends `systemInput`, from then on the main thread polls once per animation frame and writes the state into the shared buffer (mode "sab") or sends `systemState` messages when it changes |
+| `start_logging_print_output`, `get_print_log` | the engine keeps the log: all output passes `PythonEngine.#write` |
+
+The sound names (`SoundTools.sounds`) come with `EngineConfig.sounds`; the language server stub
+(`languageserver/SystemStub.ts`) declares them as well, with the documentation of the Java classes (`JRC`).
+Tests: `src/test/python/SystemTest.py`.
+
 ---
 
 ## 8. Build, dev server and deployment

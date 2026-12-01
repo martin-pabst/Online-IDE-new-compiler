@@ -1,6 +1,7 @@
 import type { HostStatus, PythonHost, SharedViews } from "./PythonHost";
 import { BlockingMode, createSharedBuffers, EngineConfig, FromEngine, GRAPHICS2D_FONTS, SharedBuffers, ToEngine } from "./PythonProtocol";
 import { createWorkerCrossOriginSafe } from "../../../tools/WorkerTools";
+import { SoundTools } from "../../../tools/SoundTools";
 
 // vite: the python worker is bundled separately, we only need its url
 import pythonWorkerUrl from "./worker/PythonWorker?worker&url";
@@ -85,7 +86,8 @@ export class PythonWorkerHost implements PythonHost {
                 breakpoints: new Uint8Array(this.#buffers.breakpoints),
                 interrupt: new Int32Array(this.#buffers.interrupt),
                 request: new Uint8Array(this.#buffers.request),
-                pygameEvents: new Int32Array(this.#buffers.pygameEvents)
+                pygameEvents: new Int32Array(this.#buffers.pygameEvents),
+                system: new Int32Array(this.#buffers.system)
             } : undefined;
 
             worker.onmessage = (event: MessageEvent<FromEngine>) => {
@@ -130,7 +132,8 @@ export class PythonWorkerHost implements PythonHost {
                     png: new URL(spritesheetPngUrl, document.baseURI).href,
                     json: new URL(spritesheetJsonUrl, document.baseURI).href
                 },
-                fonts: graphics2dFontUrls()
+                fonts: graphics2dFontUrls(),
+                sounds: SoundTools.sounds.map(sound => sound.name)
             };
             worker.postMessage({ type: "init", config: config } satisfies ToEngine);
         });

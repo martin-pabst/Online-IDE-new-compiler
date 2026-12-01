@@ -13,6 +13,7 @@ import sys
 import time
 import traceback
 
+import ide_base
 import ide_ctl
 import ide_debugger
 import ide_imports
@@ -145,6 +146,7 @@ def run(request_json: str):
     file_index = {path: index for index, path in enumerate(file_paths)}
     aliases = {f"{PROJECT}/{path}": f"{PROJECT}/{alias}" for path, alias in request.get("aliases", {}).items()}
     path = file_paths[request["entry"]]
+    ide_base.RUN_FILES = [(request.get("aliases", {}).get(p, p), p) for p in request["files"]]
 
     _forget_user_modules()
     ide_imports.prepare(request["libraryModules"])

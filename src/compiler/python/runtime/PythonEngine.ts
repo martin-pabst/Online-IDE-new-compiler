@@ -1,7 +1,7 @@
 import type { PyodideAPI } from "pyodide";
 import {
     BlockingMode, CTL_CMD, CTL_CMD_READY, CTL_CONSUMED, CTL_PACED, CTL_PAUSE_REQUEST, CTL_PERMITS, CTL_POS_FILE,
-    CTL_POS_LINE, CTL_REQUEST_LENGTH, CTL_STDIN_LENGTH, CTL_STDIN_STATE, CTL_VERSION, CTL_WAKE, ControlState, DebugCommand,
+    CTL_POS_LINE, CTL_REQUEST_LENGTH, CTL_SPEED, CTL_STDIN_LENGTH, CTL_STDIN_STATE, CTL_VERSION, CTL_WAKE, ControlState, DebugCommand,
     DebugRequest, FromEngine, MAX_FILES, MAX_LINES, ProgramError, ProjectFile, RunRequest, RunStatus, SharedBuffers, STDIN_EOF, STDIN_IDLE, STDIN_READY, SystemSpritesheetUrls,
     STDIN_WAITING, ToEngine
 } from "./PythonProtocol";
@@ -14,7 +14,9 @@ import ideRunnerPy from "./scripts/ide_runner.py?raw";
 import idePlotPy from "./scripts/ide_plot.py?raw";
 import idePygamePy from "./scripts/ide_pygame.py?raw";
 import spritelibraryPy from "./scripts/spritelibrary.py?raw";
+import systemPy from "./scripts/system.py?raw";
 import { PygameEngineSupport } from "./pygame/PygameEngineSupport";
+import { SystemEngineSupport } from "./system/SystemEngineSupport";
 
 /** the package graphics2d (python modules in ./graphics, see PythonLibraries.ts) */
 const graphics2dModules: Record<string, string> = import.meta.glob<string>("./graphics/*.py",
@@ -39,6 +41,8 @@ export interface EngineResources {
     systemSpritesheet?: SystemSpritesheetUrls;
     /** font files for graphics2d: name ("sans", "sans-bold", "mono-italic", ...) -> url (see SystemFontUrls) */
     fonts?: Record<string, string>;
+    /** names of the sounds of the library system (see system.py) */
+    sounds?: string[];
     /** web worker: synchronous XMLHttpRequest, tests: file system */
     readBinary(url: string): Uint8Array;
 }
@@ -65,9 +69,10 @@ export class PythonEngine {
     #oversleep: number = 0;
 
     #pygame: PygameEngineSupport;
+    #system: SystemEngineSupport;
 
     // modes "jspi" and "basic":
-    #control: ControlState = { paced: false, pauseRequested: false, breakpoints: [] };
+    #control: ControlState = { paced: false, pauseRequested: false, breakpoints: [], speed: -1 };
     #controlDirty: boolean = true;
     #permits: number = 0;
     #consumed: number = 0;
@@ -109,6 +114,7 @@ export class PythonEngine {
         this.#setupStreams();
         this.#registerIdeModule();
         this.#pygame = new PygameEngineSupport(pyodide, mode, post, this.#ctl, buffers?.pygameEvents, resources);
+        this.#system = new SystemEngineSupport(pyodide, post, buffers?.system, resources?.sounds);
         this.#installHelperModules();
     }
 
@@ -162,6 +168,8 @@ export class PythonEngine {
 
     #write(stream: "stdout" | "stderr", text: string) {
         if (text.length == 0) return;
+        // SystemTools.get_print_log
+        this.#system?.log(text);
         let last = this.#outputChunks[this.#outputChunks.length - 1];
         if (last && last.stream == stream) {
             last.text += text;
@@ -193,7 +201,7 @@ export class PythonEngine {
         for (const [module, source] of [["ide_base", ideBasePy], ["ide_inspect", ideInspectPy], ["ide_debugger", ideDebuggerPy],
         ["ide_imports", ideImportsPy], ["ide_runner", ideRunnerPy], ["ide_plot", idePlotPy], ["ide_pygame", idePygamePy],
         // modules for the programs (see PythonLibraries.ts, kind "ide")
-        ["spritelibrary", spritelibraryPy]]) {
+        ["spritelibrary", spritelibraryPy], ["system", systemPy]]) {
             FS.writeFile(`${IDE_MODULES}/${module}.py`, source);
         }
         FS.mkdirTree(`${IDE_MODULES}/graphics2d`);
@@ -323,7 +331,8 @@ export class PythonEngine {
             const control: ControlState = {
                 paced: Atomics.load(ctl, CTL_PACED) == 1,
                 pauseRequested: Atomics.exchange(ctl, CTL_PAUSE_REQUEST, 0) == 1,
-                breakpoints: breakpoints
+                breakpoints: breakpoints,
+                speed: Atomics.load(ctl, CTL_SPEED)
             }
             return JSON.stringify(control);
         }
@@ -502,6 +511,9 @@ export class PythonEngine {
             case "pygameEvents":
                 this.#pygame.receiveEvents(message.runId, message.events);
                 break;
+            case "systemState":
+                this.#system.receiveState(message.runId, message.state);
+                break;
             case "input":
                 if (message.runId == this.#runId) this.#resolvePending("input", message.text);
                 break;
@@ -608,6 +620,7 @@ export class PythonEngine {
         this.#outputLength = 0;
         this.#lastFlush = 0;
         this.#pygame.startRun(request.runId, request.userSpritesheet);
+        this.#system.startRun(request.runId, request.systemState);
     }
 
     #requestJson(request: RunRequest): string {

@@ -15,6 +15,10 @@ MODE = str(ide_ctl.mode)
 # value of a promise in mode "jspi" if the program has been stopped meanwhile
 STOP = "__ide_stop__"
 
+# files of the current run: (path in the IDE, path relative to PROJECT), in the order of the run request (the paths
+# differ for python files without suffix, see PythonCompiler.#collectRunFiles)
+RUN_FILES = []
+
 # function(seconds) which replaces waiting in sleep() (graphics2d runs its game loop meanwhile)
 SLEEP_HOOK = None
 # functions called before the program waits (pause, input, paced mode, sleep): graphics2d shows the current state

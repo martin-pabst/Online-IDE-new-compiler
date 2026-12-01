@@ -42,6 +42,7 @@ class _State:
     events_on = False
     count = 0                   # lines of user code executed while line events were on
     counting_complete = True    # False as soon as code ran with line events off
+    speed = -1                  # lines per second, -1: maximum speed (SystemTools.get_speed)
     next_yield = 0.0
 
 
@@ -81,6 +82,7 @@ def _apply_control(control_json) -> None:
         return
     control = json.loads(str(control_json))
     S.paced = bool(control["paced"])
+    S.speed = int(control.get("speed", -1))
     if control["pauseRequested"]:
         S.pause_requested = True
     breakpoints = set()
@@ -233,6 +235,7 @@ def start(file_paths: list, pause_at_start: bool) -> None:
     S.events_on = False
     S.count = 0
     S.counting_complete = True
+    S.speed = -1
     S.next_yield = time.monotonic() + 0.03
     _apply_control(ide_ctl.readControl())
     if MODE == "basic":
@@ -257,3 +260,19 @@ def stop() -> None:
 def statement_count():
     """Number of executed lines if known (i.e. if line events were on during the whole run)."""
     return S.count if S.counting_complete else None
+
+
+def speed() -> int:
+    """SystemTools.get_speed: lines per second, -1: maximum speed"""
+    return S.speed
+
+
+def set_speed(lines_per_second: int) -> None:
+    """SystemTools.set_speed (negative: maximum speed). The IDE gets the new speed by message (and sends it back
+    with the next control state); the program runs at the new speed at once."""
+    S.speed = lines_per_second if lines_per_second >= 0 else -1
+    if MODE == "basic" or not S.active:
+        # programs can't wait for permits in mode "basic"
+        return
+    S.paced = lines_per_second >= 0
+    _configure()

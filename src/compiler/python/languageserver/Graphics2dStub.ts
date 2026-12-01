@@ -10,7 +10,7 @@ import { ColorHelper } from "../../java/lexer/ColorHelper";
  * (setFillColor, centerX) are converted to python names (set_fill_color, center_x).
  */
 
-function escape(text: string): string {
+export function escape(text: string): string {
     text = text.replace(/\\/g, "\\\\").replace(/"""/g, '\\"\\"\\"').trim();
     // a docstring mustn't end with a quote
     return text.endsWith('"') ? text + " " : text;
@@ -23,14 +23,14 @@ function pythonNames(text: string): string {
 }
 
 /** docstring from the java documentation */
-function j(comment: () => string, extra?: { de: string, en: string }): string {
+export function j(comment: () => string, extra?: { de: string, en: string }): string {
     let text = pythonNames(comment());
     if (extra) text += " " + lm(extra);
     return `"""${escape(text)}"""`;
 }
 
 /** docstring for python */
-function t(de: string, en: string): string {
+export function t(de: string, en: string): string {
     return `"""${escape(lm({ "de": de, "en": en }))}"""`;
 }
 
