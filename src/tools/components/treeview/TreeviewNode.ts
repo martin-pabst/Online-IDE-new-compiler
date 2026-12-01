@@ -581,11 +581,16 @@ export class TreeviewNode<E, K> {
     }
 
     /**
-     * Return
-     *  -1 if mouse cursor is above mid-line of caption
-     *  0 if insert-position is between caption and first child
+     * Called for folders (and the root node), which are the drop destinations. Returns
+     *  -1 if the insert position is in the parent folder instead of this folder: mouse cursor is over the upper
+     *     quarter of this folder's caption line (insert above this folder) or over the lower quarter of the caption
+     *     line of a collapsed or empty folder (insert below this folder). The caller then asks the parent folder.
+     *  0 if insert-position is between caption and first child (mouse cursor over the rest of the caption line)
      *  1 if insert-position is between first child and second child
      *  ...
+     * Without the -1 zones, nodes dragged onto a folder's caption line would always land inside the folder,
+     * so it would be impossible to place a node above or below a folder on the same level (e.g. to reorder
+     * folders or to move a workspace back into a root folder that contains only folders).
      * @param _mouseX
      * @param mouseY
      */
@@ -593,10 +598,15 @@ export class TreeviewNode<E, K> {
         let boundingRect = this.nodeWithChildrenDiv.getBoundingClientRect();
         let top = boundingRect.top;
 
-        if (!this.isRootNode()) {
+        if (!this.isRootNode() && this.parent) {
             let nodeLineRect = this.nodeLineDiv.getBoundingClientRect();
-            if (!this.isFolder && mouseY <= nodeLineRect.top + nodeLineRect.height / 2) {
+            let zoneHeight = nodeLineRect.height / 4;
+            if (mouseY < nodeLineRect.top + zoneHeight) {
                 return { index: -1, insertPosY: nodeLineRect.top - top };
+            }
+            let childrenVisible = this.children.length > 0 && this.expandCollapseComponent.state == "expanded";
+            if (!childrenVisible && mouseY > nodeLineRect.bottom - zoneHeight) {
+                return { index: -1, insertPosY: nodeLineRect.bottom - top };
             }
         }
 
@@ -644,6 +654,9 @@ export class TreeviewNode<E, K> {
 
             event.stopPropagation();
             this._treeview.contextMenu?.hide();
+
+            // the user sees which nodes are dragged
+            this.treeview.setNewNodesIntoRootFolder(false);
 
             if (!this.treeview.isSelected(this)) {
                 this.treeview.unselectAllNodes(true);
@@ -813,6 +826,11 @@ export class TreeviewNode<E, K> {
 
     insertNodes(childIndexToDropInto: number, nodesToInsert: TreeviewNode<E, K>[]) {
         if (!this.isFolder) return;
+
+        // childIndexToDropInto refers to this.children before nodesToInsert are removed from their old positions.
+        // Nodes which are moved downwards inside this folder are removed in front of the insert position,
+        // so it moves up by their number.
+        childIndexToDropInto -= nodesToInsert.filter(nti => nti.parent == this && this.children.indexOf(nti) < childIndexToDropInto).length;
 
         nodesToInsert.forEach(nti => {
 

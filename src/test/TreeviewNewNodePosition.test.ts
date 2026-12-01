@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, test } from 'vitest'
 
 import { Treeview } from '../tools/components/treeview/Treeview';
 import { TreeviewNode } from '../tools/components/treeview/TreeviewNode';
@@ -33,6 +33,12 @@ beforeEach(() => {
 
 afterEach(() => {
     container.remove();
+});
+
+// makeEditable (inplace editor of new nodes) dispatches an event 300 ms after opening the editor. Wait for it,
+// otherwise it may fire after jsdom has been torn down ("KeyboardEvent is not defined").
+afterAll(async () => {
+    await new Promise(resolve => setTimeout(resolve, 350));
 });
 
 function makeTreeview(orderBy: "user-defined" | "comparator"): Treeview<Item, number> {
@@ -306,6 +312,167 @@ describe('DOM order of nodes added by addNode', () => {
         addItem(tv, 5, "A", false, 1, 0);
         addItem(tv, 6, "E", false, 1, 0);
         expect(childCaptions(F)).toEqual(["A", "B", "C", "D", "E"]);
+    });
+
+});
+
+/**
+ * Simulates a click on the caption line ("header") of the treeview.
+ */
+function clickCaptionLine(tv: Treeview<Item, number>) {
+    let captionTextDiv: HTMLElement = (<any>tv).captionLineTextDiv;
+    captionTextDiv.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 0 }));
+}
+
+describe('Click on caption line', () => {
+
+    let selectionHidden = (tv: Treeview<Item, number>) => tv.getOuterDiv().classList.contains('jo_treeview_selection_hidden');
+
+    test('Hides the selection (but keeps it), next new node is created at the top of the root folder', async () => {
+        let { tv, F, A } = makeStandardTree("user-defined");
+        click(F);
+        clickCaptionLine(tv);
+        expect(tv.getCurrentlySelectedNodes()).toEqual([F]);
+        expect(F.hasFocus).toBe(true);
+        expect(selectionHidden(tv)).toBe(true);
+        let N = await addNewNode(tv, false, "N");
+        expect(childCaptions(tv.rootNode)).toEqual(["N", "F", "R", "C"]);
+        expect(childCaptions(F)).toEqual(["A", "B"]);
+        // the new node is selected and the selection is visible again
+        expect(tv.getCurrentlySelectedNodes()).toEqual([N]);
+        expect(selectionHidden(tv)).toBe(false);
+    });
+
+    test('New folders can be created one after another in the root folder', async () => {
+        let { tv } = makeStandardTree("user-defined");
+        let G1 = await addNewNode(tv, true, "G1");
+        // the new folder is selected, so without clicking the caption line G2 would become its child
+        expect(tv.getCurrentlySelectedNodes()).toEqual([G1]);
+        clickCaptionLine(tv);
+        await addNewNode(tv, true, "G2");
+        expect(childCaptions(tv.rootNode)).toEqual(["G2", "G1", "F", "R", "C"]);
+    });
+
+    test('Clicking a node afterwards shows the selection again, new nodes go next to it', async () => {
+        let { tv, F, A } = makeStandardTree("user-defined");
+        click(F);
+        clickCaptionLine(tv);
+        click(A);
+        expect(selectionHidden(tv)).toBe(false);
+        await addNewNode(tv, false, "N");
+        expect(childCaptions(F)).toEqual(["A", "N", "B"]);
+    });
+
+    test('Programmatic selection shows the selection again', async () => {
+        let { tv, F, C } = makeStandardTree("user-defined");
+        click(F);
+        clickCaptionLine(tv);
+        tv.selectNodeAndSetFocus(C, false);
+        expect(selectionHidden(tv)).toBe(false);
+        await addNewNode(tv, false, "N");
+        expect(childCaptions(tv.rootNode)).toEqual(["F", "R", "C", "N"]);
+    });
+
+});
+
+describe('Drag and drop: insert position', () => {
+
+    /**
+     * Folder F with children A, B, C, D
+     */
+    function makeFolderTree() {
+        let tv = makeTreeview("user-defined");
+        let F = addItem(tv, 1, "F", true, null, 0);
+        let nodes = ["A", "B", "C", "D"].map((name, i) => addItem(tv, 2 + i, name, false, 1, i));
+        let G = addItem(tv, 10, "G", true, null, 1);
+        let X = addItem(tv, 11, "X", false, null, 2);
+        tv.sort();
+        let [A, B, C, D] = nodes;
+        return { tv, F, A, B, C, D, G, X };
+    }
+
+    // The drop index refers to the children before the dragged nodes are removed from their old position.
+    test('Move node downwards inside its folder', () => {
+        let { F, A } = makeFolderTree();
+        F.insertNodes(3, [A]);     // between C and D
+        expect(childCaptions(F)).toEqual(["B", "C", "A", "D"]);
+    });
+
+    test('Move node to the end of its folder', () => {
+        let { F, A } = makeFolderTree();
+        F.insertNodes(4, [A]);
+        expect(childCaptions(F)).toEqual(["B", "C", "D", "A"]);
+    });
+
+    test('Move node upwards inside its folder', () => {
+        let { F, D } = makeFolderTree();
+        F.insertNodes(1, [D]);     // between A and B
+        expect(childCaptions(F)).toEqual(["A", "D", "B", "C"]);
+    });
+
+    test('Move several nodes downwards inside their folder', () => {
+        let { F, A, C } = makeFolderTree();
+        F.insertNodes(4, [A, C]);
+        expect(childCaptions(F)).toEqual(["B", "D", "A", "C"]);
+    });
+
+    test('Move node from another folder', () => {
+        let { tv, F, X } = makeFolderTree();
+        F.insertNodes(2, [X]);     // between B and C
+        expect(childCaptions(F)).toEqual(["A", "B", "X", "C", "D"]);
+        expect(childCaptions(tv.rootNode)).toEqual(["F", "G"]);
+    });
+
+    /**
+     * jsdom does no layout, so the bounding rects are mocked: every node line is 20px high.
+     */
+    function mockRect(element: HTMLElement, top: number, height: number) {
+        element.getBoundingClientRect = () => <DOMRect>{ top: top, bottom: top + height, height: height, left: 0, right: 200, width: 200, x: 0, y: top, toJSON: () => { } };
+    }
+
+    function mockLayout(tv: Treeview<Item, number>) {
+        let y = 0;
+        let layout = (node: Node) => {
+            let nodeTop = y;
+            if (!node.isRootNode()) {
+                mockRect((<any>node).nodeLineDiv, y, 20);
+                y += 20;
+            }
+            if (node.isRootNode() || node.expandCollapseComponent.state == "expanded") {
+                node.getChildren().forEach(child => layout(child));
+            }
+            mockRect(node.getMainDiv(), nodeTop, y - nodeTop);
+        };
+        layout(tv.rootNode);
+    }
+
+    test('Folder caption line: upper quarter above the folder, rest into the folder', () => {
+        let { tv, F } = makeFolderTree();
+        mockLayout(tv);                     // F: 0..20, A..D: 20..100, G: 100..120, X: 120..140
+        let index = (folder: Node, y: number) => folder.getDragAndDropIndexForInsertKindAsElement(0, y).index;
+
+        expect(index(F, 2)).toBe(-1);       // upper quarter: above F (asks parent)
+        expect(index(tv.rootNode, 2)).toBe(0);
+        expect(index(F, 10)).toBe(0);       // middle: into F, at the top
+        expect(index(F, 18)).toBe(0);       // lower quarter, F is expanded: into F, at the top
+        expect(index(F, 55)).toBe(2);       // between B and C
+
+        let G = tv.nodes.find(n => n.caption == "G");
+        expect(index(G, 102)).toBe(-1);     // upper quarter of G: between F and G
+        expect(index(tv.rootNode, 102)).toBe(1);
+        expect(index(G, 110)).toBe(0);      // into G
+        expect(index(G, 118)).toBe(-1);     // lower quarter of empty folder G: below G
+        expect(index(tv.rootNode, 118)).toBe(2);
+    });
+
+    test('Lower quarter of a collapsed folder is below the folder', () => {
+        let { tv, F } = makeFolderTree();
+        F.collapse();
+        mockLayout(tv);                     // F: 0..20, G: 20..40, X: 40..60
+        expect(F.getDragAndDropIndexForInsertKindAsElement(0, 18).index).toBe(-1);
+        expect(tv.rootNode.getDragAndDropIndexForInsertKindAsElement(0, 18).index).toBe(1);
+        // middle: into F; its children are hidden (no layout), so the node is appended
+        expect(F.getDragAndDropIndexForInsertKindAsElement(0, 10).index).toBe(4);
     });
 
 });
