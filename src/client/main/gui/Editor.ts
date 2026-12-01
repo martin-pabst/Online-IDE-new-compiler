@@ -53,6 +53,12 @@ export class Editor {
 
         let settings = this.main.getSettings();
 
+        // With fixedOverflowWidgets Monaco renders the editor's context menu into a shadow root
+        // that is appended to this container element, i.e. outside of .monaco-editor. Monaco
+        // defines the theme colors (--vscode-menu-background, ...) only on .monaco-editor and
+        // .monaco-component, so without this class the context menu is fully transparent.
+        $element[0].classList.add("monaco-component");
+
         this.editor = monaco.editor.create($element[0], {
             // value: [
             //     'function x() {',

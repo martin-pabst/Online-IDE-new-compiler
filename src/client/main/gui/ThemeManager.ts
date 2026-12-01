@@ -371,6 +371,13 @@ export class ThemeManager {
             colors: {
                 "editor.background": "#1e1e1e",
                 "jo_highlightMethod": "#2b2b7d",
+                // context menu (Monaco highlights the hovered/focused item with list.hover*)
+                "menu.background": "#252526",
+                "menu.foreground": "#cccccc",
+                "menu.border": "#454545",
+                "menu.separatorBackground": "#454545",
+                "list.hoverBackground": "#3a3d41",
+                "list.hoverForeground": "#ffffff",
                 // "editorInlayHint.foreground": "#ffffffff",
                 // "editorInlayHint.background": "#b3b3b3ba",
             }
@@ -405,6 +412,11 @@ export class ThemeManager {
                 "activityBarBadge.background": "#007ACC",
                 "sideBarTitle.foreground": "#6F6F6F",
                 "list.hoverBackground": "#E8E8E8",
+                // context menu (Monaco highlights the hovered/focused item with list.hover*)
+                "menu.background": "#FFFFFF",
+                "menu.foreground": "#1F1F1F",
+                "menu.border": "#CECECE",
+                "menu.separatorBackground": "#D4D4D4",
                 "input.placeholderForeground": "#767676",
                 "searchEditor.textInputBorder": "#CECECE",
                 "settings.textInputBorder": "#CECECE",
