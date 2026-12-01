@@ -172,8 +172,22 @@ export class Treeview<E, K> extends AccordionElement {
 
         super(parent, config);
 
+        // The polyfill determines its drop root only once, here in the constructor: it walks up
+        // from the given element to the first node with elementFromPoint (the document). If the
+        // treeview is created before its parent element is attached to the document (e.g. in
+        // ImportWorkspaceGUI), it ends at a detached div, and every touch drag (iPad!) fails with
+        // "elementFromPoint is not a function". So we hand it a drop root that looks up the
+        // element's root node lazily.
+        let parentElement = this.parentElement;
+        let dropRoot = {
+            elementFromPoint: (x: number, y: number) => {
+                let root = <Document | ShadowRoot>parentElement.getRootNode();
+                return (root.elementFromPoint ? root : document).elementFromPoint(x, y);
+            }
+        };
+
         // see https://github.com/drag-drop-touch-js/dragdroptouch
-        enableDragDropTouch(this.parentElement, this.parentElement, {
+        enableDragDropTouch(this.parentElement, dropRoot, {
             forceListen: false,
             dragThresholdPixels: 15,
             isPressHoldMode: true
