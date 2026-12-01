@@ -15,6 +15,11 @@ MODE = str(ide_ctl.mode)
 # value of a promise in mode "jspi" if the program has been stopped meanwhile
 STOP = "__ide_stop__"
 
+# function(seconds) which replaces waiting in sleep() (graphics2d runs its game loop meanwhile)
+SLEEP_HOOK = None
+# functions called before the program waits (pause, input, paced mode, sleep): graphics2d shows the current state
+BEFORE_WAIT_HOOKS = []
+
 if MODE == "jspi":
     from pyodide.ffi import run_sync
 
@@ -46,10 +51,35 @@ def flush_output() -> None:
     ide_ctl.flush()
 
 
-def sleep(seconds: float) -> None:
-    """Waits without blocking the stop button (replaces time.sleep, used by pygame's clock in ide_pygame.py)."""
+def before_wait(long: bool = False) -> None:
+    """The program is going to wait: output and graphics show the current state. long: the program pauses, waits
+    for input or for the next step (graphics2d then waits a little if the IDE can't show a frame yet)."""
     flush_output()
+    for hook in BEFORE_WAIT_HOOKS:
+        try:
+            hook(long)
+        except (KeyboardInterrupt, SystemExit):
+            raise
+        except Exception as error:  # mustn't spoil the program
+            print(f"{getattr(hook, '__module__', '')}: {error!r}", file=sys.stderr)
+
+
+def wait(seconds: float, hooks: bool = True) -> None:
+    """Waits without blocking the stop button. hooks: call BEFORE_WAIT_HOOKS before."""
+    if hooks:
+        before_wait()
+    else:
+        flush_output()
     block(ide_ctl.sleep(max(0.0, float(seconds)) * 1000))
+
+
+def sleep(seconds: float) -> None:
+    """Replaces time.sleep (also used by pygame's clock in ide_pygame.py): waits without blocking the stop button.
+    A library may do something meanwhile (SLEEP_HOOK, e.g. graphics2d runs its game loop)."""
+    if SLEEP_HOOK is not None:
+        SLEEP_HOOK(max(0.0, float(seconds)))
+    else:
+        wait(seconds)
 
 
 def is_user_file(filename: str) -> bool:

@@ -40,6 +40,7 @@ async function init(config: EngineConfig): Promise<void> {
         });
         engine = await PythonEngine.create(pyodide, config.buffers, post, config.mode != "basic", {
             systemSpritesheet: config.systemSpritesheet,
+            fonts: config.fonts,
             readBinary: readBinarySynchronously
         });
         post({

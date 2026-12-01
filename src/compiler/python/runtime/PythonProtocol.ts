@@ -189,6 +189,21 @@ export interface UserSpritesheet {
     frames: string;
 }
 
+/**
+ * Fonts of graphics2d (see graphics/_text.py): name -> file in /assets/fonts. A python program in a web worker
+ * can't use the browser's fonts, so the engine reads these files when a program needs them.
+ */
+export const GRAPHICS2D_FONTS: Record<string, string> = {
+    "sans": "roboto-v20-latin-regular.ttf",
+    "sans-bold": "roboto-v20-latin-700.ttf",
+    "sans-italic": "roboto-v20-latin-italic.ttf",
+    "sans-bold-italic": "roboto-v20-latin-700italic.ttf",
+    "mono": "RobotoMono-Regular.ttf",
+    "mono-bold": "RobotoMono-Bold.ttf",
+    "mono-italic": "RobotoMono-Italic.ttf",
+    "mono-bold-italic": "RobotoMono-BoldItalic.ttf"
+};
+
 /** URLs of the IDE's spritesheet (the same as for java's SpriteLibrary, see spritelibrary.py) */
 export interface SystemSpritesheetUrls {
     png: string;
@@ -202,6 +217,8 @@ export interface EngineConfig {
     mode: BlockingMode;
     buffers?: SharedBuffers;
     systemSpritesheet?: SystemSpritesheetUrls;
+    /** font files for graphics2d: "sans", "sans-bold", "sans-italic", "sans-bold-italic", "mono", ... -> url */
+    fonts?: Record<string, string>;
 }
 
 /** Messages main thread -> engine */
@@ -239,6 +256,14 @@ export type FromEngine =
     | { type: "pygameFrame", runId: number, bitmap: ImageBitmap }
     /** pygame: pygame.mouse.set_visible */
     | { type: "pygameMouseVisible", runId: number, visible: boolean }
+    /** graphics2d: mouse cursor over the display (css cursor) */
+    | { type: "pygameCursor", runId: number, cursor: string }
+    /** graphics2d: World.lock_pointer/unlock_pointer */
+    | { type: "pygamePointerLock", runId: number, locked: boolean }
+    /** graphics2d: TextField copies text */
+    | { type: "clipboard", runId: number, text: string }
+    /** graphics2d: the browser downloads a file (Bitmap.download_as_png_file) */
+    | { type: "download", runId: number, filename: string, data: Uint8Array }
     | { type: "paused", runId: number, snapshot: PauseSnapshot }
     | { type: "debugResponse", runId: number, response: DebugResponse }
     /** mode "jspi": engine waits for permits (paced mode) at given position */

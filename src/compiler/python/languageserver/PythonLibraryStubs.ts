@@ -1,6 +1,7 @@
 import { lm } from "../../../tools/language/LanguageManager";
 import { SpriteLibrary } from "../../java/runtime/graphics/SpriteLibrary.js";
 import { PythonLibraries } from "../libraries/PythonLibraries";
+import { getGraphics2dStub } from "./Graphics2dStub";
 import { PYGAME_LOCALS_CLASSES, PYGAME_LOCALS_INTS, PYGAME_LOCALS_STRINGS, PYGAME_NAMES, PYGAME_SUBMODULES } from "./PygameStubNames";
 
 /**
@@ -49,7 +50,8 @@ function getSpecialStubs(): Record<string, string> {
         // from pygame.locals import *
         "pygame/locals": pygameLocals,
         "pygame/constants": pygameLocals,
-        "spritelibrary": getSpritelibraryStub()
+        "spritelibrary": getSpritelibraryStub(),
+        "graphics2d": getGraphics2dStub()
     };
 }
 

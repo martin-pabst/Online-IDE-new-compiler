@@ -16,7 +16,7 @@ import traceback
 import ide_ctl
 import ide_debugger
 import ide_imports
-from ide_base import PROJECT, block, flush_output, is_user_file, relative, sleep
+from ide_base import PROJECT, before_wait, block, is_user_file, relative, sleep
 
 # pygame shouldn't print an advertisement when it's imported.
 os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
@@ -45,7 +45,7 @@ def _input(prompt="") -> str:
     prompt = str(prompt)
     if prompt:
         sys.stdout.write(prompt)
-    flush_output()
+    before_wait(True)
     line = block(ide_ctl.readLine(prompt))
     if line is None:
         raise EOFError("EOF when reading a line")
@@ -61,10 +61,15 @@ builtins.input = _input
 ide_imports.add_post_import_hook("pygame", lambda module: importlib.import_module("ide_pygame"), ("numpy",))
 
 
+# library adapters (modules with functions begin_run, end_run and optionally after_main); graphics2d draws with
+# pygame, so it has to finish before pygame is shut down
+_ADAPTERS = ("graphics2d", "ide_pygame")
+
+
 def _libraries(function_name: str) -> None:
     """Lets library adapters prepare (begin_run) and clean up (end_run) each run. They are only called if the
     library has been imported (in this or an earlier run)."""
-    for name in ("ide_pygame",):
+    for name in _ADAPTERS:
         adapter = sys.modules.get(name)
         if adapter is None:
             continue
@@ -72,6 +77,15 @@ def _libraries(function_name: str) -> None:
             getattr(adapter, function_name)()
         except Exception as error:  # an adapter must not spoil the run's result
             print(f"{name}.{function_name}: {error!r}", file=sys.stderr)
+
+
+def _after_main() -> None:
+    """The main program has ended: a library may keep the program running (graphics2d: while there are actors,
+    like java programs). Errors of the program (e.g. in act methods) are errors of the run."""
+    for name in _ADAPTERS:
+        hook = getattr(sys.modules.get(name), "after_main", None)
+        if hook is not None:
+            hook()
 
 
 def _forget_user_modules() -> None:
@@ -157,6 +171,7 @@ def _run(path: str, file_paths: list, file_index: dict, aliases: dict, pause_at_
                     value = eval(last_expression, namespace)
                     if value is not None:
                         print(repr(value))
+                _after_main()
             finally:
                 ide_debugger.stop()
                 sys.stdout.flush()

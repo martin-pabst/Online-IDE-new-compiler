@@ -11,6 +11,9 @@ and replaces some of pygame's functions:
 - pygame.key.get_pressed, get_mods, set_repeat, ...; pygame.mouse.get_pos, get_pressed, ...: state of the IDE's input
 - pygame.time.Clock, wait, delay: waiting doesn't block the stop button
 - pygame.time.set_timer: isn't implemented for WebAssembly, timers fire when events are fetched
+
+Other modules (graphics2d) get the IDE's input events as well (INPUT_LISTENERS) and are informed when the program
+shows a frame (USER_PRESENT_LISTENERS).
 """
 import functools
 import importlib
@@ -23,7 +26,14 @@ from ide_base import sleep
 
 # input events (see PygameEventQueue.ts)
 KEY_DOWN, KEY_UP, MOUSE_DOWN, MOUSE_UP, MOUSE_MOVE, MOUSE_WHEEL, FOCUS_LOST, MOUSE_ENTER, MOUSE_LEAVE = range(1, 10)
+# events which don't become pygame events (for INPUT_LISTENERS, e.g. graphics2d)
+MOUSE_MOVE_RELATIVE, GAMEPAD_BUTTON, GAMEPAD_AXIS, GAMEPAD_CONNECTED, PASTE = range(10, 15)
 FIELDS = 5
+
+# functions (kind, a, b, c, d) which get each input event of the IDE (after it has been turned into pygame events)
+INPUT_LISTENERS = []
+# functions () which are called when the program shows a frame (pygame.display.flip/update)
+USER_PRESENT_LISTENERS = []
 
 _MODIFIERS = [(getattr(pygame, key), getattr(pygame, mod)) for key, mod in (
     ("K_LSHIFT", "KMOD_LSHIFT"), ("K_RSHIFT", "KMOD_RSHIFT"), ("K_LCTRL", "KMOD_LCTRL"), ("K_RCTRL", "KMOD_RCTRL"),
@@ -52,6 +62,7 @@ class _State:
         self.repeat = (0, 0)
         self.text_input = True
         self.timers: dict = {}          # event type -> _Timer
+        self.events_used = False        # the program fetches pygame events (otherwise they are dropped)
 
 
 S = _State()
@@ -139,6 +150,8 @@ def handle_input(raw: list) -> None:
         elif kind == MOUSE_LEAVE:
             S.mouse_focused = False
             _post(pygame.WINDOWLEAVE, window=None)
+        for listener in INPUT_LISTENERS:
+            listener(kind, a, b, c, d)
 
 
 def _fire_timers() -> None:
@@ -168,6 +181,14 @@ def _pump() -> None:
         handle_input(raw.to_py())
     if S.timers:
         _fire_timers()
+    if not S.events_used:
+        # nobody fetches the events (e.g. a graphics2d program): the queue mustn't overflow
+        _original_clear()
+
+
+def pump() -> None:
+    """Fetches the IDE's input events (for other modules, e.g. graphics2d)."""
+    _pump()
 
 
 # --------------------------- pygame.display ---------------------------------------------------------------------
@@ -187,6 +208,11 @@ def _set_mode(*args, **kwargs):
 def _channel_byte(mask: int) -> int:
     """position of a color channel inside a pixel (WebAssembly is little endian); -1: channel doesn't exist"""
     return ((mask & -mask).bit_length() - 1) // 8 if mask else -1
+
+
+def present_display() -> None:
+    """Sends the display surface to the IDE (for other modules, e.g. graphics2d)."""
+    _present()
 
 
 def _present() -> None:
@@ -212,13 +238,19 @@ def _present() -> None:
         ide_pygame_ctl.present(width, height, pygame.image.tobytes(surface, "RGBA"))
 
 
-def _flip() -> None:
+def _user_present() -> None:
+    for listener in USER_PRESENT_LISTENERS:
+        listener()
     _present()
+
+
+def _flip() -> None:
+    _user_present()
 
 
 def _update(*args, **kwargs) -> None:
     # rectangles are ignored: the whole display is shown
-    _present()
+    _user_present()
 
 
 # --------------------------- pygame.event -----------------------------------------------------------------------
@@ -226,17 +258,20 @@ def _update(*args, **kwargs) -> None:
 def _pumping(original):
     @functools.wraps(original)
     def wrapper(*args, **kwargs):
+        S.events_used = True
         _pump()
         return original(*args, **kwargs)
     return wrapper
 
 
 _original_poll = pygame.event.poll
+_original_clear = pygame.event.clear
 
 
 def _wait(timeout: int = 0):
     """pygame.event.wait(timeout=0): waits for the next event (timeout in milliseconds, 0: no timeout)"""
     deadline = time.perf_counter() + timeout / 1000 if timeout > 0 else None
+    S.events_used = True
     while True:
         _pump()
         event = _original_poll()

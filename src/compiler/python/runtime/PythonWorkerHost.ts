@@ -1,5 +1,5 @@
 import type { HostStatus, PythonHost, SharedViews } from "./PythonHost";
-import { BlockingMode, createSharedBuffers, EngineConfig, FromEngine, SharedBuffers, ToEngine } from "./PythonProtocol";
+import { BlockingMode, createSharedBuffers, EngineConfig, FromEngine, GRAPHICS2D_FONTS, SharedBuffers, ToEngine } from "./PythonProtocol";
 import { createWorkerCrossOriginSafe } from "../../../tools/WorkerTools";
 
 // vite: the python worker is bundled separately, we only need its url
@@ -21,6 +21,20 @@ import spritesheetJsonUrl from '/assets/graphics/spritesheet.json.txt';
  */
 const pyodidePackageUrls: string[] = Object.values(import.meta.glob<string>("../pyodide-packages/*.{whl,zip}",
     { query: "?url&no-inline", import: "default", eager: true }));
+
+/** font files of graphics2d (see GRAPHICS2D_FONTS) */
+const fontUrls: Record<string, string> = import.meta.glob<string>(
+    ["/assets/fonts/roboto-v20-latin-{regular,700,italic,700italic}.ttf", "/assets/fonts/RobotoMono-{Regular,Bold,Italic,BoldItalic}.ttf"],
+    { query: "?url&no-inline", import: "default", eager: true });
+
+function graphics2dFontUrls(): Record<string, string> {
+    const urls: Record<string, string> = {};
+    for (const [name, file] of Object.entries(GRAPHICS2D_FONTS)) {
+        const url = fontUrls["/assets/fonts/" + file];
+        if (url) urls[name] = new URL(url, document.baseURI).href;
+    }
+    return urls;
+}
 
 /**
  * Main thread side of the python web worker. Each IDE instance (IMain) gets its own worker (created when the first
@@ -115,7 +129,8 @@ export class PythonWorkerHost implements PythonHost {
                 systemSpritesheet: {
                     png: new URL(spritesheetPngUrl, document.baseURI).href,
                     json: new URL(spritesheetJsonUrl, document.baseURI).href
-                }
+                },
+                fonts: graphics2dFontUrls()
             };
             worker.postMessage({ type: "init", config: config } satisfies ToEngine);
         });

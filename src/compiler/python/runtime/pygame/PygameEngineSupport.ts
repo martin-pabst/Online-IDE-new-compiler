@@ -1,4 +1,5 @@
 import type { PyodideAPI } from "pyodide";
+import { ColorHelper } from "../../../java/lexer/ColorHelper";
 import type { EngineResources } from "../PythonEngine";
 import { BlockingMode, CTL_FRAME_PENDING, FromEngine, UserSpritesheet } from "../PythonProtocol";
 import { GlPresenter } from "./GlPresenter";
@@ -9,6 +10,8 @@ const MIN_FRAME_INTERVAL_MS = 15;
 
 /** folder in pyodide's file system for the IDE's spritesheet (see spritelibrary.py) */
 const SPRITES_FOLDER = "/home/pyodide/.ide/sprites";
+/** folder in pyodide's file system for the fonts of graphics2d (see graphics/_text.py) */
+const FONTS_FOLDER = "/home/pyodide/.ide/fonts";
 
 /**
  * pygame support of the python engine (see PythonEngine; main thread side: PygameScreen).
@@ -18,7 +21,8 @@ const SPRITES_FOLDER = "/home/pyodide/.ide/sprites";
  * main thread. Input events come back through a ring buffer in shared memory (mode "sab") or as messages.
  *
  * It also provides the spritesheets for spritelibrary.py: the IDE's spritesheet (read when a program needs it for
- * the first time) and the one of the workspace (sent with the run request when it has changed).
+ * the first time) and the one of the workspace (sent with the run request when it has changed), and fonts, colors,
+ * cursor, pointer lock, clipboard and downloads for graphics2d (python package in ../graphics).
  */
 export class PygameEngineSupport {
 
@@ -34,6 +38,7 @@ export class PygameEngineSupport {
     #lastFrameTime: number = 0;
 
     #systemSpritesheetRead: boolean = false;
+    #fontFiles: Map<string, string | undefined> = new Map();
     #userSpritesheet: UserSpritesheet | null = null;
     #userSpritesheetVersion: number = 0;
 
@@ -112,6 +117,24 @@ export class PygameEngineSupport {
             userSpritesheet: () => {
                 const sheet = this.#userSpritesheet;
                 return sheet ? [this.#userSpritesheetVersion, sheet.width, sheet.height, sheet.pixels, sheet.frames] : undefined;
+            },
+            // graphics2d:
+            canShowFrames: () => this.#canShowFrames,
+            namedColors: () => JSON.stringify(ColorHelper.predefinedColors),
+            font: (name: string) => this.#font(name),
+            setCursor: (cursor: string) => {
+                this.post({ type: "pygameCursor", runId: this.#runId, cursor: cursor });
+            },
+            setPointerLock: (locked: boolean) => {
+                this.post({ type: "pygamePointerLock", runId: this.#runId, locked: locked });
+            },
+            copyToClipboard: (text: string) => {
+                this.post({ type: "clipboard", runId: this.#runId, text: text });
+            },
+            download: (filename: string, data: any) => {
+                const bytes: Uint8Array = data.toJs();
+                data.destroy();
+                this.post({ type: "download", runId: this.#runId, filename: filename, data: bytes }, [bytes.buffer]);
             }
         };
     }
@@ -144,6 +167,29 @@ export class PygameEngineSupport {
             this.#systemSpritesheetRead = true;
         }
         return SPRITES_FOLDER;
+    }
+
+    /**
+     * Writes a font file of graphics2d into pyodide's file system (only once).
+     * @returns its path, undefined if the engine doesn't know the font
+     */
+    #font(name: string): string | undefined {
+        if (this.#fontFiles.has(name)) return this.#fontFiles.get(name);
+        let path: string | undefined = undefined;
+        const url = this.resources?.fonts?.[name];
+        if (url) {
+            try {
+                const FS = this.pyodide.FS;
+                FS.mkdirTree(FONTS_FOLDER);
+                path = `${FONTS_FOLDER}/${name}.ttf`;
+                FS.writeFile(path, this.resources!.readBinary(url));
+            } catch (e) {
+                console.error(`Font ${name}: ${e}`);
+                path = undefined;
+            }
+        }
+        this.#fontFiles.set(name, path);
+        return path;
     }
 
     /**

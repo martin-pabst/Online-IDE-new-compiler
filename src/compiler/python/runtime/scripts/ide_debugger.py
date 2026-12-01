@@ -16,7 +16,7 @@ import sys
 import time
 
 import ide_ctl
-from ide_base import MODE, block, flush_output
+from ide_base import MODE, before_wait, block, flush_output
 from ide_inspect import Inspector
 
 M = sys.monitoring
@@ -117,7 +117,7 @@ def _attention(signum, frame) -> None:
 
 
 def _pause(frame, index: int, line: int) -> None:
-    flush_output()
+    before_wait(True)
     frames = _user_frames(frame)
     snapshot = json.dumps({"file": index, "line": line, "stack": _stack(frames)})
     command = int(block(ide_ctl.waitForCommand(snapshot)))
@@ -164,7 +164,7 @@ def _on_line_intern(code, line):
 
     if MODE == "jspi" and (S.count & 127) == 0 and time.monotonic() > S.next_yield:
         S.next_yield = time.monotonic() + 0.03
-        flush_output()
+        before_wait()
         _apply_control(block(ide_ctl.yieldToEventLoop()))
 
     step_mode = S.step_mode
@@ -191,8 +191,8 @@ def _on_line_intern(code, line):
         return None
 
     if S.paced:
-        # output of the previous line has to be visible while the program waits for the next permit
-        flush_output()
+        # output (and graphics) of the previous line have to be visible while the program waits for the next permit
+        before_wait(True)
         while S.paced:
             # True: permission granted, otherwise control state changed (json string or None)
             result = block(ide_ctl.waitForPermit(index, line))

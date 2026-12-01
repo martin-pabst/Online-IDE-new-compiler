@@ -16,6 +16,10 @@ import idePygamePy from "./scripts/ide_pygame.py?raw";
 import spritelibraryPy from "./scripts/spritelibrary.py?raw";
 import { PygameEngineSupport } from "./pygame/PygameEngineSupport";
 
+/** the package graphics2d (python modules in ./graphics, see PythonLibraries.ts) */
+const graphics2dModules: Record<string, string> = import.meta.glob<string>("./graphics/*.py",
+    { query: "?raw", import: "default", eager: true });
+
 const IDE_MODULES = "/home/pyodide/.ide";
 const PROJECT = "/home/pyodide/project";
 
@@ -33,6 +37,8 @@ type RunResult = { status: RunStatus, error: ProgramError | null, statementCount
 export interface EngineResources {
     /** the IDE's spritesheet (see spritelibrary.py) */
     systemSpritesheet?: SystemSpritesheetUrls;
+    /** font files for graphics2d: name ("sans", "sans-bold", "mono-italic", ...) -> url (see SystemFontUrls) */
+    fonts?: Record<string, string>;
     /** web worker: synchronous XMLHttpRequest, tests: file system */
     readBinary(url: string): Uint8Array;
 }
@@ -189,6 +195,10 @@ export class PythonEngine {
         // modules for the programs (see PythonLibraries.ts, kind "ide")
         ["spritelibrary", spritelibraryPy]]) {
             FS.writeFile(`${IDE_MODULES}/${module}.py`, source);
+        }
+        FS.mkdirTree(`${IDE_MODULES}/graphics2d`);
+        for (const [path, source] of Object.entries(graphics2dModules)) {
+            FS.writeFile(`${IDE_MODULES}/graphics2d/${path.substring(path.lastIndexOf("/") + 1)}`, source);
         }
         this.pyodide.runPython(`import sys\nif "${IDE_MODULES}" not in sys.path:\n    sys.path.insert(0, "${IDE_MODULES}")\nimport ide_runner`);
     }

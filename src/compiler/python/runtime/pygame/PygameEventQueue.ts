@@ -14,11 +14,20 @@
  *  MouseEnter  [8, x, y, 0, 0]
  *  MouseLeave  [9, x, y, 0, 0]
  *
+ * Events for graphics2d (they don't become pygame events):
+ *  MouseMoveRelative   [10, dx, dy, 0, 0]          (pointer lock: movement of the mouse)
+ *  GamepadButton       [11, gamepad index, button index, 1: pressed, 0]
+ *  GamepadAxis         [12, gamepad index, axis index, value * 1000000, 0]
+ *  GamepadConnected    [13, gamepad index, 1: connected, 0, 0]
+ *  Paste               [14, code point, 0, 0, 0]   (text from the clipboard, one event per character, code
+ *                                                   point 0 ends the text)
+ *
  * Key codes and scancodes are SDL's (see PygameKeys.ts), x and y are pixel coordinates of the pygame display.
  * Keep in sync with ide_pygame.py.
  */
 export const PygameInput = {
-    KeyDown: 1, KeyUp: 2, MouseDown: 3, MouseUp: 4, MouseMove: 5, MouseWheel: 6, FocusLost: 7, MouseEnter: 8, MouseLeave: 9
+    KeyDown: 1, KeyUp: 2, MouseDown: 3, MouseUp: 4, MouseMove: 5, MouseWheel: 6, FocusLost: 7, MouseEnter: 8, MouseLeave: 9,
+    MouseMoveRelative: 10, GamepadButton: 11, GamepadAxis: 12, GamepadConnected: 13, Paste: 14
 } as const;
 
 export const PYGAME_EVENT_FIELDS = 5;

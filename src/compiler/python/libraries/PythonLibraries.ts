@@ -67,4 +67,12 @@ export const PythonLibraries: PythonLibrary[] = [
             "en": "Images of the sprite libraries for pygame: spritelibrary.load(SpriteLibrary.Plattforms, 10)"
         })
     },
+    {
+        // python package in ../runtime/graphics, based on pygame (see documentation/claude-tasks/python/graphics2d-doc.md)
+        id: "graphics2d", kind: "ide", identifier: "graphics2d", packages: ["pygame-ce"], importNames: ["graphics2d"],
+        description: () => lm({
+            "de": "Die 2D-Grafikbibliothek der Online-IDE (World, Circle, Rectangle, Sprite, Turtle, Group, Button, ...): from graphics2d import *",
+            "en": "The Online-IDE's 2D graphics library (World, Circle, Rectangle, Sprite, Turtle, Group, Button, ...): from graphics2d import *"
+        })
+    },
 ];

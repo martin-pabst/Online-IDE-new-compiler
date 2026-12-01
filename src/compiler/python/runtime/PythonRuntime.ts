@@ -503,6 +503,18 @@ export class PythonRuntime implements ExternalRuntime {
             case "pygameMouseVisible":
                 this.#pygameScreen?.setMouseVisible(message.visible);
                 break;
+            case "pygameCursor":
+                this.#pygameScreen?.setCursor(message.cursor);
+                break;
+            case "pygamePointerLock":
+                this.#pygameScreen?.setPointerLock(message.locked);
+                break;
+            case "clipboard":
+                navigator.clipboard?.writeText?.(message.text).catch(() => { /* no permission */ });
+                break;
+            case "download":
+                PythonRuntime.#download(message.filename, message.data);
+                break;
             case "paused":
                 this.#onPaused(message.snapshot);
                 break;
@@ -655,6 +667,20 @@ export class PythonRuntime implements ExternalRuntime {
     }
 
     // ----------------- pygame ---------------------------------------------------------
+
+    /**
+     * graphics2d: Bitmap.download_as_png_file
+     */
+    static #download(filename: string, data: Uint8Array) {
+        if (typeof document === "undefined" || typeof URL.createObjectURL !== "function") return;
+        const a = document.createElement("a");
+        a.download = filename;
+        a.href = URL.createObjectURL(new Blob([<Uint8Array<ArrayBuffer>>data], { type: "application/octet-stream" }));
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    }
 
     /**
      * The program opened pygame's display: it's shown in the graphics area (not in tests, which have none)
