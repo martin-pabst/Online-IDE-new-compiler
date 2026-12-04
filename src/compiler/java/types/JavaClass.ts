@@ -257,6 +257,9 @@ export class JavaClass extends IJavaClass {
     isStatic: boolean = false;
     _isAbstract: boolean = false;
 
+    // class built for a lambda function: inside the lambda function, this denotes the enclosing object
+    isLambdaClass: boolean = false;
+
     fields: JavaField[] = [];
     methods: JavaMethod[] = [];
 
@@ -456,7 +459,11 @@ export class JavaClass extends IJavaClass {
 
             let overrideAnnotation = m.annotations.find(a => a.identifier == 'Override');
             if (overrideAnnotation) {
-                if (baseMethods.length == 0 && !baseMethodWithIncompatibleReturnType) {
+                // m.implementedMethod: method of an implemented interface (or one of its super-interfaces) which m
+                // implements, see checkIfInterfacesAreImplementedAndSupplementDefaultMethods
+                let implementsInterfaceMethod = isOwnInstanceMethod && m.implementedMethod != null
+                    && m.isReturnTypeSubstitutableFor(m.implementedMethod);
+                if (baseMethods.length == 0 && !baseMethodWithIncompatibleReturnType && !implementsInterfaceMethod) {
                     let jc = JCM.overrideAnnotationNotNecessary(m.getSignature());
                     m.classEnumInterface.module.errors.push({
                         message: jc.message,
@@ -669,25 +676,7 @@ export class JavaClass extends IJavaClass {
         if (bType == this || bType.identifier == this.identifier) return true;                   // A can cast to A.
 
         if (bType instanceof GenericTypeParameter) {
-
-            if (bType.isWildcard) {
-                for (let ext of bType.upperBounds) {
-                    if (!this.canImplicitlyCastTo(ext)) return false;
-                }
-
-                if (bType.lowerBound) {
-                    return this.canImplicitlyCastTo(bType.lowerBound);
-                }
-                return true;
-            }
-
-
-            if (bType.catches) {
-                bType.catches.push(this);
-                return true;
-            }
-
-            return false;
+            return bType.acceptsValueOfType(this);
         }
 
         if (bType instanceof IJavaInterface) {               // can class A cast to interface BI?
@@ -710,16 +699,6 @@ export class JavaClass extends IJavaClass {
             // TODO: Group<T extends Shape> can't cast to Group<Rectangle>...
 
             return this.canImplicitlyCastTo(bType.isGenericVariantOf);
-        }
-
-        if (bType instanceof GenericTypeParameter) {
-            for (let ext of bType.upperBounds) {
-                if (!this.canImplicitlyCastTo(ext)) return false;
-            }
-
-            if (bType.lowerBound && !bType.lowerBound.canImplicitlyCastTo(this)) return false;
-
-            return true;
         }
 
         return false;
@@ -969,9 +948,7 @@ export class GenericVariantOfJavaClass extends IJavaClass {
                 if (!this.canImplicitlyCastTo(ext)) return false;
             }
 
-            if (otherType.catches) otherType.catches.push(this);
-
-            return true;
+            return otherType.acceptsValueOfType(this);
         }
 
 

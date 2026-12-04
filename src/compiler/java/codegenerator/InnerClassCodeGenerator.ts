@@ -54,7 +54,11 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
 
         node.newObjectNode.type.resolvedType = klass;
 
+        // Field initializers are compiled in the context of the anonymous class, not of the enclosing method:
+        // they access local variables of the enclosing method via the object's copies of them (as methods do).
+        this.pushAndGetNewSymbolTable(node.klass.range, false, klass);
         this.compileInstanceFieldsAndInitializer(node.klass, klass);
+        this.popSymbolTable();
         this.buildStandardConstructors(klass);
         this.compileMethods(node.klass, klass, false);
 
@@ -153,6 +157,13 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
         }
         method.takeInternalJavaNameWithGenericParamterIdentifiersFrom(methodToImplement);
 
+        // JLS §9.9: the function type of e.g. Function<? super T, ? extends R> is the one of Function<T, R>, so
+        // x -> x * 2 for a parameter of this type in <R> Stream<R> map(...) returns an Integer and R is inferred as Integer.
+        let returnType = method.returnParameterType;
+        if (returnType instanceof GenericTypeParameter && returnType.isWildcard) {
+            method.returnParameterType = returnType.lowerBound ?? returnType.upperBounds[0] ?? this.objectType;
+        }
+
         method.identifierRange = node.statement?.range || node.range;
 
         // Parser converts lambda functions with expression body (x -> expression) into lambda functions
@@ -181,6 +192,7 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
         //
         let outerClass = this.currentSymbolTable.classContext!;
         let klass = new JavaClass("", node.range, "", this.module);
+        klass.isLambdaClass = true;
         klass.outerType = outerClass;
         klass.setExtends(this.objectType);
 
@@ -733,6 +745,10 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
                         __t.pushProgram(method!.program!, __callback);
                     }
                     runtimeClass.prototype[method.getInternalNameWithGenericParameterIdentifiers("java")] = functionStub;
+                    // Copies of the method for generic variants of its class are called by its own internal name. It
+                    // differs from the name above if the method took over the name of an overridden or implemented
+                    // method with other return type, e.g. MyBox<T> self() implementing Box<T> self() of interface Box<T>.
+                    runtimeClass.prototype[method.getInternalName("java")] = functionStub;
                     // e.g. method with covariant return type which overrides a base class method and implements an interface method
                     for (let bridgeName of method.getBridgeInternalJavaNames()) {
                         runtimeClass.prototype[bridgeName] = functionStub;

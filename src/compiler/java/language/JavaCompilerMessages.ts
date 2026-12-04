@@ -521,6 +521,27 @@ export class JCM {
         "fr": `Le mot-clé this n'est utilisable que dans les classes et les enums.`,
     })
 
+    static qualifiedThisNeedsClassIdentifier = () => le({
+        "id": "qualifiedThisNeedsClassIdentifier",
+        "de": `Vor .this muss der Bezeichner einer Klasse stehen, z.B. Aussen.this.`,
+        "en": `.this has to be preceded by the identifier of a class, e.g. Outer.this.`,
+        "fr": `.this doit être précédé de l'identificateur d'une classe, p.ex. Outer.this.`,
+    })
+
+    static qualifiedThisNotEnclosingClass = (klass: string) => le({
+        "id": "qualifiedThisNotEnclosingClass",
+        "de": `${klass}.this ist hier nicht möglich, da sich diese Stelle nicht innerhalb der Klasse ${klass} befindet.`,
+        "en": `${klass}.this is not possible here, as this position is not inside class ${klass}.`,
+        "fr": `${klass}.this n'est pas possible ici, car cette position ne se trouve pas à l'intérieur de la classe ${klass}.`,
+    })
+
+    static qualifiedThisInStaticContext = (klass: string) => le({
+        "id": "qualifiedThisInStaticContext",
+        "de": `${klass}.this ist hier nicht möglich, da es in einem statischen Kontext (z.B. statische Methode oder statische innere Klasse) kein umschließendes Objekt der Klasse ${klass} gibt.`,
+        "en": `${klass}.this is not possible here, as there is no enclosing object of class ${klass} in a static context (e.g. static method or static inner class).`,
+        "fr": `${klass}.this n'est pas possible ici, car il n'y a pas d'objet englobant de la classe ${klass} dans un contexte statique (p.ex. méthode statique ou classe interne statique).`,
+    })
+
     static cantCastFromTo = (from: string, to: string) => le({
         "id": "cantCastFromTo",
         "de": `Casten von ${from} nach ${to} ist nicht möglich.`,

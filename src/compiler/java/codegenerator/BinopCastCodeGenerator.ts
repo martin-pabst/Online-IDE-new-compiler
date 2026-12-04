@@ -799,10 +799,9 @@ export abstract class BinopCastCodeGenerator {
         }
 
         if (typeFrom.isPrimitive && typeTo instanceof GenericTypeParameter) {
-            if (typeTo.catches) {
-                typeTo.catches.push(this.getBoxedType(typeFrom));
-            }
-            return true;
+            // boxing, e.g. x -> x * 2 for Function<Integer, ? extends R> in a call of <R> map(...): R = Integer
+            let boxedType = this.getBoxedType(typeFrom);
+            return !!boxedType && typeTo.acceptsValueOfType(boxedType);
         }
 
         if (!typeFromIndex || !typeToIndex) return false;

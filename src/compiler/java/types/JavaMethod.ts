@@ -174,11 +174,24 @@ export class JavaMethod extends BaseSymbol {
 
     /**
      * Copies of a method (e.g. for generic variants of its class) share the bridge names of the original method.
+     * A copy for a generic variant is called by the original method's own internal name, the original method itself
+     * by its internal name with generic parameter identifiers, which may differ (e.g. if it took over the name of an
+     * implemented interface method). So methods overriding the copy have to be callable by the names of all methods
+     * it is a copy of, too.
      */
     getBridgeInternalJavaNames(): string[] {
+        if (!this.isCopyOf) return this.bridgeInternalJavaNames;
+
+        let ownName = this.getInternalNameWithGenericParameterIdentifiers("java");
+        let names: string[] = [];
         let original: JavaMethod = this;
-        while (original.isCopyOf) original = original.isCopyOf;
-        return original.bridgeInternalJavaNames;
+        while (original.isCopyOf) {
+            original = original.isCopyOf;
+            let name = original.getInternalNameWithGenericParameterIdentifiers("java");
+            if (name != ownName && !names.includes(name)) names.push(name);
+        }
+
+        return original.bridgeInternalJavaNames.concat(names.filter(name => !original.bridgeInternalJavaNames.includes(name)));
     }
 
     addBridgeInternalJavaName(name: string) {

@@ -223,9 +223,7 @@ export class JavaInterface extends IJavaInterface {
                 if (!this.canImplicitlyCastTo(ext)) return false;
             }
 
-            if (otherType.catches) otherType.catches.push(this);
-
-            return true;
+            return otherType.acceptsValueOfType(this);
         }
 
         // every interface type can be cast to class Object
@@ -445,9 +443,7 @@ export class GenericVariantOfJavaInterface extends IJavaInterface {
                 if (!this.canImplicitlyCastTo(ext)) return false;
             }
 
-            if (otherType.catches) otherType.catches.push(this);
-
-            return true;
+            return otherType.acceptsValueOfType(this);
         }
 
         // every interface type can be cast to class Object

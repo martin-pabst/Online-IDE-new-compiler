@@ -226,6 +226,10 @@ export interface ASTClassDefinitionNode
     resolvedType: JavaClass | undefined;
     isAnonymousInnerType: boolean;
 
+    // Anonymous inner class: method in which it is declared (undefined e.g. if declared in a field initializer).
+    // Its generic type parameters are visible inside the anonymous class.
+    enclosingMethod?: ASTMethodDeclarationNode;
+
     isMainClass: boolean;
 
     staticInitializer?: Program;       // only for debugging purposes,
@@ -441,6 +445,8 @@ export interface ASTArrayLiteralNode extends ASTTermNode {
 
 export interface ASTThisNode extends ASTTermNode {
     kind: TokenType.keywordThis;
+    // qualified this, e.g. Outer.this: identifiers in front of .this (here: Outer)
+    qualifyingIdentifiers?: ASTNodeWithIdentifier[];
 }
 
 export interface ASTSuperNode extends ASTTermNode {

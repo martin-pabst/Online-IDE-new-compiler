@@ -4,7 +4,7 @@ import { JCM } from "../language/JavaCompilerMessages.ts";
 import { Token } from "../lexer/Token.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
 import { ReplaceTokenQuickfix } from "../monacoproviders/quickfix/ReplaceTokenQuickfix.ts";
-import { ASTBinaryNode, ASTCastNode, ASTClassDefinitionNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTNewObjectNode, ASTSelectArrayElementNode, ASTStatementNode, ASTTermNode, ASTTypeNode, ASTSymbolNode, BinaryOperator, ASTAnonymousClassNode, ASTReturnNode, ASTMethodDeclarationNode, ASTWildcardTypeNode, ASTGenericTypeInstantiationNode, ASTArrayTypeNode, ASTArrayLiteralNode, ASTMethodCallNode, ASTBaseTypeNode } from "./AST.ts";
+import { ASTBinaryNode, ASTCastNode, ASTClassDefinitionNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTNewObjectNode, ASTSelectArrayElementNode, ASTStatementNode, ASTTermNode, ASTTypeNode, ASTSymbolNode, BinaryOperator, ASTAnonymousClassNode, ASTReturnNode, ASTMethodDeclarationNode, ASTWildcardTypeNode, ASTGenericTypeInstantiationNode, ASTArrayTypeNode, ASTArrayLiteralNode, ASTMethodCallNode, ASTBaseTypeNode, ASTThisNode, ASTNodeWithIdentifier, ASTAttributeDereferencingNode } from "./AST.ts";
 import { ASTNodeFactory } from "./ASTNodeFactory.ts";
 import { TokenIterator } from "./TokenIterator.ts";
 
@@ -360,6 +360,9 @@ export abstract class TermParser extends TokenIterator {
             this.pushError(JCM.dotOperatorNotExpected(), "error");
             return undefined;
         } else {
+            if (this.tt == TokenType.keywordThis) {
+                return this.parseQualifiedThis(node);
+            }
             if (this.lookahead(1).tt == TokenType.leftBracket) {
                 return this.parseMethodCall(node);
             } else {
@@ -369,6 +372,31 @@ export abstract class TermParser extends TokenIterator {
                 return this.nodeFactory.buildAttributeDereferencingNode(node, identifier);
             }
         }
+    }
+
+    /**
+     * Qualified this, e.g. Outer.this inside an inner class of Outer. Current token is this,
+     * qualifierNode is the term in front of the dot.
+     */
+    parseQualifiedThis(qualifierNode: ASTTermNode): ASTThisNode | undefined {
+        let thisToken = this.getAndSkipToken();
+
+        let qualifyingIdentifiers: ASTNodeWithIdentifier[] = [];
+        let node: ASTTermNode | undefined = qualifierNode;
+        while (node?.kind == TokenType.dereferenceAttribute) {
+            let attributeNode = <ASTAttributeDereferencingNode>node;
+            qualifyingIdentifiers.unshift({ identifier: attributeNode.attributeIdentifier, identifierRange: attributeNode.range });
+            node = attributeNode.nodeToGetObject;
+        }
+
+        if (node?.kind != TokenType.symbol) {
+            this.pushError(JCM.qualifiedThisNeedsClassIdentifier(), "error", Range.plusRange(qualifierNode.range, thisToken.range));
+            return undefined;
+        }
+
+        qualifyingIdentifiers.unshift({ identifier: (<ASTSymbolNode>node).identifier, identifierRange: node.range });
+
+        return this.nodeFactory.buildQualifiedThisNode(thisToken, qualifyingIdentifiers);
     }
 
     parseMethodCall(nodeToGetObject: ASTTermNode | undefined): ASTTermNode | undefined {

@@ -580,7 +580,10 @@ export class TypeResolver {
                 || typeDefinitionNode.parent?.kind == TokenType.keywordInterface;
             if (typeDefinitionNode.isStatic || isImplicitlyStatic) isStaticContext = true;
 
-            scope = typeDefinitionNode.parent;
+            // anonymous inner class: continue with the method it is declared in (whose scope encloses
+            // the class's parent), e.g. R in new Iterator<R>() { public R next() {...} } inside <R> ... map(...)
+            let enclosingMethod = typeDefinitionNode.kind == TokenType.keywordClass ? typeDefinitionNode.enclosingMethod : undefined;
+            scope = enclosingMethod ?? typeDefinitionNode.parent;
         }
 
         return undefined;
