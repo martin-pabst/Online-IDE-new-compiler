@@ -339,3 +339,63 @@ sink.addAll(strs);
 class IntegerSink<T> {
    void addAll(List<? extends T> other) { }
 }
+
+/**::
+ * Generic anonymous stream implementations report invalid return types
+ * { "expectedCompilationError": {"id": "wrongReturnValueType", "line": 43}}
+ */
+class Issue126Option<T> { }
+
+Issue126Stream<String> stream = new Issue126LazyStream<String>() {
+   public boolean hasNext() { return false; }
+};
+
+interface Issue126Stream<T> {
+   <R> Issue126Stream<R> map(Issue126Mapper<? super T, ? extends R> mapper);
+}
+
+interface Issue126Iterator<T> {
+   T next();
+}
+
+interface Issue126Mapper<T, R> {
+   R apply(T value);
+}
+
+abstract class Issue126LazyStream<T> implements Issue126Stream<T>, Issue126Iterator<T> {
+   public abstract boolean hasNext();
+
+   public T next() {
+      return null;
+   }
+
+   public <R> Issue126LazyStream<R> map(Issue126Mapper<? super T, ? extends R> mapper) {
+      return new Issue126LazyStream<R>() {
+         public boolean hasNext() { return false; }
+      };
+   }
+
+   public Issue126LazyStream<T> filter() {
+      return new Issue126LazyStream<T>() {
+         private Issue126Option<T> current;
+         public boolean hasNext() { return current != null; }
+         public T next() {
+            var element = current;
+            current = null;
+            return element;
+         }
+      };
+   }
+}
+
+/**::
+ * Generic interfaces reject values of unrelated generic type parameters
+ * { "expectedCompilationError": {"id": "wrongReturnValueType", "line": 9}}
+ */
+interface Issue126Value<T> { }
+
+class Issue126BadInterfaceReturn<T> {
+   T value(Issue126Value<T> element) {
+      return element;
+   }
+}

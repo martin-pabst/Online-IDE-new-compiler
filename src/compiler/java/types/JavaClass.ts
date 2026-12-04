@@ -965,13 +965,27 @@ export class GenericVariantOfJavaClass extends IJavaClass {
     canImplicitlyCastTo(otherType: JavaType): boolean {
 
         if (otherType instanceof GenericTypeParameter) {
+            if (otherType.isWildcard) {
+                for (let ext of otherType.upperBounds) {
+                    if (!this.canImplicitlyCastTo(ext)) return false;
+                }
+
+                if (otherType.lowerBound) {
+                    return this.canImplicitlyCastTo(otherType.lowerBound);
+                }
+                return true;
+            }
+
             for (let ext of otherType.upperBounds) {
                 if (!this.canImplicitlyCastTo(ext)) return false;
             }
 
-            if (otherType.catches) otherType.catches.push(this);
+            if (otherType.catches) {
+                otherType.catches.push(this);
+                return true;
+            }
 
-            return true;
+            return false;
         }
 
 

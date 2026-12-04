@@ -219,13 +219,27 @@ export class JavaInterface extends IJavaInterface {
 
     canImplicitlyCastTo(otherType: JavaType): boolean {
         if (otherType instanceof GenericTypeParameter) {
+            if (otherType.isWildcard) {
+                for (let ext of otherType.upperBounds) {
+                    if (!this.canImplicitlyCastTo(ext)) return false;
+                }
+
+                if (otherType.lowerBound) {
+                    return this.canImplicitlyCastTo(otherType.lowerBound);
+                }
+                return true;
+            }
+
             for (let ext of otherType.upperBounds) {
                 if (!this.canImplicitlyCastTo(ext)) return false;
             }
 
-            if (otherType.catches) otherType.catches.push(this);
+            if (otherType.catches) {
+                otherType.catches.push(this);
+                return true;
+            }
 
-            return true;
+            return false;
         }
 
         // every interface type can be cast to class Object
@@ -441,13 +455,27 @@ export class GenericVariantOfJavaInterface extends IJavaInterface {
     canImplicitlyCastTo(otherType: JavaType): boolean {
 
         if (otherType instanceof GenericTypeParameter) {
+            if (otherType.isWildcard) {
+                for (let ext of otherType.upperBounds) {
+                    if (!this.canImplicitlyCastTo(ext)) return false;
+                }
+
+                if (otherType.lowerBound) {
+                    return this.canImplicitlyCastTo(otherType.lowerBound);
+                }
+                return true;
+            }
+
             for (let ext of otherType.upperBounds) {
                 if (!this.canImplicitlyCastTo(ext)) return false;
             }
 
-            if (otherType.catches) otherType.catches.push(this);
+            if (otherType.catches) {
+                otherType.catches.push(this);
+                return true;
+            }
 
-            return true;
+            return false;
         }
 
         // every interface type can be cast to class Object
