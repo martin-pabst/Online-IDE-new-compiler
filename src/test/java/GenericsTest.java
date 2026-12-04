@@ -380,7 +380,7 @@ public abstract class LazyStream<T> implements Stream<T>, Iterator<T> {
    @Override
    public Object[] toArray() {
       final Collection<T> collection = new ArrayList<>();
-      forEach(element -> collection.add(element));
+      forEach(collection::add);
       return collection.toArray();
    }
 

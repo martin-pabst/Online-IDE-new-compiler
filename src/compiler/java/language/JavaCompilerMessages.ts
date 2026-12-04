@@ -224,6 +224,20 @@ export class JCM {
         "fr": `Les fonctions lambda ne peuvent être utilisées qu'aux endroits où une interface fonctionnelle (c'est-à-dire une interface avec une seule méthode) est attendue.`,
     })
 
+    static methodReferenceHereNotPossible = () => le({
+        "id": "methodReferenceHereNotPossible",
+        "de": "Eine Methodenreferenz (z.B. String::length) darf nur an einer Stelle im Code stehen, an der ein functional interface (d.h. ein Interface mit genau einer Methode) erwartet wird.",
+        "en": `Method references (e.g. String::length) are only usable in places where a functional interface (that is: a interface with only one method) is expected.`,
+        "fr": `Les références de méthode (p.ex. String::length) ne peuvent être utilisées qu'aux endroits où une interface fonctionnelle (c'est-à-dire une interface avec une seule méthode) est attendue.`,
+    })
+
+    static constructorReferenceNeedsClass = () => le({
+        "id": "constructorReferenceNeedsClass",
+        "de": "Vor ::new muss der Bezeichner einer Klasse stehen, z.B. ArrayList::new.",
+        "en": `::new has to be preceded by the identifier of a class, e.g. ArrayList::new.`,
+        "fr": `::new doit être précédé de l'identificateur d'une classe, p.ex. ArrayList::new.`,
+    })
+
     static lambdaFunctionWrongParameterCount = (actualCount: number, expectedCount: number, functionalInterface: string) => le({
         "id": "lambdaFunctionWrongParameterCount",
         "de":`Die Anzahl der Parameter der Lambda-Funktion (${actualCount}) stimmt nicht mit der des functional interfaces ${functionalInterface} (${expectedCount}) überein.`,

@@ -106,6 +106,7 @@ export enum TokenType {
 
     ternaryOperator,  // ?-Operator
     colon, //:
+    doubleColon, // :: (method reference)
     ellipsis, // ...
 
     not,    // !
@@ -171,6 +172,7 @@ export enum TokenType {
     instanceInitializerBlock,
     staticInitializerBlock,
     anonymousClass,
+    methodReference,    // e.g. String::length, list::add, ArrayList::new
 
     fieldDeclaration,
     methodDeclaration,
@@ -305,6 +307,7 @@ export var TokenTypeReadable: { [tt: number]: string } = {
     [TokenType.semicolon]: ";", // ;
 
     [TokenType.colon]: ":", // ;
+    [TokenType.doubleColon]: "::",
     [TokenType.ellipsis]: "...", // ;
 
     // comma

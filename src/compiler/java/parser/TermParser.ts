@@ -4,7 +4,7 @@ import { JCM } from "../language/JavaCompilerMessages.ts";
 import { Token } from "../lexer/Token.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
 import { ReplaceTokenQuickfix } from "../monacoproviders/quickfix/ReplaceTokenQuickfix.ts";
-import { ASTBinaryNode, ASTCastNode, ASTClassDefinitionNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTNewObjectNode, ASTSelectArrayElementNode, ASTStatementNode, ASTTermNode, ASTTypeNode, ASTSymbolNode, BinaryOperator, ASTAnonymousClassNode, ASTReturnNode, ASTMethodDeclarationNode, ASTWildcardTypeNode, ASTGenericTypeInstantiationNode, ASTArrayTypeNode, ASTArrayLiteralNode, ASTMethodCallNode, ASTBaseTypeNode, ASTThisNode, ASTNodeWithIdentifier, ASTAttributeDereferencingNode } from "./AST.ts";
+import { ASTBinaryNode, ASTCastNode, ASTClassDefinitionNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTNewObjectNode, ASTSelectArrayElementNode, ASTStatementNode, ASTTermNode, ASTTypeNode, ASTSymbolNode, BinaryOperator, ASTAnonymousClassNode, ASTReturnNode, ASTMethodDeclarationNode, ASTWildcardTypeNode, ASTGenericTypeInstantiationNode, ASTArrayTypeNode, ASTArrayLiteralNode, ASTMethodCallNode, ASTBaseTypeNode, ASTThisNode, ASTNodeWithIdentifier, ASTAttributeDereferencingNode, ASTMethodReferenceNode } from "./AST.ts";
 import { ASTNodeFactory } from "./ASTNodeFactory.ts";
 import { TokenIterator } from "./TokenIterator.ts";
 
@@ -348,10 +348,30 @@ export abstract class TermParser extends TokenIterator {
                 }
 
             }
+
+            if (node && this.tt == TokenType.doubleColon) {
+                node = this.parseMethodReference(node);
+            }
         }
 
         return node;
 
+    }
+
+    /**
+     * Method reference, e.g. String::length, list::add, this::draw, Math::max, ArrayList::new.
+     * Current token is ::, objectOrType is the term in front of it.
+     */
+    parseMethodReference(objectOrType: ASTTermNode): ASTMethodReferenceNode | undefined {
+        this.nextToken(); // skip ::
+        let identifier: Token;
+        if (this.tt == TokenType.keywordNew) {
+            identifier = this.getAndSkipToken();
+        } else {
+            identifier = this.expectAndSkipIdentifierAsToken();
+            if (identifier.value == "") return undefined;
+        }
+        return this.nodeFactory.buildMethodReferenceNode(objectOrType, identifier);
     }
 
 

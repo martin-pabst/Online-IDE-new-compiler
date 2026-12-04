@@ -8,7 +8,7 @@ import { JCM } from "../language/JavaCompilerMessages.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { JavaTypeStore } from "../module/JavaTypeStore";
 import { JavaLibraryModule } from "../module/libraries/JavaLibraryModule.ts";
-import { ASTAnonymousClassNode, ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBinaryNode, ASTBracketNode, ASTCastNode, ASTEnumValueNode, ASTGenericTypeInstantiationNode, ASTLambdaFunctionDeclarationNode, ASTLiteralNode, ASTMethodCallNode, ASTNewArrayNode, ASTNewObjectNode, ASTPlusPlusMinusMinusSuffixNode, ASTSelectArrayElementNode, ASTSuperNode, ASTSymbolNode, ASTTermNode, ASTThisNode, ASTTypeNode, ASTUnaryPrefixNode } from "../parser/AST";
+import { ASTAnonymousClassNode, ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBinaryNode, ASTBracketNode, ASTCastNode, ASTEnumValueNode, ASTGenericTypeInstantiationNode, ASTLambdaFunctionDeclarationNode, ASTLiteralNode, ASTMethodCallNode, ASTMethodReferenceNode, ASTNode, ASTNewArrayNode, ASTNewObjectNode, ASTPlusPlusMinusMinusSuffixNode, ASTSelectArrayElementNode, ASTSuperNode, ASTSymbolNode, ASTTermNode, ASTThisNode, ASTTypeNode, ASTUnaryPrefixNode } from "../parser/AST";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType";
 import { JavaArrayType } from "../types/JavaArrayType";
 import { GenericVariantOfJavaClass, IJavaClass, JavaClass } from "../types/JavaClass.ts";
@@ -140,6 +140,9 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                 // is expected (see compileTermWithTargetType). Everywhere else they are not possible.
                 this.pushError(JCM.lambdaFunctionHereNotPossible(), "error", ast.range);
                 break;
+            case TokenType.methodReference:
+                this.pushError(JCM.methodReferenceHereNotPossible(), "error", ast.range);
+                break;
 
         }
 
@@ -151,16 +154,24 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
     }
 
     /**
+     * Lambda functions and method references are compiled by compileLambdaFunction as soon as the functional
+     * interface they implement is known.
+     */
+    isLambdaOrMethodReference(node: ASTNode | undefined): boolean {
+        return node?.kind == TokenType.lambdaOperator || node?.kind == TokenType.methodReference;
+    }
+
+    /**
      * Compiles term in a context that expects targetType (variable initialization, assignment, return statement).
      * If term is a new-expression with diamond operator (new X<>(...)) its type arguments are inferred from targetType.
      */
     compileTermWithTargetType(ast: ASTTermNode | undefined, targetType: JavaType | undefined): Expr | undefined {
-        if (ast?.kind == TokenType.lambdaOperator) {
+        if (this.isLambdaOrMethodReference(ast)) {
             if (!targetType) {
-                this.pushError(JCM.lambdaFunctionHereNotPossible(), "error", ast.range);
+                this.pushError(ast.kind == TokenType.methodReference ? JCM.methodReferenceHereNotPossible() : JCM.lambdaFunctionHereNotPossible(), "error", ast.range);
                 return undefined;
             }
-            return this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode>ast, targetType);
+            return this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode>ast, targetType);
         }
         if (ast?.kind != TokenType.newObject) return this.compileTerm(ast);
 
@@ -263,15 +274,22 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
     }
 
     compileKeywordSuper(node: ASTSuperNode): Expr | undefined {
-        let classContext = this.currentSymbolTable.classContext;
+        let classContext: NonPrimitiveType | StaticNonPrimitiveType | undefined = this.currentSymbolTable.classContext;
+
+        // inside a lambda function (e.g. built for method reference super::m) super denotes the enclosing object
+        let template = Helpers.elementRelativeToStackbase(0);
+        while (classContext instanceof JavaClass && classContext.isLambdaClass && classContext.outerType) {
+            template += "." + Helpers.outerClassAttributeIdentifier;
+            classContext = classContext.outerType;
+            this.outerClassFieldAccessTracker.onAccessHappened();
+        }
+
         if (!classContext || !(classContext instanceof IJavaClass || classContext instanceof JavaEnum)) {
             this.pushError(JCM.superOnlyInClassesOrEnums(), "error", node);
             return undefined;
         }
 
-
-
-        return { ...term(Helpers.elementRelativeToStackbase(0), classContext.getExtends(), node.range), superLevel: 1, stable: true };
+        return { ...term(template, classContext.getExtends(), node.range), superLevel: 1, stable: true };
     }
 
     /**
@@ -473,8 +491,8 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         for (let i = 0; i < node.parameterValues.length; i++) {
             let pv = node.parameterValues[i];
-            if (pv.kind == TokenType.lambdaOperator) {
-                let snippet = this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode>pv, method.parameters[i].type);
+            if (this.isLambdaOrMethodReference(pv)) {
+                let snippet = this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode>pv, method.parameters[i].type);
                 if (!snippet) return undefined;
                 parameterValues[i] = snippet;
             } else {
@@ -1079,8 +1097,8 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                 this.pushAndGetNewSymbolTable(ast.rightSide.range, false);
                 ast.rightSide.instanceofVariables.forEach(v => this.currentSymbolTable.addSymbolWithoutAddingToStackframe(v));
             }
-            if (ast.rightSide?.kind == TokenType.lambdaOperator) {
-                rightOperand = this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode>ast.rightSide, leftOperand?.type);
+            if (this.isLambdaOrMethodReference(ast.rightSide)) {
+                rightOperand = this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode>ast.rightSide, leftOperand?.type);
             } else if (ast.operator == TokenType.assignment) {
                 rightOperand = this.compileTermWithTargetType(ast.rightSide, leftOperand?.type);
             } else {
@@ -1339,7 +1357,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         let snippets: (Expr | undefined)[] = [];
         let withErrors: boolean = false;
         for (let parameterValueNode of methodCallNode.parameterValues) {
-            if (parameterValueNode.kind == TokenType.lambdaOperator) {
+            if (this.isLambdaOrMethodReference(parameterValueNode)) {
                 snippets.push(undefined);
             } else {
                 let snippet = this.compileTerm(parameterValueNode);
@@ -1515,8 +1533,8 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         for (let i = 0; i < node.parameterValues.length; i++) {
             let pv = node.parameterValues[i];
-            if (pv.kind == TokenType.lambdaOperator) {
-                let snippet = this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode>pv, method.parameters[i].type);
+            if (this.isLambdaOrMethodReference(pv)) {
+                let snippet = this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode>pv, method.parameters[i].type);
                 if (!snippet) return undefined;
                 parameterValueSnippets[i] = snippet;
             } else {

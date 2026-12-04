@@ -437,3 +437,136 @@ int combine(NumberSupplier a, NumberSupplier b) { return a.get() * 10 + b.get();
 int x = 1;
 int y = 2;
 assertEquals(12, combine(() -> x, () -> y), "each lambda function gets its own class");
+
+/**::
+ * Method references to static methods, to instance methods of the first parameter and to constructors
+ * { "expectedOutput": "4 3 6 |PEAR FIG BANANA |banana pear\n42\n1\n7\ntrue false\nAda nobody\n1\n5\n" }
+ */
+List<String> words = new ArrayList<>();
+words.add("pear"); words.add("fig"); words.add("banana");
+words.stream().map(String::length).forEach(n -> print(n + " "));
+print("|");
+words.stream().map(String::toUpperCase).forEach(w -> print(w + " "));
+print("|");
+words.sort(String::compareTo);
+println(words.get(0) + " " + words.get(2));
+
+Function<String, Integer> parse = Integer::parseInt;
+println(parse.apply("41") + 1);
+
+List<Integer> numbers = new ArrayList<>();
+numbers.add(3); numbers.add(4); numbers.add(7);
+println(numbers.stream().filter(RefUtil::isEven).count());
+Comparator<Integer> descending = RefUtil::compareDescending;
+numbers.sort(descending);
+println(numbers.get(0));
+Predicate<String> empty = String::isEmpty;
+println(empty.test("") + " " + empty.test("x"));
+
+Function<String, RefPerson> create = RefPerson::new;
+RefFactory<RefPerson> noName = RefPerson::new;
+println(create.apply("Ada").name + " " + noName.create().name);
+RefFactory<ArrayList<String>> listFactory = ArrayList::new;
+ArrayList<String> list = listFactory.create();
+list.add("x");
+println(list.size());
+
+List<String> twoWords = new ArrayList<>();
+twoWords.add("ab"); twoWords.add("cde");
+List<Integer> lengths = RefUtil.mapAll(twoWords, String::length);
+println(lengths.get(0) + lengths.get(1));
+
+interface RefFactory<T> { T create(); }
+
+class RefPerson {
+   String name;
+   RefPerson() { name = "nobody"; }
+   RefPerson(String name) { this.name = name; }
+}
+
+class RefUtil {
+   static boolean isEven(int n) { return n % 2 == 0; }
+   static int compareDescending(Integer a, Integer b) { return b - a; }
+   static <T, R> List<R> mapAll(List<T> list, Function<T, R> f) {
+      List<R> result = new ArrayList<>();
+      for (T t : list) result.add(f.apply(t));
+      return result;
+   }
+}
+
+/**::
+ * Method references to instance methods of an object: the object is evaluated only once
+ * { "expectedOutput": "2\n2\n1 2\n0ab\n1ab\nP:a\nP:b\nPrinter a\nPrinter b\nSub a\nSub b\ntrue false\n" }
+ */
+ArrayList<String> source = new ArrayList<>();
+source.add("a"); source.add("b");
+Collection<String> collection = new ArrayList<>();
+source.forEach(collection::add);
+println(collection.size());
+
+RefCounter counter = new RefCounter();
+source.forEach(counter::count);
+println(counter.n);
+
+RefHolder holder = new RefHolder();
+Consumer<String> consumer = holder.next()::count;
+consumer.accept("x"); consumer.accept("y");
+println(holder.calls + " " + holder.counter.n);
+
+for (int i = 0; i < 2; i++) {
+   RefText text = new RefText("" + i);
+   source.forEach(text::append);
+   println(text.text);
+}
+
+new RefPrinter().run(source);
+new RefSubPrinter().run2(source);
+
+String s = "hello";
+Function<String, Boolean> startsWith = s::startsWith;
+println(startsWith.apply("he") + " " + startsWith.apply("x"));
+
+class RefCounter {
+   int n = 0;
+   void count(String s) { n++; }
+}
+class RefHolder {
+   int calls = 0;
+   RefCounter counter = new RefCounter();
+   RefCounter next() { calls++; return counter; }
+}
+class RefText {
+   String text;
+   RefText(String start) { text = start; }
+   void append(String s) { text += s; }
+}
+class RefPrinter {
+   String prefix = "P:";
+   void show(String s) { println(prefix + s); }
+   void describe(String s) { println("Printer " + s); }
+   void run(List<String> list) { list.forEach(this::show); }
+}
+class RefSubPrinter extends RefPrinter {
+   void describe(String s) { println("Sub " + s); }
+   void run2(List<String> list) { list.forEach(super::describe); list.forEach(this::describe); }
+}
+
+/**::
+ * Method reference with object null throws NullPointerException when it is evaluated
+ */
+String nothing = null;
+try {
+   Predicate<String> p = nothing::equals;
+   fail("NullPointerException expected");
+} catch (NullPointerException e) {
+   assertCodeReached("NullPointerException when method reference is evaluated");
+}
+
+/**::
+ * Method references are only possible where a functional interface is expected
+ * { "expectedCompilationErrors": [{"id": "methodReferenceHereNotPossible", "line": 6}, {"id": "cantFindMethod", "line": 7}, {"id": "constructorReferenceNeedsClass", "line": 8}] }
+ */
+ArrayList<String> list = new ArrayList<>();
+Object o = String::length;
+list.forEach(list::nonExisting);
+Function<String, Integer> f = list::new;

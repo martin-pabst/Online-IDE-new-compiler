@@ -475,11 +475,13 @@ export class GenericMethod extends JavaMethod {
 
     getCopyWithConcreteType(typeMap: Map<GenericTypeParameter, NonPrimitiveType>, genericClassOrInterfaceOrEnum: IJavaClass | JavaEnum | IJavaInterface): GenericMethod {
 
-        let newGenericTypeParameters = [];
+        let newGenericTypeParameters: GenericTypeParameter[] = [];
         for (let gp of this.genericTypeParameters) {
-            let newGenericTypeParameter = <GenericTypeParameter>gp.getCopyWithConcreteType(typeMap);
-            newGenericTypeParameters.push(newGenericTypeParameter);
-            typeMap.set(gp, newGenericTypeParameter);
+            let newType = <NonPrimitiveType>gp.getCopyWithConcreteType(typeMap);
+            // Type parameters whose actual type is already known (e.g. T of <T, R> List<R> map(List<T> list,
+            // Function<T, R> f), inferred from list before R gets inferred from lambda function f) are replaced by it.
+            if (newType.isGenericTypeParameter()) newGenericTypeParameters.push(<GenericTypeParameter>newType);
+            typeMap.set(gp, newType);
         }
 
         let copyNeeded: boolean = false;
