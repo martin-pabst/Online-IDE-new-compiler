@@ -1159,3 +1159,59 @@ class RetC extends RetA {
 class RetD extends RetC {
    RetA self() { return this; }
 }
+
+/**::
+ * @Override on methods implementing direct and inherited generic interface methods
+ * { "expectedWarnings": [] }
+ */
+DirectGenericImplementation directImplementation = new DirectGenericImplementation();
+assertEquals("direct", directImplementation.value(), "direct generic interface method");
+
+InheritedGenericImplementation inheritedImplementation = new InheritedGenericImplementation();
+assertEquals("inherited", inheritedImplementation.value(), "inherited generic interface method");
+
+interface GenericContract<T> {
+   T value();
+}
+
+interface InheritedGenericContract<T> extends GenericContract<T> {
+}
+
+class DirectGenericImplementation implements GenericContract<String> {
+   @Override
+   public String value() {
+      return "direct";
+   }
+}
+
+class InheritedGenericImplementation implements InheritedGenericContract<String> {
+   @Override
+   public String value() {
+      return "inherited";
+   }
+}
+
+/**::
+ * @Override still warns when no matching method exists
+ * { "expectedWarnings": [{"id": "overrideAnnotationNotNecessary", "line": 6}] }
+ */
+class UnnecessaryOverride {
+   @Override
+   void method() {
+   }
+}
+
+/**::
+ * A static method does not implement an instance interface method
+ * { "expectedWarnings": [{"id": "overrideAnnotationNotNecessary", "line": 10}] }
+ */
+interface StaticMethodContract {
+   String value();
+}
+
+class StaticMethodImplementation implements StaticMethodContract {
+   @Override
+   public static String value() {
+      return "instance";
+   }
+}

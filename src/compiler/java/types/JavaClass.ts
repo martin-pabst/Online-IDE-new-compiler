@@ -456,7 +456,11 @@ export class JavaClass extends IJavaClass {
 
             let overrideAnnotation = m.annotations.find(a => a.identifier == 'Override');
             if (overrideAnnotation) {
-                if (baseMethods.length == 0 && !baseMethodWithIncompatibleReturnType) {
+                let implementsInterfaceMethod = isOwnInstanceMethod && this.getAllImplementedInterfaces().some(javaInterface =>
+                    javaInterface.getOwnMethods().some(interfaceMethod =>
+                        !interfaceMethod.isStatic && interfaceMethod.visibility != TokenType.keywordPrivate &&
+                        m.hasSameIdentifierAndParameterTypes(interfaceMethod) && m.isReturnTypeSubstitutableFor(interfaceMethod)));
+                if (baseMethods.length == 0 && !baseMethodWithIncompatibleReturnType && !implementsInterfaceMethod) {
                     let jc = JCM.overrideAnnotationNotNecessary(m.getSignature());
                     m.classEnumInterface.module.errors.push({
                         message: jc.message,
