@@ -3,7 +3,7 @@ import { IRange } from "../../common/range/Range";
 import { TokenType } from "../TokenType";
 import { JavaSymbolTable } from "../codegenerator/JavaSymbolTable.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
-import { GenericTypeParameter } from "../types/GenericTypeParameter.ts";
+import { TypeVariable } from "../types/TypeVariable.ts";
 import { JavaClass } from "../types/JavaClass.ts";
 import { JavaEnum } from "../types/JavaEnum.ts";
 import { JavaInterface } from "../types/JavaInterface.ts";
@@ -116,7 +116,7 @@ export interface ASTGenericParameterDeclarationNode extends ASTNodeWithIdentifie
     kind: TokenType.genericParameterDefinition;
     extends?: ASTTypeNode[];
     super?: ASTTypeNode;
-    resolvedType?: GenericTypeParameter;
+    resolvedType?: TypeVariable;
 }
 
 // e.g. class List<E extends Comparable<E>>

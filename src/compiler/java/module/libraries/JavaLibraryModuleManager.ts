@@ -1,7 +1,7 @@
 import { Klass } from "../../../common/interpreter/StepFunction";
 import { SystemModule } from "../../runtime/system/SystemModule";
 import { TokenType } from "../../TokenType.ts";
-import { GenericTypeParameter } from "../../types/GenericTypeParameter";
+import { TypeVariable } from "../../types/TypeVariable";
 import { JavaType } from "../../types/JavaType";
 import type { JavaCompiledModule } from "../JavaCompiledModule.ts";
 import { JavaTypeStore } from "../JavaTypeStore";
@@ -68,11 +68,11 @@ export class JavaLibraryModuleManager {
 
         }
 
-        let classToGenericTypeParameterMap: Map<Klass, Record<string, GenericTypeParameter>> = new Map();
+        let classToGenericTypeParameterMap: Map<Klass, Record<string, TypeVariable>> = new Map();
 
         for(let module of this.libraryModules){
             for(let klass of module.classesInterfacesEnums){
-                let genericTypeParameterMap: Record<string, GenericTypeParameter> = {};
+                let genericTypeParameterMap: Record<string, TypeVariable> = {};
                 classToGenericTypeParameterMap.set(klass, genericTypeParameterMap);
                 ldp.genericParameterMapStack.push(genericTypeParameterMap);
                 ldp.parseClassOrInterfaceDeclarationGenericsAndExtendsImplements(klass, this.typestore, module);

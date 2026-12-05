@@ -12,12 +12,12 @@ import { ReplaceTokenQuickfix } from "../monacoproviders/quickfix/ReplaceTokenQu
 import { ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBinaryNode, ASTBlockNode, ASTBracketNode, ASTBreakNode, ASTCaseNode, ASTContinueNode, ASTDoWhileNode, ASTEnhancedForLoopNode, ASTFirstMainMethodStatementNode, ASTForLoopNode, ASTIfNode, ASTInitialFieldAssignmentInMainProgramNodes, ASTLambdaFunctionDeclarationNode, ASTMethodReferenceNode, ASTLocalVariableDeclaration, ASTLocalVariableDeclarations, ASTMethodCallNode, ASTNode, ASTPrintStatementNode, ASTReturnNode, ASTStatementNode, ASTSwitchCaseNode, ASTSymbolNode, ASTSynchronizedBlockNode, ASTTermNode, ASTThrowNode, ASTTryCatchNode, ASTUnaryPrefixNode, ASTWhileNode } from "../parser/AST";
 import { ObjectClass } from "../runtime/system/javalang/ObjectClassStringClass.ts";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType";
-import { GenericTypeParameter } from "../types/GenericTypeParameter.ts";
+import { TypeVariable } from "../types/TypeVariable.ts";
 import { JavaArrayType } from "../types/JavaArrayType.ts";
-import { GenericVariantOfJavaClass, IJavaClass } from "../types/JavaClass.ts";
+import { ParameterizedClassType, IJavaClass } from "../types/JavaClass.ts";
 import { JavaEnum } from "../types/JavaEnum.ts";
 import { JavaField } from "../types/JavaField.ts";
-import { GenericVariantOfJavaInterface, IJavaInterface } from "../types/JavaInterface.ts";
+import { ParameterizedInterfaceType, IJavaInterface } from "../types/JavaInterface.ts";
 import { JavaMethod } from "../types/JavaMethod.ts";
 import { JavaType } from "../types/JavaType.ts";
 import { NonPrimitiveType } from "../types/NonPrimitiveType.ts";
@@ -1073,8 +1073,8 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
                 // allow instantiating generic types without declaring generic parameters like
                 // List<String> test = new ArrayList<String>;
                 if (initializationNode.kind == TokenType.newObject) {
-                    if (destinationType instanceof GenericVariantOfJavaClass || destinationType instanceof GenericVariantOfJavaInterface) {
-                        if (this.canCastTo(initValueSnippet.type, destinationType.isGenericVariantOf, "implicit")) {
+                    if (destinationType instanceof ParameterizedClassType || destinationType instanceof ParameterizedInterfaceType) {
+                        if (this.canCastTo(initValueSnippet.type, destinationType.genericDeclaration, "implicit")) {
                             return { ...initValueSnippet, type: destinationType };
                         }
                     }

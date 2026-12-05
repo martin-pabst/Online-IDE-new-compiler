@@ -1,11 +1,11 @@
 import type { JavaEnum } from "../JavaEnum";
 import { JavaField } from "../JavaField";
 import type { IJavaClass } from "../JavaClass";
-import type { GenericVariantOfJavaInterface, IJavaInterface, JavaInterface } from "../JavaInterface";
+import type { ParameterizedInterfaceType, IJavaInterface, JavaInterface } from "../JavaInterface";
 import type { JavaMethod } from "../JavaMethod";
 import { JavaParameter } from "../JavaParameter";
 import { Substitution } from "./Substitution";
-import type { GenericTypeParameter } from "../GenericTypeParameter";
+import type { TypeVariable } from "../TypeVariable";
 import type { JavaType } from "../JavaType";
 import type { NonPrimitiveType } from "../NonPrimitiveType";
 import type { TypeArgument, WildcardType } from "../WildcardType";
@@ -86,15 +86,15 @@ export class MemberTypes {
         let fi = <IJavaInterface>type;
 
         if (fi.kind == "parameterizedInterface") {
-            let p = <GenericVariantOfJavaInterface>fi;
+            let p = <ParameterizedInterfaceType>fi;
             if (p.typeArguments.some(a => a.kind == "wildcard")) {
-                let typeParameters = p.isGenericVariantOf.genericTypeParameters;
+                let typeParameters = p.genericDeclaration.genericTypeParameters;
                 let args: TypeArgument[] = p.typeArguments.map((a, i) => {
                     if (a.kind != "wildcard") return a;
                     // ? extends X and ? super X: X, ?: bound of the type parameter
                     return (<WildcardType>a).bound ?? typeParameters[i].bounds[0] ?? a;
                 });
-                fi = TypeFactory.parameterize(p.isGenericVariantOf, args);
+                fi = TypeFactory.parameterize(p.genericDeclaration, args);
             }
         }
 
@@ -135,11 +135,11 @@ export class MemberTypes {
     static elementTypeOfIterable(type: NonPrimitiveType, iterableDeclaration: JavaInterface): JavaType | undefined {
         let iterable = TypeRelations.asSuper(type, iterableDeclaration);
         if (!iterable || iterable.kind != "parameterizedInterface") return undefined;
-        return (<GenericVariantOfJavaInterface>iterable).substitution.applyRead(iterableDeclaration.genericTypeParameters[0]);
+        return (<ParameterizedInterfaceType>iterable).substitution.applyRead(iterableDeclaration.genericTypeParameters[0]);
     }
 
     private static instantiate(m: JavaMethod, owner: IJavaClass | JavaEnum | IJavaInterface, s: Substitution,
-        typeParameters: GenericTypeParameter[] = []): JavaMethod {
+        typeParameters: TypeVariable[] = []): JavaMethod {
 
         let parameters = m.parameters.map(p => MemberTypes.instantiateParameter(p, s));
         let returnType = m.returnParameterType && !m.returnParameterType.isPrimitive ? s.applyRead(m.returnParameterType) : m.returnParameterType;

@@ -11,10 +11,10 @@ import { JavaLibraryModule } from "../module/libraries/JavaLibraryModule.ts";
 import { ASTAnonymousClassNode, ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBinaryNode, ASTBracketNode, ASTCastNode, ASTEnumValueNode, ASTGenericTypeInstantiationNode, ASTLambdaFunctionDeclarationNode, ASTLiteralNode, ASTMethodCallNode, ASTMethodReferenceNode, ASTNode, ASTNewArrayNode, ASTNewObjectNode, ASTPlusPlusMinusMinusSuffixNode, ASTSelectArrayElementNode, ASTSuperNode, ASTSymbolNode, ASTTermNode, ASTThisNode, ASTTypeNode, ASTUnaryPrefixNode } from "../parser/AST";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType";
 import { JavaArrayType } from "../types/JavaArrayType";
-import { GenericVariantOfJavaClass, IJavaClass, JavaClass } from "../types/JavaClass.ts";
+import { ParameterizedClassType, IJavaClass, JavaClass } from "../types/JavaClass.ts";
 import { JavaEnum } from "../types/JavaEnum.ts";
 import { JavaField } from "../types/JavaField";
-import { GenericVariantOfJavaInterface, IJavaInterface, JavaInterface } from "../types/JavaInterface.ts";
+import { ParameterizedInterfaceType, IJavaInterface, JavaInterface } from "../types/JavaInterface.ts";
 import { JavaMethod } from "../types/JavaMethod.ts";
 import { JavaParameter } from "../types/JavaParameter";
 import { JavaType } from "../types/JavaType";
@@ -28,7 +28,7 @@ import { JavaLocalVariable } from "./JavaLocalVariable";
 import { JavaSymbolTable } from "./JavaSymbolTable";
 import { FlowAnalyzer } from "./FlowAnalyzer.ts";
 import { OuterClassFieldAccessTracker } from "./OuterClassFieldAccessTracker.ts";
-import { GenericTypeParameter } from "../types/GenericTypeParameter.ts";
+import { TypeVariable } from "../types/TypeVariable.ts";
 import { ThisType } from "../types/ThisType.ts";
 import { TypeFactory } from "../types/generics/TypeFactory.ts";
 import { TypeRelations } from "../types/generics/TypeRelations.ts";
@@ -225,21 +225,21 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
      */
     inferTypeArgumentsOfDiamond(typeNode: ASTTypeNode, klassType: JavaType, targetType: JavaType | undefined): IJavaClass | undefined {
         if (typeNode.kind != TokenType.genericTypeInstantiation || !(<ASTGenericTypeInstantiationNode>typeNode).isDiamond) return undefined;
-        if (!(klassType instanceof GenericVariantOfJavaClass)) return undefined;
-        if (!(targetType instanceof GenericVariantOfJavaClass || targetType instanceof GenericVariantOfJavaInterface)) return undefined;
+        if (!(klassType instanceof ParameterizedClassType)) return undefined;
+        if (!(targetType instanceof ParameterizedClassType || targetType instanceof ParameterizedInterfaceType)) return undefined;
 
-        let genericClass = klassType.isGenericVariantOf;
+        let genericClass = klassType.genericDeclaration;
         let targetArguments = targetType.typeArguments;
 
-        if (genericClass === targetType.isGenericVariantOf && !targetArguments.some(a => a.kind == "wildcard")) {
-            return <GenericVariantOfJavaClass>targetType;
+        if (genericClass === targetType.genericDeclaration && !targetArguments.some(a => a.kind == "wildcard")) {
+            return <ParameterizedClassType>targetType;
         }
 
         // supertype of the generic class which is a variant of targetType's declaration, expressed in the type
         // parameters of the generic class: e.g. Collection<E> for class PriorityQueue<E>
-        let supertype = TypeRelations.asSuper(genericClass, targetType.isGenericVariantOf);
+        let supertype = TypeRelations.asSuper(genericClass, targetType.genericDeclaration);
         if (!supertype) return undefined;
-        let supertypeArguments: readonly TypeArgument[] = supertype instanceof GenericVariantOfJavaClass || supertype instanceof GenericVariantOfJavaInterface
+        let supertypeArguments: readonly TypeArgument[] = supertype instanceof ParameterizedClassType || supertype instanceof ParameterizedInterfaceType
             ? supertype.typeArguments : genericClass.genericTypeParameters;
 
         let typeArguments: TypeArgument[] = [...klassType.typeArguments];
@@ -247,7 +247,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         for (let i = 0; i < targetArguments.length; i++) {
             let typeOfClassParameter = supertypeArguments[i];
-            if (!(typeOfClassParameter instanceof GenericTypeParameter) || !genericClass.genericTypeParameters.includes(typeOfClassParameter)) continue;
+            if (!(typeOfClassParameter instanceof TypeVariable) || !genericClass.genericTypeParameters.includes(typeOfClassParameter)) continue;
 
             // wildcards: Collection<? super Integer> => Integer, Collection<? extends Number> => Number, Collection<?> => nothing
             let targetArgument = targetArguments[i];
@@ -424,7 +424,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             return frame(objectSnippet, '§1', destType);
         }
 
-        if (destType instanceof GenericTypeParameter) {
+        if (destType instanceof TypeVariable) {
             this.pushError(JCM.cantCastFromTo(sourceType.identifier, destType.identifier), "error", node);
 
             return undefined;
@@ -1735,7 +1735,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             possibleMethods = objectType.getPossibleMethods(identifier, isConstructor, hasToBeStatic);
         } else if (objectType instanceof NonPrimitiveType) {
             possibleMethods = objectType.getPossibleMethods(identifier, isConstructor, hasToBeStatic);
-            if (objectType instanceof IJavaInterface || objectType instanceof GenericTypeParameter) {
+            if (objectType instanceof IJavaInterface || objectType instanceof TypeVariable) {
                 possibleMethods = possibleMethods.concat(this.objectType.getPossibleMethods(identifier, isConstructor, hasToBeStatic));
             }
         } else {

@@ -3,8 +3,8 @@ import { TokenType } from "../TokenType";
 import { JCM } from "../language/JavaCompilerMessages.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
 import { ImplementInterfaceOrAbstractClassQuickfix } from "../monacoproviders/quickfix/ImplementInterfaceOrAbstractClassQuickfix.ts";
-import { GenericVariantOfJavaClass, IJavaClass, JavaClass } from "../types/JavaClass";
-import { GenericVariantOfJavaInterface, IJavaInterface } from "../types/JavaInterface";
+import { ParameterizedClassType, IJavaClass, JavaClass } from "../types/JavaClass";
+import { ParameterizedInterfaceType, IJavaInterface } from "../types/JavaInterface";
 import { JavaMethod } from "../types/JavaMethod";
 import { NonPrimitiveType } from "../types/NonPrimitiveType";
 import { MemberTypes } from "../types/generics/MemberTypes.ts";
@@ -48,7 +48,7 @@ export class InheritanceChecker {
             if (visited.has(klass)) return;
             visited.add(klass);
             let baseClass = klass.getExtends();
-            if (baseClass instanceof GenericVariantOfJavaClass) baseClass = baseClass.isGenericVariantOf;
+            if (baseClass instanceof ParameterizedClassType) baseClass = baseClass.genericDeclaration;
             if (baseClass instanceof JavaClass && classSet.has(baseClass)) visit(baseClass);
             sorted.push(klass);
         }
@@ -242,7 +242,7 @@ export class InheritanceChecker {
         let postOrder: IJavaInterface[] = [];
 
         let visit = (intf: IJavaInterface) => {
-            let key = intf instanceof GenericVariantOfJavaInterface ? intf.isGenericVariantOf : intf;
+            let key = intf instanceof ParameterizedInterfaceType ? intf.genericDeclaration : intf;
             if (visited.has(key)) return;
             visited.add(key);
             for (let superInterface of intf.getExtends()) visit(superInterface);
@@ -271,7 +271,7 @@ export class InheritanceChecker {
                         let functionIdentifier = copy.getRuntimeName("java");
 
                         // the code of the default method is stored in the runtime class of the declaring interface
-                        let declaringInterface: IJavaInterface = javaInterface instanceof GenericVariantOfJavaInterface ? javaInterface.isGenericVariantOf : javaInterface;
+                        let declaringInterface: IJavaInterface = javaInterface instanceof ParameterizedInterfaceType ? javaInterface.genericDeclaration : javaInterface;
 
                         let f = () => {
                             let runtimeClass = klass.runtimeClass;

@@ -3,7 +3,7 @@ import { EmptyRange, IRange } from "../../common/range/Range";
 import { TokenType, TokenTypeReadable } from "../TokenType.ts";
 import { JavaBaseModule } from "../module/JavaBaseModule";
 import { JavaField } from "./JavaField";
-import { GenericTypeParameter } from "./GenericTypeParameter";
+import { TypeVariable } from "./TypeVariable";
 import { JavaClass } from "./JavaClass";
 import { JavaTypeWithInstanceInitializer } from "./JavaTypeWithInstanceInitializer.ts";
 import { JavaInterface } from "./JavaInterface";

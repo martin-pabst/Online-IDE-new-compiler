@@ -1,5 +1,5 @@
 import { TokenType, TokenTypeReadable } from "../../compiler/java/TokenType";
-import { GenericTypeParameter } from "../../compiler/java/types/GenericTypeParameter";
+import { TypeVariable } from "../../compiler/java/types/TypeVariable";
 import { JavaClass } from "../../compiler/java/types/JavaClass";
 import { JavaEnum } from "../../compiler/java/types/JavaEnum";
 import { JavaField } from "../../compiler/java/types/JavaField";
@@ -44,7 +44,7 @@ export class JavaSyntaxAPIPrinter extends APIPrinter {
         return s;
     }
 
-    genericTypeParameterToString(gtp: GenericTypeParameter) {
+    genericTypeParameterToString(gtp: TypeVariable) {
         let s: string = gtp.identifier;
         let bounds = gtp.bounds.filter(ub => ub.identifier != "Object");
         s += bounds.length > 0 ? " extends " + bounds.map(ub => ub.pathAndIdentifierAsDotSeparatedString).join(" & ") : "";

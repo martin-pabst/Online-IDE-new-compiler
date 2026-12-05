@@ -1,4 +1,4 @@
-import type { GenericTypeParameter } from "../GenericTypeParameter";
+import type { TypeVariable } from "../TypeVariable";
 import type { JavaArrayType } from "../JavaArrayType";
 import type { IJavaClass, JavaClass } from "../JavaClass";
 import type { IJavaInterface, JavaInterface } from "../JavaInterface";
@@ -105,7 +105,7 @@ export class TypeFactory {
         switch (type.kind) {
             case "parameterizedClass":
             case "parameterizedInterface":
-                return TypeFactory.raw((<any>type).isGenericVariantOf);
+                return TypeFactory.raw((<any>type).genericDeclaration);
             default:
                 return type;
         }
@@ -115,10 +115,10 @@ export class TypeFactory {
      * Erasure of a type variable: its first bound (for <U extends T>: the erasure of T). Type variables get Object as
      * bound if they have no bound of class type, so objectType is only needed while bounds are resolved.
      */
-    static erasure(tv: GenericTypeParameter, objectType: NonPrimitiveType): NonPrimitiveType {
+    static erasure(tv: TypeVariable, objectType: NonPrimitiveType): NonPrimitiveType {
         let bound: NonPrimitiveType | undefined = tv.bounds[0];
         for (let depth = 0; bound?.kind == "typeVariable" && depth < 10; depth++) {
-            bound = (<GenericTypeParameter>bound).bounds[0];
+            bound = (<TypeVariable>bound).bounds[0];
         }
         if (!bound || bound.kind == "typeVariable") return objectType;
         return bound;

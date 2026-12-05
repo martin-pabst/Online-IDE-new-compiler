@@ -1,9 +1,9 @@
 import type { ErrormessageWithId } from "../../../../tools/language/LanguageManager.ts";
 import { JCM } from "../../language/JavaCompilerMessages.ts";
-import type { GenericTypeParameter } from "../GenericTypeParameter";
+import type { TypeVariable } from "../TypeVariable";
 import type { JavaArrayType } from "../JavaArrayType";
-import type { GenericVariantOfJavaClass, IJavaClass } from "../JavaClass";
-import type { GenericVariantOfJavaInterface, IJavaInterface } from "../JavaInterface";
+import type { ParameterizedClassType, IJavaClass } from "../JavaClass";
+import type { ParameterizedInterfaceType, IJavaInterface } from "../JavaInterface";
 import type { JavaMethod } from "../JavaMethod";
 import type { JavaType } from "../JavaType";
 import type { NonPrimitiveType } from "../NonPrimitiveType";
@@ -12,7 +12,7 @@ import { MemberTypes } from "./MemberTypes";
 import { Substitution } from "./Substitution";
 import { TypeRelations } from "./TypeRelations";
 
-type ParameterizedType = GenericVariantOfJavaClass | GenericVariantOfJavaInterface;
+type ParameterizedType = ParameterizedClassType | ParameterizedInterfaceType;
 
 /**
  * What the code generator provides for type inference
@@ -36,7 +36,7 @@ class InferenceVariable {
     /** T <: X, e.g. Comparator<String> passed for Comparator<? super T> */
     upperBounds: NonPrimitiveType[] = [];
 
-    constructor(readonly typeVariable: GenericTypeParameter) { }
+    constructor(readonly typeVariable: TypeVariable) { }
 }
 
 /**
@@ -55,7 +55,7 @@ class InferenceVariable {
  */
 export class InferenceContext {
 
-    private variables: Map<GenericTypeParameter, InferenceVariable> = new Map();
+    private variables: Map<TypeVariable, InferenceVariable> = new Map();
 
     /**
      * Type arguments of the receiver: for <U extends T> void putAll(List<U> list) of Holder<Number>, T := Number
@@ -73,7 +73,7 @@ export class InferenceContext {
     /**
      * Declared bounds of type parameter tv, as seen from the receiver
      */
-    private boundsOf(tv: GenericTypeParameter): NonPrimitiveType[] {
+    private boundsOf(tv: TypeVariable): NonPrimitiveType[] {
         return tv.bounds.map(b => this.receiver.applyRead(b));
     }
 
@@ -84,7 +84,7 @@ export class InferenceContext {
         if (!type) return false;
         switch (type.kind) {
             case "typeVariable":
-                return this.variables.has(<GenericTypeParameter>type);
+                return this.variables.has(<TypeVariable>type);
             case "parameterizedClass":
             case "parameterizedInterface":
                 return (<ParameterizedType>type).typeArguments.some(a => this.mentionsVariables(a));
@@ -162,17 +162,17 @@ export class InferenceContext {
      * Type parameters which have to be known before a lambda function for a parameter of type parameterType is
      * compiled: those inside the parameter types of its function type, e.g. T for Function<? super T, ? extends R>.
      */
-    inputVariablesOf(parameterType: JavaType): GenericTypeParameter[] {
+    inputVariablesOf(parameterType: JavaType): TypeVariable[] {
         let functionType = MemberTypes.functionType(parameterType);
         let types: JavaType[] = functionType ? functionType.method.parameters.map(p => p.type) : [parameterType];
-        let result: GenericTypeParameter[] = [];
+        let result: TypeVariable[] = [];
         for (let tv of this.variables.keys()) {
             if (types.some(t => this.mentionsVariable(t, tv))) result.push(tv);
         }
         return result;
     }
 
-    private mentionsVariable(type: JavaType | TypeArgument | undefined, tv: GenericTypeParameter): boolean {
+    private mentionsVariable(type: JavaType | TypeArgument | undefined, tv: TypeVariable): boolean {
         if (!type) return false;
         if (type === tv) return true;
         switch (type.kind) {
@@ -189,7 +189,7 @@ export class InferenceContext {
     }
 
     private variableOf(type: TypeArgument): InferenceVariable | undefined {
-        return type.kind == "typeVariable" ? this.variables.get(<GenericTypeParameter>type) : undefined;
+        return type.kind == "typeVariable" ? this.variables.get(<TypeVariable>type) : undefined;
     }
 
     /**
@@ -220,7 +220,7 @@ export class InferenceContext {
             case "parameterizedClass":
             case "parameterizedInterface": {
                 let pt = <ParameterizedType>t;
-                let sup = TypeRelations.asSuper(s, pt.isGenericVariantOf);     // ArrayList<String> -> List<String>
+                let sup = TypeRelations.asSuper(s, pt.genericDeclaration);     // ArrayList<String> -> List<String>
                 if (!sup) return false;
                 if (!TypeRelations.isParameterized(sup)) return true;     // raw type: accepted, as before
                 let supArguments = (<ParameterizedType>sup).typeArguments;
@@ -279,7 +279,7 @@ export class InferenceContext {
             case "parameterizedClass":
             case "parameterizedInterface": {
                 let pt = <ParameterizedType>t;
-                if (s.kind != t.kind || (<ParameterizedType>s).isGenericVariantOf !== pt.isGenericVariantOf) return false;
+                if (s.kind != t.kind || (<ParameterizedType>s).genericDeclaration !== pt.genericDeclaration) return false;
                 let sArguments = (<ParameterizedType>s).typeArguments;
                 return pt.typeArguments.every((ta, i) => this.reduceEqualArgument(sArguments[i], ta));
             }
@@ -331,7 +331,7 @@ export class InferenceContext {
      * @param only resolve just these type parameters (needed before compiling lambda arguments)
      * @param errors gets the contradictions found and the types which don't fit to the declared bounds
      */
-    resolve(only?: GenericTypeParameter[], errors?: ErrormessageWithId[]): Substitution {
+    resolve(only?: TypeVariable[], errors?: ErrormessageWithId[]): Substitution {
         let variables = [...this.variables.values()].filter(v => !only || only.includes(v.typeVariable));
         let types: NonPrimitiveType[] = variables.map(v => this.resolveVariable(v, errors));
         let substitution = new Substitution(variables.map(v => v.typeVariable), types);
@@ -355,7 +355,7 @@ export class InferenceContext {
     /**
      * Are there bounds for type parameter tv (e.g. from the arguments of the call)?
      */
-    isInferred(tv: GenericTypeParameter): boolean {
+    isInferred(tv: TypeVariable): boolean {
         let v = this.variables.get(tv);
         return !!v && this.hasBounds(v);
     }

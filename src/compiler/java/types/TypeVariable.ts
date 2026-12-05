@@ -17,7 +17,7 @@ import { Error } from "../../common/Error.ts";
  * Type parameter (type variable) of a generic class, interface or method, e.g. T in class Box<T extends Shape>.
  * Wildcards (?, ? extends X, ? super X) are no type variables, see WildcardType.
  */
-export class GenericTypeParameter extends NonPrimitiveType {
+export class TypeVariable extends NonPrimitiveType {
 
     readonly kind = "typeVariable";
 
@@ -31,8 +31,8 @@ export class GenericTypeParameter extends NonPrimitiveType {
      *               interfaces. Type parameters without a bound of class type get Object as bound (see HeaderResolver).
      */
     constructor(identifier: string, module: JavaBaseModule, identifierRange: IRange,
-        public bounds: (IJavaClass | IJavaInterface | GenericTypeParameter)[] = []) {
-        super(identifier, identifierRange, identifier + "@" + GenericTypeParameter.uniqueID++, module);
+        public bounds: (IJavaClass | IJavaInterface | TypeVariable)[] = []) {
+        super(identifier, identifierRange, identifier + "@" + TypeVariable.uniqueID++, module);
     }
 
     getClassObject(): ClassClass {
@@ -111,4 +111,4 @@ export class GenericTypeParameter extends NonPrimitiveType {
 
 }
 
-export type GenericTypeParameters = GenericTypeParameter[];
+export type TypeVariables = TypeVariable[];

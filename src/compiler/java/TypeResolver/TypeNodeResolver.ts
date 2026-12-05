@@ -3,7 +3,7 @@ import { JCM } from "../language/JavaCompilerMessages.ts";
 import { JavaBaseModule } from "../module/JavaBaseModule";
 import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { ASTArrayTypeNode, ASTBaseTypeNode, ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTGenericTypeInstantiationNode, ASTInterfaceDefinitionNode, ASTMethodDeclarationNode, ASTTypeNode, ASTWildcardTypeNode, TypeScope } from "../parser/AST";
-import { GenericTypeParameter } from "../types/GenericTypeParameter";
+import { TypeVariable } from "../types/TypeVariable";
 import { TypeFactory } from "../types/generics/TypeFactory.ts";
 import { IJavaClass, JavaClass } from "../types/JavaClass";
 import { IJavaInterface, JavaInterface } from "../types/JavaInterface";
@@ -151,7 +151,7 @@ export class TypeNodeResolver {
 
         if (node.extends.length > 0) {
             let bound = this.resolve(node.extends[0], module);
-            if (bound instanceof IJavaClass || bound instanceof IJavaInterface || bound instanceof GenericTypeParameter) {
+            if (bound instanceof IJavaClass || bound instanceof IJavaInterface || bound instanceof TypeVariable) {
                 wildcard = TypeFactory.wildcard("extends", bound);
             } else if (bound) {
                 this.ctx.pushError(JCM.onlyClassesOrInterfacesAsUpperBounds(), node.extends[0].range, module);
@@ -180,7 +180,7 @@ export class TypeNodeResolver {
             if (typeFromScope?.isTypeParameterInStaticContext) {
                 this.ctx.pushError(JCM.typeParameterInStaticContext(identifier), typeNode.range, module);
             }
-            if (typeFromScope?.type instanceof GenericTypeParameter) return typeFromScope.type;
+            if (typeFromScope?.type instanceof TypeVariable) return typeFromScope.type;
             type = typeFromScope?.type;
 
         }

@@ -1,7 +1,7 @@
 import type { IRange } from "monaco-editor";
 import { JavaType } from "./JavaType";
 import type { JavaBaseModule } from "../module/JavaBaseModule";
-import type { GenericTypeParameter } from "./GenericTypeParameter";
+import type { TypeVariable } from "./TypeVariable";
 import * as monaco from 'monaco-editor'
 import type { TokenType } from "../TokenType";
 import { NonPrimitiveType } from "./NonPrimitiveType";
@@ -50,7 +50,7 @@ export class JavaPackage extends JavaType {
         } else return [this.identifier];
     }
 
-    getCompletionItems(visibility: TokenType, leftBracketAlreadyThere: boolean, identifierAndBracketAfterCursor: string, rangeToReplace: IRange, typeMap: Map<GenericTypeParameter, JavaType> | undefined): monaco.languages.CompletionItem[] {
+    getCompletionItems(visibility: TokenType, leftBracketAlreadyThere: boolean, identifierAndBracketAfterCursor: string, rangeToReplace: IRange, typeMap: Map<TypeVariable, JavaType> | undefined): monaco.languages.CompletionItem[] {
         let items: monaco.languages.CompletionItem[] = [];
 
         for (let child of this.childrenList) {

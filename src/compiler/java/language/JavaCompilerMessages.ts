@@ -1239,7 +1239,7 @@ export class JCM {
     })
 
     /**
-     * class GenericTypeParameter
+     * class TypeVariable
      */
     static parameterNotDefined = (identifier: string) => le({
         "id": "parameterNotDefined",

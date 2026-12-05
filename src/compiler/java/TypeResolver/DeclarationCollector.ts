@@ -2,7 +2,7 @@ import { TokenType } from "../TokenType";
 import { JCM } from "../language/JavaCompilerMessages.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTInterfaceDefinitionNode, ASTMethodDeclarationNode, TypeScope } from "../parser/AST";
-import { GenericTypeParameter } from "../types/GenericTypeParameter";
+import { TypeVariable } from "../types/TypeVariable";
 import { JavaClass } from "../types/JavaClass";
 import { JavaEnum } from "../types/JavaEnum";
 import { JavaInterface } from "../types/JavaInterface";
@@ -156,14 +156,14 @@ export class DeclarationCollector {
     private createMethodTypeParameters(methods: ASTMethodDeclarationNode[], module: JavaCompiledModule) {
         for (let method of methods) {
             for (let gpNode of method.genericParameterDeclarations) {
-                gpNode.resolvedType = new GenericTypeParameter(gpNode.identifier, module, gpNode.identifierRange);
+                gpNode.resolvedType = new TypeVariable(gpNode.identifier, module, gpNode.identifierRange);
             }
         }
     }
 
     private createTypeParameters(node: ASTClassDefinitionNode | ASTInterfaceDefinitionNode, type: JavaClass | JavaInterface, module: JavaCompiledModule) {
         for (let gpNode of node.genericParameterDeclarations) {
-            let gp = new GenericTypeParameter(gpNode.identifier, type.module, gpNode.identifierRange);
+            let gp = new TypeVariable(gpNode.identifier, type.module, gpNode.identifierRange);
             gpNode.resolvedType = gp;
             type.genericTypeParameters!.push(gp);
             module.registerTypeUsage(gp, gp.identifierRange);

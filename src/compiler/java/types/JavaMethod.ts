@@ -6,7 +6,7 @@ import { IRange } from "../../common/range/Range";
 import { TokenType, TokenTypeReadable } from "../TokenType";
 import { JavaBaseModule } from "../module/JavaBaseModule";
 import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
-import { GenericTypeParameters, GenericTypeParameter } from "./GenericTypeParameter";
+import { TypeVariables, TypeVariable } from "./TypeVariable";
 import { JavaArrayType } from "./JavaArrayType.ts";
 import { IJavaClass, JavaClass } from "./JavaClass";
 import { JavaEnum } from "./JavaEnum";
@@ -43,7 +43,7 @@ export class JavaMethod extends BaseSymbol {
     /**
      * Type parameters of a generic method, e.g. T of <T> T id(T t). Empty if the method isn't generic.
      */
-    genericTypeParameters: GenericTypeParameter[] = [];
+    genericTypeParameters: TypeVariable[] = [];
     hasOuterClassParameter: boolean = false;            // constructors of non-static inner classes have invisible first parameter with identifier outerClassAttributeIdentifier
 
     template?: string;      // only for library Methods, i.e. Math.sin
@@ -121,7 +121,7 @@ export class JavaMethod extends BaseSymbol {
      * @param genericTypeParameters type parameters of the copy; if undefined, it isn't generic.
      */
     createInstantiatedCopy(owner: IJavaClass | JavaEnum | IJavaInterface, parameters: JavaParameter[],
-        returnParameterType: JavaType | undefined, genericTypeParameters?: GenericTypeParameter[]): JavaMethod {
+        returnParameterType: JavaType | undefined, genericTypeParameters?: TypeVariable[]): JavaMethod {
 
         let newMethod = new JavaMethod(this.identifier, this.identifierRange, this.module, this.visibility);
         newMethod.genericTypeParameters = genericTypeParameters ?? [];

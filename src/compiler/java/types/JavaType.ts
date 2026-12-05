@@ -2,7 +2,7 @@ import { BaseType } from "../../common/BaseType";
 import { IRange } from "../../common/range/Range";
 import { JavaBaseModule } from "../module/JavaBaseModule";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType";
-import { GenericTypeParameters } from "./GenericTypeParameter.ts";
+import { TypeVariables } from "./TypeVariable.ts";
 
 /**
  * Kind of a type. Algorithms on types (see types/generics/) switch on it instead of using instanceof, which would
@@ -28,7 +28,7 @@ export abstract class JavaType extends BaseType {
     readonly typeId: number = JavaType.nextTypeId++;
 
     isPrimitive: boolean;
-    genericTypeParameters: GenericTypeParameters | undefined;
+    genericTypeParameters: TypeVariables | undefined;
 
     declare module: JavaBaseModule;
 

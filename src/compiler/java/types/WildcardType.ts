@@ -1,4 +1,4 @@
-import type { GenericTypeParameter } from "./GenericTypeParameter";
+import type { TypeVariable } from "./TypeVariable";
 import { JavaType } from "./JavaType";
 import type { NonPrimitiveType } from "./NonPrimitiveType";
 
@@ -23,7 +23,7 @@ export class WildcardType {
      * ? extends X: X; ? and ? super X: the bound of the type parameter declared, e.g. Shape for Box<?> with
      * class Box<T extends Shape>. The bound may contain type parameters of the declaration (T extends Comparable<T>).
      */
-    upperBound(declared: GenericTypeParameter): NonPrimitiveType | undefined {
+    upperBound(declared: TypeVariable): NonPrimitiveType | undefined {
         return this.boundKind == "extends" ? this.bound : declared.bounds[0];
     }
 

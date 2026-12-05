@@ -2,8 +2,8 @@ import { TokenType } from "../TokenType";
 import { JCM } from "../language/JavaCompilerMessages.ts";
 import { JavaBaseModule } from "../module/JavaBaseModule";
 import { ASTGenericTypeInstantiationNode } from "../parser/AST";
-import { GenericVariantOfJavaClass } from "../types/JavaClass";
-import { GenericVariantOfJavaInterface } from "../types/JavaInterface";
+import { ParameterizedClassType } from "../types/JavaClass";
+import { ParameterizedInterfaceType } from "../types/JavaInterface";
 import { ResolverContext } from "./ResolverContext";
 import { TypeRelations } from "../types/generics/TypeRelations.ts";
 
@@ -28,9 +28,9 @@ export class WellFormednessChecker {
 
     private checkTypeArguments(typeNode: ASTGenericTypeInstantiationNode, module: JavaBaseModule) {
         let parameterizedType = typeNode.resolvedType;
-        if (!(parameterizedType instanceof GenericVariantOfJavaClass || parameterizedType instanceof GenericVariantOfJavaInterface)) return;
+        if (!(parameterizedType instanceof ParameterizedClassType || parameterizedType instanceof ParameterizedInterfaceType)) return;
 
-        let typeParameters = parameterizedType.isGenericVariantOf.genericTypeParameters;
+        let typeParameters = parameterizedType.genericDeclaration.genericTypeParameters;
         for (let i = 0; i < typeNode.actualTypeArguments.length && i < typeParameters.length; i++) {
             let gp = typeParameters[i];
             let gpType = parameterizedType.typeArguments[i];

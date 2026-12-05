@@ -1,6 +1,6 @@
 import { TreeviewNode } from "../../../tools/components/treeview/TreeviewNode";
 import { DebM } from "./DebuggerMessages";
-import { GenericVariantOfJavaClass, IJavaClass, JavaClass } from "../../java/types/JavaClass";
+import { ParameterizedClassType, IJavaClass, JavaClass } from "../../java/types/JavaClass";
 import { BaseField, BaseSymbol, SymbolOnStackframe } from "../BaseSymbolTable";
 import { BaseArrayType, BaseListType, BaseType } from "../BaseType";
 import { SymbolTableSection } from "./SymbolTableSection";
@@ -295,7 +295,7 @@ export class DebuggerSymbolEntry {
         let typesDiffer: boolean = false;
         if (type != this.type) {
             typesDiffer = true;
-            if (type instanceof JavaClass && this.type instanceof GenericVariantOfJavaClass && this.type.isGenericVariantOf == type) {
+            if (type instanceof JavaClass && this.type instanceof ParameterizedClassType && this.type.genericDeclaration == type) {
                 typesDiffer = false;
             }
         }

@@ -1,7 +1,7 @@
 import { SystemModule } from "../../../../../compiler/java/runtime/system/SystemModule";
 import { JavaArrayType } from "../../../../../compiler/java/types/JavaArrayType";
-import { GenericVariantOfJavaClass, IJavaClass, JavaClass } from "../../../../../compiler/java/types/JavaClass";
-import { GenericVariantOfJavaInterface, IJavaInterface, JavaInterface } from "../../../../../compiler/java/types/JavaInterface";
+import { ParameterizedClassType, IJavaClass, JavaClass } from "../../../../../compiler/java/types/JavaClass";
+import { ParameterizedInterfaceType, IJavaInterface, JavaInterface } from "../../../../../compiler/java/types/JavaInterface";
 import { JavaType } from "../../../../../compiler/java/types/JavaType";
 
 
@@ -31,8 +31,8 @@ export class ClassDiagramHelper {
 
 
     getTypeWithoutGenerics(type: IJavaClass | IJavaInterface): JavaClass | JavaInterface {
-        if (type instanceof GenericVariantOfJavaClass) return type.isGenericVariantOf;
-        if (type instanceof GenericVariantOfJavaInterface) return type.isGenericVariantOf;
+        if (type instanceof ParameterizedClassType) return type.genericDeclaration;
+        if (type instanceof ParameterizedInterfaceType) return type.genericDeclaration;
         return <JavaClass | JavaInterface>type;
     }
 
@@ -50,7 +50,7 @@ export class ClassDiagramHelper {
                 let isAggregatingClass = this.aggregatingClassIdentifiers.some(id => a.type?.identifier.toLowerCase().includes(id));
 
                 if (isAggregatingClass &&
-                    type instanceof GenericVariantOfJavaClass) {
+                    type instanceof ParameterizedClassType) {
                     type.typeArguments.forEach(v => {
                         if (v instanceof IJavaClass || v instanceof IJavaInterface) {
                             type = v;

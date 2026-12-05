@@ -4,7 +4,7 @@ import { TokenType, TokenTypeReadable } from "../TokenType";
 import { JCM } from "../language/JavaCompilerMessages";
 import { JavaBaseModule } from "../module/JavaBaseModule";
 import { ClassClass } from "../runtime/system/ClassClass.ts";
-import { GenericTypeParameter } from "./GenericTypeParameter";
+import { TypeVariable } from "./TypeVariable";
 import { JavaField } from "./JavaField";
 import { JavaMethod } from "./JavaMethod";
 import { JavaType } from "./JavaType";
@@ -213,7 +213,7 @@ export class JavaInterface extends IJavaInterface {
 }
 
 
-export class GenericVariantOfJavaInterface extends IJavaInterface {
+export class ParameterizedInterfaceType extends IJavaInterface {
 
     readonly kind = "parameterizedInterface";
 
@@ -227,29 +227,29 @@ export class GenericVariantOfJavaInterface extends IJavaInterface {
 
     /**
      * Only TypeFactory.parameterize calls this constructor.
-     * @param typeArguments in the order of the type parameters of isGenericVariantOf
+     * @param typeArguments in the order of the type parameters of genericDeclaration
      * @param isRaw raw type, e.g. List without type arguments (see TypeFactory.raw)
      */
-    constructor(public isGenericVariantOf: JavaInterface, readonly typeArguments: readonly TypeArgument[], readonly isRaw: boolean = false) {
-        super(isGenericVariantOf.identifier, isGenericVariantOf.identifierRange, isGenericVariantOf.pathAndIdentifierAsDotSeparatedString, isGenericVariantOf.module);
+    constructor(public genericDeclaration: JavaInterface, readonly typeArguments: readonly TypeArgument[], readonly isRaw: boolean = false) {
+        super(genericDeclaration.identifier, genericDeclaration.identifierRange, genericDeclaration.pathAndIdentifierAsDotSeparatedString, genericDeclaration.module);
     }
 
     /**
-     * type parameters of isGenericVariantOf -> type arguments of this type
+     * type parameters of genericDeclaration -> type arguments of this type
      */
     get substitution(): Substitution {
-        return this.cachedSubstitution ??= new Substitution(this.isGenericVariantOf.genericTypeParameters, this.typeArguments);
+        return this.cachedSubstitution ??= new Substitution(this.genericDeclaration.genericTypeParameters, this.typeArguments);
     }
 
     /**
-     * Type argument of this type for type parameter tv of isGenericVariantOf
+     * Type argument of this type for type parameter tv of genericDeclaration
      */
-    getTypeArgument(tv: GenericTypeParameter): TypeArgument | undefined {
+    getTypeArgument(tv: TypeVariable): TypeArgument | undefined {
         return this.substitution.get(tv);
     }
 
     get runtimeClass(): Klass | undefined {
-        return this.isGenericVariantOf?.runtimeClass;
+        return this.genericDeclaration?.runtimeClass;
     }
 
     toString(): string {
@@ -271,7 +271,7 @@ export class GenericVariantOfJavaInterface extends IJavaInterface {
     }
 
     public getOwnMethods(): JavaMethod[] {
-        return this.cachedMethods ??= this.isGenericVariantOf.getOwnMethods().map(m => MemberTypes.instantiateMethod(m, this, this.substitution));
+        return this.cachedMethods ??= this.genericDeclaration.getOwnMethods().map(m => MemberTypes.instantiateMethod(m, this, this.substitution));
     }
 
     public getAllMethods(): JavaMethod[] {
@@ -283,11 +283,11 @@ export class GenericVariantOfJavaInterface extends IJavaInterface {
     }
 
     getExtends(): IJavaInterface[] {
-        return this.cachedExtends ??= this.isGenericVariantOf.getExtends().map(impl => <IJavaInterface>this.supertype(impl));
+        return this.cachedExtends ??= this.genericDeclaration.getExtends().map(impl => <IJavaInterface>this.supertype(impl));
     }
 
     getAllImplementedInterfaces(): IJavaInterface[] {
-        return this.cachedAllImplementedInterfaces ??= this.isGenericVariantOf.getAllImplementedInterfaces().map(impl => <IJavaInterface>this.supertype(impl));
+        return this.cachedAllImplementedInterfaces ??= this.genericDeclaration.getAllImplementedInterfaces().map(impl => <IJavaInterface>this.supertype(impl));
     }
 
     /**
@@ -299,8 +299,8 @@ export class GenericVariantOfJavaInterface extends IJavaInterface {
 
 
     public registerExtendsImplementsOnAncestors(type?: NonPrimitiveType) {
-        this.isGenericVariantOf.registerExtendsImplementsOnAncestors(type);
+        this.genericDeclaration.registerExtendsImplementsOnAncestors(type);
     }
 }
 
-TypeFactory.constructors.parameterizedInterface = (decl, args, isRaw) => new GenericVariantOfJavaInterface(decl, args, isRaw);
+TypeFactory.constructors.parameterizedInterface = (decl, args, isRaw) => new ParameterizedInterfaceType(decl, args, isRaw);

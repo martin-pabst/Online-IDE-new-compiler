@@ -7,9 +7,9 @@ import { ColorHelper } from "../lexer/ColorHelper.ts";
 import { JavaBaseModule } from "../module/JavaBaseModule";
 import { JavaTypeStore } from "../module/JavaTypeStore.ts";
 import { ClassClass } from "../runtime/system/ClassClass.ts";
-import { GenericTypeParameter } from "./GenericTypeParameter.ts";
+import { TypeVariable } from "./TypeVariable.ts";
 import { JavaField } from "./JavaField";
-import { GenericVariantOfJavaInterface, IJavaInterface, JavaInterface } from "./JavaInterface";
+import { ParameterizedInterfaceType, IJavaInterface, JavaInterface } from "./JavaInterface";
 import { JavaMethod } from "./JavaMethod";
 import { JavaType } from "./JavaType";
 import { JavaTypeWithInstanceInitializer } from "./JavaTypeWithInstanceInitializer.ts";
@@ -367,7 +367,7 @@ export class JavaClass extends IJavaClass {
 
 }
 
-export class GenericVariantOfJavaClass extends IJavaClass {
+export class ParameterizedClassType extends IJavaClass {
 
     readonly kind = "parameterizedClass";
 
@@ -384,35 +384,35 @@ export class GenericVariantOfJavaClass extends IJavaClass {
 
     /**
      * Only TypeFactory.parameterize calls this constructor.
-     * @param typeArguments in the order of the type parameters of isGenericVariantOf
+     * @param typeArguments in the order of the type parameters of genericDeclaration
      * @param isRaw raw type, e.g. ArrayList without type arguments (see TypeFactory.raw)
      */
-    constructor(public isGenericVariantOf: JavaClass, readonly typeArguments: readonly TypeArgument[], readonly isRaw: boolean = false) {
-        super(isGenericVariantOf.identifier, isGenericVariantOf.identifierRange, isGenericVariantOf.pathAndIdentifierAsDotSeparatedString, isGenericVariantOf.module);
-        this.isFinal = this.isGenericVariantOf.isFinal;
-        this.documentation = this.isGenericVariantOf.documentation;
+    constructor(public genericDeclaration: JavaClass, readonly typeArguments: readonly TypeArgument[], readonly isRaw: boolean = false) {
+        super(genericDeclaration.identifier, genericDeclaration.identifierRange, genericDeclaration.pathAndIdentifierAsDotSeparatedString, genericDeclaration.module);
+        this.isFinal = this.genericDeclaration.isFinal;
+        this.documentation = this.genericDeclaration.documentation;
     }
 
     /**
-     * type parameters of isGenericVariantOf -> type arguments of this type
+     * type parameters of genericDeclaration -> type arguments of this type
      */
     get substitution(): Substitution {
-        return this.cachedSubstitution ??= new Substitution(this.isGenericVariantOf.genericTypeParameters, this.typeArguments);
+        return this.cachedSubstitution ??= new Substitution(this.genericDeclaration.genericTypeParameters, this.typeArguments);
     }
 
     /**
-     * Type argument of this type for type parameter tv of isGenericVariantOf
+     * Type argument of this type for type parameter tv of genericDeclaration
      */
-    getTypeArgument(tv: GenericTypeParameter): TypeArgument | undefined {
+    getTypeArgument(tv: TypeVariable): TypeArgument | undefined {
         return this.substitution.get(tv);
     }
 
     get runtimeClass(): Klass | undefined {
-        return this.isGenericVariantOf?.runtimeClass;
+        return this.genericDeclaration?.runtimeClass;
     }
 
     getClassObject(): ClassClass {
-        return this.isGenericVariantOf.getClassObject();
+        return this.genericDeclaration.getClassObject();
     }
 
 
@@ -436,19 +436,19 @@ export class GenericVariantOfJavaClass extends IJavaClass {
     }
 
     public registerExtendsImplementsOnAncestors(type?: NonPrimitiveType) {
-        this.isGenericVariantOf.registerExtendsImplementsOnAncestors(type);
+        this.genericDeclaration.registerExtendsImplementsOnAncestors(type);
     }
 
     isAbstract(): boolean {
-        return this.isGenericVariantOf.isAbstract();
+        return this.genericDeclaration.isAbstract();
     }
 
     public getFields(): JavaField[] {
-        return this.cachedFields ??= this.isGenericVariantOf.getFields().map(f => MemberTypes.instantiateField(f, this.substitution));
+        return this.cachedFields ??= this.genericDeclaration.getFields().map(f => MemberTypes.instantiateField(f, this.substitution));
     }
 
     public getOwnMethods(): JavaMethod[] {
-        return this.cachedMethods ??= this.isGenericVariantOf.getOwnMethods().map(m => MemberTypes.instantiateMethod(m, this, this.substitution));
+        return this.cachedMethods ??= this.genericDeclaration.getOwnMethods().map(m => MemberTypes.instantiateMethod(m, this, this.substitution));
     }
 
     public getAllMethods(): JavaMethod[] {
@@ -461,17 +461,17 @@ export class GenericVariantOfJavaClass extends IJavaClass {
     }
 
     getExtends(): IJavaClass | undefined {
-        let originalExtends = this.isGenericVariantOf.getExtends();
+        let originalExtends = this.genericDeclaration.getExtends();
         if (!originalExtends) return undefined;
         return this.cachedExtends ??= <IJavaClass>this.supertype(originalExtends);
     }
 
     getImplements(): IJavaInterface[] {
-        return this.cachedImplements ??= this.isGenericVariantOf.getImplements().map(impl => <IJavaInterface>this.supertype(impl));
+        return this.cachedImplements ??= this.genericDeclaration.getImplements().map(impl => <IJavaInterface>this.supertype(impl));
     }
 
     getAllImplementedInterfaces(): IJavaInterface[] {
-        return this.cachedAllImplementedInterfaces ??= this.isGenericVariantOf.getAllImplementedInterfaces().map(impl => <IJavaInterface>this.supertype(impl));
+        return this.cachedAllImplementedInterfaces ??= this.genericDeclaration.getAllImplementedInterfaces().map(impl => <IJavaInterface>this.supertype(impl));
     }
 
     /**
@@ -484,4 +484,4 @@ export class GenericVariantOfJavaClass extends IJavaClass {
 
 }
 
-TypeFactory.constructors.parameterizedClass = (decl, args, isRaw) => new GenericVariantOfJavaClass(decl, args, isRaw);
+TypeFactory.constructors.parameterizedClass = (decl, args, isRaw) => new ParameterizedClassType(decl, args, isRaw);

@@ -1,14 +1,14 @@
-import type { GenericTypeParameter } from "../GenericTypeParameter";
+import type { TypeVariable } from "../TypeVariable";
 import type { JavaArrayType } from "../JavaArrayType";
-import type { GenericVariantOfJavaClass, IJavaClass } from "../JavaClass";
+import type { ParameterizedClassType, IJavaClass } from "../JavaClass";
 import type { JavaEnum } from "../JavaEnum";
-import type { GenericVariantOfJavaInterface, IJavaInterface } from "../JavaInterface";
+import type { ParameterizedInterfaceType, IJavaInterface } from "../JavaInterface";
 import type { JavaType } from "../JavaType";
 import type { NonPrimitiveType } from "../NonPrimitiveType";
 import type { TypeArgument, WildcardType } from "../WildcardType";
 import type { Substitution } from "./Substitution";
 
-type ParameterizedType = GenericVariantOfJavaClass | GenericVariantOfJavaInterface;
+type ParameterizedType = ParameterizedClassType | ParameterizedInterfaceType;
 
 /**
  * Relations between reference types: identity, subtyping (JLS §4.10), containment of type arguments (JLS §4.5.1)
@@ -33,7 +33,7 @@ export class TypeRelations {
             case "parameterizedInterface": {
                 let pa = <ParameterizedType>a;
                 let pb = <ParameterizedType>b;
-                return pa.isGenericVariantOf === pb.isGenericVariantOf
+                return pa.genericDeclaration === pb.genericDeclaration
                     && pa.isRaw == pb.isRaw
                     && pa.typeArguments.length == pb.typeArguments.length
                     && pa.typeArguments.every((arg, i) => TypeRelations.isSameTypeArgument(arg, pb.typeArguments[i]));
@@ -81,12 +81,12 @@ export class TypeRelations {
         switch (t.kind) {
             case "typeVariable":
                 // T <: T is handled above, S <: T only if S is a type variable whose bound is (a subtype of) T: <U extends T>
-                return s.kind == "typeVariable" && (<GenericTypeParameter>s).bounds.some(b => TypeRelations.isSubtype(b, t));
+                return s.kind == "typeVariable" && (<TypeVariable>s).bounds.some(b => TypeRelations.isSubtype(b, t));
             case "array":
                 return s.kind == "array" && TypeRelations.isArraySubtype(<JavaArrayType>s, <JavaArrayType>t);
         }
 
-        if (s.kind == "typeVariable") return (<GenericTypeParameter>s).bounds.some(b => TypeRelations.isSubtype(b, t));
+        if (s.kind == "typeVariable") return (<TypeVariable>s).bounds.some(b => TypeRelations.isSubtype(b, t));
         if (s.kind == "array") return false;            // arrays are only subtypes of Object (handled above)
 
         // class, interface, enum, parameterized type
@@ -141,7 +141,7 @@ export class TypeRelations {
      * Does type argument arg fit to the bounds of type parameter tv? s: type arguments of the parameterized type,
      * e.g. T := String for Box<String> with class Box<T extends Comparable<T>>: String <: Comparable<String>
      */
-    static satisfiesBounds(arg: JavaType, tv: GenericTypeParameter, s: Substitution): boolean {
+    static satisfiesBounds(arg: JavaType, tv: TypeVariable, s: Substitution): boolean {
         return tv.bounds.every(bound => TypeRelations.isSubtype(arg, s.applyRead(bound)));
     }
 
@@ -225,7 +225,7 @@ export class TypeRelations {
         switch (t.kind) {
             case "parameterizedClass":
             case "parameterizedInterface":
-                return (<ParameterizedType>t).isGenericVariantOf;
+                return (<ParameterizedType>t).genericDeclaration;
             default:
                 return t;
         }
@@ -250,7 +250,7 @@ export class TypeRelations {
                 return [e.getExtends(), ...e.getImplements()];
             }
             case "typeVariable":
-                return (<GenericTypeParameter>s).bounds;
+                return (<TypeVariable>s).bounds;
             default:
                 return [];
         }

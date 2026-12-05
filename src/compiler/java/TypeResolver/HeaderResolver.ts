@@ -1,7 +1,7 @@
 import { JCM } from "../language/JavaCompilerMessages.ts";
 import { JavaBaseModule } from "../module/JavaBaseModule";
 import { ASTClassDefinitionNode, ASTInterfaceDefinitionNode, ASTMethodDeclarationNode, ASTTypeDefinitionWithGenerics } from "../parser/AST";
-import { GenericTypeParameter } from "../types/GenericTypeParameter";
+import { TypeVariable } from "../types/TypeVariable";
 import { IJavaClass, JavaClass } from "../types/JavaClass";
 import { IJavaInterface, JavaInterface } from "../types/JavaInterface";
 import { NonPrimitiveType } from "../types/NonPrimitiveType";
@@ -84,7 +84,7 @@ export class HeaderResolver {
                 for (let extNode of gpNode.extends) {
                     let extType = this.types.resolve(extNode, module);
                     if (extType) {
-                        if (extType instanceof IJavaClass || extType instanceof IJavaInterface || extType instanceof GenericTypeParameter) {
+                        if (extType instanceof IJavaClass || extType instanceof IJavaInterface || extType instanceof TypeVariable) {
                             gpType.bounds.push(extType);
                             if (!(extType instanceof IJavaInterface)) {
                                 objectBoundNeeded = false;

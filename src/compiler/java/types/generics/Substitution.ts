@@ -1,13 +1,13 @@
-import type { GenericTypeParameter } from "../GenericTypeParameter";
+import type { TypeVariable } from "../TypeVariable";
 import type { JavaArrayType } from "../JavaArrayType";
-import type { GenericVariantOfJavaClass } from "../JavaClass";
-import type { GenericVariantOfJavaInterface } from "../JavaInterface";
+import type { ParameterizedClassType } from "../JavaClass";
+import type { ParameterizedInterfaceType } from "../JavaInterface";
 import type { JavaType } from "../JavaType";
 import type { NonPrimitiveType } from "../NonPrimitiveType";
 import type { TypeArgument, WildcardType } from "../WildcardType";
 import { TypeFactory } from "./TypeFactory";
 
-type ParameterizedType = GenericVariantOfJavaClass | GenericVariantOfJavaInterface;
+type ParameterizedType = ParameterizedClassType | ParameterizedInterfaceType;
 
 /**
  * Type at a "read" position (return type, field type, supertype) or at a "write" position (parameter type)
@@ -33,19 +33,19 @@ export class Substitution {
 
     static readonly EMPTY = new Substitution([], []);
 
-    private map: Map<GenericTypeParameter, TypeArgument> = new Map();
+    private map: Map<TypeVariable, TypeArgument> = new Map();
 
-    constructor(variables: readonly GenericTypeParameter[], args: readonly (TypeArgument | undefined)[]) {
+    constructor(variables: readonly TypeVariable[], args: readonly (TypeArgument | undefined)[]) {
         variables.forEach((v, i) => { if (args[i]) this.map.set(v, args[i]!); });
     }
 
-    static fromMap(map: Map<GenericTypeParameter, TypeArgument>): Substitution {
+    static fromMap(map: Map<TypeVariable, TypeArgument>): Substitution {
         let s = new Substitution([], []);
         map.forEach((type, variable) => s.map.set(variable, type));
         return s;
     }
 
-    get(v: GenericTypeParameter): TypeArgument | undefined {
+    get(v: TypeVariable): TypeArgument | undefined {
         return this.map.get(v);
     }
 
@@ -75,7 +75,7 @@ function substitute(type: JavaType, s: Substitution, position: Position, depth: 
 
     switch (type.kind) {
         case "typeVariable": {
-            let tv = <GenericTypeParameter>type;
+            let tv = <TypeVariable>type;
             let arg = s.get(tv);
             if (arg === undefined) return type;
             if (arg.kind != "wildcard") return <NonPrimitiveType>arg;
@@ -121,13 +121,13 @@ function substituteArgument(arg: TypeArgument, s: Substitution): TypeArgument {
             return bound === wildcard.bound ? wildcard : TypeFactory.wildcard(wildcard.boundKind, <NonPrimitiveType>bound);
         }
         case "typeVariable":
-            return s.get(<GenericTypeParameter>arg) ?? arg;
+            return s.get(<TypeVariable>arg) ?? arg;
         case "parameterizedClass":
         case "parameterizedInterface": {
             let p = <ParameterizedType>arg;
             let args = p.typeArguments.map(a => substituteArgument(a, s));
             if (args.every((a, i) => a === p.typeArguments[i])) return arg;
-            return TypeFactory.parameterize(p.isGenericVariantOf, args);
+            return TypeFactory.parameterize(p.genericDeclaration, args);
         }
         case "array":
             // List<E[]> with E := ? extends Number: wildcards can't be array elements, List<Number[]>

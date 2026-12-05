@@ -5,8 +5,8 @@ import { EnumClass } from "../../runtime/system/javalang/EnumClass";
 import { PrimitiveType } from "../../runtime/system/primitiveTypes/PrimitiveType";
 import { JavaArrayType } from "../../types/JavaArrayType";
 import { JavaField } from "../../types/JavaField";
-import { GenericTypeParameters, GenericTypeParameter } from "../../types/GenericTypeParameter";
-import { GenericVariantOfJavaClass, JavaClass } from "../../types/JavaClass";
+import { TypeVariables, TypeVariable } from "../../types/TypeVariable";
+import { ParameterizedClassType, JavaClass } from "../../types/JavaClass";
 import { JavaEnum } from "../../types/JavaEnum";
 import { JavaInterface } from "../../types/JavaInterface";
 import { JavaType } from "../../types/JavaType";
@@ -49,7 +49,7 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
     currentClass: NonPrimitiveType | undefined = undefined;
 
     currentTypeStore: JavaTypeStore = new JavaTypeStore();
-    genericParameterMapStack: Record<string, GenericTypeParameter>[] = [];
+    genericParameterMapStack: Record<string, TypeVariable>[] = [];
 
     startBracketList: TokenType[] = [TokenType.leftBracket, TokenType.leftCurlyBracket, TokenType.leftSquareBracket, TokenType.lower];
     endBracketList: TokenType[] = [TokenType.rightBracket, TokenType.rightCurlyBracket, TokenType.rightSquareBracket, TokenType.greater];
@@ -215,7 +215,7 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
         return types;
     }
 
-    parseGenericParameters(module: JavaBaseModule): GenericTypeParameters {
+    parseGenericParameters(module: JavaBaseModule): TypeVariables {
         if (!this.comesToken(TokenType.lower, true)) return [];
         let startPos = this.pos;
         if (!this.comesToken(TokenType.identifier, false)) {
@@ -223,7 +223,7 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
             return [];
         }
 
-        let gi: GenericTypeParameters = [];
+        let gi: TypeVariables = [];
 
         let currentGenericParameterMap = this.genericParameterMapStack[this.genericParameterMapStack.length - 1];
 
@@ -231,7 +231,7 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
         do {
 
             let identifier = <string>this.cct.value;
-            let gp = new GenericTypeParameter(identifier, module, LibraryDeclarationParser.nullRange, []);
+            let gp = new TypeVariable(identifier, module, LibraryDeclarationParser.nullRange, []);
             gi.push(gp);
             currentGenericParameterMap[identifier] = gp;
             this.nextToken();
@@ -271,7 +271,7 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
     }
 
 
-    parseGenericParameterDeclaration(module: JavaBaseModule): GenericTypeParameter {
+    parseGenericParameterDeclaration(module: JavaBaseModule): TypeVariable {
         let identifier = this.expectIdentifier();
         let bounds: NonPrimitiveType[] = [];
 
@@ -549,7 +549,7 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
         let type = this.parseType(module);
 
         // constructor: identifier of the class (for generic classes parsed as raw type) followed by (
-        let isOwnClass = type == klassType || type.kind == "parameterizedClass" && (<GenericVariantOfJavaClass>type).isGenericVariantOf == klassType;
+        let isOwnClass = type == klassType || type.kind == "parameterizedClass" && (<ParameterizedClassType>type).genericDeclaration == klassType;
         let isConstructor: boolean = isOwnClass && this.comesToken(TokenType.leftBracket, false);
         if (isConstructor) type = klassType;
 

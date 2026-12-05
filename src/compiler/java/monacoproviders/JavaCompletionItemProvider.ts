@@ -7,7 +7,7 @@ import { TokenType, TokenTypeReadable } from "../TokenType";
 import { JavaSymbolTable } from "../codegenerator/JavaSymbolTable";
 import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { JavaRepl } from "../parser/repl/JavaRepl.ts";
-import { GenericTypeParameter } from "../types/GenericTypeParameter.ts";
+import { TypeVariable } from "../types/TypeVariable.ts";
 import { JavaAnnotation } from "../types/JavaAnnotation.ts";
 import { JavaAnnotationsArray } from "../types/JavaAnnotations.ts";
 import { JavaArrayType } from "../types/JavaArrayType";
@@ -581,7 +581,7 @@ export class JavaCompletionItemProvider extends BaseMonacoProvider implements mo
                 suggestions: this.deleteDoublesWithIdenticalInsertText(type.getCompletionItems(visibilityUpTo, leftBracketAlreadyThere,
                     identifierAndBracketAfterCursor, rangeToReplace, undefined))
             });
-        } else if (type instanceof IJavaInterface || type instanceof GenericTypeParameter) {
+        } else if (type instanceof IJavaInterface || type instanceof TypeVariable) {
             let items = type.getCompletionItems(TokenType.keywordPublic, leftBracketAlreadyThere,
                 identifierAndBracketAfterCursor, rangeToReplace, undefined);
 
