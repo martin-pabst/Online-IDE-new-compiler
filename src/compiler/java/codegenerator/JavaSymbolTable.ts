@@ -87,7 +87,9 @@ export class JavaSymbolTable extends BaseSymbolTable {
         let methodContext = this.methodContext;
         if (methodContext != null) {
             let parent: JavaSymbolTable | undefined = this.parent;
-            while (parent && parent.methodContext == methodContext) {
+            // Symbol tables of field initializers and instance initializers of anonymous classes inherit the method
+            // context of the enclosing method. Its local variables are found below (with outerClassLevel + 1).
+            while (parent && parent.methodContext == methodContext && parent.classContext == this.classContext) {
                 symbol = parent.identifierToSymbolMap.get(identifier);
                 if (symbol) {
                     return {

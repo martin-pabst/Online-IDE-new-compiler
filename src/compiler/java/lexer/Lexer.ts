@@ -417,6 +417,18 @@ export class Lexer {
                         return;
                     }
 
+                case TokenType.colon:
+                    if (this.nextChar == ':') {     // method reference, e.g. String::length
+                        this.pushToken(TokenType.doubleColon, '::');
+                        this.next();
+                        this.next();
+                        return;
+                    } else {
+                        this.pushToken(TokenType.colon, ':');
+                        this.next();
+                        return;
+                    }
+
                 case TokenType.assignment:
                     if (this.nextChar == '=') {
                         this.pushToken(TokenType.equal, '==');

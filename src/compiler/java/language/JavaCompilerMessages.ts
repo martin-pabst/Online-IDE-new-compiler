@@ -224,6 +224,20 @@ export class JCM {
         "fr": `Les fonctions lambda ne peuvent être utilisées qu'aux endroits où une interface fonctionnelle (c'est-à-dire une interface avec une seule méthode) est attendue.`,
     })
 
+    static methodReferenceHereNotPossible = () => le({
+        "id": "methodReferenceHereNotPossible",
+        "de": "Eine Methodenreferenz (z.B. String::length) darf nur an einer Stelle im Code stehen, an der ein functional interface (d.h. ein Interface mit genau einer Methode) erwartet wird.",
+        "en": `Method references (e.g. String::length) are only usable in places where a functional interface (that is: a interface with only one method) is expected.`,
+        "fr": `Les références de méthode (p.ex. String::length) ne peuvent être utilisées qu'aux endroits où une interface fonctionnelle (c'est-à-dire une interface avec une seule méthode) est attendue.`,
+    })
+
+    static constructorReferenceNeedsClass = () => le({
+        "id": "constructorReferenceNeedsClass",
+        "de": "Vor ::new muss der Bezeichner einer Klasse stehen, z.B. ArrayList::new.",
+        "en": `::new has to be preceded by the identifier of a class, e.g. ArrayList::new.`,
+        "fr": `::new doit être précédé de l'identificateur d'une classe, p.ex. ArrayList::new.`,
+    })
+
     static lambdaFunctionWrongParameterCount = (actualCount: number, expectedCount: number, functionalInterface: string) => le({
         "id": "lambdaFunctionWrongParameterCount",
         "de":`Die Anzahl der Parameter der Lambda-Funktion (${actualCount}) stimmt nicht mit der des functional interfaces ${functionalInterface} (${expectedCount}) überein.`,
@@ -519,6 +533,27 @@ export class JCM {
         "de": `Das Schlüsselwort this ist nur innerhalb einer Klasse oder eines Enum sinnvoll.`,
         "en": `Keyword this is only usable in classes and enums.`,
         "fr": `Le mot-clé this n'est utilisable que dans les classes et les enums.`,
+    })
+
+    static qualifiedThisNeedsClassIdentifier = () => le({
+        "id": "qualifiedThisNeedsClassIdentifier",
+        "de": `Vor .this muss der Bezeichner einer Klasse stehen, z.B. Aussen.this.`,
+        "en": `.this has to be preceded by the identifier of a class, e.g. Outer.this.`,
+        "fr": `.this doit être précédé de l'identificateur d'une classe, p.ex. Outer.this.`,
+    })
+
+    static qualifiedThisNotEnclosingClass = (klass: string) => le({
+        "id": "qualifiedThisNotEnclosingClass",
+        "de": `${klass}.this ist hier nicht möglich, da sich diese Stelle nicht innerhalb der Klasse ${klass} befindet.`,
+        "en": `${klass}.this is not possible here, as this position is not inside class ${klass}.`,
+        "fr": `${klass}.this n'est pas possible ici, car cette position ne se trouve pas à l'intérieur de la classe ${klass}.`,
+    })
+
+    static qualifiedThisInStaticContext = (klass: string) => le({
+        "id": "qualifiedThisInStaticContext",
+        "de": `${klass}.this ist hier nicht möglich, da es in einem statischen Kontext (z.B. statische Methode oder statische innere Klasse) kein umschließendes Objekt der Klasse ${klass} gibt.`,
+        "en": `${klass}.this is not possible here, as there is no enclosing object of class ${klass} in a static context (e.g. static method or static inner class).`,
+        "fr": `${klass}.this n'est pas possible ici, car il n'y a pas d'objet englobant de la classe ${klass} dans un contexte statique (p.ex. méthode statique ou classe interne statique).`,
     })
 
     static cantCastFromTo = (from: string, to: string) => le({

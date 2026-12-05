@@ -1159,3 +1159,48 @@ class RetC extends RetA {
 class RetD extends RetC {
    RetA self() { return this; }
 }
+
+/**::
+ * @Override at methods which implement interface methods (directly, inherited, generic, default methods, anonymous classes)
+ * { "expectedOutput": "anon\n-1\nsub2\n", "expectedWarnings": [{"id": "overrideAnnotationNotNecessary", "line": 43}] }
+ */
+Runnable r = new Runnable() {
+   @Override public void run() { println("anon"); }
+};
+r.run();
+Comparator<String> cmp = new Comparator<String>() {
+   @Override public int compare(String a, String b) { return a.compareTo(b); }
+};
+println(cmp.compare("a", "b"));
+println(new OvSub2().get());
+
+interface OvI1 { void a(); }
+interface OvI2 extends OvI1 { void b(); }
+abstract class OvBase implements OvI2 { }
+class OvSub extends OvBase {
+   @Override public void a() { }
+   @Override public void b() { }
+}
+class OvDirect implements Runnable, Comparable<OvDirect> {
+   @Override public void run() { }
+   @Override public int compareTo(OvDirect o) { return 0; }
+   @Override public String toString() { return "D"; }
+}
+interface OvG<T> {
+   <R> OvG<R> map(Function<? super T, ? extends R> f);
+   T get();
+}
+abstract class OvGImpl<T> implements OvG<T> {
+   @Override public <R> OvG<R> map(Function<? super T, ? extends R> f) { return null; }
+}
+abstract class OvSub1 implements OvG<String> { }
+class OvSub2 extends OvSub1 {
+   @Override public String get() { return "sub2"; }
+   @Override public <R> OvG<R> map(Function<? super String, ? extends R> f) { return null; }
+}
+interface OvD { default void d() { } }
+class OvDImpl implements OvD { @Override public void d() { } }
+class OvWrong implements Runnable {
+   public void run() { }
+   @Override public void runn() { }
+}

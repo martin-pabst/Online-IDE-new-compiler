@@ -339,3 +339,170 @@ sink.addAll(strs);
 class IntegerSink<T> {
    void addAll(List<? extends T> other) { }
 }
+
+/**::
+ * Issue #126: stream implemented by anonymous classes in generic and static methods, using LazyStream.this
+ * { "expectedOutput": "v2 v4 v6 4\n6\n2\n", "expectedWarnings": [] }
+ */
+ArrayList<Integer> list = new ArrayList<>();
+for (int i = 1; i <= 6; i++) list.add(i);
+LazyStream.fromIterator(list.iterator()).filter(x -> x % 2 == 0).map(x -> "v" + x).forEach(x -> print(x + " "));
+println(LazyStream.fromIterator(list.iterator()).filter(x -> x > 2).count());
+println(LazyStream.fromIterator(list.iterator()).map(x -> new Option<>(x)).toArray().length);
+Stream<Integer> stream = LazyStream.fromIterator(list.iterator());
+println(stream.map(x -> x * 10).filter(x -> x > 40).count());
+
+public class Option<T> {
+   public final T value;
+   public Option(T value) {
+      this.value = value;
+   }
+}
+
+public abstract class LazyStream<T> implements Stream<T>, Iterator<T> {
+   @Override
+   public void forEach(Consumer<? super T> action) {
+      while (hasNext()) {
+         action.accept(next());
+      }
+   }
+
+   @Override
+   public long count() {
+      long n = 0;
+      while (hasNext()) {
+         next();
+         n++;
+      }
+      return n;
+   }
+
+   @Override
+   public Object[] toArray() {
+      final Collection<T> collection = new ArrayList<>();
+      forEach(collection::add);
+      return collection.toArray();
+   }
+
+   @Override
+   public LazyStream<T> filter(Predicate<? super T> predicate) {
+      return new LazyStream<T>() {
+         private Option<T> current;
+
+         @Override
+         public boolean hasNext() {
+            if (current != null) return true;
+            while (LazyStream.this.hasNext()) {
+               final T element = LazyStream.this.next();
+               if (predicate.test(element)) {
+                  current = new Option<>(element);
+                  return true;
+               }
+            }
+            return false;
+         }
+
+         @Override
+         public T next() {
+            if (current == null && !hasNext()) throw new NoSuchElementException();
+            final var element = current.value;
+            current = null;
+            return element;
+         }
+      };
+   }
+
+   @Override
+   public <R> LazyStream<R> map(Function<? super T, ? extends R> mapper) {
+      return new LazyStream<R>() {
+         @Override
+         public boolean hasNext() { return LazyStream.this.hasNext(); }
+
+         @Override
+         public R next() { return mapper.apply(LazyStream.this.next()); }
+      };
+   }
+
+   public static <T> LazyStream<T> fromIterator(Iterator<? extends T> iterator) {
+      return new LazyStream<T>() {
+         @Override
+         public boolean hasNext() { return iterator.hasNext(); }
+
+         @Override
+         public T next() { return iterator.next(); }
+      };
+   }
+}
+
+/**::
+ * Issue #126: a value of type Option<T> must not be returned as T
+ * { "expectedCompilationError": {"id": "wrongReturnValueType", "line": 18} }
+ */
+class BugOption<T> {
+   public final T value;
+   public BugOption(T value) { this.value = value; }
+}
+
+abstract class BugStream<T> implements Iterator<T> {
+   BugStream<T> filter() {
+      return new BugStream<T>() {
+         private BugOption<T> current;
+         public boolean hasNext() { return BugStream.this.hasNext(); }
+         public T next() {
+            final var element = current;
+            current = null;
+            return element;
+         }
+      };
+   }
+}
+
+/**::
+ * Values of generic classes, interfaces and primitive types don't fit into type parameter T of the class
+ * { "expectedCompilationErrors": [{"id": "cantFindMethod", "line": 8}, {"id": "wrongReturnValueType", "line": 9}, {"id": "wrongReturnValueType", "line": 10}, {"id": "cantAssignValueToLocalVariable", "line": 11}, {"id": "wrongReturnValueType", "line": 12}] }
+ */
+class WrongHolder<T> {
+   T value;
+   void set(T t) { value = t; }
+   void wrong() { set(new ArrayList<String>()); }
+   T wrong2(List<T> list) { return list; }
+   T wrong3(Runnable r) { return r; }
+   T wrong4(Comparable<T> c) { T t = c; return t; }
+   T wrong5() { return 5; }
+}
+
+/**::
+ * Lambda functions for Function<? super T, ? extends R>: R is inferred from the returned value
+ * { "expectedOutput": "7\nfalse\nc\nw3?\n11 21 " }
+ */
+WildcardBox<Integer> b = new WildcardBox<>(3);
+b.map(i -> i * 2).each(x -> println(x + 1));
+b.map(i -> i > 2).each(x -> println(!x));
+b.map(i -> 'c').each(x -> println(x));
+b.map(i -> "w" + i).each(x -> println(x + "?"));
+List<Integer> numbers = new ArrayList<>();
+numbers.add(1); numbers.add(2);
+numbers.stream().map(x -> x * 10).forEach(x -> print(x + 1 + " "));
+
+class WildcardBox<T> {
+   T v;
+   WildcardBox(T v) { this.v = v; }
+   <R> WildcardBox<R> map(Function<? super T, ? extends R> m) { return new WildcardBox<R>(m.apply(v)); }
+   void each(Consumer<? super T> c) { c.accept(v); }
+}
+
+/**::
+ * Generic class implements method of generic interface with covariant return type
+ * { "expectedOutput": "mybox\nmybox\n" }
+ */
+CovariantBox<String> box = new CovariantBox<>();
+println(box.self().name());
+CovariantBoxInterface<String> boxInterface = box;
+println(boxInterface.self().name());
+
+interface CovariantBoxInterface<T> { CovariantBoxInterface<T> self(); String name(); }
+
+class CovariantBox<T> implements CovariantBoxInterface<T> {
+   public CovariantBox<T> self() { return this; }
+   public String name() { return "mybox"; }
+}

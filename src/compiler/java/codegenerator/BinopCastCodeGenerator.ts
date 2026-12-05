@@ -10,7 +10,7 @@ import { JCM } from "../language/JavaCompilerMessages";
 import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { JavaTypeStore } from "../module/JavaTypeStore";
 import { JavaLibraryModule } from "../module/libraries/JavaLibraryModule.ts";
-import { ASTAnonymousClassNode, ASTBinaryNode, ASTBracketNode, ASTLambdaFunctionDeclarationNode, ASTNode, ASTTermNode, ASTUnaryPrefixNode, AssignmentOperator, BinaryOperator, ConstantType, LogicOperator } from "../parser/AST";
+import { ASTAnonymousClassNode, ASTBinaryNode, ASTBracketNode, ASTLambdaFunctionDeclarationNode, ASTMethodReferenceNode, ASTNode, ASTTermNode, ASTUnaryPrefixNode, AssignmentOperator, BinaryOperator, ConstantType, LogicOperator } from "../parser/AST";
 import { PrimitiveStringClass } from "../runtime/system/javalang/PrimitiveStringClass";
 import { StringPrimitiveType } from "../runtime/system/primitiveTypes/StringPrimitiveType";
 import { GenericTypeParameter } from "../types/GenericTypeParameter.ts";
@@ -799,10 +799,9 @@ export abstract class BinopCastCodeGenerator {
         }
 
         if (typeFrom.isPrimitive && typeTo instanceof GenericTypeParameter) {
-            if (typeTo.catches) {
-                typeTo.catches.push(this.getBoxedType(typeFrom));
-            }
-            return true;
+            // boxing, e.g. x -> x * 2 for Function<Integer, ? extends R> in a call of <R> map(...): R = Integer
+            let boxedType = this.getBoxedType(typeFrom);
+            return !!boxedType && typeTo.acceptsValueOfType(boxedType);
         }
 
         if (!typeFromIndex || !typeToIndex) return false;
@@ -1150,7 +1149,7 @@ export abstract class BinopCastCodeGenerator {
  */
     abstract compileAnonymousInnerClass(node: ASTAnonymousClassNode): Expr | undefined;
 
-    abstract compileLambdaFunction(node: ASTLambdaFunctionDeclarationNode, expectedType: JavaType | undefined): Expr | undefined;
+    abstract compileLambdaFunction(node: ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode, expectedType: JavaType | undefined): Expr | undefined;
 
 
 }

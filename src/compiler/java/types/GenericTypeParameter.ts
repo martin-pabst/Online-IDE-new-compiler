@@ -179,6 +179,31 @@ export class GenericTypeParameter extends NonPrimitiveType {
         return this.lowerBound.canImplicitlyCastTo(typeArgument);
     }
 
+    /**
+     * Does a value of type valueType (class, interface, enum or generic variant of them) fit into a variable or
+     * parameter of this type? Callers check the upper bounds of non-wildcard type parameters themselves (if needed).
+     * - wildcard (? extends A & B, ? super C): valueType has to be a subtype of A, B and C,
+     * - type parameter of a generic method whose actual type is being inferred (catches != undefined),
+     *   e.g. T of static <T> void sort(List<T> list) called with List<String>: valueType is a candidate for T,
+     * - any other type parameter, e.g. T inside class Box<T>: no, as T may stand for any type.
+     *   E.g. a method with return type T must not return a value of type Option<T>.
+     */
+    acceptsValueOfType(valueType: NonPrimitiveType): boolean {
+        if (this.isWildcard) {
+            for (let ub of this.upperBounds) {
+                if (!valueType.canImplicitlyCastTo(ub)) return false;
+            }
+            return !this.lowerBound || valueType.canImplicitlyCastTo(this.lowerBound);
+        }
+
+        if (this.catches) {
+            this.catches.push(valueType);
+            return true;
+        }
+
+        return false;
+    }
+
     canImplicitlyCastTo(otherType: JavaType): boolean {
         if (otherType.isPrimitive) return false;
         if (otherType == this) return true;
