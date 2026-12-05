@@ -3,7 +3,6 @@ import { IRange } from "../../common/range/Range";
 import { JavaCompilerStringConstants } from "../JavaCompilerStringConstants.ts";
 import { TokenType, TokenTypeReadable } from "../TokenType";
 import { JCM } from "../language/JavaCompilerMessages.ts";
-import { ColorHelper } from "../lexer/ColorHelper.ts";
 import { JavaBaseModule } from "../module/JavaBaseModule";
 import { JavaTypeStore } from "../module/JavaTypeStore.ts";
 import { ClassClass } from "../runtime/system/ClassClass.ts";
@@ -16,7 +15,6 @@ import { JavaTypeWithInstanceInitializer } from "./JavaTypeWithInstanceInitializ
 import { NonPrimitiveType } from "./NonPrimitiveType";
 import type { StaticNonPrimitiveType } from "./StaticNonPrimitiveType.ts";
 import { Visibility } from "./Visibility";
-import * as monaco from 'monaco-editor'
 import { Substitution } from "./generics/Substitution.ts";
 import { MemberTypes } from "./generics/MemberTypes.ts";
 import { TypeFactory } from "./generics/TypeFactory.ts";
@@ -53,117 +51,6 @@ export abstract class IJavaClass extends JavaTypeWithInstanceInitializer {
     getCompletionItemDetail(): string {
         return JCM.class();
     }
-
-    getCompletionItems(visibilityUpTo: Visibility, leftBracketAlreadyThere: boolean, identifierAndBracketAfterCursor: string,
-        rangeToReplace: monaco.IRange, methodContext: JavaMethod | undefined, onlyStatic?: false): monaco.languages.CompletionItem[] {
-
-        let itemList: monaco.languages.CompletionItem[] = [];
-
-        for (let field of this.getFields().filter(f => f.visibility <= visibilityUpTo && (f._isStatic || !onlyStatic))) {
-            let isColor = this.identifier == 'Color' && field._isStatic;
-
-            itemList.push({
-                label: field.identifier, // field.toString(),
-                kind: isColor ? monaco.languages.CompletionItemKind.Color : monaco.languages.CompletionItemKind.Field,
-                detail: isColor ? ColorHelper.intColorToHexRGB(ColorHelper.predefinedColors[field.identifier]) : (field.type ? field.type.toString() : ""),
-                insertText: field.identifier,
-                range: rangeToReplace,
-                documentation: field.documentation == null ? undefined : {
-                    value: typeof field.documentation == "string" ? field.documentation : field.documentation()
-                },
-                //@ts-ignore
-                signature: field.toString()
-            });
-
-            if (field?.type && field.type["dimension"] !== undefined) { 
-                let dimension: number = field.type["dimension"];
-                itemList.push({
-                    label: field.identifier + "[]".repeat(dimension),
-                    kind: monaco.languages.CompletionItemKind.Field,
-                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: field.getDeclaration(),
-                    insertText: field.identifier + this.getArraySnippetEnding(dimension),
-                    filterText: field.identifier,
-                    range: rangeToReplace
-                })
-
-            }
-        }
-
-        for (let method of this.getOwnMethods().filter(m => (m.classEnumInterface == this || m.visibility != TokenType.keywordPrivate) && (m.isStatic || !onlyStatic))) {
-            if (method.isConstructor) {
-                if (methodContext?.isConstructor && methodContext != method && method.classEnumInterface == this.getExtends()) {
-                    this.pushSuperCompletionItem(itemList, method, leftBracketAlreadyThere, rangeToReplace);
-                    continue;
-                } else {
-                    continue;
-                }
-            }
-
-            itemList.push({
-                label: method.getCompletionLabel(),
-                filterText: method.identifier,
-                command: {
-                    id: "editor.action.triggerParameterHints",
-                    title: '123',
-                    arguments: []
-                },
-                detail: method.returnParameterType ? method.returnParameterType.getDeclaration() : "void",
-                kind: monaco.languages.CompletionItemKind.Method,
-                insertText: method.getCompletionSnippet(leftBracketAlreadyThere),
-                range: rangeToReplace,
-                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                documentation: method.documentation == null ? undefined : {
-                    value: typeof method.documentation == "string" ? method.documentation : method.documentation()
-                },
-                sortText: method.identifier,
-                //@ts-ignore
-                signature: method.getSignature()
-            });
-        }
-
-        if (this.getExtends()) {
-            if (visibilityUpTo == TokenType.keywordPrivate) visibilityUpTo = TokenType.keywordProtected;
-            itemList = itemList.concat(this.getExtends()!.getCompletionItems(visibilityUpTo, leftBracketAlreadyThere, identifierAndBracketAfterCursor,
-                rangeToReplace, methodContext, onlyStatic));
-        }
-
-        if (this.isMainClass) {
-            let identifiers = ['args', '$main', 'fromJson', 'class'];
-            itemList = itemList.filter(item => {
-                if (identifiers.indexOf(item.filterText) >= 0) return false;
-                if (identifiers.indexOf(item.insertText) >= 0) return false;
-                return true;
-            });
-        }
-
-        return itemList;
-
-
-    }
-
-
-    pushSuperCompletionItem(itemList: monaco.languages.CompletionItem[], method: JavaMethod, leftBracketAlreadyThere: boolean,
-        rangeToReplace: monaco.IRange) {
-        itemList.push({
-            label: method.getCompletionLabel().replace(method.identifier, "super"),
-            filterText: "super",
-            command: {
-                id: "editor.action.triggerParameterHints",
-                title: '123',
-                arguments: []
-            },
-            kind: monaco.languages.CompletionItemKind.Method,
-            insertText: method.getCompletionSnippet(leftBracketAlreadyThere).replace(method.identifier, "super"),
-            range: rangeToReplace,
-            insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-            documentation: method.documentation == null ? undefined : {
-                value: typeof method.documentation == "string" ? method.documentation : method.documentation()
-            }
-        });
-
-    }
-
 
     getField(identifier: string, uptoVisibility: Visibility, forceStatic: boolean = false): JavaField | undefined {
         let field = this.getFields().find(f => f.identifier == identifier && f.visibility <= uptoVisibility && (f._isStatic || !forceStatic));
@@ -346,24 +233,6 @@ export class JavaClass extends IJavaClass {
         let method: JavaMethod | undefined = this.methods.find(m => m.identifier == JavaCompilerStringConstants.mainMethodIdentifier);
         if (method) return method;
         return this.methods.find(m => m.isStatic && m.identifier == 'main' && m.getSignature().toLocaleLowerCase() == 'void main(string[])')
-    }
-
-    getCompletionItems(visibilityUpTo: Visibility, leftBracketAlreadyThere: boolean, identifierAndBracketAfterCursor: string,
-        rangeToReplace: monaco.IRange, methodContext: JavaMethod | undefined, onlyStatic?: false): monaco.languages.CompletionItem[] {
-        const items = super.getCompletionItems(visibilityUpTo, leftBracketAlreadyThere, identifierAndBracketAfterCursor, rangeToReplace,
-            methodContext, onlyStatic);
-
-        for (let gp of this.genericTypeParameters) {
-            items.push({
-                label: gp.identifier,
-                detail: gp.getDeclaration(),
-                kind: monaco.languages.CompletionItemKind.TypeParameter,
-                range: rangeToReplace,
-                insertText: gp.identifier
-            })
-        }
-
-        return items;
     }
 
 }

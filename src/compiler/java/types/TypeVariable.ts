@@ -9,7 +9,6 @@ import { JavaMethod } from "./JavaMethod";
 import { NonPrimitiveType } from "./NonPrimitiveType";
 import { Visibility } from "./Visibility.ts";
 import { JCM } from "../language/JavaCompilerMessages.ts";
-import type * as monaco from 'monaco-editor'
 import { ClassClass } from "../runtime/system/ClassClass.ts";
 import { Error } from "../../common/Error.ts";
 
@@ -87,14 +86,6 @@ export class TypeVariable extends NonPrimitiveType {
 
     getPossibleMethods(identifier: string, isConstructor: boolean, hasToBeStatic: boolean): JavaMethod[] {
         return this.getAllMethods().filter(m => m.identifier == identifier && m.isConstructor == isConstructor && (m.isStatic || !hasToBeStatic));
-    }
-
-    getCompletionItems(visibilityUpTo: Visibility, leftBracketAlreadyThere: boolean, identifierAndBracketAfterCursor: string, rangeToReplace: monaco.IRange, methodContext: JavaMethod | undefined, onlyStatic?: boolean | undefined): monaco.languages.CompletionItem[] {
-        let items = [];
-        for (let ub of this.bounds) {
-            items = items.concat(ub.getCompletionItems(visibilityUpTo, leftBracketAlreadyThere, identifierAndBracketAfterCursor, rangeToReplace, methodContext, false));
-        }
-        return items;
     }
 
     getCompletionItemDetail(): string {

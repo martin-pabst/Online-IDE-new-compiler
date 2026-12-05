@@ -1,4 +1,3 @@
-import { IRange, languages } from "monaco-editor";
 import { JavaField } from "./JavaField";
 import { JavaMethod } from "./JavaMethod";
 import { JavaType } from "./JavaType";
@@ -34,9 +33,6 @@ export class ThisType extends NonPrimitiveType {
     }
     getField(identifier: string, uptoVisibility: Visibility, forceStatic?: boolean): JavaField | undefined {
         return undefined;
-    }
-    getCompletionItems(visibilityUpTo: Visibility, leftBracketAlreadyThere: boolean, identifierAndBracketAfterCursor: string, rangeToReplace: IRange, methodContext: JavaMethod | undefined, onlyStatic?: boolean): languages.CompletionItem[] {
-        return [];
     }
     toString(): string {
         return "This";

@@ -1,18 +1,12 @@
 import { KlassObjectRegistry } from "../../common/interpreter/StepFunction";
 import type { IRange } from "../../common/range/Range";
-import { JCM } from "../language/JavaCompilerMessages";
 import type { ASTImportStatementNode, ASTNodeWithIdentifier } from "../parser/AST";
-import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType";
 import { JavaClass } from "../types/JavaClass";
-import { JavaEnum } from "../types/JavaEnum";
-import { IJavaInterface } from "../types/JavaInterface";
 import { JavaPackage } from "../types/JavaPackage";
 import { JavaType } from "../types/JavaType";
 import { NonPrimitiveType } from "../types/NonPrimitiveType";
-import { StaticNonPrimitiveType } from "../types/StaticNonPrimitiveType";
 import type { JavaBaseModule } from "./JavaBaseModule";
 import { JavaCompiledModule } from "./JavaCompiledModule";
-import * as monaco from 'monaco-editor'
 
 
 export class JavaTypeStore {
@@ -221,7 +215,7 @@ export class JavaTypeStore {
         }
     }
 
-    private getAllTypes(): JavaType[] {
+    getAllTypes(): JavaType[] {
         let types: JavaType[] = [];
         this.typeMap.forEach((value, key) => {
             this.getAllTypesRecursive(value, types);
@@ -244,112 +238,6 @@ export class JavaTypeStore {
     }
 
 
-
-
-    getTypeCompletionItems(classContext: NonPrimitiveType | StaticNonPrimitiveType | undefined, rangeToReplace: monaco.IRange,
-        afterNew: boolean, withPrimitiveTypes: boolean, imports: string[][] ): monaco.languages.CompletionItem[] {
-
-        let completionItems: monaco.languages.CompletionItem[] = [];
-
-        this.getAllTypes().forEach((type, identifier) => {
-
-            let path = type.getPath();
-            let visible = false;
-            if(path.length == 1){
-                visible = true;
-            } else {
-                for(let importPath of imports){
-                    if(importPath.length == path.length){   
-                        let allMatch = true;
-                        for(let i = 0; i < path.length; i++){
-                            if(importPath[i] == '*'){
-                                break;
-                            } else if(importPath[i] != path[i]){
-                                allMatch = false;
-                                break;
-                            }
-                        }
-                        if(allMatch){
-                            visible = true;
-                            break;
-                        }
-                    }
-                }
-            }
-
-            if(!visible) return;
-
-            if (type instanceof JavaPackage) {
-
-                completionItems.push({
-                    label: type.identifier,
-                    detail: type.getCompletionItemDetail(),
-                    insertText: type.identifier + ".",
-                    documentation: type.getDocumentation(),
-                    kind: monaco.languages.CompletionItemKind.Module,
-                    range: rangeToReplace,
-                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    command: {
-                        id: "editor.action.triggerSuggest",
-                        title: '123',
-                        arguments: []
-                    }
-                })
-
-            } else if (type instanceof PrimitiveType || type.identifier == "null") {
-
-                if (!withPrimitiveTypes) return;
-
-                completionItems.push({
-                    label: type.identifier,
-                    detail: type.getCompletionItemDetail(),
-                    insertText: type.identifier,
-                    documentation: type.getDocumentation(),
-                    kind: monaco.languages.CompletionItemKind.Struct,
-                    range: rangeToReplace,
-                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.None,
-                })
-            } else {
-                let npt = <NonPrimitiveType>type;
-                if (npt.isMainClass) return;
-
-                if (classContext instanceof NonPrimitiveType && !npt.isVisibleFrom(classContext)) return;
-
-                let kind: monaco.languages.CompletionItemKind = monaco.languages.CompletionItemKind.Class;
-                if (type instanceof IJavaInterface) kind = monaco.languages.CompletionItemKind.Interface;
-                if (type instanceof JavaEnum) kind = monaco.languages.CompletionItemKind.Enum;
-
-                let isGeneric: boolean = type.genericTypeParameters && type.genericTypeParameters.length > 0 ? true : false;
-
-                let suffix = "";
-                if (afterNew) {
-                    suffix = "($0)";
-                    if (isGeneric) {
-                        suffix = "<>($0)";
-                    }
-                }
-
-                completionItems.push({
-                    label: type.identifier,
-                    detail: type.getCompletionItemDetail() + (isGeneric ? "(" + JCM.genericType() + ")" : ""),
-                    insertText: npt.identifier + suffix,
-                    documentation: type.getDocumentation(),
-                    kind: kind,
-                    range: rangeToReplace,
-                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    command: {
-                        id: "editor.action.triggerParameterHints",
-                        title: '123',
-                        arguments: []
-                    }
-                })
-
-            }
-        })
-
-        return completionItems;
-
-    }
 
 
 }

@@ -10,7 +10,6 @@ import { JavaMethod } from "./JavaMethod";
 import { JavaType } from "./JavaType";
 import { NonPrimitiveType } from "./NonPrimitiveType";
 import { Visibility } from "./Visibility";
-import * as monaco from 'monaco-editor'
 import { Klass } from "../../common/interpreter/StepFunction.ts";
 import { Substitution } from "./generics/Substitution.ts";
 import { MemberTypes } from "./generics/MemberTypes.ts";
@@ -72,38 +71,6 @@ export abstract class IJavaInterface extends NonPrimitiveType {
         }
         return s;
     }
-
-    getCompletionItems(visibilityUpTo: Visibility, leftBracketAlreadyThere: boolean, identifierAndBracketAfterCursor: string,
-        rangeToReplace: monaco.IRange, methodContext: JavaMethod | undefined, onlyStatic?: false): monaco.languages.CompletionItem[] {
-
-        let itemList: monaco.languages.CompletionItem[] = [];
-
-        for (let method of this.getAllMethods().filter( m => (m.classEnumInterface == this || m.visibility != TokenType.keywordPrivate) && (m.isStatic || !onlyStatic))) {
-
-            itemList.push({
-                label: method.getCompletionLabel(),
-                filterText: method.identifier,
-                command: {
-                    id: "editor.action.triggerParameterHints",
-                    title: '123',
-                    arguments: []
-                },
-                kind: monaco.languages.CompletionItemKind.Method,
-                insertText: method.getCompletionSnippet(leftBracketAlreadyThere),
-                detail: method.returnParameterType ? method.returnParameterType.getDeclaration() : "void",
-                range: rangeToReplace,
-                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                documentation: method.documentation == null ? undefined : {
-                    value: typeof method.documentation == "string" ? method.documentation : method.documentation()
-                }
-            });
-        }
-
-        return itemList;
-
-
-    }
-
 
 }
 
@@ -189,26 +156,6 @@ export class JavaInterface extends IJavaInterface {
         return decl;
 
     }
-
-    getCompletionItems(visibilityUpTo: Visibility, leftBracketAlreadyThere: boolean, identifierAndBracketAfterCursor: string,
-        rangeToReplace: monaco.IRange, methodContext: JavaMethod | undefined, onlyStatic?: false): monaco.languages.CompletionItem[] {
-            const items = super.getCompletionItems(visibilityUpTo, leftBracketAlreadyThere, identifierAndBracketAfterCursor, rangeToReplace,
-                methodContext, onlyStatic);
-
-            for(let gp of this.genericTypeParameters){
-                items.push({
-                    label: gp.identifier,
-                    detail: gp.getDeclaration(),
-                    kind: monaco.languages.CompletionItemKind.TypeParameter,
-                    range: rangeToReplace,
-                    insertText: gp.identifier 
-                })
-            }
-
-            return items;
-    }
-
-
 
 }
 

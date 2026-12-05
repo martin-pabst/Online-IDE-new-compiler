@@ -10,7 +10,6 @@ import { LibraryDeclarationParser } from "./LibraryDeclarationParser";
 import { InheritanceChecker } from "../../TypeResolver/InheritanceChecker.ts";
 import { TypeFactory } from "../../types/generics/TypeFactory.ts";
 import type { NonPrimitiveType } from "../../types/NonPrimitiveType.ts";
-import type * as monaco from 'monaco-editor'
 
 
 export class JavaLibraryModuleManager {
@@ -92,10 +91,6 @@ export class JavaLibraryModuleManager {
         for(let javaClass of this.typestore.getClasses()){
             inheritanceChecker.checkIfInterfacesAreImplementedAndSupplementDefaultMethods(javaClass);
         }
-    }
-
-    getTypeCompletionItems(module: JavaCompiledModule, rangeToReplace: monaco.IRange): monaco.languages.CompletionItem[] {
-        return this.typestore.getTypeCompletionItems(undefined, rangeToReplace, false, true, this.getImports(module));
     }
 
     getImports(module: JavaCompiledModule): string[][] {

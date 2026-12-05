@@ -10,7 +10,6 @@ import { StaticNonPrimitiveType } from "./StaticNonPrimitiveType.ts";
 import { Visibility } from "./Visibility.ts";
 import { BaseObjectType } from "../../common/BaseType.ts";
 import { JavaAnnotation } from "./JavaAnnotation.ts";
-import type * as monaco from 'monaco-editor'
 import type { ClassClass } from "../runtime/system/ClassClass.ts";
 import { JRC } from "../language/JavaRuntimeLibraryComments.ts";
 import type { JavaClass } from "./JavaClass.ts";
@@ -61,9 +60,6 @@ export abstract class NonPrimitiveType extends JavaType implements BaseObjectTyp
     }
 
     abstract getField(identifier: string, uptoVisibility: Visibility, forceStatic?: boolean): JavaField | undefined;
-
-    abstract getCompletionItems(visibilityUpTo: Visibility, leftBracketAlreadyThere: boolean, identifierAndBracketAfterCursor: string,
-        rangeToReplace: monaco.IRange, methodContext: JavaMethod | undefined, onlyStatic?: boolean): monaco.languages.CompletionItem[];
 
     visibility: Visibility = TokenType.keywordPublic;
     isStatic: boolean = false; // static inner classes behave differently from non-static inner classes
@@ -227,14 +223,6 @@ export abstract class NonPrimitiveType extends JavaType implements BaseObjectTyp
         cf.hiddenWhenDebugging = true;
         cf.type = TypeFactory.parameterize(<JavaClass>classType, [this]);
         return cf;
-    }
-
-    getArraySnippetEnding(dimension: number): string {
-        let snippetEnding: string = "";
-        for (let i = 0; i < dimension; i++) {
-            snippetEnding += "[$" + i + "]";
-        }
-        return snippetEnding;
     }
 
     getChildTypeByIdentifier(identifier: string): JavaType | undefined {

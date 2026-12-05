@@ -16,7 +16,6 @@ import { TypeFactory } from "./generics/TypeFactory.ts";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType.ts";
 import { JavaParameter } from "./JavaParameter.ts";
 import { JCM } from "../language/JavaCompilerMessages.ts";
-import * as monaco from 'monaco-editor'
 import { ClassClass } from "../runtime/system/ClassClass.ts";
 
 
@@ -105,49 +104,6 @@ export class JavaEnum extends JavaTypeWithInstanceInitializer {
         if (this.isStatic) decl += "static ";
         decl += "enum " + this.identifier;
         return decl;
-    }
-
-    getCompletionItems(visibilityUpTo: Visibility, leftBracketAlreadyThere: boolean, identifierAndBracketAfterCursor: string,
-        rangeToReplace: monaco.IRange, methodContext?: JavaMethod, onlyStatic?: false): monaco.languages.CompletionItem[] {
-
-        let itemList: monaco.languages.CompletionItem[] = [];
-
-        for (let field of this.getFields().filter(f => f.visibility <= visibilityUpTo && (f._isStatic || !onlyStatic))) {
-            itemList.push({
-                label: field.toString(),
-                kind: monaco.languages.CompletionItemKind.Field,
-                insertText: field.identifier,
-                range: rangeToReplace,
-                documentation: field.documentation == null ? undefined : {
-                    value: typeof field.documentation == "string" ? field.documentation : field.documentation()
-                }
-            });
-        }
-
-        for (let method of this.getAllMethods().filter(m => (m.classEnumInterface == this || m.visibility != TokenType.keywordPrivate) && (m.isStatic || !onlyStatic))) {
-
-            itemList.push({
-                label: method.getCompletionLabel(),
-                filterText: method.identifier,
-                command: {
-                    id: "editor.action.triggerParameterHints",
-                    title: '123',
-                    arguments: []
-                },
-                kind: monaco.languages.CompletionItemKind.Method,
-                insertText: method.getCompletionSnippet(leftBracketAlreadyThere),
-                range: rangeToReplace,
-                detail: method.returnParameterType ? method.returnParameterType.getDeclaration() : "void",
-                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                documentation: method.documentation == null ? undefined : {
-                    value: typeof method.documentation == "string" ? method.documentation : method.documentation()
-                }
-            });
-        }
-
-        return itemList;
-
-
     }
 
     addValuesMethod(klass: Klass, stringType: PrimitiveType) {

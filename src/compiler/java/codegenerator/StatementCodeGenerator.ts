@@ -210,6 +210,9 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
         if (node.term) {
 
             if (!method.returnParameterType || method.returnParameterType == this.voidType) {
+                // compile term nevertheless: errors inside it and type information for code completion
+                // (e.g. e -> e.§ in a lambda function whose functional interface method returns void)
+                this.compileTerm(node.term);
                 this.pushError(JCM.returnValueNotExpected(), "error", node.range);
                 return undefined;
             }

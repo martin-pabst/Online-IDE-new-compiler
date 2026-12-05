@@ -1,10 +1,6 @@
 import type { IRange } from "monaco-editor";
 import { JavaType } from "./JavaType";
 import type { JavaBaseModule } from "../module/JavaBaseModule";
-import type { TypeVariable } from "./TypeVariable";
-import * as monaco from 'monaco-editor'
-import type { TokenType } from "../TokenType";
-import { NonPrimitiveType } from "./NonPrimitiveType";
 
 export class JavaPackage extends JavaType {
 
@@ -49,34 +45,5 @@ export class JavaPackage extends JavaType {
             return [...this.basePackage.getPath(), this.identifier];
         } else return [this.identifier];
     }
-
-    getCompletionItems(visibility: TokenType, leftBracketAlreadyThere: boolean, identifierAndBracketAfterCursor: string, rangeToReplace: IRange, typeMap: Map<TypeVariable, JavaType> | undefined): monaco.languages.CompletionItem[] {
-        let items: monaco.languages.CompletionItem[] = [];
-
-        for (let child of this.childrenList) {
-            if (child instanceof JavaPackage) {
-                items.push({
-                    label: child.identifier,
-                    kind: monaco.languages.CompletionItemKind.Module,
-                    detail: child.getCompletionItemDetail(),
-                    insertText: child.identifier,
-                    documentation: child.getDocumentation(),
-                    range: rangeToReplace
-                });
-            } else if (child instanceof NonPrimitiveType) {
-                items.push({
-                    label: child.identifier,
-                    kind: monaco.languages.CompletionItemKind.Class,
-                    detail: child.getCompletionItemDetail(),
-                    insertText: child.identifier,
-                    documentation: child.getDocumentation(),
-                    range: rangeToReplace
-                });
-            }
-        }
-
-        return items;
-    }
-
 
 }

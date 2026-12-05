@@ -991,7 +991,7 @@ export class Lexer {
 
     lexAnnotation() {
         let line = this.line;
-        let column = this.column - 1;
+        let column = this.column;
         let posStart = this.pos;
 
         this.next(); // consume @
