@@ -6,7 +6,7 @@ import { PrimitiveType } from "../../runtime/system/primitiveTypes/PrimitiveType
 import { JavaArrayType } from "../../types/JavaArrayType";
 import { JavaField } from "../../types/JavaField";
 import { GenericTypeParameters, GenericTypeParameter } from "../../types/GenericTypeParameter";
-import { JavaClass } from "../../types/JavaClass";
+import { GenericVariantOfJavaClass, JavaClass } from "../../types/JavaClass";
 import { JavaEnum } from "../../types/JavaEnum";
 import { JavaInterface } from "../../types/JavaInterface";
 import { JavaType } from "../../types/JavaType";
@@ -324,6 +324,9 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
                 this.expect(TokenType.greater, true);
                 type = TypeFactory.parameterize(<JavaClass | JavaInterface>type, typeArguments);
             }
+        } else if ((type.kind == "class" || type.kind == "interface") && (type.genericTypeParameters?.length ?? 0) > 0) {
+            // raw type as in user code, e.g. Comparable in static <T extends Comparable> void sort(List<T> list)
+            type = TypeFactory.raw(<JavaClass | JavaInterface>type, <NonPrimitiveType>this.findType("Object"));
         }
 
         while (this.comesToken(TokenType.leftSquareBracket, true)) {
@@ -545,7 +548,10 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
 
         let type = this.parseType(module);
 
-        let isConstructor: boolean = type == klassType && this.comesToken(TokenType.leftBracket, false);
+        // constructor: identifier of the class (for generic classes parsed as raw type) followed by (
+        let isOwnClass = type == klassType || type.kind == "parameterizedClass" && (<GenericVariantOfJavaClass>type).isGenericVariantOf == klassType;
+        let isConstructor: boolean = isOwnClass && this.comesToken(TokenType.leftBracket, false);
+        if (isConstructor) type = klassType;
 
         let identifier = isConstructor ? klassType.identifier : this.expectIdentifier();
 
