@@ -861,3 +861,92 @@ int sum = 0;
 for (int i : il) sum += i;
 println(sum);
 class IntList extends ArrayList<Integer> {}
+
+/**::
+ * P5 bound violation when calling generic method
+ * { "expectedCompilationError": {"id": "typeArgumentDoesNotFitBound", "line": 6} }
+ */
+
+Util.f("x");
+class Util { static <T extends Number> void f(T t) { println(t); } }
+
+/**::
+ * P6b T inferred from two different argument types (least upper bound), second one returned
+ * { "expectedOutput": "true\n" }
+ */
+
+Object o = Util.second("a", 1);
+println(o instanceof Integer);
+class Util { static <T> T second(T a, T b) { return b; } }
+
+/**::
+ * Contradicting type arguments for the same type parameter
+ * { "expectedCompilationError": {"id": "parameterContradictoryBound", "line": 7} }
+ */
+List<String> strings = new ArrayList<>();
+List<Integer> ints = new ArrayList<>();
+Util.both(strings, ints);
+class Util { static <T> void both(List<T> a, List<T> b) { } }
+
+/**::
+ * Same generic method nested inside the lambda argument of a call of itself
+ * { "expectedOutput": "[3, 5]\n4\n" }
+ */
+List<String> words = new ArrayList<>();
+words.add("abc");
+words.add("hello");
+List<Integer> lengths = Util.map(words, w -> Util.map(Util.single(w), x -> x.length()).get(0));
+println(lengths);
+println(Util.map(Util.single(2), x -> Util.map(Util.single(x), y -> y * 2).get(0)).get(0));
+
+class Util {
+   static <T, R> List<R> map(List<T> list, Function<T, R> f) {
+      List<R> result = new ArrayList<>();
+      for (T t : list) result.add(f.apply(t));
+      return result;
+   }
+   static <T> List<T> single(T t) {
+      List<T> l = new ArrayList<>();
+      l.add(t);
+      return l;
+   }
+}
+
+/**::
+ * Generic method calls another generic method with a value of its own type parameter
+ * { "expectedOutput": "x\nx\n" }
+ */
+println(Util.wrap("x"));
+println(Util.twice("x").get(1));
+class Util {
+   static <T> T id(T t) { return t; }
+   static <E> E wrap(E e) { return id(e); }
+   static <T> T identity(T t) { return id(t); }
+   static <T> List<T> twice(T t) {
+      List<T> l = new ArrayList<>();
+      l.add(identity(t));
+      l.add(id(t));
+      return l;
+   }
+}
+
+/**::
+ * Type parameter inferred from a lambda function's return value, also via method reference and with block body
+ * { "expectedOutput": "3\nHELLO\n10\n" }
+ */
+Box<String> b = new Box<>("abc");
+Box<Integer> length = b.map(s -> s.length());
+println(length.value);
+println(b.map(s -> "hello").map(String::toUpperCase).value);
+Box<Integer> ten = b.map(s -> {
+   int n = 0;
+   for (int i = 0; i < 10; i++) n++;
+   return n;
+});
+println(ten.value);
+
+class Box<T> {
+   T value;
+   Box(T value) { this.value = value; }
+   <R> Box<R> map(Function<? super T, ? extends R> f) { return new Box<>(f.apply(value)); }
+}

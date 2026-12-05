@@ -52,6 +52,12 @@ export class JavaMethod extends BaseSymbol {
 
     implementedMethod?: JavaMethod;
 
+    /**
+     * Only for methods of lambda functions whose return type is being inferred (see
+     * InnerClassCodeGenerator.compileLambdaFunction): the types of the values their return statements return
+     */
+    lambdaReturnTypes?: JavaType[];
+
     declare module: JavaCompiledModule;
 
     protected internalNameCache: { [callingConvention: string]: string } = {}
@@ -404,64 +410,6 @@ export class GenericMethod extends JavaMethod {
     constructor(identifier: string, identifierRange: IRange, module: JavaBaseModule,
         visibility: Visibility = TokenType.keywordPublic, public genericTypeParameters: GenericTypeParameters) {
         super(identifier, identifierRange, module, visibility);
-
-    }
-
-    initCatches() {
-        for (let p of this.genericTypeParameters) {
-            p.catches = [];
-        }
-    }
-
-    checkCatches(methodCallPosition: IRange): Error[] {
-        let errors: Error[] = [];
-        for (let gp of this.genericTypeParameters) {
-            gp.checkCatches(errors, methodCallPosition);
-        }
-        return errors;
-    }
-
-    /**
-     * Copy of this method with all type parameters replaced by their inferred types (see catches). Type parameters
-     * which aren't inferred yet (e.g. R of <R> Stream<R> map(Function<T, R> f), which is inferred from the return
-     * value of lambda function f) are replaced by fresh copies, so the result is a GenericMethod again.
-     */
-    getNonGenericCopyWithConcreteTypes(): JavaMethod {
-
-        let typeMap: Map<GenericTypeParameter, NonPrimitiveType> = new Map();
-        let remainingTypeParameters: GenericTypeParameter[] = [];
-
-        for (let gp of this.genericTypeParameters) {
-            let catchedParameterType = gp.catches![0];
-            if (catchedParameterType) {
-                typeMap.set(gp, catchedParameterType);
-            } else {
-                let copy = gp.copyForInference();
-                typeMap.set(gp, copy);
-                remainingTypeParameters.push(copy);
-            }
-        }
-
-        return MemberTypes.instantiateGenericMethod(this, Substitution.fromMap(typeMap),
-            remainingTypeParameters.length > 0 ? remainingTypeParameters : undefined);
-
-    }
-
-    getNonGenericCopyOfReturnParameterType(): JavaType | undefined {
-        if (!this.returnParameterType) return undefined;
-
-        if (this.returnParameterType.isPrimitive) return this.returnParameterType;
-
-        let typeMap: Map<GenericTypeParameter, NonPrimitiveType> = new Map();
-
-        for (let gp of this.genericTypeParameters) {
-            let catchedParameterType = gp.catches![0];
-            if (catchedParameterType) {
-                typeMap.set(gp, catchedParameterType);
-            }
-        }
-
-        return Substitution.fromMap(typeMap).applyRead(this.returnParameterType);
 
     }
 

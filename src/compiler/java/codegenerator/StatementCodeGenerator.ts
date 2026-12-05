@@ -217,9 +217,10 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
             let termExpression = this.compileTermWithTargetType(node.term, method.returnParameterType);
             if (!termExpression) return undefined;
 
-            if (method.returnParameterType instanceof GenericTypeParameter && method.returnParameterType.catches) {
+            if (method.lambdaReturnTypes) {
+                // lambda function whose return type is being inferred, see InnerClassCodeGenerator.compileLambdaFunction
                 if (termExpression.type.isPrimitive) termExpression = this.box(termExpression);
-                method.returnParameterType.catches.push(<NonPrimitiveType>termExpression.type);
+                if (termExpression.type != this.voidType) method.lambdaReturnTypes.push(termExpression.type);
             } else {
                 if (!this.canCastTo(termExpression.type, method.returnParameterType, "implicit")) {
                     this.pushError(JCM.wrongReturnValueType(method.returnParameterType.identifier, termExpression.type?.identifier || "(---)"), "error", node.keywordReturnRange);

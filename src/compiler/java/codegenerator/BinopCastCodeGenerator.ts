@@ -26,6 +26,7 @@ import { apply, Build, combine, compoundAssignment, ConstantValue, Expr, frame, 
 import { JavaLocalVariable } from "./JavaLocalVariable.ts";
 import { JavaSymbolTable } from "./JavaSymbolTable.ts";
 import { TypeRelations } from "../types/generics/TypeRelations.ts";
+import type { InferenceContext } from "../types/generics/InferenceContext.ts";
 
 var nOtherClass = 0, nVoid = 1, nBoolean = 2, nChar = 3, nByte = 4, nShort = 5, nInteger = 6, nLong = 7, nFloat = 8, nDouble = 9, nString = 10;
 
@@ -796,12 +797,6 @@ export abstract class BinopCastCodeGenerator {
             return true;
         }
 
-        if (typeFrom.isPrimitive && typeTo instanceof GenericTypeParameter) {
-            // boxing, e.g. x -> x * 2 for Function<Integer, ? extends R> in a call of <R> map(...): R = Integer
-            let boxedType = this.getBoxedType(typeFrom);
-            return !!boxedType && typeTo.acceptsValueOfType(boxedType);
-        }
-
         if (!typeFromIndex || !typeToIndex) return false;
 
         if (typeFromIndex == typeToIndex) return true;
@@ -1147,7 +1142,7 @@ export abstract class BinopCastCodeGenerator {
  */
     abstract compileAnonymousInnerClass(node: ASTAnonymousClassNode): Expr | undefined;
 
-    abstract compileLambdaFunction(node: ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode, expectedType: JavaType | undefined): Expr | undefined;
+    abstract compileLambdaFunction(node: ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode, expectedType: JavaType | undefined, inference?: InferenceContext): Expr | undefined;
 
 
 }

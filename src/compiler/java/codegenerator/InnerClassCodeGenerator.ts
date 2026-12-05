@@ -29,6 +29,7 @@ import { FlowAnalyzer } from "./FlowAnalyzer.ts";
 import { StatementCodeGenerator } from "./StatementCodeGenerator";
 import { InheritanceChecker } from "../TypeResolver/InheritanceChecker.ts";
 import { MemberTypes } from "../types/generics/MemberTypes.ts";
+import type { InferenceContext } from "../types/generics/InferenceContext.ts";
 
 export class InnerClassCodeGenerator extends StatementCodeGenerator {
 
@@ -119,7 +120,7 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
      * As in Java, the object in front of :: is evaluated only once, when the method reference is evaluated:
      * it is stored in an invisible local variable which the lambda function captures.
      */
-    compileMethodReference(node: ASTMethodReferenceNode, expectedType: JavaType | undefined): Expr | undefined {
+    compileMethodReference(node: ASTMethodReferenceNode, expectedType: JavaType | undefined, inference?: InferenceContext): Expr | undefined {
         let functionType = MemberTypes.functionType(expectedType);
         if (!functionType) {
             this.pushError(JCM.methodReferenceHereNotPossible(), "error", node.range);
@@ -203,7 +204,7 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
             builtFromMethodReference: true
         }
 
-        let lambdaSnippet = this.compileLambdaFunction(lambdaNode, expectedType);
+        let lambdaSnippet = this.compileLambdaFunction(lambdaNode, expectedType, inference);
         if (!lambdaSnippet || storeObjectCode.length == 0) return lambdaSnippet;
 
         return { ...lambdaSnippet, pre: [...storeObjectCode, ...lambdaSnippet.pre] };
@@ -236,8 +237,13 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
     }
 
     lambdaCounter: number = 0;
-    compileLambdaFunction(node: ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode, expectedType: JavaType | undefined): Expr | undefined {
-        if (node?.kind == TokenType.methodReference) return this.compileMethodReference(node, expectedType);
+    /**
+     * @param inference if the lambda function is the argument of a call of a generic method whose type arguments are
+     *        being inferred: the types of the values returned by the lambda function give bounds for them
+     */
+    compileLambdaFunction(node: ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode, expectedType: JavaType | undefined,
+        inference?: InferenceContext): Expr | undefined {
+        if (node?.kind == TokenType.methodReference) return this.compileMethodReference(node, expectedType, inference);
 
         if (!node || !expectedType) return undefined;
 
@@ -286,6 +292,11 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
 
         method.identifierRange = node.statement?.range || node.range;
 
+        // e.g. R of Function<Integer, R> in a call of <R> Stream<R> map(Function<? super T, ? extends R> mapper):
+        // the return statements collect the types of their values instead of casting them to R
+        let collectReturnTypes = inference?.mentionsVariables(method.returnParameterType) ?? false;
+        if (collectReturnTypes) method.lambdaReturnTypes = [];
+
         // Parser converts lambda functions with expression body (x -> expression) into lambda functions
         // with body { return expression; }. If the functional interface's method has return type void
         // then expression has to be a statement expression (e.g. method call, assignment, ...) which is
@@ -330,6 +341,8 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
         this.outerClassFieldAccessTracker.startTracking();
 
         this.compileMethodDeclaration(methodNode, klass);
+
+        if (collectReturnTypes) inference!.addLambdaReturnTypes(method.lambdaReturnTypes!, method.returnParameterType!);
 
         let outerClassFieldAccessHappened = this.outerClassFieldAccessTracker.hasAccessHappened();
 

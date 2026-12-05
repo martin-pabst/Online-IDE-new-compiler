@@ -71,12 +71,6 @@ export class TypeRelations {
             case "super": {
                 let lower = s.kind == "wildcard" ? (<WildcardType>s).lowerBound() : <NonPrimitiveType>s;
                 if (!lower) return false;
-                // generic method <T> m(Comparator<? super T> c) called with Comparator<String>: infer T = String
-                let tv = <GenericTypeParameter>t.bound!;
-                if (tv.kind == "typeVariable" && tv.catches) {
-                    tv.catches.push(lower);
-                    return true;
-                }
                 return isSubtype(t.bound!, lower);
             }
         }

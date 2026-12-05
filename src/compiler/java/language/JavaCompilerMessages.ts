@@ -1251,8 +1251,15 @@ export class JCM {
     static parameterContradictoryBound = (identifier: string, bounds: string) => le({
         "id": "parameterContradictoryBound",
         "de": `Der generische Parameter ${identifier} hat bei diesem Methodenaufruf widersprüchliche Ausprägungen: ${bounds}`,
-        "en": `Generic parameter ${identifier} is bound in a contradictory way in this method call.`,
-        "fr": `Le paramètre générique ${identifier} est lié de manière contradictoire dans cet appel de méthode.`,
+        "en": `Generic parameter ${identifier} is bound in a contradictory way in this method call: ${bounds}`,
+        "fr": `Le paramètre générique ${identifier} est lié de manière contradictoire dans cet appel de méthode : ${bounds}`,
+    })
+
+    static typeArgumentDoesNotFitBound = (type: string, typeParameterDeclaration: string) => le({
+        "id": "typeArgumentDoesNotFitBound",
+        "de": `Der Typ ${type} passt nicht zur Schranke ${typeParameterDeclaration}.`,
+        "en": `Type ${type} does not fit the bound ${typeParameterDeclaration}.`,
+        "fr": `Le type ${type} ne respecte pas la borne ${typeParameterDeclaration}.`,
     })
 
     /**

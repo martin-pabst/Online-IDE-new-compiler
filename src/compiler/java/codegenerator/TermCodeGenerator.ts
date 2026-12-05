@@ -32,6 +32,9 @@ import { GenericTypeParameter } from "../types/GenericTypeParameter.ts";
 import { ThisType } from "../types/ThisType.ts";
 import { TypeFactory } from "../types/generics/TypeFactory.ts";
 import { TypeRelations } from "../types/generics/TypeRelations.ts";
+import { InferenceContext, type InferenceEnvironment } from "../types/generics/InferenceContext.ts";
+import { MemberTypes } from "../types/generics/MemberTypes.ts";
+import type { ErrormessageWithId } from "../../../tools/language/LanguageManager.ts";
 import type { TypeArgument, WildcardType } from "../types/WildcardType.ts";
 import { SettingsStore } from "../../../client/settings/SettingsStore.ts";
 import { param } from "jquery";
@@ -68,6 +71,19 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
     private targetTypeOfNewObject?: JavaType;
 
     isRepl: boolean = false;
+
+    private cachedInferenceEnvironment?: InferenceEnvironment;
+
+    /**
+     * What type inference (see InferenceContext) needs from the code generator
+     */
+    get inferenceEnvironment(): InferenceEnvironment {
+        return this.cachedInferenceEnvironment ??= {
+            isAssignable: (s, t) => this.canCastTo(s, t, "implicit"),
+            box: (type) => type == this.stringType ? this.stringNonPrimitiveType : this.getBoxedType(type),
+            objectType: this.objectType
+        };
+    }
 
 
     constructor(module: JavaCompiledModule, libraryTypestore: JavaTypeStore, compiledTypesTypestore: JavaTypeStore,
@@ -482,18 +498,12 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             return term("null", klassType, node.range);
         }
 
-        for (let i = 0; i < node.parameterValues.length; i++) {
-            let pv = node.parameterValues[i];
-            if (this.isLambdaOrMethodReference(pv)) {
-                let snippet = this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode>pv, method.parameters[i].type);
-                if (!snippet) return undefined;
-                parameterValues[i] = snippet;
-            } else {
-                if (!parameterValues[i]) {
-                    return term("null", klassType, node.range);
-                }
-            }
+        if (parameterValues.some((value, i) => !value && !this.isLambdaOrMethodReference(node.parameterValues[i]))) {
+            return term("null", klassType, node.range);
         }
+
+        method = this.compileLambdaArgumentsAndInferTypes(node.parameterValues, parameterValues, method, methods.inference, node.range);
+        if (!method) return undefined;
 
 
         // cast parameter values
@@ -1364,11 +1374,10 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
     }
 
 
-    // if Method is generic:
-    // a) catch type parameters inside types to get actual types for them
-    // b) make sure all catches for one type parameter deliver the same type
-    // c) compute actual type for return parameter
-
+    /**
+     * Method call. Generic methods get the type arguments inferred for this call, see searchMethod and
+     * compileLambdaArgumentsAndInferTypes.
+     */
     compileMethodCall(node: ASTMethodCallNode): Expr | undefined {
 
         let pv = this.getParameterValueSnippets(node);
@@ -1427,6 +1436,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             let globalMethod = this.searchGlobalMethod(node.identifier, parameterTypes, node.identifierRange);
             if (globalMethod) {
                 methods.best = globalMethod.method;
+                methods.inference = globalMethod.inference;
                 objectSnippet = { ...term(`${Helpers.classes}["${globalMethod.staticMainClass.identifier}"]`, globalMethod.staticMainClass, node.identifierRange), stable: true };
                 checkObject = (object: string) => object;
                 objectNeedsNullCheck = false;
@@ -1524,28 +1534,13 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             this.pushError(JCM.cantCallAbstractMethodOfBaseClass(method.identifier), "error", node);
         }
 
-        for (let i = 0; i < node.parameterValues.length; i++) {
-            let pv = node.parameterValues[i];
-            if (this.isLambdaOrMethodReference(pv)) {
-                let snippet = this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode>pv, method.parameters[i].type);
-                if (!snippet) return undefined;
-                parameterValueSnippets[i] = snippet;
-            } else {
-                if (!parameterValueSnippets[i]) {
-                    return undefined;
-                }
-            }
-        }
+        method = this.compileLambdaArgumentsAndInferTypes(node.parameterValues, parameterValueSnippets, method, methods.inference, node.range);
+        if (!method) return undefined;
 
         parameterValueSnippets = this.castParameterValuesAndPackEllipsis(parameterValueSnippets, method);
         let returnParameterType = method.returnParameterType;
         if (returnParameterType == ThisType.this()) {
             returnParameterType = objectSnippet.type;
-        }
-
-        if (method instanceof GenericMethod) {
-            method.checkCatches(node.range);
-            returnParameterType = method.getNonGenericCopyOfReturnParameterType();
         }
 
         returnParameterType = returnParameterType || this.voidType;
@@ -1646,7 +1641,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
     /**
      *
      */
-    searchGlobalMethod(identifier: string, parameterTypes: (JavaType | undefined)[], methodCallRange: IRange): { method: JavaMethod, staticMainClass: StaticNonPrimitiveType } | undefined {
+    searchGlobalMethod(identifier: string, parameterTypes: (JavaType | undefined)[], methodCallRange: IRange): { method: JavaMethod, inference?: InferenceContext, staticMainClass: StaticNonPrimitiveType } | undefined {
         for (let mainClass of this.compiledTypesTypestore.getMainClasses()) {
             let methods = this.searchMethod(identifier, mainClass.staticType,
                 parameterTypes, false, true, false, methodCallRange
@@ -1654,6 +1649,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             if (methods.best) {
                 return {
                     method: methods.best,
+                    inference: methods.inference,
                     staticMainClass: mainClass.staticType
                 }
             }
@@ -1692,9 +1688,16 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         return parameterTypes;
     }
 
+    /**
+     * Overload resolution: searches the method of objectType with the given identifier which fits best to the
+     * argument types (the fewest casts). For generic methods the type arguments are inferred from the arguments, see
+     * InferenceContext. Lambda arguments (parameterTypes[i] undefined) are compiled later on with the parameter types
+     * of the chosen method, see compileLambdaArgumentsAndInferTypes.
+     * @returns best: the chosen method, inference: its inference context if it's generic
+     */
     searchMethod(identifier: string, objectType: JavaType, parameterTypes: (JavaType | undefined)[],
         isConstructor: boolean, hasToBeStatic: boolean, takingVisibilityIntoAccount: boolean,
-        methodCallPosition: IRange): { best: JavaMethod | undefined, possible: JavaMethod[] } {
+        methodCallPosition: IRange): { best: JavaMethod | undefined, possible: JavaMethod[], inference?: InferenceContext } {
 
         if (objectType == this.stringType) objectType = this.primitiveStringClass.type;
 
@@ -1732,14 +1735,21 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         }
 
         let bestMethodSoFar: JavaMethod | undefined;
+        let bestInferenceSoFar: InferenceContext | undefined;
         let castsNeededWithBestMethodSoFar: number = Number.MAX_SAFE_INTEGER;
+
+        // generic method whose inferred types contradict each other or don't fit to the declared bounds: chosen only
+        // if there's no other method, so that compileMethodCall reports these errors
+        let methodWithInferenceErrors: { method: JavaMethod, inference: InferenceContext } | undefined;
+
+        // primitive type string and class String are considered the same here
+        let isString = (type: JavaType) => type == this.stringType || type == this.stringNonPrimitiveType;
 
         for (let method of possibleMethods) {
 
             if (!method.canTakeNumberOfParameters(parameterTypes.length)) continue;
 
-            if (method instanceof GenericMethod)
-                method.initCatches();
+            let inference = method instanceof GenericMethod ? new InferenceContext(method, this.inferenceEnvironment) : undefined;
 
             let castsNeeded: number = 0;
             let ellipsisType: JavaType | undefined;
@@ -1762,84 +1772,105 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                     }
                 }
 
-                if (fromType != toType) {
-                    // primitive type string and class String are considered the same here
-                    let isString = (type: JavaType) => type == this.stringType || type == this.stringNonPrimitiveType;
+                if (inference?.mentionsVariables(toType)) {
+                    if (!inference.addArgument(fromType, toType)) {
+                        suitable = false;
+                        break;
+                    }
+                    if (fromType != toType) castsNeeded++;
+                } else if (fromType != toType) {
                     if (!(TypeRelations.isSameType(fromType, toType) || isString(fromType) && isString(toType))) {
-                        let toTypeIsString = isString(toType);
                         if (this.canCastTo(fromType, toType, "implicit")) {
-                            if (toTypeIsString) {
+                            if (isString(toType)) {
                                 castsNeeded += 3;
                             } else if (toType == this.objectType) {
                                 castsNeeded += 2;
                             } else {
                                 castsNeeded++;
                             }
-                            if (castsNeeded >= castsNeededWithBestMethodSoFar) {
-                                suitable = false;
-                                break;
-                            }
                         } else {
                             suitable = false;
                             break;
                         }
-
                     }
                 }
-            }
-            if (suitable && castsNeeded < castsNeededWithBestMethodSoFar) {
 
-                bestMethodSoFar = method;
-                castsNeededWithBestMethodSoFar = castsNeeded;
-
-            }
-        }
-
-        if (bestMethodSoFar) {
-            if (!(bestMethodSoFar instanceof GenericMethod)) {
-                return { best: bestMethodSoFar, possible: possibleMethods };
-            }
-
-            // The next line is commented out because it's possible that there are catches that are not caught yet,
-            // for example public <U> Optional<U> map(Function<T,U> f)
-            // When f is a lambda function then U is return parameter of it and therefore
-            // only catched after lambda function has been compiled.
-            // let errors = bestMethodSoFar.checkCatches(methodCallPosition);
-
-
-
-
-            // TODO!
-
-            // if (errors.length > 0) {
-            //     this.module.errors.push(...errors);
-            //     return { best: undefined, possible: possibleMethods };
-            // }
-
-            for(let gtp of bestMethodSoFar.genericTypeParameters) {
-                if(gtp.catches){
-                    gtp.catches = gtp.catches.map(c => {
-                        if(c == this.primitiveStringClass.type){
-                            return this.stringNonPrimitiveType;
-                        }
-                        return c;
-                    })                    
+                if (castsNeeded >= castsNeededWithBestMethodSoFar) {
+                    suitable = false;
+                    break;
                 }
             }
 
-            let best = bestMethodSoFar.getNonGenericCopyWithConcreteTypes();
-
-            // the inferred types are in best now. The type parameters of the candidates (often those of the
-            // declarations) mustn't keep them, otherwise they would accept values of any type later on.
-            for (let m of possibleMethods) {
-                if (m instanceof GenericMethod) m.genericTypeParameters.forEach(gp => gp.catches = undefined);
+            if (suitable && inference) {
+                let errors: ErrormessageWithId[] = [];
+                inference.resolve(undefined, errors);
+                if (errors.length > 0) {
+                    methodWithInferenceErrors ??= { method: method, inference: inference };
+                    suitable = false;
+                }
             }
 
-            return { best: best, possible: possibleMethods };
-
+            if (suitable && castsNeeded < castsNeededWithBestMethodSoFar) {
+                bestMethodSoFar = method;
+                bestInferenceSoFar = inference;
+                castsNeededWithBestMethodSoFar = castsNeeded;
+            }
         }
 
-        return { best: undefined, possible: possibleMethods };
+        if (!bestMethodSoFar && methodWithInferenceErrors) {
+            return { best: methodWithInferenceErrors.method, possible: possibleMethods, inference: methodWithInferenceErrors.inference };
+        }
+
+        return { best: bestMethodSoFar, possible: possibleMethods, inference: bestInferenceSoFar };
+    }
+
+    /**
+     * Compiles the lambda functions and method references among the arguments of a call of method: their parameter
+     * types are known now. If method is generic, its type arguments are inferred (see InferenceContext): lambda
+     * functions get the types inferred from the other arguments, the types of their return values give further
+     * bounds.
+     * @returns method with the inferred types (method itself if it isn't generic), undefined if an argument couldn't
+     *          be compiled
+     */
+    compileLambdaArgumentsAndInferTypes(argumentNodes: ASTTermNode[], argumentSnippets: (Expr | undefined)[],
+        method: JavaMethod, inference: InferenceContext | undefined, range: IRange): JavaMethod | undefined {
+
+        let lambdaIndices: number[] = [];
+
+        for (let i = 0; i < argumentNodes.length; i++) {
+            let argumentNode = argumentNodes[i];
+            if (this.isLambdaOrMethodReference(argumentNode)) {
+                let parameterType = method.parameters[i].type;
+                if (inference?.mentionsVariables(parameterType)) {
+                    // e.g. T in map(list, x -> x.length()) for <T, R> List<R> map(List<T> list, Function<T, R> f)
+                    parameterType = inference.resolve(inference.inputVariablesOf(parameterType)).applyWrite(parameterType);
+                }
+                let snippet = this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode>argumentNode, parameterType, inference);
+                if (!snippet) return undefined;
+                argumentSnippets[i] = snippet;
+                lambdaIndices.push(i);
+            } else if (!argumentSnippets[i]) {
+                return undefined;
+            }
+        }
+
+        if (!inference) return method;
+
+        let errors: ErrormessageWithId[] = [];
+        let instantiatedMethod = MemberTypes.instantiateGenericMethod(method, inference.resolve(undefined, errors));
+        if (errors.length > 0) {
+            // the arguments don't fit to the inferred types anyway, so no further errors about them
+            errors.forEach(error => this.pushError(error, "error", range));
+            return undefined;
+        }
+
+        // The objects of lambda functions implement the functional interface with the type parameters which were
+        // still unknown when they were compiled (e.g. R in Function<Integer, R>).
+        for (let i of lambdaIndices) {
+            argumentSnippets[i] = { ...argumentSnippets[i]!, type: instantiatedMethod.parameters[i].type };
+        }
+
+        return instantiatedMethod;
     }
 
 

@@ -26,9 +26,6 @@ export class GenericTypeParameter extends NonPrimitiveType {
     private fieldCache?: JavaField[];
     private methodCache?: JavaMethod[];
 
-    // only used for generic type parameters of generic methods:
-    public catches?: NonPrimitiveType[];
-
     /**
      * @param bounds T extends B1 & B2 & B3...: B1 can be a class, an interface or a type variable, B2, ... only
      *               interfaces. Type parameters without a bound of class type get Object as bound (see HeaderResolver).
@@ -100,17 +97,6 @@ export class GenericTypeParameter extends NonPrimitiveType {
         return this.getAllMethods().filter(m => m.identifier == identifier && m.isConstructor == isConstructor && (m.isStatic || !hasToBeStatic));
     }
 
-    /**
-     * Copy of a type parameter of a generic method whose actual type is inferred later (from the return type of a
-     * lambda function). The copy shares the inferred types with this type parameter, but a call of the same method
-     * inside the lambda function doesn't overwrite them (see GenericMethod.getNonGenericCopyWithConcreteTypes).
-     */
-    copyForInference(): GenericTypeParameter {
-        let copy = new GenericTypeParameter(this.identifier, this.module, this.identifierRange, [...this.bounds]);
-        copy.catches = this.catches;
-        return copy;
-    }
-
     canBeReplacedByConcreteType(gpType: JavaType): boolean {
         if (!(gpType instanceof NonPrimitiveType)) return false;
         for (let ub of this.bounds) {
@@ -118,23 +104,6 @@ export class GenericTypeParameter extends NonPrimitiveType {
         }
 
         return true;
-    }
-
-    /**
-     * Does a value of type valueType (class, interface, enum or generic variant of them) fit into a variable or
-     * parameter of this type? Only if this is a type parameter of a generic method whose actual type is being
-     * inferred (catches != undefined), e.g. T of static <T> void sort(List<T> list) called with List<String>:
-     * valueType is a candidate for T.
-     * Any other type parameter, e.g. T inside class Box<T>, may stand for any type. E.g. a method with return type T
-     * must not return a value of type Option<T>.
-     */
-    acceptsValueOfType(valueType: NonPrimitiveType): boolean {
-        if (this.catches) {
-            this.catches.push(valueType);
-            return true;
-        }
-
-        return false;
     }
 
     canImplicitlyCastTo(otherType: JavaType): boolean {
@@ -145,11 +114,6 @@ export class GenericTypeParameter extends NonPrimitiveType {
             // e.g. value of type U fits into variable of type T for <U extends T>
             for (let ub of this.bounds) {
                 if (ub instanceof GenericTypeParameter && ub.canImplicitlyCastTo(otherType)) return true;
-            }
-
-            if (otherType.catches) {
-                otherType.catches.push(this);
-                return true;
             }
 
             return false;
@@ -173,46 +137,6 @@ export class GenericTypeParameter extends NonPrimitiveType {
         }
 
         return false;
-    }
-
-    initCatches() {
-        this.catches = [];
-    }
-
-    checkCatches(errors: Error[], methodCallPosition: IRange) {
-        if (!this.catches || this.catches.length == 0) {
-            let error = JCM.parameterNotDefined(this.identifier);
-            errors.push({
-                message: error.message,
-                id: error.id,
-                level: "error",
-                range: methodCallPosition
-            })
-            return;
-        }
-
-        let catchesAsString = this.catches.filter(c => typeof c !== "undefined").map(c => {
-            return c.toString();
-        });
-        let allEqual = true;
-        for (let i = 0; i < catchesAsString.length && allEqual; i++) {
-            for (let j = i + 1; j < catchesAsString.length && allEqual; j++) {
-                if (catchesAsString[i] != catchesAsString[j]) {
-                    allEqual = false;
-                }
-            }
-        }
-
-        if (!allEqual) {
-            let error = JCM.parameterContradictoryBound(this.identifier, catchesAsString.join(", "));
-            errors.push({
-                message: error.message,
-                id: error.id,
-                level: "error",
-                range: methodCallPosition
-            })
-        }
-
     }
 
     getCompletionItems(visibilityUpTo: Visibility, leftBracketAlreadyThere: boolean, identifierAndBracketAfterCursor: string, rangeToReplace: monaco.IRange, methodContext: JavaMethod | undefined, onlyStatic?: boolean | undefined): monaco.languages.CompletionItem[] {

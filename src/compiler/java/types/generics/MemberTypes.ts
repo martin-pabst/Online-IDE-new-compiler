@@ -146,7 +146,10 @@ export class MemberTypes {
         let parameters = m.parameters.map(p => MemberTypes.instantiateParameter(p, s));
         let returnType = m.returnParameterType && !m.returnParameterType.isPrimitive ? s.applyRead(m.returnParameterType) : m.returnParameterType;
 
-        let copyNeeded = returnType !== m.returnParameterType || parameters.some((p, i) => p !== m.parameters[i]);
+        // <U extends T> void putAll(List<U> list) of Holder<Number>: the copy's owner tells InferenceContext that T is Number
+        let boundsChange = typeParameters?.some(tv => tv.bounds.some(b => s.applyRead(b) !== b)) ?? false;
+
+        let copyNeeded = returnType !== m.returnParameterType || parameters.some((p, i) => p !== m.parameters[i]) || boundsChange;
         if (!copyNeeded) return m;
 
         return m.createInstantiatedCopy(owner, parameters, returnType, typeParameters);

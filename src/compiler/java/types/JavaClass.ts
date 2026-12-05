@@ -351,9 +351,8 @@ export class JavaClass extends IJavaClass {
 
         if (bType == this || bType.identifier == this.identifier) return true;                   // A can cast to A.
 
-        if (bType instanceof GenericTypeParameter) {
-            return bType.acceptsValueOfType(this);
-        }
+        // a type parameter, e.g. T inside class Box<T>, may stand for any type
+        if (bType instanceof GenericTypeParameter) return false;
 
         if (bType instanceof IJavaInterface) {               // can class A cast to interface BI?
             for (let x of this.implements) {                 // A implements X
@@ -558,14 +557,8 @@ export class GenericVariantOfJavaClass extends IJavaClass {
 
     canImplicitlyCastTo(otherType: JavaType): boolean {
 
-        if (otherType instanceof GenericTypeParameter) {
-            for (let ext of otherType.bounds) {
-                if (!this.canImplicitlyCastTo(ext)) return false;
-            }
-
-            return otherType.acceptsValueOfType(this);
-        }
-
+        // a type parameter, e.g. T inside class Box<T>, may stand for any type
+        if (otherType instanceof GenericTypeParameter) return false;
 
         if (!(otherType instanceof NonPrimitiveType)) return false;          // we can't cast a class type to a primitive type. Auto-Unboxing is done in BinOpCastCodeGenerator.ts
 
@@ -602,9 +595,6 @@ export class GenericVariantOfJavaClass extends IJavaClass {
 
                 if (othersType?.kind == "wildcard") {
                     if (!TypeRelations.contains(<WildcardType>othersType, myType, isSubtypeOfTypeArgument)) return false;
-                } else if (othersType instanceof GenericTypeParameter && othersType.catches) {
-                    let upper = TypeRelations.upperOf(myType);
-                    if (upper) othersType.catches.push(upper);
                 }
 
             }
@@ -635,9 +625,6 @@ export class GenericVariantOfJavaClass extends IJavaClass {
 
                 if (othersType?.kind == "wildcard") {
                     if (!TypeRelations.contains(<WildcardType>othersType, myType, isSubtypeOfTypeArgument)) return false;
-                } else if (othersType instanceof GenericTypeParameter && othersType.catches) {
-                    let upper = TypeRelations.upperOf(myType);
-                    if (upper) othersType.catches.push(upper);
                 }
             }
 

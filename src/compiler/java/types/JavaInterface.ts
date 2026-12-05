@@ -210,13 +210,8 @@ export class JavaInterface extends IJavaInterface {
     }
 
     canImplicitlyCastTo(otherType: JavaType): boolean {
-        if (otherType instanceof GenericTypeParameter) {
-            for (let ext of otherType.bounds) {
-                if (!this.canImplicitlyCastTo(ext)) return false;
-            }
-
-            return otherType.acceptsValueOfType(this);
-        }
+        // a type parameter, e.g. T inside class Box<T>, may stand for any type
+        if (otherType instanceof GenericTypeParameter) return false;
 
         // every interface type can be cast to class Object
         if (otherType.identifier == 'Object') return true;
@@ -386,13 +381,8 @@ export class GenericVariantOfJavaInterface extends IJavaInterface {
 
     canImplicitlyCastTo(otherType: JavaType): boolean {
 
-        if (otherType instanceof GenericTypeParameter) {
-            for (let ext of otherType.bounds) {
-                if (!this.canImplicitlyCastTo(ext)) return false;
-            }
-
-            return otherType.acceptsValueOfType(this);
-        }
+        // a type parameter, e.g. T inside class Box<T>, may stand for any type
+        if (otherType instanceof GenericTypeParameter) return false;
 
         // every interface type can be cast to class Object
         if (otherType.identifier == 'Object') return true;
@@ -428,14 +418,6 @@ export class GenericVariantOfJavaInterface extends IJavaInterface {
             if (othersType.kind == "wildcard") {
                 // List<Integer> -> List<? extends Number>, List<Object> -> List<? super Integer>
                 if (!TypeRelations.contains(<WildcardType>othersType, myType, isSubtypeOfTypeArgument)) return false;
-                continue;
-            }
-
-            if (othersType instanceof GenericTypeParameter && othersType.catches) {
-                // type parameter of generic method which is being inferred,
-                // e.g. static <T> void sort(List<T> list) called with List<String>: T = String
-                let upper = TypeRelations.upperOf(myType);
-                if (!upper || !upper.canImplicitlyCastTo(othersType)) return false;
                 continue;
             }
 
