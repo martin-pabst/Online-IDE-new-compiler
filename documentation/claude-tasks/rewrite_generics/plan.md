@@ -34,9 +34,17 @@ All steps 0–8 are done; all tests pass after every step. Differences from the 
   arguments.
 - **Step 8:** `GenericMethod` is merged into `JavaMethod` (`genericTypeParameters`, `isGeneric()`).
 
-Not done (outside this plan): boxing followed by widening (`Number n = 5;` is rejected), target typing of generic
-method calls and diamonds in argument position, compile-time checks of explicit casts between unrelated classes,
-parsing of `Outer<String>.Inner`, and `println(list)` prints the strings of a `List<String>` with quotes.
+Not done (outside this plan): compile-time checks of explicit casts between unrelated classes.
+
+Done afterwards (2026-12-05): boxing followed by widening (`Number n = 5;`), target typing of generic method calls and
+diamonds in argument position (`TermCodeGenerator.PendingArgument`; the target type of a call is now added before its
+lambda arguments are compiled), `Outer<String>.Inner` (`ParameterizedClassType.parameterizedOuterType`, also
+`outer.new Inner()` as in java), and `toString()` of java.util collections prints strings without quotes.
+Also: `List<String> l = new ArrayList<Integer>();` is an error now (a special case accepted every new-expression
+whose class fit to the declared type), and `HashMap.toString()` gives java's `{k1=v1, k2=v2}`.
+The two "possible extensions" of §2.9: the target type also gives an equal bound to type parameters which the
+arguments determine, if it fits to their bounds (`List<Number> l = Arrays.asList(1, 2)`); explicit type arguments
+(`Util.<String>id(x)`, `this.<T>m()`) are parsed and fix the type parameters (no inference).
 
 ---
 

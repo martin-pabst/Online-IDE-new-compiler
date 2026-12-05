@@ -1130,6 +1130,20 @@ export class JCM {
         "fr": `Un joker ne peut avoir qu'une seule borne (? extends X ou ? super X).`,
     })
 
+    static wildcardAsTypeArgumentOfMethod = () => le({
+        "id": "wildcardAsTypeArgumentOfMethod",
+        "de": `Die Typargumente eines Methodenaufrufs (z. B. Util.<String>methode()) können keine Wildcards (?) sein.`,
+        "en": `The type arguments of a method call (e.g. Util.<String>method()) can't be wildcards (?).`,
+        "fr": `Les arguments de type d'un appel de méthode (p. ex. Util.<String>methode()) ne peuvent pas être des jokers (?).`,
+    })
+
+    static wrongNumberOfTypeArgumentsOfMethod = (method: string, expected: number, actual: number) => le({
+        "id": "wrongNumberOfTypeArgumentsOfMethod",
+        "de": `Die Methode ${method} hat ${expected} Typparameter, angegeben sind aber ${actual} Typargumente.`,
+        "en": `Method ${method} has ${expected} type parameters, but ${actual} type arguments are given.`,
+        "fr": `La méthode ${method} a ${expected} paramètres de type, mais ${actual} arguments de type sont donnés.`,
+    })
+
     static wildcardOnlyAsTypeArgument = () => le({
         "id": "wildcardOnlyAsTypeArgument",
         "de": `Eine Wildcard (?) ist nur als Typargument möglich, z. B. List<?>.`,
@@ -1184,6 +1198,13 @@ export class JCM {
         "de": `Der Datentyp ${type} hat keinen Unterdatentyp ${subtype}.`,
         "en": `Type ${type} has no subtype ${subtype}.`,
         "fr": `Le type ${type} n'a pas de sous-type ${subtype}.`,
+    })
+
+    static staticTypeOfParameterizedType = (parameterizedType: string, type: string, declaration: string) => le({
+        "id": "staticTypeOfParameterizedType",
+        "de": `${type} ist keine nicht-statische innere Klasse und kann daher nicht über den parametrisierten Typ ${parameterizedType} angesprochen werden. Schreibe ${declaration}.${type}.`,
+        "en": `${type} is no non-static inner class, so it can't be selected from the parameterized type ${parameterizedType}. Write ${declaration}.${type}.`,
+        "fr": `${type} n'est pas une classe interne non statique et ne peut donc pas être sélectionné à partir du type paramétré ${parameterizedType}. Écris ${declaration}.${type}.`,
     })
 
     static typeIsNotVisible = (type: string) => le({

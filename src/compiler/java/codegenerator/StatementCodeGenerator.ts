@@ -223,7 +223,7 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
                 if (termExpression.type != this.voidType) method.lambdaReturnTypes.push(termExpression.type);
             } else {
                 if (!this.canCastTo(termExpression.type, method.returnParameterType, "implicit")) {
-                    this.pushError(JCM.wrongReturnValueType(method.returnParameterType.identifier, termExpression.type?.identifier || "(---)"), "error", node.keywordReturnRange);
+                    this.pushError(JCM.wrongReturnValueType(method.returnParameterType.toString(), termExpression.type?.toString() || "(---)"), "error", node.keywordReturnRange);
                     return undefined;
                 }
 
@@ -1070,17 +1070,8 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
 
             if (destinationType) {
 
-                // allow instantiating generic types without declaring generic parameters like
-                // List<String> test = new ArrayList<String>;
-                if (initializationNode.kind == TokenType.newObject) {
-                    if (destinationType instanceof ParameterizedClassType || destinationType instanceof ParameterizedInterfaceType) {
-                        if (this.canCastTo(initValueSnippet.type, destinationType.genericDeclaration, "implicit")) {
-                            return { ...initValueSnippet, type: destinationType };
-                        }
-                    }
-
-                }
-
+                // (new ArrayList() without type arguments and diamonds which couldn't be inferred are raw types, which
+                // fit to every parameterization, see TypeRelations.isSubtype)
                 if (!this.canCastTo(initValueSnippet.type, destinationType, "implicit")) {
                     // byte b = 10; short s = 300; char c = 65;
                     if (this.isImplicitConstantNarrowingPossible(initValueSnippet, destinationType)) {

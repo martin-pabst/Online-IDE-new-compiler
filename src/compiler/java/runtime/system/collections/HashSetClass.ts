@@ -270,23 +270,7 @@ export class HashSetClass extends ObjectClass {
         let keys: ObjectClass[] = [];
         this.map.forEach((v, k) => keys.push(v));
 
-        if(keys.length == 0){
-            t.s.push("[]");
-            if(callback) callback();
-            return;
-        }
-        let element = keys[0];
-        if(typeof element == "object" || Array.isArray(element) || element == null){
-            t._arrayOfObjectsToString(keys, () => {
-                t.s.push(new StringClass(t.s.pop()));
-                if(callback) callback();
-            })
-            return;
-        } else {
-            t.s.push(new StringClass(t._primitiveElementOrArrayToString(keys)));
-            if(callback) callback();
-            return;
-        }
+        t._collectionToString(keys, callback);
     }
 
 }

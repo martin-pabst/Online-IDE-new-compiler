@@ -47,10 +47,12 @@ class InferenceVariable {
  * type object is changed.
  *
  *  1. addArgument: each argument gives bounds for the type parameters (reduction, JLS §18.2).
- *  2. Lambda arguments: their parameter types may depend on type parameters inferred from the other arguments
+ *  2. addTargetType: the type expected by the context of the call gives bounds for the type parameters the arguments
+ *     don't determine, e.g. T in Optional<String> o = Optional.empty().
+ *  3. Lambda arguments: their parameter types may depend on type parameters inferred so far
  *     (resolve(inputVariablesOf(...))). The types of the values returned by the lambda give further bounds
  *     (addLambdaReturnTypes).
- *  3. resolve: equal bound, else least upper bound of the lower bounds, else upper bound, else declared bound.
+ *  4. resolve: equal bound, else least upper bound of the lower bounds, else upper bound, else declared bound.
  *     The results are checked against the declared bounds.
  */
 export class InferenceContext {
@@ -63,8 +65,17 @@ export class InferenceContext {
      */
     private receiver: Substitution;
 
-    constructor(readonly method: JavaMethod, private env: InferenceEnvironment) {
-        for (let tv of method.genericTypeParameters) this.variables.set(tv, new InferenceVariable(tv));
+    /**
+     * @param explicitTypeArguments type arguments given in the call, e.g. String in Util.<String>id(x). Nothing is
+     *          inferred then; the context only checks them against the declared bounds and provides them to lambda
+     *          arguments.
+     */
+    constructor(readonly method: JavaMethod, private env: InferenceEnvironment, readonly explicitTypeArguments?: readonly NonPrimitiveType[]) {
+        method.genericTypeParameters.forEach((tv, i) => {
+            let v = new InferenceVariable(tv);
+            if (explicitTypeArguments?.[i]) v.equalBounds.push(explicitTypeArguments[i]);
+            this.variables.set(tv, v);
+        });
         let owner = method.classEnumInterface;
         this.receiver = owner?.kind == "parameterizedClass" || owner?.kind == "parameterizedInterface"
             ? (<ParameterizedType>owner).substitution : Substitution.EMPTY;
@@ -117,23 +128,20 @@ export class InferenceContext {
 
     /**
      * The call is in a context which expects targetType (variable initialization, assignment, return statement), e.g.
-     * Optional<String> for Optional.empty() with <T> Optional<T> empty(). Only type parameters without bounds from
-     * the arguments are inferred from it (JLS §18.5.2 uses it for all of them).
+     * Optional<String> for Optional.empty() with <T> Optional<T> empty().
+     * Type parameters without other bounds get all bounds the target type gives. Type parameters which the arguments
+     * determine only get the target's type argument as equal bound, and only if it fits to their other bounds, e.g.
+     * T = Number for List<Number> l = Arrays.asList(1, 2) (T :> Integer from the arguments). If it doesn't fit, the
+     * assignment of the result is reported as error. (JLS §18.5.2 reports contradicting bounds instead.)
      */
     addTargetType(returnType: JavaType, targetType: JavaType) {
-        if (targetType.isPrimitive || !this.mentionsVariables(returnType)) return;
+        if (this.explicitTypeArguments || targetType.isPrimitive || !this.mentionsVariables(returnType)) return;
         let unbound = [...this.variables.values()].filter(v => !this.hasBounds(v));
-        if (unbound.length == 0) return;
 
-        let variableOf = (type: TypeArgument | undefined) => {
-            let v = type ? this.variableOf(type) : undefined;
-            return v && unbound.includes(v) ? v : undefined;
-        }
-
-        // T for target type X: T <: X
-        let v = variableOf(<NonPrimitiveType>returnType);
+        // T for target type X: T <: X (other bounds of T win anyway, see resolveVariable)
+        let v = this.variableOf(<NonPrimitiveType>returnType);
         if (v) {
-            v.upperBounds.push(<NonPrimitiveType>targetType);
+            if (unbound.includes(v)) v.upperBounds.push(<NonPrimitiveType>targetType);
             return;
         }
 
@@ -145,17 +153,29 @@ export class InferenceContext {
 
         let supArguments = (<ParameterizedType>sup).typeArguments;
         (<ParameterizedType>targetType).typeArguments.forEach((targetArgument, i) => {
-            let v = variableOf(supArguments[i]);
+            let v = this.variableOf(supArguments[i]);
             if (!v) return;
             if (targetArgument.kind != "wildcard") {
-                v.equalBounds.push(<NonPrimitiveType>targetArgument);
-            } else {
+                let type = <NonPrimitiveType>targetArgument;
+                if (unbound.includes(v) || this.fitsToBounds(v, type)) v.equalBounds.push(type);
+            } else if (unbound.includes(v)) {
                 // Optional<T> for Optional<? extends Number>: T <: Number, for Optional<? super Integer>: Integer <: T
                 let wildcard = <WildcardType>targetArgument;
                 if (wildcard.boundKind == "extends") v.upperBounds.push(wildcard.bound!);
                 if (wildcard.boundKind == "super") v.lowerBounds.push(wildcard.bound!);
             }
         });
+    }
+
+    /**
+     * Can type be the type argument of v with respect to the bounds found so far and to its declared bounds?
+     */
+    private fitsToBounds(v: InferenceVariable, type: NonPrimitiveType): boolean {
+        return v.equalBounds.every(b => TypeRelations.isSameType(b, type))
+            && v.lowerBounds.every(b => this.env.isAssignable(b, type))
+            && v.upperBounds.every(b => this.env.isAssignable(type, b))
+            // declared bounds which contain type parameters (T extends Comparable<T>) are checked by resolve
+            && this.boundsOf(v.typeVariable).every(b => this.mentionsVariables(b) || this.env.isAssignable(type, b));
     }
 
     /**
@@ -170,6 +190,23 @@ export class InferenceContext {
             if (types.some(t => this.mentionsVariable(t, tv))) result.push(tv);
         }
         return result;
+    }
+
+    /**
+     * Type parameters which occur in type
+     */
+    variablesIn(type: JavaType): TypeVariable[] {
+        return [...this.variables.keys()].filter(tv => this.mentionsVariable(type, tv));
+    }
+
+    /**
+     * Does the type of the call depend on the type its context expects, i.e. does returnType contain a type parameter
+     * which the arguments added so far don't determine? E.g. T in Optional.empty(), or T in comparing(s -> s.length())
+     * for <T> Comparator<T> comparing(Function<T, Integer> key) (lambda arguments are added later on).
+     */
+    dependsOnTargetType(returnType: JavaType | undefined): boolean {
+        if (!returnType) return false;
+        return [...this.variables.values()].some(v => !this.hasBounds(v) && this.mentionsVariable(returnType, v.typeVariable));
     }
 
     private mentionsVariable(type: JavaType | TypeArgument | undefined, tv: TypeVariable): boolean {

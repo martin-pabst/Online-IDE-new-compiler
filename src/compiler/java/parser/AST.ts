@@ -135,6 +135,12 @@ export interface ASTTypeNode extends ASTNode {
 
     parentTypeScope?: TypeScope
     resolvedType?: JavaType;
+    /**
+     * Type of a qualified class instance creation a.new Inner(): java looks Inner up among the inner classes of the
+     * type of a. TypeNodeResolver only resolves it if it's a type of its own (e.g. A.B in b.new A.B()), otherwise the
+     * code generator does (TermCodeGenerator.resolveInnerClassOfObject).
+     */
+    isTypeOfQualifiedNew?: boolean;
 }
 
 export interface ASTWildcardTypeNode extends ASTTypeNode {
@@ -171,6 +177,8 @@ export interface ASTBaseTypeNode extends ASTTypeNode {
     kind: TokenType.baseType,
     identifiers: ASTNodeWithIdentifier[],
     isInStaticContext?: boolean     // inside static field, static method or static initializer
+    /** parameterized type in front of the identifiers, e.g. Outer<String> in Outer<String>.Inner */
+    qualifier?: ASTGenericTypeInstantiationNode
 }
 
 // e.g. public int getValue(String key)
@@ -392,6 +400,8 @@ export interface ASTMethodCallNode extends ASTNodeWithIdentifier, ASTTermNode {
     parameterValues: ASTTermNode[];
     commaPositions: monaco.IPosition[];
     rightBracketPosition?: monaco.IPosition;
+    /** explicit type arguments of a generic method, e.g. String in Util.<String>id("x") */
+    typeArguments?: ASTTypeNode[];
 }
 
 export interface ASTAttributeDereferencingNode extends ASTTermNode {

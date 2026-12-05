@@ -1058,3 +1058,243 @@ print(g.get() + " " + c.get() + " " + b.get() + "\n");
 interface Getter<T> { T get(); }
 class B { public String get() { return "b"; } }
 class C extends B implements Getter<String> { }
+
+/**::
+ * Diamond as argument: type arguments are inferred from the parameter type (lambda parameters get them, too)
+ * { "expectedOutput": "2\n1\nx\n" }
+ */
+Util.f(new PriorityQueue<>((a, b) -> b - a));
+Box b = new Box(new ArrayList<>());
+b.l.add("x");
+println(b.l.size());
+Sub s = new Sub();
+println(s.l.get(0));
+class Util {
+   static void f(PriorityQueue<Integer> pq) { pq.add(1); pq.add(2); println(pq.poll()); }
+}
+class Box {
+   List<String> l;
+   Box(List<String> l) { this.l = l; }
+}
+class Sub extends Box {
+   Sub() { super(new ArrayList<>()); l.add("x"); }
+}
+
+/**::
+ * Generic method call as argument: type parameters which the arguments don't determine are inferred from the parameter type
+ * { "expectedOutput": "true\n0\n0\n2\nlist\nx\n" }
+ */
+Util.f(Optional.empty());
+Util.g(Util.make());
+Util.g(Util.wrap(Util.make()));
+Util.v(new ArrayList<>(), Util.make());
+Util.o(Util.make());
+Util.p(Util.nothing());
+class Util {
+   static void f(Optional<String> o) { println(o.isEmpty()); }
+   static void g(List<String> l) { println(l.size()); }
+   static <T> List<T> make() { return new ArrayList<T>(); }
+   static <T> List<T> wrap(List<T> l) { return l; }
+   static void v(List<String>... lists) { println(lists.length); }
+   static void o(Object o) { println("object"); }
+   static void o(List<String> l) { println("list"); }
+   static <T> T nothing() { return null; }
+   static void p(String s) { println(s == null ? "x" : "y"); }
+}
+
+/**::
+ * Target type of a call is used before its lambda arguments are compiled, also in argument position
+ * { "expectedOutput": "[a, bb, ccc]\n[ccc, bb, a]\n[a, bb, ccc]\n" }
+ */
+List<String> list = new ArrayList<>();
+list.add("ccc"); list.add("a"); list.add("bb");
+list.sort(Util.comparing(s -> s.length()));
+println(list);
+Collections.sort(list, Util.comparing(s -> -s.length()));
+println(list);
+Comparator<String> c = Util.comparing(s -> s.length());
+list.sort(c);
+println(list);
+class Util {
+   static <T> Comparator<T> comparing(Function<T, Integer> key) { return (a, b) -> key.apply(a) - key.apply(b); }
+}
+
+/**::
+ * Errors of generic method calls in argument position are reported
+ * { "expectedCompilationErrors": [{"id": "typeArgumentDoesNotFitBound", "line": 5}] }
+ */
+Util.g(Util.make());
+class Util {
+   static void g(List<String> l) { println(l.size()); }
+   static <T extends Number> List<T> make() { return new ArrayList<T>(); }
+}
+
+/**::
+ * Inner class of a parameterized type: Outer<String>.Inner, outer.new Inner(), members seen through MyList<String>
+ * { "expectedOutput": "x\na b\ny\nz\nx 5\n" }
+ */
+Outer<String> outer = new Outer<>("x");
+Outer<String>.Inner inner = outer.new Inner();
+String s = inner.get();
+println(s);
+
+MyList<String> l = new MyList<>();
+l.add("a"); l.add("b");
+String v1 = l.first.value;
+MyList<String>.Node second = l.first.next;
+println(v1 + " " + second.value);
+
+Outer<String>.Holder h = outer.new Holder("y");
+String hv = h.value;
+println(hv);
+String z = outer.new Holder("z").value;
+println(z);
+Outer<String>.Pair<Integer> p = outer.new Pair<>(5);
+String pa = p.first();
+Integer pb = p.second;
+println(pa + " " + pb);
+
+class MyList<T> {
+   Node first;
+   Node last;
+   void add(T value) {
+      Node node = new Node(value);
+      if (first == null) { first = node; last = node; }
+      else { last.next = node; last = node; }
+   }
+   class Node {
+      T value;
+      Node next;
+      Node(T value) { this.value = value; }
+   }
+}
+class Outer<T> {
+   T t;
+   Outer(T t) { this.t = t; }
+   class Inner { T get() { return t; } }
+   class Holder { T value; Holder(T value) { this.value = value; } }
+   class Pair<U> { U second; Pair(U u) { second = u; } T first() { return t; } }
+}
+
+/**::
+ * Inner class of a parameterized type: no static nested classes, the type arguments of the outer class have to fit
+ * { "expectedCompilationErrors": [{"id": "staticTypeOfParameterizedType", "line": 6}, {"id": "cantAssignValueToLocalVariable", "line": 7}] }
+ */
+Outer<String> outer = new Outer<>("x");
+Outer<String>.Nested n = null;
+Outer<Integer>.Inner i = outer.inner();
+class Outer<T> {
+   T t;
+   Outer(T t) { this.t = t; }
+   class Inner { T get() { return t; } }
+   Inner inner() { return new Inner(); }
+   static class Nested { }
+}
+
+/**::
+ * New-expressions with type arguments which don't fit to the type of the variable, field, parameter or return value
+ * { "expectedCompilationErrors": [{"id": "cantAssignValueToLocalVariable", "line": 5}, {"id": "cantAssignValueToLocalVariable", "line": 6}, {"id": "cantCastType", "line": 8}, {"id": "cantFindMethod", "line": 9}, {"id": "cantAssignValueToLocalVariable", "line": 11}, {"id": "wrongReturnValueType", "line": 12}] }
+ */
+List<String> l = new ArrayList<Integer>();
+Map<String, Integer> m = new HashMap<Integer, Integer>();
+List<String> ok = new ArrayList<String>();
+ok = new ArrayList<Integer>();
+Util.f(new ArrayList<Integer>());
+class Util {
+   List<String> field = new ArrayList<Integer>();
+   List<String> g() { return new ArrayList<Integer>(); }
+   static void f(List<String> l) { }
+}
+
+/**::
+ * New-expressions which fit: raw types, diamonds, subtypes, wildcards
+ * { "expectedOutput": "ok\n", "expectedWarnings": [] }
+ */
+List<String> l1 = new ArrayList();
+List<String> l2 = new ArrayList<>();
+Collection<String> l3 = new ArrayList<String>();
+List<? extends Number> l4 = new ArrayList<Integer>();
+List<String> l5;
+l5 = new ArrayList<>();
+Object o = new ArrayList<Integer>();
+Map<String, List<Integer>> m = new HashMap<String, List<Integer>>();
+println("ok");
+
+/**::
+ * Target type gives the type argument also if the arguments determine it, if it fits (List<Number> l = Arrays.asList(1, 2))
+ * { "expectedOutput": "3 2.5\n2\n" }
+ */
+List<Number> l = Arrays.asList(1, 2, 3);
+List<Number> m = Arrays.asList(1, 2.5);
+println(l.size() + " " + m.get(1));
+Collection<Object> c = Util.pair("a", "b");
+println(c.size());
+class Util { static <T> List<T> pair(T a, T b) { List<T> l = new ArrayList<>(); l.add(a); l.add(b); return l; } }
+
+/**::
+ * Target type which doesn't fit to the type arguments determined by the arguments: the assignment is reported
+ * { "expectedCompilationErrors": [{"id": "cantAssignValueToLocalVariable", "line": 5}, {"id": "cantAssignValueToLocalVariable", "line": 6}, {"id": "cantAssignValueToLocalVariable", "line": 7}] }
+ */
+List<String> l = Arrays.asList(1);
+List<Object> w = Util.wrap(new ArrayList<String>());
+List<Object> n = Util.numbers(5);
+class Util {
+   static <T> List<T> wrap(List<T> l) { return l; }
+   static <T extends Number> List<T> numbers(T t) { return null; }
+}
+
+/**::
+ * Explicit type arguments of generic methods: Util.<String>id(x), also with lambda and diamond arguments and this.<T>m()
+ * { "expectedOutput": "x\n6\n2\n3\nhello\n0\n1\nfirst\n7\n" }
+ */
+String s = Util.<String>id("x");
+println(s);
+int n = Util.<Integer>id(5) + 1;
+println(n);
+List<Number> l = Util.<Number>listOf(1, 2.5);
+println(l.size());
+Integer len = Util.<String, Integer>map("abc", t -> t.length());
+println(len);
+Util.<String>show("hello");
+List<String> e = Util.<List<String>>id(new ArrayList<>());
+println(e.size());
+List<Number> a = Arrays.<Number>asList(1);
+println(a.size());
+Box<String> box = new Box<>("first");
+println(box.<String>convert(x -> x));
+println(box.test());
+class Util {
+   static <T> T id(T t) { return t; }
+   static <T> List<T> listOf(T... a) { List<T> l = new ArrayList<>(); for (T t : a) l.add(t); return l; }
+   static <T, R> R map(T t, Function<T, R> f) { return f.apply(t); }
+   static <T> void show(T t) { println(t); }
+}
+class Box<T> {
+   T value;
+   Box(T value) { this.value = value; }
+   <R> R convert(Function<T, R> f) { return f.apply(value); }
+   <U> U same(U u) { return u; }
+   int test() { return this.<Integer>same(7); }
+}
+
+/**::
+ * Explicit type arguments: arguments which don't fit, bounds, number of type arguments, primitive types, wildcards
+ * { "expectedCompilationErrors": [{"id": "cantFindMethod", "line": 5}, {"id": "typeArgumentDoesNotFitBound", "line": 6}, {"id": "wrongNumberOfTypeArgumentsOfMethod", "line": 7}, {"id": "noPrimitiveTypeForGenericParameter", "line": 8}, {"id": "wildcardAsTypeArgumentOfMethod", "line": 9}] }
+ */
+Util.<String>id(5);
+Util.<String>num("x");
+Util.<String, Integer>id("x");
+Util.<int>id(5);
+Util.<?>id(5);
+class Util {
+   static <T> T id(T t) { return t; }
+   static <T extends Number> void num(T t) { }
+}
+
+/**::
+ * Explicit type arguments of non-generic methods are ignored (as in java)
+ * { "expectedOutput": "1\n" }
+ */
+List<String> l = new ArrayList<>();
+l.<Integer>add("x");
+println(l.size());

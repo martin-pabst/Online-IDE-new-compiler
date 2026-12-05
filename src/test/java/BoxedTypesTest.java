@@ -274,3 +274,31 @@ assertEquals(0, before, "counter.count++ doesn't change other variable referenci
 class Counter {
    Integer count = 0;
 }
+
+/**::
+ * Boxing followed by widening reference conversion: int -> Integer -> Number, Comparable<Integer>, Object
+ * { "expectedOutput": "5 3.5 x\n7\n-1\n8\nnumber\n", "expectedWarnings": [] }
+ */
+
+Number n = 5;
+Number d = 3.5;
+Object o = "x";
+println(n + " " + d + " " + o);
+Util.p(7);
+Comparable<Integer> c = 3;
+println(c.compareTo(4));
+println(Util.r());
+Util.q(5);
+class Util {
+   static void p(Number n) { println(n); }
+   static Number r() { return 8; }
+   static void q(Object o) { println("object"); }
+   static void q(Number n) { println("number"); }
+}
+
+/**::
+ * Boxing followed by widening: the boxed type has to be a subtype of the target type
+ * { "expectedCompilationErrors": [{"id": "cantAssignValueToLocalVariable", "line": 5}, {"id": "cantAssignValueToLocalVariable", "line": 6}] }
+ */
+Comparable<String> c = 3;
+Runnable r = 4;

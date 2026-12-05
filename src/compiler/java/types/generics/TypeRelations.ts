@@ -36,7 +36,8 @@ export class TypeRelations {
                 return pa.genericDeclaration === pb.genericDeclaration
                     && pa.isRaw == pb.isRaw
                     && pa.typeArguments.length == pb.typeArguments.length
-                    && pa.typeArguments.every((arg, i) => TypeRelations.isSameTypeArgument(arg, pb.typeArguments[i]));
+                    && pa.typeArguments.every((arg, i) => TypeRelations.isSameTypeArgument(arg, pb.typeArguments[i]))
+                    && TypeRelations.isSameType(TypeRelations.parameterizedOuterTypeOf(pa), TypeRelations.parameterizedOuterTypeOf(pb));
             }
             case "array": {
                 let aa = <JavaArrayType>a;
@@ -94,7 +95,19 @@ export class TypeRelations {
         if (!sup) return false;
         if (!TypeRelations.isParameterized(t) || !TypeRelations.isParameterized(sup)) return true;
         let supArguments = (<ParameterizedType>sup).typeArguments;
-        return (<ParameterizedType>t).typeArguments.every((ta, i) => TypeRelations.contains(ta, supArguments[i]));
+        if (!(<ParameterizedType>t).typeArguments.every((ta, i) => TypeRelations.contains(ta, supArguments[i]))) return false;
+
+        // Outer<String>.Inner is no subtype of Outer<Integer>.Inner. (Inner without outer type arguments fits to both.)
+        let tOuter = TypeRelations.parameterizedOuterTypeOf(<ParameterizedType>t);
+        let supOuter = TypeRelations.parameterizedOuterTypeOf(<ParameterizedType>sup);
+        return !tOuter || !supOuter || TypeRelations.isSubtype(supOuter, tOuter);
+    }
+
+    /**
+     * Outer<String> for Outer<String>.Inner, see ParameterizedClassType.parameterizedOuterType
+     */
+    static parameterizedOuterTypeOf(t: ParameterizedType): ParameterizedClassType | undefined {
+        return t.kind == "parameterizedClass" ? (<ParameterizedClassType>t).parameterizedOuterType : undefined;
     }
 
     private static isArraySubtype(s: JavaArrayType, t: JavaArrayType): boolean {

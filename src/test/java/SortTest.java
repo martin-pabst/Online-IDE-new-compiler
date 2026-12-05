@@ -30,14 +30,14 @@ strings.add("a");
 strings.add("b");
 
 Collections.sort(strings);
-assertEquals("[\"a\", \"b\", \"c\"]", strings.toString(), "Collections.sort(List<String>)");
+assertEquals("[a, b, c]", strings.toString(), "Collections.sort(List<String>)");
 
 Collections.sort(strings, (a, b) -> b.compareTo(a));
-assertEquals("[\"c\", \"b\", \"a\"]", strings.toString(), "Collections.sort(List<String>, lambda)");
+assertEquals("[c, b, a]", strings.toString(), "Collections.sort(List<String>, lambda)");
 
 Comparator<String> naturalOrder = (a, b) -> a.compareTo(b);
 Collections.sort(strings, naturalOrder);
-assertEquals("[\"a\", \"b\", \"c\"]", strings.toString(), "Collections.sort(List<String>, Comparator<String>)");
+assertEquals("[a, b, c]", strings.toString(), "Collections.sort(List<String>, Comparator<String>)");
 
 List<Integer> integers = new ArrayList<>();
 integers.add(3);

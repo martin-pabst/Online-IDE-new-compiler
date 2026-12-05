@@ -1,6 +1,6 @@
 import type { TypeVariable } from "../TypeVariable";
 import type { JavaArrayType } from "../JavaArrayType";
-import type { ParameterizedClassType } from "../JavaClass";
+import type { JavaClass, ParameterizedClassType } from "../JavaClass";
 import type { ParameterizedInterfaceType } from "../JavaInterface";
 import type { JavaType } from "../JavaType";
 import type { NonPrimitiveType } from "../NonPrimitiveType";
@@ -42,6 +42,17 @@ export class Substitution {
     static fromMap(map: Map<TypeVariable, TypeArgument>): Substitution {
         let s = new Substitution([], []);
         map.forEach((type, variable) => s.map.set(variable, type));
+        return s;
+    }
+
+    /**
+     * This substitution plus the replacements of other (other wins), e.g. T := String of Outer<String> plus U := Integer
+     * for Outer<String>.Inner<Integer>
+     */
+    extendedBy(other: Substitution): Substitution {
+        if (other.isEmpty()) return this;
+        let s = Substitution.fromMap(this.map);
+        other.map.forEach((type, variable) => s.map.set(variable, type));
         return s;
     }
 
@@ -91,6 +102,7 @@ function substitute(type: JavaType, s: Substitution, position: Position, depth: 
             if (!bound) return type;
             return depth < 5 ? substitute(bound, s, "read", depth + 1) : bound;
         }
+        case "class":
         case "parameterizedClass":
         case "parameterizedInterface":
             return <JavaType>substituteArgument(<NonPrimitiveType>type, s);
@@ -122,12 +134,27 @@ function substituteArgument(arg: TypeArgument, s: Substitution): TypeArgument {
         }
         case "typeVariable":
             return s.get(<TypeVariable>arg) ?? arg;
+        case "class": {
+            // non-static inner class of a generic class: Inner inside Outer<T> stands for Outer<T>.Inner, so with
+            // T := String it becomes Outer<String>.Inner
+            let decl = <JavaClass>arg;
+            let outer = TypeFactory.implicitOuterType(decl);
+            if (!outer) return arg;
+            let newOuter = substituteArgument(outer, s);
+            if (newOuter === outer) return arg;
+            return TypeFactory.parameterize(decl, decl.genericTypeParameters, false, <ParameterizedClassType>newOuter);
+        }
         case "parameterizedClass":
         case "parameterizedInterface": {
             let p = <ParameterizedType>arg;
+            if (p.isRaw) return arg;
             let args = p.typeArguments.map(a => substituteArgument(a, s));
-            if (args.every((a, i) => a === p.typeArguments[i])) return arg;
-            return TypeFactory.parameterize(p.genericDeclaration, args);
+            // Outer<T>.Inner<U>: the type arguments of the outer class are substituted, too
+            let explicitOuter = p.kind == "parameterizedClass" ? (<ParameterizedClassType>p).parameterizedOuterType : undefined;
+            let outer = p.kind == "parameterizedClass" ? explicitOuter ?? TypeFactory.implicitOuterType(p.genericDeclaration) : undefined;
+            let newOuter = outer ? <ParameterizedClassType>substituteArgument(outer, s) : undefined;
+            if (args.every((a, i) => a === p.typeArguments[i]) && newOuter === outer) return arg;
+            return TypeFactory.parameterize(p.genericDeclaration, args, false, newOuter === outer ? explicitOuter : newOuter);
         }
         case "array":
             // List<E[]> with E := ? extends Number: wildcards can't be array elements, List<Number[]>

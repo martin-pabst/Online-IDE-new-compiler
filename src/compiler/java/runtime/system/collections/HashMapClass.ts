@@ -143,57 +143,41 @@ export class HashMapClass extends ObjectClass {
         if (callback) callback;
     }
 
+    /**
+     * Like java: {key1=value1, key2=value2}, keys and values converted by their toString method
+     */
     _mj$toString$String$(t: Thread, callback: CallbackFunction) {
-        let entries: Value[] = [];
-        this.map.forEach((v, k) => entries.push(v));
+        // keys and values alternately
+        let objects: (ObjectClass | null)[] = [];
+        this.map.forEach(entry => objects.push(entry.k, entry.v));
 
-        let s = "[";
-        let index = -1;
+        let s = "{";
+        let i = 0;
 
-
-        let f: (callback: () => void) => void;
-
-        let processValue = (value: ObjectClass | null, callback: () => void) => {
-            s += " = ";
-            if(value == null) {
-                s += "null";
-                f(callback);
-            } else {
-                value._mj$toString$String$(t, () => {
-                    s += t.s.pop().value + "}";
-                    f(callback);
-                });
+        // toString methods of library classes call their callback before they return, those of classes declared
+        // in java code only after some steps. So the loop continues in the callback only in the latter case (otherwise
+        // the javascript call stack would grow with each entry).
+        let next = () => {
+            while (i < objects.length) {
+                let index = i++;
+                let insideLoop = true;
+                let done = false;
+                t.ToString(t, () => {
+                    let str: StringClass | string | null = t.s.pop();
+                    s += (index % 2 == 1 ? "=" : index > 0 ? ", " : "")
+                        + (str == null ? "null" : typeof str == "string" ? str : str.value);
+                    done = true;
+                    if (!insideLoop) next();
+                }, objects[index]!);
+                insideLoop = false;
+                if (!done) return;
             }
 
+            t.s.push(new StringClass(s + "}"));
+            if (callback) callback();
         }
 
-        f = (callback: () => void) => {
-            index++;
-            if(index >= entries.length){
-                s += "]";
-                callback();
-                return;
-            }
-            let entry = entries[index];
-            if(index > 0) s += ", ";
-            s += "{";
-            if(entry.k == null) {
-                s += "null";
-                processValue(entry.v, callback);
-            } else {
-                entry.k._mj$toString$String$(t, () => {
-                    s += t.s.pop().value;
-                    processValue(entry.v, callback);
-                });
-            }
-
-        }
-
-        f(() => {
-            t.s.push( new StringClass(s));
-            if(callback) callback();
-        })
-
+        next();
     }
 
 

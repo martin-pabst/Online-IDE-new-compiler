@@ -69,7 +69,7 @@ names.add("Bert");
 names.add("Dora");
 
 assertEquals(4, names.size(), "PriorityQueue<String>.size");
-assertEquals("[\"Bert\", \"Charlie\", \"Dora\", \"anton\"]", names.toString(), "PriorityQueue<String>.toString");
+assertEquals("[Bert, Charlie, Dora, anton]", names.toString(), "PriorityQueue<String>.toString");
 
 String order = "";
 for (String name : names) {
@@ -86,7 +86,7 @@ assertEquals("Bert Charlie Dora anton ", order, "PriorityQueue.iterator");
 
 ArrayList<String> collected = new ArrayList<>();
 names.forEach(s -> { collected.add(s); });
-assertEquals("[\"Bert\", \"Charlie\", \"Dora\", \"anton\"]", collected.toString(), "PriorityQueue.forEach");
+assertEquals("[Bert, Charlie, Dora, anton]", collected.toString(), "PriorityQueue.forEach");
 
 Object[] array = names.toArray();
 assertEquals(4, array.length, "PriorityQueue.toArray");
@@ -123,7 +123,7 @@ byLength.add("bb");
 byLength.add("x");      // same length as "a" => behind "a"
 byLength.add("dddd");
 
-assertEquals("[\"a\", \"x\", \"bb\", \"ccc\", \"dddd\"]", byLength.toString(), "PriorityQueue with comparator class: toString");
+assertEquals("[a, x, bb, ccc, dddd]", byLength.toString(), "PriorityQueue with comparator class: toString");
 assertEquals("a", byLength.poll(), "PriorityQueue with comparator class: poll");
 assertEquals("x", byLength.poll(), "PriorityQueue with comparator class: poll");
 assertEquals("bb", byLength.poll(), "PriorityQueue with comparator class: poll");

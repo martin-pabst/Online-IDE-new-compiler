@@ -305,16 +305,7 @@ export class PriorityQueueClass extends SystemCollection implements BaseListType
     }
 
     _mj$toString$String$(t: Thread, callback: CallbackFunction) {
-        if (this.elements.length == 0) {
-            t.s.push(new StringClass("[]"));
-            if (callback) callback();
-            return;
-        }
-
-        t._arrayOfObjectsToString(this.elements, () => {
-            t.s.push(new StringClass(t.s.pop()));
-            if (callback) callback();
-        })
+        t._collectionToString(this.elements, callback);
     }
 
     /*

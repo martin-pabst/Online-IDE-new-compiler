@@ -412,7 +412,7 @@ export abstract class BinopCastCodeGenerator {
                 // byte b; b = 10;
                 rightSnippet = this.compileCast(rightSnippet, leftSnippet.type!, "explicit");
             } else {
-                this.pushError(JCM.cantCastType(rightSnippet.type!.identifier, leftSnippet.type!.identifier), "error", rightSnippet.range!);
+                this.pushError(JCM.cantCastType(rightSnippet.type!.toString(), leftSnippet.type!.toString()), "error", rightSnippet.range!);
             }
             return this.assign(leftSnippet, rightSnippet, leftSnippet.type!, wholeRange, (l, r) => `${l} = ${r}`);
         }
@@ -585,7 +585,7 @@ export abstract class BinopCastCodeGenerator {
                     || (castType == "implicit" && this.canCastTo(snippet.type, castTo, "implicit"))) {
                     return snippet;
                 }
-                this.pushError(JCM.cantCastType(type.identifier, castTo.identifier), "error", snippet.range!);
+                this.pushError(JCM.cantCastType(type.toString(), castTo.toString()), "error", snippet.range!);
                 return snippet;
             }
         }
@@ -595,7 +595,7 @@ export abstract class BinopCastCodeGenerator {
             let boxedTypeIndex = boxedTypesMap[castTo.identifier];
             let fromIndex = primitiveTypeMap[type.identifier];
             let toIndex = boxedTypeIndex;
-            if (fromIndex == toIndex || castTo.identifier == "Object") {
+            if (fromIndex == toIndex || castTo.identifier == "Object" || this.isBoxingFollowedByWidening(type, castTo)) {
                 return this.box(snippet);
             }
 
@@ -772,10 +772,13 @@ export abstract class BinopCastCodeGenerator {
 
         if (typeFrom.isPrimitive && typeTo.identifier == "Object"   // automatic boxing
             // unboxing with explicit cast needed for Niedersachsen: int i = (int) o
-            || (typeFrom.identifier == "Object" && typeTo.isPrimitive) // && castType == "explicit")  
+            || (typeFrom.identifier == "Object" && typeTo.isPrimitive) // && castType == "explicit")
         ) {
             return true;
         }
+
+        // boxing followed by widening reference conversion (JLS §5.2), e.g. Number n = 5; Comparable<Integer> c = 3;
+        if (this.isBoxingFollowedByWidening(typeFrom, typeTo)) return true;
 
         if (!typeFromIndex || !typeToIndex) return false;
 
@@ -792,6 +795,16 @@ export abstract class BinopCastCodeGenerator {
         }
 
         return canCastImplicit[typeFromIndex][typeToIndex];
+    }
+
+    /**
+     * Is typeFrom a primitive type whose boxed type is a proper subtype of the reference type typeTo, e.g.
+     * int -> Number, double -> Comparable<Double>? (Boxing to exactly typeTo is not included.)
+     */
+    isBoxingFollowedByWidening(typeFrom: JavaType, typeTo: JavaType): boolean {
+        if (!typeFrom.isPrimitive || typeTo.isPrimitive || typeFrom == this.stringType) return false;
+        let boxedType = this.getBoxedType(typeFrom);
+        return !!boxedType && boxedType !== typeTo && TypeRelations.isSubtype(boxedType, typeTo);
     }
 
     anyOperandHasVoidType(lTypeIndex: number, rTypeIndex: number, operator: TokenType, operatorRange: IRange): boolean {

@@ -1,6 +1,6 @@
 import type { TypeVariable } from "../TypeVariable";
 import type { JavaArrayType } from "../JavaArrayType";
-import type { IJavaClass, JavaClass } from "../JavaClass";
+import type { IJavaClass, JavaClass, ParameterizedClassType } from "../JavaClass";
 import type { IJavaInterface, JavaInterface } from "../JavaInterface";
 import type { JavaType } from "../JavaType";
 import type { NonPrimitiveType } from "../NonPrimitiveType";
@@ -12,7 +12,7 @@ import { type TypeArgument, type WildcardBoundKind, WildcardType } from "../Wild
  * import types, and every type class may use them without import cycles.
  */
 type TypeConstructors = {
-    parameterizedClass: (decl: JavaClass, args: readonly TypeArgument[], isRaw: boolean) => IJavaClass,
+    parameterizedClass: (decl: JavaClass, args: readonly TypeArgument[], isRaw: boolean, outer?: ParameterizedClassType) => IJavaClass,
     parameterizedInterface: (decl: JavaInterface, args: readonly TypeArgument[], isRaw: boolean) => IJavaInterface,
     array: (element: JavaType, dimension: number) => JavaArrayType
 }
@@ -65,13 +65,17 @@ export class TypeFactory {
     }
 
     /**
-     * decl with the given type arguments, e.g. List<String>. Declarations without type parameters are returned unchanged.
+     * decl with the given type arguments, e.g. List<String>. Declarations without type parameters are returned unchanged
+     * (unless outer is given).
+     * @param outer type of the enclosing object of a non-static inner class of a generic class, e.g. Outer<String> for
+     *          Outer<String>.Inner (see ParameterizedClassType.parameterizedOuterType)
      */
-    static parameterize(decl: JavaClass, args: readonly TypeArgument[], isRaw?: boolean): IJavaClass;
+    static parameterize(decl: JavaClass, args: readonly TypeArgument[], isRaw?: boolean, outer?: ParameterizedClassType): IJavaClass;
     static parameterize(decl: JavaInterface, args: readonly TypeArgument[], isRaw?: boolean): IJavaInterface;
-    static parameterize(decl: JavaClass | JavaInterface, args: readonly TypeArgument[], isRaw?: boolean): IJavaClass | IJavaInterface;
-    static parameterize(decl: JavaClass | JavaInterface, args: readonly TypeArgument[], isRaw: boolean = false): IJavaClass | IJavaInterface {
-        if (decl.genericTypeParameters.length == 0) return decl;
+    static parameterize(decl: JavaClass | JavaInterface, args: readonly TypeArgument[], isRaw?: boolean, outer?: ParameterizedClassType): IJavaClass | IJavaInterface;
+    static parameterize(decl: JavaClass | JavaInterface, args: readonly TypeArgument[], isRaw: boolean = false, outer?: ParameterizedClassType): IJavaClass | IJavaInterface {
+        if (decl.kind != "class") outer = undefined;
+        if (decl.genericTypeParameters.length == 0 && !outer) return decl;
 
         let cache = TypeFactory.instantiations.get(decl);
         if (!cache) {
@@ -79,14 +83,30 @@ export class TypeFactory {
             TypeFactory.instantiations.set(decl, cache);
         }
 
-        let key = (isRaw ? "raw:" : "") + args.map(a => a?.typeId).join(",");
+        let key = (outer ? outer.typeId + "." : "") + (isRaw ? "raw:" : "") + args.map(a => a?.typeId).join(",");
         let type = cache.get(key);
         if (!type) {
-            type = decl.kind == "class" ? TypeFactory.constructors.parameterizedClass!(<JavaClass>decl, args, isRaw)
+            type = decl.kind == "class" ? TypeFactory.constructors.parameterizedClass!(<JavaClass>decl, args, isRaw, outer)
                 : TypeFactory.constructors.parameterizedInterface!(<JavaInterface>decl, args, isRaw);
             cache.set(key, type);
         }
         return type;
+    }
+
+    /**
+     * Type of the enclosing object of a non-static inner class of a generic class, as seen inside the inner class:
+     * Outer<T> for class Inner inside class Outer<T> (the members of Inner may use T). Inside Outer, Inner stands for
+     * Outer<T>.Inner. undefined if decl is no such inner class.
+     */
+    static implicitOuterType(decl: JavaClass): ParameterizedClassType | undefined {
+        if (decl.isStatic) return undefined;
+        let outer = decl.outerType;
+        // a local class inside a static method has the static type of its class as outer type (kind "static")
+        if (outer?.kind != "class") return undefined;
+        let outerDecl = <JavaClass>outer;
+        let outerOfOuter = TypeFactory.implicitOuterType(outerDecl);
+        if (outerDecl.genericTypeParameters.length == 0 && !outerOfOuter) return undefined;
+        return <ParameterizedClassType>TypeFactory.parameterize(outerDecl, outerDecl.genericTypeParameters, false, outerOfOuter);
     }
 
     /**

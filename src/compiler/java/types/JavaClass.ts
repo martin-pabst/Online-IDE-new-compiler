@@ -14,6 +14,7 @@ import { JavaMethod } from "./JavaMethod";
 import { JavaType } from "./JavaType";
 import { JavaTypeWithInstanceInitializer } from "./JavaTypeWithInstanceInitializer.ts";
 import { NonPrimitiveType } from "./NonPrimitiveType";
+import type { StaticNonPrimitiveType } from "./StaticNonPrimitiveType.ts";
 import { Visibility } from "./Visibility";
 import * as monaco from 'monaco-editor'
 import { Substitution } from "./generics/Substitution.ts";
@@ -386,18 +387,31 @@ export class ParameterizedClassType extends IJavaClass {
      * Only TypeFactory.parameterize calls this constructor.
      * @param typeArguments in the order of the type parameters of genericDeclaration
      * @param isRaw raw type, e.g. ArrayList without type arguments (see TypeFactory.raw)
+     * @param parameterizedOuterType for a non-static inner class of a generic class: the type of the enclosing object,
+     *          e.g. Outer<String> in Outer<String>.Inner. Its type arguments replace the type parameters of the outer
+     *          class which the members of the inner class use. (genericDeclaration may have no type parameters then.)
      */
-    constructor(public genericDeclaration: JavaClass, readonly typeArguments: readonly TypeArgument[], readonly isRaw: boolean = false) {
+    constructor(public genericDeclaration: JavaClass, readonly typeArguments: readonly TypeArgument[], readonly isRaw: boolean = false,
+        readonly parameterizedOuterType?: ParameterizedClassType) {
         super(genericDeclaration.identifier, genericDeclaration.identifierRange, genericDeclaration.pathAndIdentifierAsDotSeparatedString, genericDeclaration.module);
         this.isFinal = this.genericDeclaration.isFinal;
+        this.isStatic = this.genericDeclaration.isStatic;
         this.documentation = this.genericDeclaration.documentation;
     }
 
     /**
-     * type parameters of genericDeclaration -> type arguments of this type
+     * type parameters of genericDeclaration (and of the outer classes, see parameterizedOuterType) -> type arguments of this type
      */
     get substitution(): Substitution {
-        return this.cachedSubstitution ??= new Substitution(this.genericDeclaration.genericTypeParameters, this.typeArguments);
+        if (!this.cachedSubstitution) {
+            let own = new Substitution(this.genericDeclaration.genericTypeParameters, this.typeArguments);
+            this.cachedSubstitution = this.parameterizedOuterType ? this.parameterizedOuterType.substitution.extendedBy(own) : own;
+        }
+        return this.cachedSubstitution;
+    }
+
+    get outerType(): NonPrimitiveType | StaticNonPrimitiveType | undefined {
+        return this.genericDeclaration.outerType;
     }
 
     /**
@@ -417,8 +431,9 @@ export class ParameterizedClassType extends IJavaClass {
 
 
     toString(): string {
-        if (this.isRaw) return this.identifier;
-        return this.identifier + "<" + this.typeArguments.map(type => type?.toString()).join(", ") + ">";
+        let prefix = this.parameterizedOuterType ? this.parameterizedOuterType.toString() + "." : "";
+        if (this.isRaw || this.typeArguments.length == 0) return prefix + this.identifier;
+        return prefix + this.identifier + "<" + this.typeArguments.map(type => type?.toString()).join(", ") + ">";
     }
 
     getDeclaration(): string {
@@ -484,4 +499,4 @@ export class ParameterizedClassType extends IJavaClass {
 
 }
 
-TypeFactory.constructors.parameterizedClass = (decl, args, isRaw) => new ParameterizedClassType(decl, args, isRaw);
+TypeFactory.constructors.parameterizedClass = (decl, args, isRaw, outer) => new ParameterizedClassType(decl, args, isRaw, outer);

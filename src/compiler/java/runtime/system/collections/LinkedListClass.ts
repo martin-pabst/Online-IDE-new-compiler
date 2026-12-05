@@ -285,23 +285,7 @@ export class LinkedListClass extends ObjectClass implements BaseListType {
     }
 
     _mj$toString$String$(t: Thread, callback: CallbackFunction) {
-        if (this.elements.length == 0) {
-            t.s.push("[]");
-            if (callback) callback();
-            return;
-        }
-        let element = this.elements[0];
-        if (typeof element == "object" || Array.isArray(element) || element == null) {
-            t._arrayOfObjectsToString(this.elements, () => {
-                t.s.push(new StringClass(t.s.pop()));
-                if (callback) callback();
-            })
-            return;
-        } else {
-            t.s.push(new StringClass(t._primitiveElementOrArrayToString(this.elements)));
-            if (callback) callback();
-            return;
-        }
+        t._collectionToString(this.elements, callback);
     }
 
     _iterator() {

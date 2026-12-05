@@ -5,7 +5,7 @@ import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { ASTArrayTypeNode, ASTBaseTypeNode, ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTGenericTypeInstantiationNode, ASTInterfaceDefinitionNode, ASTMethodDeclarationNode, ASTTypeNode, ASTWildcardTypeNode, TypeScope } from "../parser/AST";
 import { TypeVariable } from "../types/TypeVariable";
 import { TypeFactory } from "../types/generics/TypeFactory.ts";
-import { IJavaClass, JavaClass } from "../types/JavaClass";
+import { IJavaClass, JavaClass, ParameterizedClassType } from "../types/JavaClass";
 import { IJavaInterface, JavaInterface } from "../types/JavaInterface";
 import { JavaPackage } from "../types/JavaPackage.ts";
 import { JavaType } from "../types/JavaType";
@@ -35,7 +35,10 @@ export class TypeNodeResolver {
             if (module.ast) {
                 for (let typeNode of module.ast.collectedTypeNodes) {
                     // wildcards are resolved as type arguments of their parameterized types
-                    if (typeNode.kind != TokenType.wildcardType) this.resolve(typeNode, module);
+                    if (typeNode.kind == TokenType.wildcardType) continue;
+                    // a.new Inner(): the code generator looks Inner up among the inner classes of the type of a
+                    if (typeNode.isTypeOfQualifiedNew && !this.isKnownType(typeNode, module)) continue;
+                    this.resolve(typeNode, module);
                 }
             }
         }
@@ -51,6 +54,19 @@ export class TypeNodeResolver {
 
         switch (typeNode.kind) {
             case TokenType.baseType: {
+                if ((<ASTBaseTypeNode>typeNode).qualifier) {
+                    // Outer<String>.Inner
+                    let qualified = this.resolveQualifiedType(<ASTBaseTypeNode>typeNode, module);
+                    if (!qualified) return undefined;
+                    let declaration = qualified.declaration;
+                    if (declaration.genericTypeParameters.length > 0) {
+                        // raw type: the type arguments of the outer class get lost, too
+                        this.beforeErasureIsNeeded?.(declaration);
+                        return typeNode.resolvedType = TypeFactory.raw(declaration, this.ctx.objectType);
+                    }
+                    return typeNode.resolvedType = TypeFactory.parameterize(declaration, [], false, qualified.outer);
+                }
+
                 let type = this.findPrimaryTypeByIdentifier(<ASTBaseTypeNode>typeNode, module);
                 if (!type) return undefined;
                 if (!isBaseOfInstantiation && type.hasGenericParameters() && (type instanceof JavaClass || type instanceof JavaInterface)) {
@@ -82,7 +98,18 @@ export class TypeNodeResolver {
     }
 
     private resolveGenericTypeInstantiation(genericTypeNode: ASTGenericTypeInstantiationNode, module: JavaBaseModule): JavaType | undefined {
-        let baseType = this.resolve(genericTypeNode.baseType, module, true);
+        let baseNode = genericTypeNode.baseType;
+        let baseType: JavaType | undefined;
+        let outer: ParameterizedClassType | undefined;
+        if (baseNode.kind == TokenType.baseType && (<ASTBaseTypeNode>baseNode).qualifier) {
+            // Outer<String>.Inner<Integer>
+            let qualified = this.resolveQualifiedType(<ASTBaseTypeNode>baseNode, module);
+            if (!qualified) return undefined;
+            baseType = baseNode.resolvedType = qualified.declaration;
+            outer = qualified.outer;
+        } else {
+            baseType = this.resolve(baseNode, module, true);
+        }
         if (!baseType) return undefined;
         if (!baseType.hasGenericParameters()) {
             this.ctx.pushError(JCM.typeIsNotGeneric(baseType.toString()), genericTypeNode.range, module);
@@ -119,7 +146,48 @@ export class TypeNodeResolver {
             }
         }
 
-        return TypeFactory.parameterize(baseType, <TypeArgument[]>typeArguments);
+        return TypeFactory.parameterize(baseType, <TypeArgument[]>typeArguments, false, outer);
+    }
+
+    /**
+     * Inner class of a parameterized type, e.g. Inner in Outer<String>.Inner, Outer<String>.Inner<Integer> or
+     * Outer<String>.Middle.Inner. As in java only non-static inner classes may be selected from a parameterized type.
+     * @returns declaration of the inner class and the type of its enclosing object (e.g. Outer<String>), undefined if
+     *          there's an error
+     */
+    private resolveQualifiedType(typeNode: ASTBaseTypeNode, module: JavaBaseModule): { declaration: JavaClass, outer: ParameterizedClassType } | undefined {
+        let qualifierType = this.resolve(typeNode.qualifier!, module);
+        if (!(qualifierType instanceof NonPrimitiveType)) return undefined;
+
+        let outer: NonPrimitiveType = qualifierType;
+        for (let i = 0; i < typeNode.identifiers.length; i++) {
+            let id = typeNode.identifiers[i];
+            let outerDeclaration = outer instanceof ParameterizedClassType ? outer.genericDeclaration : outer;
+            let innerType = outerDeclaration.innerTypes.find(t => t.identifier == id.identifier);
+            if (!innerType) {
+                this.ctx.pushError(JCM.typeHasNoSubtype(outer.toString(), id.identifier), id.identifierRange, module);
+                return undefined;
+            }
+            module.registerTypeUsage(innerType, id.identifierRange);
+            if (!(innerType instanceof JavaClass) || innerType.isStatic || !(outer instanceof ParameterizedClassType)) {
+                this.ctx.pushError(JCM.staticTypeOfParameterizedType(outer.toString(), id.identifier, outerDeclaration.identifier), id.identifierRange, module);
+                return undefined;
+            }
+            if (innerType.visibility != TokenType.keywordPublic) {
+                this.ctx.pushError(JCM.typeIsNotVisible(innerType.identifier), id.identifierRange, module, "error");
+            }
+
+            if (i == typeNode.identifiers.length - 1) return { declaration: innerType, outer: outer };
+
+            // class between the parameterized type and the inner class, e.g. Middle in Outer<String>.Middle.Inner
+            if (innerType.genericTypeParameters.length > 0) {
+                this.ctx.pushError(JCM.wrongNumberOfGenericParameters(innerType.toString(), innerType.genericTypeParameters.length, 0), id.identifierRange, module);
+                return undefined;
+            }
+            outer = TypeFactory.parameterize(innerType, [], false, outer);
+        }
+
+        return undefined;
     }
 
     /**
@@ -166,6 +234,23 @@ export class TypeNodeResolver {
         }
 
         return node.resolvedWildcard = wildcard;
+    }
+
+    /**
+     * Can the first identifier of the class or interface type typeNode be found (in the same places as
+     * findPrimaryTypeByIdentifier looks, but without reporting errors)?
+     */
+    private isKnownType(typeNode: ASTTypeNode, module: JavaBaseModule): boolean {
+        let baseNode = typeNode.kind == TokenType.genericTypeInstantiation ? (<ASTGenericTypeInstantiationNode>typeNode).baseType : typeNode;
+        if (baseNode.kind != TokenType.baseType || (<ASTBaseTypeNode>baseNode).qualifier) return true;
+
+        let identifiers = (<ASTBaseTypeNode>baseNode).identifiers;
+        let identifier = identifiers[0].identifier;
+        if (baseNode.parentTypeScope && this.findTypeInEnclosingScopes(identifier, baseNode.parentTypeScope, false)) return true;
+        if (module instanceof JavaCompiledModule && module.importedTypes.get(identifier)) return true;
+        if (this.ctx.globallyImportedTypes.get(identifier)) return true;
+        return !!(this.ctx.moduleManager.typestore.getFirstTypeWhichisNoPackage(identifiers, module)
+            ?? this.ctx.libraryModuleManager.typestore.getFirstTypeWhichisNoPackage(identifiers, module));
     }
 
     private findPrimaryTypeByIdentifier(typeNode: ASTBaseTypeNode, module: JavaBaseModule): JavaType | undefined {

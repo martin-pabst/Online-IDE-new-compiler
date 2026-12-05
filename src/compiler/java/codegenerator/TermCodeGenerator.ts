@@ -8,7 +8,7 @@ import { JCM } from "../language/JavaCompilerMessages.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { JavaTypeStore } from "../module/JavaTypeStore";
 import { JavaLibraryModule } from "../module/libraries/JavaLibraryModule.ts";
-import { ASTAnonymousClassNode, ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBinaryNode, ASTBracketNode, ASTCastNode, ASTEnumValueNode, ASTGenericTypeInstantiationNode, ASTLambdaFunctionDeclarationNode, ASTLiteralNode, ASTMethodCallNode, ASTMethodReferenceNode, ASTNode, ASTNewArrayNode, ASTNewObjectNode, ASTPlusPlusMinusMinusSuffixNode, ASTSelectArrayElementNode, ASTSuperNode, ASTSymbolNode, ASTTermNode, ASTThisNode, ASTTypeNode, ASTUnaryPrefixNode } from "../parser/AST";
+import { ASTAnonymousClassNode, ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBaseTypeNode, ASTBinaryNode, ASTBracketNode, ASTCastNode, ASTEnumValueNode, ASTGenericTypeInstantiationNode, ASTLambdaFunctionDeclarationNode, ASTLiteralNode, ASTMethodCallNode, ASTMethodReferenceNode, ASTNode, ASTNewArrayNode, ASTNewObjectNode, ASTPlusPlusMinusMinusSuffixNode, ASTSelectArrayElementNode, ASTSuperNode, ASTSymbolNode, ASTTermNode, ASTThisNode, ASTTypeNode, ASTUnaryPrefixNode } from "../parser/AST";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType";
 import { JavaArrayType } from "../types/JavaArrayType";
 import { ParameterizedClassType, IJavaClass, JavaClass } from "../types/JavaClass.ts";
@@ -40,6 +40,40 @@ import type { TypeArgument, WildcardType } from "../types/WildcardType.ts";
 import { SettingsStore } from "../../../client/settings/SettingsStore.ts";
 import { param } from "jquery";
 import { JavaPackage } from "../types/JavaPackage.ts";
+
+/**
+ * Rest of the compilation of an argument whose type depends on the type of the parameter it is passed to (a poly
+ * expression, JLS §15.12.2.2): a diamond new X<>(...) or a call of a generic method whose return type contains type
+ * parameters which only the target type determines, e.g. Optional.empty() or comparing(s -> s.length()) with
+ * <T> Comparator<T> comparing(Function<T, Integer> key).
+ * Overload resolution of the call which gets the argument only uses a provisional type (see deferArgument), then
+ * completeArgumentsAndInferTypes completes the argument with the parameter type as target type.
+ */
+type PendingArgument = (targetType: JavaType | undefined) => Expr | undefined;
+
+/**
+ * Compiled arguments of a method call or constructor call (see getParameterValueSnippets)
+ */
+type ArgumentSnippets = {
+    /** undefined for lambda functions, method references and arguments with errors */
+    snippets: (Expr | undefined)[],
+    /** rest of the compilation of arguments which depend on the parameter type, see PendingArgument */
+    pending: (PendingArgument | undefined)[],
+    withErrors: boolean
+};
+
+/**
+ * Object on which compileMethodCall calls a method
+ */
+type Receiver = {
+    snippet: Expr,
+    /** adds the null check to the object's value (none for static methods, this and super) */
+    checkObject: (object: string) => string,
+    needsNullCheck: boolean,
+    /** method of an enclosing class called from an inner class: outerTypeTemplate leads to the outer object */
+    isMethodOfOuterType: boolean,
+    outerTypeTemplate: string
+};
 
 export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
@@ -77,6 +111,18 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
      * Is set by compileTermWithTargetType and consumed by compileMethodCall.
      */
     private targetTypeOfMethodCall?: JavaType;
+
+    /**
+     * Set by getParameterValueSnippets while it compiles an argument which is a method call or a new-expression,
+     * consumed by compileMethodCall and compileNewObjectNode: if the type of the term depends on its target type,
+     * they may stop before compiling the parts which need it (see PendingArgument and deferArgument).
+     */
+    private mayDeferArgument: boolean = false;
+
+    /**
+     * Rest of the compilation of the argument which was compiled last, if it has been deferred (see deferArgument)
+     */
+    private deferredArgument?: PendingArgument;
 
     isRepl: boolean = false;
 
@@ -443,13 +489,23 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         // consume target type before parameter values (which may contain new-expressions, too) get compiled
         let targetType = this.targetTypeOfNewObject;
         this.targetTypeOfNewObject = undefined;
+        let mayDefer = this.mayDeferArgument;
+        this.mayDeferArgument = false;
+
+        // a.new B(): a is the enclosing object of the new object. It's compiled even if B has no outer type, to get
+        // proper code completion if the cursor is located just after the dot in situations like
+        //   r.
+        //   new Circle()
+        let objectSnippet = node.object ? this.compileTerm(node.object) : undefined;
 
         let pv = this.getParameterValueSnippets(node);
         let parameterValues = pv.snippets;
 
-        if (!node.type.resolvedType) return;
-
         let resolvedType = node.type.resolvedType;
+        if (node.type.isTypeOfQualifiedNew && objectSnippet?.type) {
+            // a.new Inner(): inner class of the type of a. Otherwise the type resolved by the TypeNodeResolver, e.g. A.B in b.new A.B()
+            resolvedType = this.resolveInnerClassOfObject(node.type, objectSnippet.type, !resolvedType) ?? resolvedType;
+        }
 
         if (!resolvedType) {
             return undefined;
@@ -460,7 +516,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             return undefined;
         }
 
-        let klassType: IJavaClass = resolvedType;
+        let klassType: IJavaClass = this.withTypeArgumentsOfEnclosingObject(resolvedType, objectSnippet?.type);
 
         if (klassType.isAbstract()) {
             this.pushError(JCM.cantInstantiateFromAbstractClass(), "error", node.range);
@@ -481,6 +537,90 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         let parameterTypes = this.convertParameterValueSnippetsToParameterTypes(klassType.identifier, parameterValues);
         if (!parameterTypes) return undefined;
+
+        // diamond as argument of a method call: its type arguments are inferred from the parameter type
+        let isDiamond = node.type.kind == TokenType.genericTypeInstantiation && (<ASTGenericTypeInstantiationNode>node.type).isDiamond;
+        if (mayDefer && isDiamond && !newObjectSnippet && !pv.withErrors) {
+            return this.deferArgument(klassType, (targetType) => this.compileConstructorCall(node, klassType, objectSnippet, pv, parameterTypes, targetType, newObjectSnippet));
+        }
+
+        return this.compileConstructorCall(node, klassType, objectSnippet, pv, parameterTypes, targetType, newObjectSnippet);
+    }
+
+    /**
+     * a.new Inner(...): as in java, Inner is one of the inner classes of the type of a (or of its superclasses). (The
+     * TypeNodeResolver has resolved the type if it is a type of its own, e.g. A.B in b.new A.B(), see
+     * ASTTypeNode.isTypeOfQualifiedNew.)
+     * @param objectType type of a
+     * @param reportMissingClass report an error if there's no such inner class
+     */
+    private resolveInnerClassOfObject(typeNode: ASTTypeNode, objectType: JavaType, reportMissingClass: boolean): JavaType | undefined {
+        let instantiationNode = typeNode.kind == TokenType.genericTypeInstantiation ? <ASTGenericTypeInstantiationNode>typeNode : undefined;
+        let baseNode = <ASTBaseTypeNode>(instantiationNode ? instantiationNode.baseType : typeNode);
+        let identifier = baseNode.identifiers?.[0];
+        if (baseNode.kind != TokenType.baseType || !identifier) return undefined;
+
+        let innerClass: JavaClass | undefined;
+        let type: JavaType | undefined = objectType;
+        while (!innerClass && type instanceof IJavaClass) {
+            let declaration = TypeRelations.declarationOf(type);
+            innerClass = <JavaClass | undefined>declaration.innerTypes.find(t => t.identifier == identifier.identifier && t instanceof JavaClass);
+            type = type.getExtends();
+        }
+        if (!innerClass || baseNode.identifiers.length > 1) {
+            if (reportMissingClass) {
+                this.pushError(JCM.typeNotDefined(baseNode.identifiers.map(id => id.identifier).join(".")), "error", typeNode.range);
+            }
+            return undefined;
+        }
+        this.module.registerTypeUsage(innerClass, identifier.identifierRange);
+
+        let typeParameters = innerClass.genericTypeParameters;
+        if (!instantiationNode || instantiationNode.isDiamond || typeParameters.length == 0) {
+            if (instantiationNode && typeParameters.length == 0) {
+                this.pushError(JCM.typeIsNotGeneric(innerClass.identifier), "error", typeNode.range);
+            }
+            // raw type, for diamonds the type arguments are inferred later on (see inferTypeArgumentsOfDiamond)
+            return TypeFactory.raw(innerClass, this.objectType);
+        }
+
+        let typeArguments = instantiationNode.actualTypeArguments.map(argumentNode => argumentNode.resolvedType);
+        if (typeArguments.some(argument => !(argument instanceof NonPrimitiveType))) return undefined;     // error has been reported
+        if (typeArguments.length != typeParameters.length) {
+            this.pushError(JCM.wrongNumberOfGenericParameters(innerClass.toString(), typeParameters.length, typeArguments.length), "error", typeNode.range);
+            return undefined;
+        }
+        return TypeFactory.parameterize(innerClass, <NonPrimitiveType[]>typeArguments);
+    }
+
+    /**
+     * a.new B() with a of type A<String>: the new object has type A<String>.B, so the members of B which use the type
+     * parameter T of A get String (see ParameterizedClassType.parameterizedOuterType)
+     * @param objectType type of a
+     */
+    private withTypeArgumentsOfEnclosingObject(klassType: IJavaClass, objectType: JavaType | undefined): IJavaClass {
+        if (!(objectType instanceof NonPrimitiveType) || klassType.isStatic || !(klassType.outerType instanceof JavaClass)) return klassType;
+        let outer = TypeRelations.asSuper(objectType, klassType.outerType);     // a may be an object of a subclass of A<String>
+        if (!(outer instanceof ParameterizedClassType) || outer.isRaw) return klassType;
+
+        if (klassType instanceof ParameterizedClassType) {
+            if (klassType.isRaw) return klassType;      // e.g. diamond: type arguments are inferred later on
+            return TypeFactory.parameterize(klassType.genericDeclaration, klassType.typeArguments, false, outer);
+        }
+        let declaration = <JavaClass>klassType;
+        if (declaration.genericTypeParameters.length > 0) return klassType;
+        return TypeFactory.parameterize(declaration, [], false, outer);
+    }
+
+    /**
+     * Second part of compileNewObjectNode: chooses the constructor and invokes it. For diamonds (new X<>(...)) the type
+     * arguments are inferred from targetType.
+     * @param objectSnippet a in a.new B()
+     */
+    private compileConstructorCall(node: ASTNewObjectNode, klassType: IJavaClass, objectSnippet: Expr | undefined, pv: ArgumentSnippets,
+        parameterTypes: (JavaType | undefined)[], targetType: JavaType | undefined, newObjectSnippet: Expr | undefined): Expr | undefined {
+
+        let parameterValues = pv.snippets;
 
         let methods = this.searchMethod(klassType.identifier, klassType, parameterTypes, true, false, true, node.range);
 
@@ -525,12 +665,12 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             return term("null", klassType, node.range);
         }
 
-        method = this.compileLambdaArgumentsAndInferTypes(node.parameterValues, parameterValues, method, methods.inference, node.range);
+        method = this.completeArgumentsAndInferTypes(node.parameterValues, parameterValues, method, methods.inference, node.range, undefined, pv.pending);
         if (!method) return undefined;
 
 
         // cast parameter values
-        let snippet = this.invokeConstructor(<Expr[]>parameterValues, method, klassType, node, newObjectSnippet);
+        let snippet = this.invokeConstructor(<Expr[]>parameterValues, method, klassType, node, newObjectSnippet, undefined, undefined, objectSnippet);
 
         return snippet;
 
@@ -572,9 +712,12 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         return parametersBeforeEllipsis;
     }
 
+    /**
+     * @param objectSnippet a in a.new B(), the enclosing object of the new object
+     */
     protected invokeConstructor(parameterValues: Expr[], method: JavaMethod, klassType: IJavaClass | JavaEnum,
         node: ASTNewObjectNode | ASTEnumValueNode, newObjectSnippet: Expr | undefined,
-        enumValueIdentifier?: string, enumValueIndex?: number) {
+        enumValueIdentifier?: string, enumValueIndex?: number, objectSnippet?: Expr) {
 
         // new Box(...) without type arguments: raw type
         if (klassType instanceof JavaClass && klassType.genericTypeParameters.length > 0) {
@@ -602,20 +745,6 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         // instantiation of non-static inner class-object?
         // we can't rely on method.hasOuterClassParameter because this object instantiation
         // could be before standard constructor methods have been built.
-
-
-        // In constructions like a.new A.B()
-        // a is the objectSnippet.
-        // We compile it even if B has no outer Type because in situations like
-        // r.
-        // new Circle()
-        // we want to get proper code completion if Curser is located just after the dot.
-        let objectSnippet: Expr | undefined;
-        let objectNode: ASTTermNode | undefined = (<ASTNewObjectNode>node).object;
-        if (objectNode) {
-            objectSnippet = this.compileTerm(objectNode);
-        }
-
         if (classHasOuterType) {
             let objectType: JavaType | undefined;
             if (objectSnippet) {
@@ -1375,14 +1504,25 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
     }
 
-    getParameterValueSnippets(methodCallNode: ASTMethodCallNode | ASTNewObjectNode): { snippets: (Expr | undefined)[], withErrors: boolean } {
+    /**
+     * Compiles the arguments of a method call or constructor call, except lambda functions and method references
+     * (their snippets are undefined, see completeArgumentsAndInferTypes). Arguments whose type depends on the
+     * parameter type get a provisional snippet and are completed later on (see PendingArgument).
+     */
+    getParameterValueSnippets(methodCallNode: ASTMethodCallNode | ASTNewObjectNode): ArgumentSnippets {
         let snippets: (Expr | undefined)[] = [];
+        let pending: (PendingArgument | undefined)[] = [];
         let withErrors: boolean = false;
         for (let parameterValueNode of methodCallNode.parameterValues) {
             if (this.isLambdaOrMethodReference(parameterValueNode)) {
                 snippets.push(undefined);
+                pending.push(undefined);
             } else {
+                this.mayDeferArgument = parameterValueNode.kind == TokenType.methodCall || parameterValueNode.kind == TokenType.newObject;
                 let snippet = this.compileTerm(parameterValueNode);
+                this.mayDeferArgument = false;
+                pending.push(this.deferredArgument);
+                this.deferredArgument = undefined;
                 if (!snippet || !snippet.type) {
                     snippets.push(undefined);
                     withErrors = true;
@@ -1393,26 +1533,53 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         }
         return {
             snippets: snippets,
+            pending: pending,
             withErrors: withErrors
         };
+    }
+
+    /**
+     * Stops the compilation of an argument whose type depends on its target type (see PendingArgument).
+     * @param provisionalType type for overload resolution
+     * @param complete rest of the compilation, gets the parameter type as target type
+     * @returns snippet with the provisional type. It has no range, so its type isn't shown (see addTypePosition).
+     */
+    private deferArgument(provisionalType: JavaType, complete: PendingArgument): Expr {
+        this.deferredArgument = complete;
+        return { pre: [], value: "", type: provisionalType };
+    }
+
+    /**
+     * Type of the parameter which gets argument i: for varargs (int... values) the element type
+     */
+    parameterTypeOfArgument(method: JavaMethod, i: number): JavaType {
+        let parameter = method.parameters[Math.min(i, method.parameters.length - 1)];
+        if (parameter.isEllipsis) return (<JavaArrayType>parameter.type).getElementType();
+        return parameter.type;
     }
 
 
     /**
      * Method call. Generic methods get the type arguments inferred for this call, see searchMethod and
-     * compileLambdaArgumentsAndInferTypes.
+     * completeArgumentsAndInferTypes.
      */
     compileMethodCall(node: ASTMethodCallNode): Expr | undefined {
 
         // consume target type before parameter values (which may contain method calls, too) get compiled
         let targetType = this.targetTypeOfMethodCall;
         this.targetTypeOfMethodCall = undefined;
+        let mayDefer = this.mayDeferArgument;
+        this.mayDeferArgument = false;
 
         let pv = this.getParameterValueSnippets(node);
         let parameterValueSnippets = pv.snippets;
 
         let parameterTypes = this.convertParameterValueSnippetsToParameterTypes(node.identifier, parameterValueSnippets);
         if (!parameterTypes) return undefined;
+
+        // e.g. String in Util.<String>id(x)
+        let typeArguments = this.typeArgumentsOfMethodCall(node);
+        if (typeArguments === null) return undefined;
 
         let methodIsConstructor = false;
         if (node.nodeToGetObject && [TokenType.keywordThis, TokenType.keywordSuper].indexOf(node.nodeToGetObject?.kind) >= 0) {
@@ -1459,9 +1626,9 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         }
 
         let methods = this.searchMethod(node.identifier, objectSnippet.type, parameterTypes, methodIsConstructor,
-            objectSnippet.type instanceof StaticNonPrimitiveType, true, node.identifierRange);
+            objectSnippet.type instanceof StaticNonPrimitiveType, true, node.identifierRange, typeArguments);
         if ((<NonPrimitiveType>objectSnippet.type).isMainClass && !methods.best) {
-            let globalMethod = this.searchGlobalMethod(node.identifier, parameterTypes, node.identifierRange);
+            let globalMethod = this.searchGlobalMethod(node.identifier, parameterTypes, node.identifierRange, typeArguments);
             if (globalMethod) {
                 methods.best = globalMethod.method;
                 methods.inference = globalMethod.inference;
@@ -1474,7 +1641,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         // Methods of class String which are not declared for primitive strings (e.g. step-aware methods
         // like formatted(Object... args)) are called on the boxed value:
         if (!methods.best && objectSnippet.type == this.stringType) {
-            let stringMethods = this.searchMethod(node.identifier, this.stringNonPrimitiveType, parameterTypes, false, false, true, node.identifierRange);
+            let stringMethods = this.searchMethod(node.identifier, this.stringNonPrimitiveType, parameterTypes, false, false, true, node.identifierRange, typeArguments);
             if (stringMethods.best) {
                 methods = stringMethods;
                 objectSnippet = this.box(map(objectSnippet, checkObject));
@@ -1503,7 +1670,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         if (!method && node.identifier.startsWith("assert") || node.identifier.startsWith("fail")) {
 
-            methods = this.searchMethod(node.identifier, this.assertionsType, parameterTypes, false, objectSnippet instanceof StaticNonPrimitiveType, true, node.identifierRange);
+            methods = this.searchMethod(node.identifier, this.assertionsType, parameterTypes, false, objectSnippet instanceof StaticNonPrimitiveType, true, node.identifierRange, typeArguments);
             method = methods?.best;
         }
 
@@ -1521,7 +1688,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                 let outerNonPrimitiveType = outerType instanceof StaticNonPrimitiveType ? outerType.nonPrimitiveType : outerType;
                 outerTypeTemplate += "." + Helpers.outerClassAttributeIdentifier;
 
-                methods = this.searchMethod(node.identifier, outerNonPrimitiveType, parameterTypes, false, !outerObjectAvailable, true, node.identifierRange);
+                methods = this.searchMethod(node.identifier, outerNonPrimitiveType, parameterTypes, false, !outerObjectAvailable, true, node.identifierRange, typeArguments);
                 method = methods.best;
                 if (method) {
                     methodOfOuterType = true;
@@ -1541,12 +1708,18 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         if (!method) {
 
-            let invisibleMethod = this.searchMethod(node.identifier, objectSnippet.type, parameterTypes, false, objectSnippet.type instanceof StaticNonPrimitiveType, false, node.identifierRange).best;
+            let invisibleMethod = this.searchMethod(node.identifier, objectSnippet.type, parameterTypes, false, objectSnippet.type instanceof StaticNonPrimitiveType, false, node.identifierRange, typeArguments).best;
 
             // e.g. add(E e) of Collection<? extends Number>: parameter accepts only null (see Substitution)
             let methodWithParameterForNullOnly = methods.possible.find(m => m.parameters.some(p => p.type === TypeFactory.nullType));
 
-            if (invisibleMethod) {
+            // e.g. Util.<String, Integer>id(x) for <T> T id(T t)
+            let methodWithOtherNumberOfTypeParameters = typeArguments
+                && methods.possible.find(m => m.isGeneric() && m.genericTypeParameters.length != typeArguments.length);
+
+            if (methodWithOtherNumberOfTypeParameters) {
+                this.pushError(JCM.wrongNumberOfTypeArgumentsOfMethod(node.identifier, methodWithOtherNumberOfTypeParameters.genericTypeParameters.length, typeArguments.length), "error", node.range);
+            } else if (invisibleMethod) {
                 this.pushError(JCM.methodHasWrongVisibility(node.identifier, TokenTypeReadable[invisibleMethod.visibility]), "error", node);
             } else if (methodWithParameterForNullOnly) {
                 this.pushError(JCM.wildcardParameterOnlyAcceptsNull(objectSnippet.type.toString(), node.identifier), "error", node.range);
@@ -1562,8 +1735,67 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             this.pushError(JCM.cantCallAbstractMethodOfBaseClass(method.identifier), "error", node);
         }
 
-        method = this.compileLambdaArgumentsAndInferTypes(node.parameterValues, parameterValueSnippets, method, methods.inference, node.range, targetType);
-        if (!method) return undefined;
+        let receiver: Receiver = {
+            snippet: objectSnippet, checkObject: checkObject, needsNullCheck: objectNeedsNullCheck,
+            isMethodOfOuterType: methodOfOuterType, outerTypeTemplate: outerTypeTemplate
+        };
+        let inference = methods.inference;
+        let chosenMethod = method;
+
+        let compileCall = (targetType: JavaType | undefined): Expr | undefined => {
+            let instantiatedMethod = this.completeArgumentsAndInferTypes(node.parameterValues, parameterValueSnippets,
+                chosenMethod, inference, node.range, targetType, pv.pending);
+            if (!instantiatedMethod) return undefined;
+            return this.invokeMethod(node, instantiatedMethod, receiver, parameterValueSnippets);
+        }
+
+        // call of a generic method as argument of another call, e.g. Optional.empty() in f(Optional.empty()):
+        // the type arguments which the arguments don't determine are inferred from the parameter type (see PendingArgument)
+        if (mayDefer && inference?.dependsOnTargetType(method.returnParameterType)) {
+            return this.deferArgument(this.provisionalTypeOfCall(method, inference), compileCall);
+        }
+
+        return compileCall(targetType);
+    }
+
+    /**
+     * Explicit type arguments of a call of a generic method, e.g. String in Util.<String>id(x) (the TypeNodeResolver
+     * has resolved them)
+     * @returns undefined if there are none, null if one of them is erroneous (the error has been reported)
+     */
+    private typeArgumentsOfMethodCall(node: ASTMethodCallNode): NonPrimitiveType[] | undefined | null {
+        if (!node.typeArguments) return undefined;
+        let typeArguments: NonPrimitiveType[] = [];
+        for (let typeNode of node.typeArguments) {
+            let type = typeNode.resolvedType;
+            if (!type) return null;      // unknown type or wildcard: error has been reported
+            if (type.isPrimitive) {
+                this.pushError(JCM.noPrimitiveTypeForGenericParameter(type.identifier), "error", typeNode.range);
+                return null;
+            }
+            typeArguments.push(<NonPrimitiveType>type);       // reference type or array type
+        }
+        return typeArguments;
+    }
+
+    /**
+     * Type of a call of a generic method whose type depends on its target type (see PendingArgument), for overload
+     * resolution: the raw type for Optional<T> (e.g. Optional.empty()), the null type for T. Both fit to every
+     * parameterization (see TypeRelations.isSubtype).
+     */
+    private provisionalTypeOfCall(method: JavaMethod, inference: InferenceContext): JavaType {
+        let returnType = method.returnParameterType!;
+        if (returnType.kind == "typeVariable" && inference.variablesIn(returnType).length > 0) return this.nullType;
+        let type = inference.resolve().applyRead(returnType);
+        return type instanceof NonPrimitiveType ? TypeFactory.rawOf(type) : type;
+    }
+
+    /**
+     * Last part of compileMethodCall: calls method (with the type arguments inferred for this call) on the receiver
+     */
+    private invokeMethod(node: ASTMethodCallNode, method: JavaMethod, receiver: Receiver, parameterValueSnippets: (Expr | undefined)[]): Expr {
+        let { snippet: objectSnippet, checkObject, needsNullCheck: objectNeedsNullCheck,
+            isMethodOfOuterType: methodOfOuterType, outerTypeTemplate } = receiver;
 
         parameterValueSnippets = this.castParameterValuesAndPackEllipsis(parameterValueSnippets, method);
         let returnParameterType = method.returnParameterType;
@@ -1667,12 +1899,14 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
     }
 
     /**
-     *
+     * Static method of the main program of one of the modules
+     * @param typeArguments explicit type arguments of the call (see searchMethod)
      */
-    searchGlobalMethod(identifier: string, parameterTypes: (JavaType | undefined)[], methodCallRange: IRange): { method: JavaMethod, inference?: InferenceContext, staticMainClass: StaticNonPrimitiveType } | undefined {
+    searchGlobalMethod(identifier: string, parameterTypes: (JavaType | undefined)[], methodCallRange: IRange,
+        typeArguments?: NonPrimitiveType[]): { method: JavaMethod, inference?: InferenceContext, staticMainClass: StaticNonPrimitiveType } | undefined {
         for (let mainClass of this.compiledTypesTypestore.getMainClasses()) {
             let methods = this.searchMethod(identifier, mainClass.staticType,
-                parameterTypes, false, true, false, methodCallRange
+                parameterTypes, false, true, false, methodCallRange, typeArguments
             )
             if (methods.best) {
                 return {
@@ -1720,12 +1954,15 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
      * Overload resolution: searches the method of objectType with the given identifier which fits best to the
      * argument types (the fewest casts). For generic methods the type arguments are inferred from the arguments, see
      * InferenceContext. Lambda arguments (parameterTypes[i] undefined) are compiled later on with the parameter types
-     * of the chosen method, see compileLambdaArgumentsAndInferTypes.
+     * of the chosen method, see completeArgumentsAndInferTypes.
+     * @param typeArguments explicit type arguments of the call, e.g. String in Util.<String>id(x). Generic methods
+     *          get them instead of inferred ones (and have to have as many type parameters), other methods ignore them
+     *          (as in java).
      * @returns best: the chosen method, inference: its inference context if it's generic
      */
     searchMethod(identifier: string, objectType: JavaType, parameterTypes: (JavaType | undefined)[],
         isConstructor: boolean, hasToBeStatic: boolean, takingVisibilityIntoAccount: boolean,
-        methodCallPosition: IRange): { best: JavaMethod | undefined, possible: JavaMethod[], inference?: InferenceContext } {
+        methodCallPosition: IRange, typeArguments?: NonPrimitiveType[]): { best: JavaMethod | undefined, possible: JavaMethod[], inference?: InferenceContext } {
 
         if (objectType == this.stringType) objectType = this.primitiveStringClass.type;
 
@@ -1777,7 +2014,11 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
             if (!method.canTakeNumberOfParameters(parameterTypes.length)) continue;
 
-            let inference = method.isGeneric() ? new InferenceContext(method, this.inferenceEnvironment) : undefined;
+            let explicitTypeArguments = method.isGeneric() ? typeArguments : undefined;
+            if (explicitTypeArguments && explicitTypeArguments.length != method.genericTypeParameters.length) continue;
+            let inference = method.isGeneric() ? new InferenceContext(method, this.inferenceEnvironment, explicitTypeArguments) : undefined;
+            // with explicit type arguments the parameter types are known, nothing is inferred from the arguments
+            let explicitSubstitution = explicitTypeArguments ? new Substitution(method.genericTypeParameters, explicitTypeArguments) : undefined;
 
             let castsNeeded: number = 0;
             let ellipsisType: JavaType | undefined;
@@ -1799,6 +2040,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                         toType = parameter.type;
                     }
                 }
+                if (explicitSubstitution) toType = explicitSubstitution.applyWrite(toType);
 
                 if (inference?.mentionsVariables(toType)) {
                     if (!inference.addArgument(fromType, toType)) {
@@ -1813,6 +2055,9 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                                 castsNeeded += 3;
                             } else if (toType == this.objectType) {
                                 castsNeeded += 2;
+                            } else if (this.isBoxingFollowedByWidening(fromType, toType)) {
+                                // int -> Number: worse than int -> Integer or int -> long, better than int -> Object
+                                castsNeeded += 1.5;
                             } else {
                                 castsNeeded++;
                             }
@@ -1853,23 +2098,47 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
     }
 
     /**
-     * Compiles the lambda functions and method references among the arguments of a call of method: their parameter
-     * types are known now. If method is generic, its type arguments are inferred (see InferenceContext): lambda
-     * functions get the types inferred from the other arguments, the types of their return values give further
+     * Compiles the arguments of a call of method which need their parameter type: lambda functions, method references
+     * and arguments whose type depends on it (see PendingArgument). If method is generic, its type arguments are
+     * inferred (see InferenceContext): first from the other arguments and from targetType, then these arguments get
+     * the types inferred so far, and their types (for lambda functions: the types of their return values) give further
      * bounds.
      * @param targetType type expected by the context of the call (see targetTypeOfMethodCall)
+     * @param pending rest of the compilation of the arguments which depend on their parameter type
      * @returns method with the inferred types (method itself if it isn't generic), undefined if an argument couldn't
      *          be compiled
      */
-    compileLambdaArgumentsAndInferTypes(argumentNodes: ASTTermNode[], argumentSnippets: (Expr | undefined)[],
-        method: JavaMethod, inference: InferenceContext | undefined, range: IRange, targetType?: JavaType): JavaMethod | undefined {
+    completeArgumentsAndInferTypes(argumentNodes: ASTTermNode[], argumentSnippets: (Expr | undefined)[],
+        method: JavaMethod, inference: InferenceContext | undefined, range: IRange, targetType?: JavaType,
+        pending?: (PendingArgument | undefined)[]): JavaMethod | undefined {
+
+        // the target type comes before lambda functions and pending arguments, which may need the type parameters it
+        // determines, e.g. T in Comparator<String> c = comparing(s -> s.length()) with <T> Comparator<T> comparing(Function<T, Integer> key)
+        if (inference && targetType && method.returnParameterType) inference.addTargetType(method.returnParameterType, targetType);
+
+        for (let i = 0; i < argumentNodes.length; i++) {
+            let complete = pending?.[i];
+            if (!complete) continue;
+            let parameterType = this.parameterTypeOfArgument(method, i);
+            let targetTypeOfArgument = parameterType;
+            if (inference?.mentionsVariables(parameterType)) {
+                // e.g. List<String> for List<T> in <T> List<T> concat(List<T> a, List<T> b) called as concat(strings, new ArrayList<>())
+                targetTypeOfArgument = inference.resolve(inference.variablesIn(parameterType)).applyWrite(parameterType);
+            }
+            let snippet = complete(targetTypeOfArgument);
+            if (!snippet?.type) return undefined;
+            this.addTypePosition(snippet);
+            argumentSnippets[i] = snippet;
+            // a type which doesn't fit is reported when the argument is cast to the parameter type
+            if (inference?.mentionsVariables(parameterType)) inference.addArgument(snippet.type, parameterType);
+        }
 
         let lambdaIndices: number[] = [];
 
         for (let i = 0; i < argumentNodes.length; i++) {
             let argumentNode = argumentNodes[i];
             if (this.isLambdaOrMethodReference(argumentNode)) {
-                let parameterType = method.parameters[i].type;
+                let parameterType = this.parameterTypeOfArgument(method, i);
                 if (inference?.mentionsVariables(parameterType)) {
                     // e.g. T in map(list, x -> x.length()) for <T, R> List<R> map(List<T> list, Function<T, R> f)
                     parameterType = inference.resolve(inference.inputVariablesOf(parameterType)).applyWrite(parameterType);
@@ -1885,8 +2154,6 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         if (!inference) return method;
 
-        if (targetType && method.returnParameterType) inference.addTargetType(method.returnParameterType, targetType);
-
         let errors: ErrormessageWithId[] = [];
         let instantiatedMethod = MemberTypes.instantiateGenericMethod(method, inference.resolve(undefined, errors));
         if (errors.length > 0) {
@@ -1898,7 +2165,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         // The objects of lambda functions implement the functional interface with the type parameters which were
         // still unknown when they were compiled (e.g. R in Function<Integer, R>).
         for (let i of lambdaIndices) {
-            argumentSnippets[i] = { ...argumentSnippets[i]!, type: instantiatedMethod.parameters[i].type };
+            argumentSnippets[i] = { ...argumentSnippets[i]!, type: this.parameterTypeOfArgument(instantiatedMethod, i) };
         }
 
         return instantiatedMethod;
