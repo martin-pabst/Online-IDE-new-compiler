@@ -8,6 +8,7 @@ import { JavaClass } from "../types/JavaClass.ts";
 import { JavaEnum } from "../types/JavaEnum.ts";
 import { JavaInterface } from "../types/JavaInterface.ts";
 import { JavaType } from "../types/JavaType.ts";
+import type { WildcardType } from "../types/WildcardType.ts";
 import { JavaMethod } from "../types/JavaMethod.ts";
 import { Visibility } from "../types/Visibility.ts";
 import type * as monaco from 'monaco-editor'
@@ -139,7 +140,8 @@ export interface ASTTypeNode extends ASTNode {
 export interface ASTWildcardTypeNode extends ASTTypeNode {
     kind: TokenType.wildcardType,
     extends: ASTTypeNode[],
-    super?: ASTTypeNode
+    super?: ASTTypeNode,
+    resolvedWildcard?: WildcardType     // a wildcard isn't a type (resolvedType), see TypeNodeResolver.resolveTypeArgument
 }
 
 export interface ASTVoidTypeNode extends ASTTypeNode {

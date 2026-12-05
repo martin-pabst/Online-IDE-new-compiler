@@ -85,7 +85,7 @@ export class HeaderResolver {
                     let extType = this.types.resolve(extNode, module);
                     if (extType) {
                         if (extType instanceof IJavaClass || extType instanceof IJavaInterface || extType instanceof GenericTypeParameter) {
-                            gpType.upperBounds.push(extType);
+                            gpType.bounds.push(extType);
                             if (!(extType instanceof IJavaInterface)) {
                                 objectBoundNeeded = false;
                             }
@@ -97,18 +97,13 @@ export class HeaderResolver {
             }
 
             if (objectBoundNeeded) {
-                gpType.upperBounds.push(this.ctx.objectType);
+                gpType.bounds.push(this.ctx.objectType);
             }
 
             if (gpNode.super) {
-                let superType = this.types.resolve(gpNode.super, module);
-                if (superType) {
-                    if (superType instanceof NonPrimitiveType) {
-                        gpType.lowerBound = superType;
-                    } else {
-                        this.ctx.pushError(JCM.onlyClassesOrInterfacesAsLowerBounds(), gpNode.super.range, module);
-                    }
-                }
+                // <T super X> isn't Java (only wildcards may have lower bounds)
+                this.types.resolve(gpNode.super, module);
+                this.ctx.pushError(JCM.typeParameterWithSuperBound(), gpNode.super.range, module);
             }
         }
     }

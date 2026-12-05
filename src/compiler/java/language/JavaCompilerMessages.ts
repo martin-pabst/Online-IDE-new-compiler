@@ -1116,6 +1116,34 @@ export class JCM {
         "fr": `Seules les classes, les interfaces, les énumérations et les paramètres de type génériques peuvent être utilisés comme borne inférieure pour un paramètre générique.`,
     })
 
+    static typeParameterWithSuperBound = () => le({
+        "id": "typeParameterWithSuperBound",
+        "de": `Ein Typparameter kann nur mit extends beschränkt werden. super ist nur bei Wildcards möglich (z. B. List<? super Integer>).`,
+        "en": `A type parameter can only be bounded with extends. super is only possible for wildcards (e.g. List<? super Integer>).`,
+        "fr": `Un paramètre de type ne peut être borné qu'avec extends. super n'est possible que pour les jokers (p. ex. List<? super Integer>).`,
+    })
+
+    static wildcardWithSeveralBounds = () => le({
+        "id": "wildcardWithSeveralBounds",
+        "de": `Eine Wildcard kann nur eine Schranke haben (? extends X oder ? super X).`,
+        "en": `A wildcard can only have one bound (? extends X or ? super X).`,
+        "fr": `Un joker ne peut avoir qu'une seule borne (? extends X ou ? super X).`,
+    })
+
+    static wildcardOnlyAsTypeArgument = () => le({
+        "id": "wildcardOnlyAsTypeArgument",
+        "de": `Eine Wildcard (?) ist nur als Typargument möglich, z. B. List<?>.`,
+        "en": `A wildcard (?) is only possible as type argument, e.g. List<?>.`,
+        "fr": `Un joker (?) n'est possible que comme argument de type, p. ex. List<?>.`,
+    })
+
+    static wildcardParameterOnlyAcceptsNull = (type: string, method: string) => le({
+        "id": "wildcardParameterOnlyAcceptsNull",
+        "de": `Bei einem Objekt vom Typ ${type} kann der Methode ${method} nur null übergeben werden, denn der genaue Typ hinter der Wildcard (?) ist nicht bekannt.`,
+        "en": `On an object of type ${type} only null can be passed to method ${method}, because the exact type behind the wildcard (?) is unknown.`,
+        "fr": `Sur un objet de type ${type}, seul null peut être passé à la méthode ${method}, car le type exact derrière le joker (?) est inconnu.`,
+    })
+
     static afterExtendsClassNeeded = () => le({
         "id": "afterExtendsClassNeeded",
         "de": `Hinter extends muss eine Klasse stehen.`,

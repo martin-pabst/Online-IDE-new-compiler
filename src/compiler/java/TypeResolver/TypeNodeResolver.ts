@@ -11,6 +11,7 @@ import { JavaPackage } from "../types/JavaPackage.ts";
 import { JavaType } from "../types/JavaType";
 import { NonPrimitiveType } from "../types/NonPrimitiveType";
 import { ResolverContext } from "./ResolverContext";
+import type { TypeArgument, WildcardType } from "../types/WildcardType.ts";
 
 /**
  * Resolves type nodes of the AST (e.g. HashMap<String, List<Integer>>[]) to types. The result is stored in
@@ -33,7 +34,8 @@ export class TypeNodeResolver {
         for (let module of modules) {
             if (module.ast) {
                 for (let typeNode of module.ast.collectedTypeNodes) {
-                    this.resolve(typeNode, module);
+                    // wildcards are resolved as type arguments of their parameterized types
+                    if (typeNode.kind != TokenType.wildcardType) this.resolve(typeNode, module);
                 }
             }
         }
@@ -73,7 +75,8 @@ export class TypeNodeResolver {
                 // resolved by the code generator (type of the initial value)
                 return undefined;
             case TokenType.wildcardType:
-                return typeNode.resolvedType = this.resolveWildcard(<ASTWildcardTypeNode>typeNode, module);
+                this.ctx.pushError(JCM.wildcardOnlyAsTypeArgument(), typeNode.range, module);
+                return undefined;
         }
 
     }
@@ -96,14 +99,9 @@ export class TypeNodeResolver {
 
         if (!(baseType instanceof JavaClass || baseType instanceof JavaInterface)) return baseType;
 
-        let typeArguments: (NonPrimitiveType | undefined)[] = [];
+        let typeArguments: (TypeArgument | undefined)[] = [];
         for (let i = 0; i < typeArgumentNodes.length; i++) {
-            let typeArgument = this.resolve(typeArgumentNodes[i], module);
-            if (typeArgument?.isPrimitive) {
-                this.ctx.pushError(JCM.noPrimitiveTypeForGenericParameter(baseType.identifier), genericTypeNode.range, module);
-                typeArgument = undefined;
-            }
-            typeArguments.push(<NonPrimitiveType | undefined>typeArgument);
+            typeArguments.push(this.resolveTypeArgument(typeArgumentNodes[i], baseType, module));
         }
 
         // missing type arguments (diamond operator new X<>(...), too few or erroneous type arguments): erasure of the type parameter
@@ -114,34 +112,53 @@ export class TypeNodeResolver {
             }
         }
 
-        return TypeFactory.parameterize(baseType, <NonPrimitiveType[]>typeArguments);
+        return TypeFactory.parameterize(baseType, <TypeArgument[]>typeArguments);
     }
 
-    private resolveWildcard(wildcardTypeNode: ASTWildcardTypeNode, module: JavaBaseModule): GenericTypeParameter {
-        let upperBounds: (IJavaClass | IJavaInterface | GenericTypeParameter)[] = [];
-        for (let ubNode of wildcardTypeNode.extends) {
-            let upperBound = this.resolve(ubNode, module);
-            if (!upperBound) continue;  // error message has already been pushed
-            // ? extends X: X may be a class, interface or generic type parameter
-            if (upperBound instanceof IJavaClass || upperBound instanceof IJavaInterface || upperBound instanceof GenericTypeParameter) {
-                upperBounds.push(upperBound);
-            } else {
-                this.ctx.pushError(JCM.onlyClassesOrInterfacesAsUpperBounds(), ubNode.range, module);
+    /**
+     * Type argument of a parameterized type: a reference type or a wildcard.
+     * @returns undefined if it can't be resolved or is a primitive type (an error has been pushed)
+     */
+    private resolveTypeArgument(node: ASTTypeNode, genericType: JavaType, module: JavaBaseModule): TypeArgument | undefined {
+        if (node.kind == TokenType.wildcardType) return this.resolveWildcard(<ASTWildcardTypeNode>node, module);
+
+        let typeArgument = this.resolve(node, module);
+        if (typeArgument?.isPrimitive) {
+            this.ctx.pushError(JCM.noPrimitiveTypeForGenericParameter(genericType.identifier), node.range, module);
+            return undefined;
+        }
+        return <NonPrimitiveType | undefined>typeArgument;
+    }
+
+    /**
+     * ?, ? extends X or ? super X. X may be a class, an interface or a type variable (? super X also an enum).
+     */
+    private resolveWildcard(node: ASTWildcardTypeNode, module: JavaBaseModule): WildcardType {
+        if (node.resolvedWildcard) return node.resolvedWildcard;
+
+        if (node.extends.length + (node.super ? 1 : 0) > 1) {
+            this.ctx.pushError(JCM.wildcardWithSeveralBounds(), node.range, module);
+        }
+
+        let wildcard = TypeFactory.wildcard("unbounded");
+
+        if (node.extends.length > 0) {
+            let bound = this.resolve(node.extends[0], module);
+            if (bound instanceof IJavaClass || bound instanceof IJavaInterface || bound instanceof GenericTypeParameter) {
+                wildcard = TypeFactory.wildcard("extends", bound);
+            } else if (bound) {
+                this.ctx.pushError(JCM.onlyClassesOrInterfacesAsUpperBounds(), node.extends[0].range, module);
+            }
+        } else if (node.super) {
+            let bound = this.resolve(node.super, module);
+            if (bound instanceof NonPrimitiveType) {
+                wildcard = TypeFactory.wildcard("super", bound);
+            } else if (bound) {
+                this.ctx.pushError(JCM.onlyClassesOrInterfacesAsLowerBounds(), node.range, module);
             }
         }
 
-        let type = new GenericTypeParameter("?", module, wildcardTypeNode.range, upperBounds);
-        if (wildcardTypeNode.super) {
-            let lowerBound = this.resolve(wildcardTypeNode.super, module);
-            // ? super X: X may be a class, interface, enum or generic type parameter
-            if (lowerBound instanceof NonPrimitiveType) {
-                type.lowerBound = lowerBound;
-            } else if (lowerBound) {
-                this.ctx.pushError(JCM.onlyClassesOrInterfacesAsLowerBounds(), wildcardTypeNode.range, module);
-            }
-        }
-
-        return type;
+        return node.resolvedWildcard = wildcard;
     }
 
     private findPrimaryTypeByIdentifier(typeNode: ASTBaseTypeNode, module: JavaBaseModule): JavaType | undefined {

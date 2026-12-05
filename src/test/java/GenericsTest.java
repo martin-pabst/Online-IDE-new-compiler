@@ -110,7 +110,7 @@ assertTrue(comparator.compare(3, 5) < 0, "Comparator<? super Integer>.compare(in
 
 /**::
  * Wildcard with upper bound: adding a value is not allowed (like in java)
- * { "expectedCompilationError": {"id": "cantCastType", "line": 7}}
+ * { "expectedCompilationError": {"id": "wildcardParameterOnlyAcceptsNull", "line": 7}}
  */
 ArrayList<Integer> integers = new ArrayList<>();
 Collection<? extends Number> numbers = integers;
@@ -794,3 +794,70 @@ class Pair<T extends Comparable<T>> extends Box<T> { }
 class Size {
    <B extends Box> int of(B box) { return box.get().toString().length(); }
 }
+
+/**::
+ * P15 interface inheriting its single abstract method is a functional interface
+ * { "expectedOutput": "x\n" }
+ */
+
+StringSupplier ss = () -> "x";
+println(ss.get());
+interface Getter<T> { T get(); }
+interface StringSupplier extends Getter<String> {}
+
+/**::
+ * Members of wildcard-parameterized types: reading gives the upper bound, writing needs the lower bound
+ * { "expectedOutput": "1 2.5 [1, 2.5, 7]\n3\nnull\n" }
+ */
+
+List<Number> numbers = new ArrayList<>();
+Integer one = 1;
+Double twoAndAHalf = 2.5;
+numbers.add(one);
+numbers.add(twoAndAHalf);
+List<? super Integer> sink = numbers;
+sink.add(7);
+Object first = sink.get(0);
+List<? extends Number> source = numbers;
+Number second = source.get(1);
+print(first + " " + second + " " + numbers + "\n");
+
+List<?> unknown = numbers;
+println(unknown.size());
+List<?> nulls = new ArrayList<String>();
+nulls.add(null);
+println(nulls.get(0));
+
+/**::
+ * Wildcards: writing into a List<?> is only possible with null
+ * { "expectedCompilationError": {"id": "wildcardParameterOnlyAcceptsNull", "line": 6} }
+ */
+List<?> unknown = new ArrayList<String>();
+unknown.add("x");
+
+/**::
+ * Lambda functions for functional interfaces with wildcard type arguments get the bounds as parameter types
+ * { "expectedOutput": "5\nfirst\n" }
+ */
+Consumer<? extends Number> c1 = n -> println(n.intValue() * 2);
+Consumer<? super Integer> c2 = n -> println(n + 2);
+c2.accept(3);
+Function<? super String, ? extends Object> f = s -> s.substring(0, 5);
+println(f.apply("first second"));
+
+/**::
+ * A type parameter can't have a lower bound (only wildcards can)
+ * { "expectedCompilationError": {"id": "typeParameterWithSuperBound", "line": 5} }
+ */
+class Box<T super Integer> { }
+
+/**::
+ * Enhanced for loop over a class which extends ArrayList<Integer>: elements have type Integer
+ * { "expectedOutput": "6\n" }
+ */
+IntList il = new IntList();
+il.add(1); il.add(2); il.add(3);
+int sum = 0;
+for (int i : il) sum += i;
+println(sum);
+class IntList extends ArrayList<Integer> {}

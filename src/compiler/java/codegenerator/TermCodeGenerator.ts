@@ -32,6 +32,7 @@ import { GenericTypeParameter } from "../types/GenericTypeParameter.ts";
 import { ThisType } from "../types/ThisType.ts";
 import { TypeFactory } from "../types/generics/TypeFactory.ts";
 import { TypeRelations } from "../types/generics/TypeRelations.ts";
+import type { TypeArgument, WildcardType } from "../types/WildcardType.ts";
 import { SettingsStore } from "../../../client/settings/SettingsStore.ts";
 import { param } from "jquery";
 import { JavaPackage } from "../types/JavaPackage.ts";
@@ -188,6 +189,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
      * the context expects, e.g.
      *   PriorityQueue<Integer> pq = new PriorityQueue<>(...)   => PriorityQueue<Integer>
      *   Queue<Integer> q = new PriorityQueue<>(...)            => PriorityQueue<Integer>
+     *   Collection<? super Integer> c = new ArrayList<>()      => ArrayList<Integer>
      * Returns undefined if nothing can be inferred.
      */
     inferTypeArgumentsOfDiamond(typeNode: ASTTypeNode, klassType: JavaType, targetType: JavaType | undefined): IJavaClass | undefined {
@@ -196,43 +198,32 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         if (!(targetType instanceof GenericVariantOfJavaClass || targetType instanceof GenericVariantOfJavaInterface)) return undefined;
 
         let genericClass = klassType.isGenericVariantOf;
-        let targetBase: NonPrimitiveType = targetType.isGenericVariantOf;
-        let isSameType = (t1: NonPrimitiveType, t2: NonPrimitiveType) => t1 == t2 ||
-            t1.pathAndIdentifierAsDotSeparatedString == t2.pathAndIdentifierAsDotSeparatedString;
+        let targetArguments = targetType.typeArguments;
 
-        if (isSameType(genericClass, targetBase)) return <GenericVariantOfJavaClass>targetType;
-
-        // find supertype of generic class which is variant of targetType's base type, expressed in
-        // generic type parameters of generic class: e.g. Collection<E> for class PriorityQueue<E>
-        let supertypes: (GenericVariantOfJavaClass | GenericVariantOfJavaInterface)[] = [];
-        let superclass = genericClass.getExtends();
-        while (superclass) {
-            if (superclass instanceof GenericVariantOfJavaClass) supertypes.push(superclass);
-            superclass = superclass.getExtends();
-        }
-        for (let intf of genericClass.getAllImplementedInterfaces()) {
-            if (intf instanceof GenericVariantOfJavaInterface) supertypes.push(intf);
+        if (genericClass === targetType.isGenericVariantOf && !targetArguments.some(a => a.kind == "wildcard")) {
+            return <GenericVariantOfJavaClass>targetType;
         }
 
-        let supertype = supertypes.find(st => isSameType(st.isGenericVariantOf, targetBase));
+        // supertype of the generic class which is a variant of targetType's declaration, expressed in the type
+        // parameters of the generic class: e.g. Collection<E> for class PriorityQueue<E>
+        let supertype = TypeRelations.asSuper(genericClass, targetType.isGenericVariantOf);
         if (!supertype) return undefined;
+        let supertypeArguments: readonly TypeArgument[] = supertype instanceof GenericVariantOfJavaClass || supertype instanceof GenericVariantOfJavaInterface
+            ? supertype.typeArguments : genericClass.genericTypeParameters;
 
-        let typeArguments: NonPrimitiveType[] = [...klassType.typeArguments];
+        let typeArguments: TypeArgument[] = [...klassType.typeArguments];
         let inferredAnything: boolean = false;
 
-        for (let gp of targetType.isGenericVariantOf.genericTypeParameters ?? []) {
-            let typeOfClassParameter = supertype.getTypeArgument(gp);
-            let targetArgument: NonPrimitiveType | undefined = targetType.getTypeArgument(gp);
-
+        for (let i = 0; i < targetArguments.length; i++) {
+            let typeOfClassParameter = supertypeArguments[i];
             if (!(typeOfClassParameter instanceof GenericTypeParameter) || !genericClass.genericTypeParameters.includes(typeOfClassParameter)) continue;
 
-            // wildcards: Collection<? super Integer> => Integer, Collection<? extends Number> => Number
-            if (targetArgument instanceof GenericTypeParameter && targetArgument.isWildcard) {
-                targetArgument = targetArgument.lowerBound ?? targetArgument.upperBounds[0];
-            }
+            // wildcards: Collection<? super Integer> => Integer, Collection<? extends Number> => Number, Collection<?> => nothing
+            let targetArgument = targetArguments[i];
+            let inferredArgument = targetArgument.kind == "wildcard" ? (<WildcardType>targetArgument).bound : <NonPrimitiveType>targetArgument;
 
-            if (targetArgument && typeOfClassParameter.canBeReplacedByConcreteType(targetArgument)) {
-                typeArguments[genericClass.genericTypeParameters.indexOf(typeOfClassParameter)] = targetArgument;
+            if (inferredArgument && typeOfClassParameter.canBeReplacedByConcreteType(inferredArgument)) {
+                typeArguments[genericClass.genericTypeParameters.indexOf(typeOfClassParameter)] = inferredArgument;
                 inferredAnything = true;
             }
         }
@@ -1514,8 +1505,13 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
             let invisibleMethod = this.searchMethod(node.identifier, objectSnippet.type, parameterTypes, false, objectSnippet.type instanceof StaticNonPrimitiveType, false, node.identifierRange).best;
 
+            // e.g. add(E e) of Collection<? extends Number>: parameter accepts only null (see Substitution)
+            let methodWithParameterForNullOnly = methods.possible.find(m => m.parameters.some(p => p.type === TypeFactory.nullType));
+
             if (invisibleMethod) {
                 this.pushError(JCM.methodHasWrongVisibility(node.identifier, TokenTypeReadable[invisibleMethod.visibility]), "error", node);
+            } else if (methodWithParameterForNullOnly) {
+                this.pushError(JCM.wildcardParameterOnlyAcceptsNull(objectSnippet.type.toString(), node.identifier), "error", node.range);
             } else {
                 this.pushError(JCM.cantFindMethod(), "error", node.range);
             }

@@ -28,6 +28,7 @@ import { FlowState } from "./FlowAnalyzer.ts";
 import { JavaLocalVariable } from "./JavaLocalVariable";
 import { TermCodeGenerator } from "./TermCodeGenerator";
 import { TypeRelations } from "../types/generics/TypeRelations.ts";
+import { MemberTypes } from "../types/generics/MemberTypes.ts";
 
 export type CodeGenerationMode = "normal" | "repl" | "replStandalone";
 
@@ -336,18 +337,8 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
             */
             code.push(...statement(collectionExpression, value => `${Helpers.elementRelativeToStackbase(stackIndexForCollection)} = ${Helpers.checkNPE(value, collectionRange)}.getElements();\n`, collectionRange));
 
-            collectionElementType = this.objectType;
-            if (collectionType instanceof GenericVariantOfJavaClass) {
-                let firstGenericParametersType = collectionType.getFirstTypeParametersType();
-                if (!firstGenericParametersType) {
-                    this.pushError(JCM.cantComputeArrayElementType(collectionType.toString()), "error", node.collection.range);
-                } else {
-                    collectionElementType = firstGenericParametersType;
-                }
-            } else if (collectionType.identifier == "Group") {
-                collectionElementType = this.libraryTypestore.getType("Shape")!;
-            }
-            collectionElementType = this.replaceWildcardByUpperBound(collectionElementType);
+            collectionElementType = MemberTypes.elementTypeOfIterable(collectionType, this.iterableType)
+                ?? (collectionType.identifier == "Group" ? this.libraryTypestore.getType("Shape")! : this.objectType);
             let loopVariableNeedsConversion = false;
             if (node.elementType.kind != TokenType.varType) {
                 if (!this.typesAreIdentical(elementType!, collectionElementType)) {
@@ -386,18 +377,8 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
             code.push(...statement(collectionExpression, value => `${Helpers.checkNPE(value, collectionRange)}._mj$iterator$Iterator$(${StepParams.thread}, undefined);\n`), STEP,
                 `${iterator} = ${Helpers.threadStack}.pop();\n`, ...at(collectionRange));
 
-            collectionElementType = this.objectType;
-            let nptCollectionType = collectionType as (IJavaClass | IJavaInterface);
-
-            let iterableInterface = nptCollectionType.findImplementedInterface("Iterable");
-            if (!iterableInterface) {
-                this.pushError(JCM.cantComputeCollectionElementType(collectionType.toString()), "error", node.collection.range);
-            } else {
-                if (iterableInterface instanceof GenericVariantOfJavaInterface) {
-                    collectionElementType = iterableInterface.typeArguments[0];
-                }
-            }
-            collectionElementType = this.replaceWildcardByUpperBound(collectionElementType);
+            // raw Iterable: elements of type Object
+            collectionElementType = MemberTypes.elementTypeOfIterable(<NonPrimitiveType>collectionType, this.iterableType) ?? this.objectType;
 
             let loopVariableNeedsConversion = false;
             if (node.elementType.kind != TokenType.varType) {
@@ -441,17 +422,6 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
         this.popSymbolTable();
         return code;
 
-    }
-
-    /**
-     * Elements of a collection with wildcard element type have the wildcard's upper bound as type,
-     * e.g. List<? extends Number> -> Number, List<? extends T> -> T; List<?> and List<? super X> -> Object
-     */
-    replaceWildcardByUpperBound(type: JavaType): JavaType {
-        if (type instanceof GenericTypeParameter && type.isWildcard) {
-            return type.upperBounds.find(ub => ub.identifier != "Object") ?? this.objectType;
-        }
-        return type;
     }
 
     typesAreIdentical(type1: JavaType, type2: JavaType) {

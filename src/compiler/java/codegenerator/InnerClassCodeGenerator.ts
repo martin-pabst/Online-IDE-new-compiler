@@ -28,6 +28,7 @@ import { ExceptionTree } from "./ExceptionTree.ts";
 import { FlowAnalyzer } from "./FlowAnalyzer.ts";
 import { StatementCodeGenerator } from "./StatementCodeGenerator";
 import { InheritanceChecker } from "../TypeResolver/InheritanceChecker.ts";
+import { MemberTypes } from "../types/generics/MemberTypes.ts";
 
 export class InnerClassCodeGenerator extends StatementCodeGenerator {
 
@@ -107,21 +108,6 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
         return snippet;
     }
 
-    /**
-     * Parameter types of a lambda function which implements method methodToImplement of a functional interface,
-     * e.g. String for parameter t of Consumer<? super String>.accept(T t)
-     */
-    getParameterTypesOfLambdaFunction(methodToImplement: JavaMethod): JavaType[] {
-        return methodToImplement.parameters.map(p => {
-            if (p.type instanceof GenericTypeParameter) {
-                if (p.type.lowerBound) return p.type.lowerBound;
-                return p.type;
-            } else {
-                return p.type;
-            }
-        })
-    }
-
     methodReferenceCounter: number = 0;
     /**
      * A method reference is compiled like a lambda function with the parameters p0, p1, ... of the functional
@@ -134,13 +120,13 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
      * it is stored in an invisible local variable which the lambda function captures.
      */
     compileMethodReference(node: ASTMethodReferenceNode, expectedType: JavaType | undefined): Expr | undefined {
-        if (!expectedType || !this.isFunctionalInterface(expectedType)) {
+        let functionType = MemberTypes.functionType(expectedType);
+        if (!functionType) {
             this.pushError(JCM.methodReferenceHereNotPossible(), "error", node.range);
             return undefined;
         }
 
-        let methodToImplement = (<IJavaInterface>expectedType).getOwnMethods().find(m => !m.isDefault)!;
-        let parameterTypes = this.getParameterTypesOfLambdaFunction(methodToImplement);
+        let parameterTypes = functionType.method.parameters.map(p => p.type);
         // errors inside the lambda function are reported at the method identifier
         let range = node.identifierRange;
 
@@ -255,22 +241,25 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
 
         if (!node || !expectedType) return undefined;
 
-        if (!this.isFunctionalInterface(expectedType)) {
+        // JLS §9.9: the function type of e.g. Function<? super T, ? extends R> is the one of Function<T, R>, so
+        // x -> x * 2 for a parameter of this type in <R> Stream<R> map(...) returns an Integer and R is inferred as Integer.
+        let functionType = MemberTypes.functionType(expectedType);
+        if (!functionType) {
             this.pushError(JCM.lambdaFunctionHereNotPossible(), "error", node.range);
             return undefined;
         }
 
         if (!node.statement) return undefined;
 
-        let functionalInterface = <IJavaInterface>expectedType;
-        let methodToImplement = functionalInterface.getOwnMethods().find(m => !m.isDefault)!;
+        let functionalInterface = functionType.interfaceType;
+        let methodToImplement = functionType.method;
 
         if (node.parameters.length != methodToImplement.parameters.length) {
             this.pushError(JCM.lambdaFunctionWrongParameterCount(node.parameters.length, methodToImplement.parameters.length, functionalInterface.identifier), "error", node.range);
             return;
         }
 
-        let methodToImplementParameterTypes: JavaType[] = this.getParameterTypesOfLambdaFunction(methodToImplement);
+        let methodToImplementParameterTypes: JavaType[] = methodToImplement.parameters.map(p => p.type);
 
         for (let i = 0; i < node.parameters.length; i++) {
             let lambdaParameter = node.parameters[i];
@@ -294,13 +283,6 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
             if (!node.builtFromMethodReference) this.registerUsagePosition(method.parameters[i], node.parameters[i].identifierRange);
         }
         method.takeInternalJavaNameWithGenericParamterIdentifiersFrom(methodToImplement);
-
-        // JLS §9.9: the function type of e.g. Function<? super T, ? extends R> is the one of Function<T, R>, so
-        // x -> x * 2 for a parameter of this type in <R> Stream<R> map(...) returns an Integer and R is inferred as Integer.
-        let returnType = method.returnParameterType;
-        if (returnType instanceof GenericTypeParameter && returnType.isWildcard) {
-            method.returnParameterType = returnType.lowerBound ?? returnType.upperBounds[0] ?? this.objectType;
-        }
 
         method.identifierRange = node.statement?.range || node.range;
 
@@ -430,13 +412,6 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
         TokenType.multiplicationAssignment, TokenType.divisionAssignment, TokenType.moduloAssignment,
         TokenType.ANDAssigment, TokenType.XORAssigment, TokenType.ORAssigment,
         TokenType.shiftLeftAssigment, TokenType.shiftRightAssigment, TokenType.shiftRightUnsignedAssigment];
-
-    isFunctionalInterface(type: JavaType | undefined) {
-        if (!type) return false;
-        if (!(type instanceof IJavaInterface)) return false;
-        if (type.getOwnMethods().filter(m => !m.isDefault).length != 1) return false;
-        return true;
-    }
 
     protected compileInstanceFieldsAndInitializer(cdef: ASTClassDefinitionNode | ASTEnumDefinitionNode, classContext: JavaClass | JavaEnum) {
         let fieldCode: Code = [];

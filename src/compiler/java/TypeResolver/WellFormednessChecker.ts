@@ -33,7 +33,8 @@ export class WellFormednessChecker {
         for (let i = 0; i < typeNode.actualTypeArguments.length && i < typeParameters.length; i++) {
             let gp = typeParameters[i];
             let gpType = parameterizedType.typeArguments[i];
-            if (gpType && !gpType.isPrimitive && !gp.canBeReplacedByConcreteType(gpType)) {
+            if (!gpType || gpType.kind == "wildcard") continue;
+            if (!gpType.isPrimitive && !gp.canBeReplacedByConcreteType(gpType)) {
                 this.ctx.pushError(JCM.cantReplaceGenericParamterBy(gp.getDeclaration(), gpType.toString()), typeNode.range, module);
             }
         }

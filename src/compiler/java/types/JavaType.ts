@@ -13,7 +13,7 @@ export type TypeKind =
     | "null" | "static" | "this" | "package"
     | "class" | "interface" | "enum"
     | "parameterizedClass" | "parameterizedInterface"
-    | "typeVariable"            // type parameter, and until now also wildcard (see GenericTypeParameter.isWildcard)
+    | "typeVariable"            // type parameter, e.g. T in class Box<T>. Wildcards are no types, see WildcardType.
     | "array";
 
 export abstract class JavaType extends BaseType {

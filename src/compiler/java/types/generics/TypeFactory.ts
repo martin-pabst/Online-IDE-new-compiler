@@ -4,6 +4,7 @@ import type { IJavaClass, JavaClass } from "../JavaClass";
 import type { IJavaInterface, JavaInterface } from "../JavaInterface";
 import type { JavaType } from "../JavaType";
 import type { NonPrimitiveType } from "../NonPrimitiveType";
+import { type TypeArgument, type WildcardBoundKind, WildcardType } from "../WildcardType";
 
 /**
  * Constructors of the type classes. They register themselves when their modules are loaded (see the end of
@@ -11,8 +12,8 @@ import type { NonPrimitiveType } from "../NonPrimitiveType";
  * import types, and every type class may use them without import cycles.
  */
 type TypeConstructors = {
-    parameterizedClass: (decl: JavaClass, args: readonly NonPrimitiveType[]) => IJavaClass,
-    parameterizedInterface: (decl: JavaInterface, args: readonly NonPrimitiveType[]) => IJavaInterface,
+    parameterizedClass: (decl: JavaClass, args: readonly TypeArgument[]) => IJavaClass,
+    parameterizedInterface: (decl: JavaInterface, args: readonly TypeArgument[]) => IJavaInterface,
     array: (element: JavaType, dimension: number) => JavaArrayType
 }
 
@@ -26,6 +27,12 @@ export class TypeFactory {
     static readonly constructors: Partial<TypeConstructors> = {};
 
     /**
+     * Type of parameters which only accept null, e.g. of add(E e) for List<? extends Number> (see Substitution).
+     * Registered by NullType.
+     */
+    static nullType: JavaType;
+
+    /**
      * declaration -> (type ids of the type arguments -> parameterized type)
      */
     private static instantiations: WeakMap<JavaClass | JavaInterface, Map<string, IJavaClass | IJavaInterface>> = new WeakMap();
@@ -36,6 +43,12 @@ export class TypeFactory {
     private static arrayTypes: WeakMap<JavaType, Map<number, JavaArrayType>> = new WeakMap();
 
     /**
+     * bound -> (kind of bound -> wildcard)
+     */
+    private static wildcards: WeakMap<NonPrimitiveType, Map<WildcardBoundKind, WildcardType>> = new WeakMap();
+    private static readonly unboundedWildcard = new WildcardType("unbounded");
+
+    /**
      * Library declarations and the types of unchanged modules survive compilations. Their caches would keep
      * parameterized types with outdated type arguments (e.g. List<MyClass> with MyClass of an earlier compilation).
      * So the JavaCompiler clears the caches before each compilation.
@@ -43,15 +56,16 @@ export class TypeFactory {
     static clearCaches() {
         TypeFactory.instantiations = new WeakMap();
         TypeFactory.arrayTypes = new WeakMap();
+        TypeFactory.wildcards = new WeakMap();
     }
 
     /**
      * decl with the given type arguments, e.g. List<String>. Declarations without type parameters are returned unchanged.
      */
-    static parameterize(decl: JavaClass, args: readonly NonPrimitiveType[]): IJavaClass;
-    static parameterize(decl: JavaInterface, args: readonly NonPrimitiveType[]): IJavaInterface;
-    static parameterize(decl: JavaClass | JavaInterface, args: readonly NonPrimitiveType[]): IJavaClass | IJavaInterface;
-    static parameterize(decl: JavaClass | JavaInterface, args: readonly NonPrimitiveType[]): IJavaClass | IJavaInterface {
+    static parameterize(decl: JavaClass, args: readonly TypeArgument[]): IJavaClass;
+    static parameterize(decl: JavaInterface, args: readonly TypeArgument[]): IJavaInterface;
+    static parameterize(decl: JavaClass | JavaInterface, args: readonly TypeArgument[]): IJavaClass | IJavaInterface;
+    static parameterize(decl: JavaClass | JavaInterface, args: readonly TypeArgument[]): IJavaClass | IJavaInterface {
         if (decl.genericTypeParameters.length == 0) return decl;
 
         let cache = TypeFactory.instantiations.get(decl);
@@ -80,15 +94,45 @@ export class TypeFactory {
     }
 
     /**
-     * Erasure of a type variable: its first bound (for <U extends T>: the erasure of T), otherwise Object
+     * Erasure of a type variable: its first bound (for <U extends T>: the erasure of T). Type variables get Object as
+     * bound if they have no bound of class type, so objectType is only needed while bounds are resolved.
      */
     static erasure(tv: GenericTypeParameter, objectType: NonPrimitiveType): NonPrimitiveType {
-        let bound: NonPrimitiveType | undefined = tv.upperBounds[0];
+        let bound: NonPrimitiveType | undefined = tv.bounds[0];
         for (let depth = 0; bound?.kind == "typeVariable" && depth < 10; depth++) {
-            bound = (<GenericTypeParameter>bound).upperBounds[0];
+            bound = (<GenericTypeParameter>bound).bounds[0];
         }
         if (!bound || bound.kind == "typeVariable") return objectType;
         return bound;
+    }
+
+    /**
+     * ?, ? extends bound or ? super bound
+     */
+    static wildcard(kind: WildcardBoundKind, bound?: NonPrimitiveType): WildcardType {
+        if (kind == "unbounded" || !bound) return TypeFactory.unboundedWildcard;
+
+        let cache = TypeFactory.wildcards.get(bound);
+        if (!cache) {
+            cache = new Map();
+            TypeFactory.wildcards.set(bound, cache);
+        }
+
+        let wildcard = cache.get(kind);
+        if (!wildcard) {
+            wildcard = new WildcardType(kind, bound);
+            cache.set(kind, wildcard);
+        }
+        return wildcard;
+    }
+
+    /**
+     * outerKind applied to a wildcard: ? extends (? extends X) = ? extends X, ? super (? super X) = ? super X,
+     * everything else is ?. Needed when a type variable in the bound of a wildcard is replaced by a wildcard.
+     */
+    static flattenWildcard(outerKind: WildcardBoundKind, inner: WildcardType): WildcardType {
+        if (outerKind == inner.boundKind) return inner;
+        return TypeFactory.unboundedWildcard;
     }
 
     /**

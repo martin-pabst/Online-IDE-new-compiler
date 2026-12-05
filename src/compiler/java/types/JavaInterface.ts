@@ -15,6 +15,8 @@ import { Klass } from "../../common/interpreter/StepFunction.ts";
 import { Substitution } from "./generics/Substitution.ts";
 import { MemberTypes } from "./generics/MemberTypes.ts";
 import { TypeFactory } from "./generics/TypeFactory.ts";
+import { TypeRelations } from "./generics/TypeRelations.ts";
+import type { TypeArgument, WildcardType } from "./WildcardType.ts";
 
 export abstract class IJavaInterface extends NonPrimitiveType {
 
@@ -42,7 +44,9 @@ export abstract class IJavaInterface extends NonPrimitiveType {
 
     abstract getExtends(): IJavaInterface[];
 
-    abstract isFunctionalInterface(): boolean;
+    isFunctionalInterface(): boolean {
+        return MemberTypes.isFunctionalInterface(this);
+    }
 
     getPossibleMethods(identifier: string, isConstructor: boolean, hasToBeStatic: boolean): JavaMethod[] {
         if(isConstructor) return [];
@@ -127,10 +131,6 @@ export class JavaInterface extends IJavaInterface {
         this.genericTypeParameters = [];
     }
 
-    isFunctionalInterface(): boolean {
-        return this.methods.length == 1;
-    }
-
     getFields(): JavaField[] {
         return this.fields;
     }
@@ -211,7 +211,7 @@ export class JavaInterface extends IJavaInterface {
 
     canImplicitlyCastTo(otherType: JavaType): boolean {
         if (otherType instanceof GenericTypeParameter) {
-            for (let ext of otherType.upperBounds) {
+            for (let ext of otherType.bounds) {
                 if (!this.canImplicitlyCastTo(ext)) return false;
             }
 
@@ -304,7 +304,7 @@ export class GenericVariantOfJavaInterface extends IJavaInterface {
      * Only TypeFactory.parameterize calls this constructor.
      * @param typeArguments in the order of the type parameters of isGenericVariantOf
      */
-    constructor(public isGenericVariantOf: JavaInterface, readonly typeArguments: readonly NonPrimitiveType[]) {
+    constructor(public isGenericVariantOf: JavaInterface, readonly typeArguments: readonly TypeArgument[]) {
         super(isGenericVariantOf.identifier, isGenericVariantOf.identifierRange, isGenericVariantOf.pathAndIdentifierAsDotSeparatedString, isGenericVariantOf.module);
     }
 
@@ -318,20 +318,12 @@ export class GenericVariantOfJavaInterface extends IJavaInterface {
     /**
      * Type argument of this type for type parameter tv of isGenericVariantOf
      */
-    getTypeArgument(tv: GenericTypeParameter): NonPrimitiveType | undefined {
+    getTypeArgument(tv: GenericTypeParameter): TypeArgument | undefined {
         return this.substitution.get(tv);
     }
 
     get runtimeClass(): Klass | undefined {
         return this.isGenericVariantOf?.runtimeClass;
-    }
-
-    getFirstTypeParametersType(): JavaType | undefined {
-        return this.typeArguments[0];
-    }
-
-    isFunctionalInterface(): boolean {
-        return this.isGenericVariantOf.isFunctionalInterface();
     }
 
     toString(): string {
@@ -395,7 +387,7 @@ export class GenericVariantOfJavaInterface extends IJavaInterface {
     canImplicitlyCastTo(otherType: JavaType): boolean {
 
         if (otherType instanceof GenericTypeParameter) {
-            for (let ext of otherType.upperBounds) {
+            for (let ext of otherType.bounds) {
                 if (!this.canImplicitlyCastTo(ext)) return false;
             }
 
@@ -433,20 +425,26 @@ export class GenericVariantOfJavaInterface extends IJavaInterface {
 
             if (!myType || !othersType) return false;
 
-            if (othersType instanceof GenericTypeParameter && othersType.isWildcard) {
+            if (othersType.kind == "wildcard") {
                 // List<Integer> -> List<? extends Number>, List<Object> -> List<? super Integer>
-                if (!othersType.containsTypeArgument(myType)) return false;
+                if (!TypeRelations.contains(<WildcardType>othersType, myType, isSubtypeOfTypeArgument)) return false;
                 continue;
             }
 
             if (othersType instanceof GenericTypeParameter && othersType.catches) {
                 // type parameter of generic method which is being inferred,
                 // e.g. static <T> void sort(List<T> list) called with List<String>: T = String
-                if (!myType.canImplicitlyCastTo(othersType)) return false;
+                let upper = TypeRelations.upperOf(myType);
+                if (!upper || !upper.canImplicitlyCastTo(othersType)) return false;
                 continue;
             }
 
-            if (!(myType.canImplicitlyCastTo(othersType) && othersType.canImplicitlyCastTo(myType))) {
+            // List<? extends Number> isn't a List<Number>
+            if (myType.kind == "wildcard") return false;
+
+            let myNonWildcardType = <NonPrimitiveType>myType;
+            let othersNonWildcardType = <NonPrimitiveType>othersType;
+            if (!(isSubtypeOfTypeArgument(myNonWildcardType, othersNonWildcardType) && isSubtypeOfTypeArgument(othersNonWildcardType, myNonWildcardType))) {
                 return false;
             }
 
@@ -472,6 +470,13 @@ export class GenericVariantOfJavaInterface extends IJavaInterface {
     public registerExtendsImplementsOnAncestors(type?: NonPrimitiveType) {
         this.isGenericVariantOf.registerExtendsImplementsOnAncestors(type);
     }
+}
+
+/**
+ * Subtype relation of type arguments until TypeRelations.isSubtype takes over (step 5 of the generics rewrite)
+ */
+function isSubtypeOfTypeArgument(a: NonPrimitiveType, b: NonPrimitiveType): boolean {
+    return TypeRelations.isSameType(a, b) || ((<any>a).canImplicitlyCastTo?.(b) ?? false);
 }
 
 TypeFactory.constructors.parameterizedInterface = (decl, args) => new GenericVariantOfJavaInterface(decl, args);

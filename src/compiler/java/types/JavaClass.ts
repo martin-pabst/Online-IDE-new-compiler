@@ -20,6 +20,7 @@ import { Substitution } from "./generics/Substitution.ts";
 import { MemberTypes } from "./generics/MemberTypes.ts";
 import { TypeFactory } from "./generics/TypeFactory.ts";
 import { TypeRelations } from "./generics/TypeRelations.ts";
+import type { TypeArgument, WildcardType } from "./WildcardType.ts";
 
 export abstract class IJavaClass extends JavaTypeWithInstanceInitializer {
 
@@ -459,7 +460,7 @@ export class GenericVariantOfJavaClass extends IJavaClass {
      * Only TypeFactory.parameterize calls this constructor.
      * @param typeArguments in the order of the type parameters of isGenericVariantOf
      */
-    constructor(public isGenericVariantOf: JavaClass, readonly typeArguments: readonly NonPrimitiveType[]) {
+    constructor(public isGenericVariantOf: JavaClass, readonly typeArguments: readonly TypeArgument[]) {
         super(isGenericVariantOf.identifier, isGenericVariantOf.identifierRange, isGenericVariantOf.pathAndIdentifierAsDotSeparatedString, isGenericVariantOf.module);
         this.isFinal = this.isGenericVariantOf.isFinal;
         this.documentation = this.isGenericVariantOf.documentation;
@@ -475,7 +476,7 @@ export class GenericVariantOfJavaClass extends IJavaClass {
     /**
      * Type argument of this type for type parameter tv of isGenericVariantOf
      */
-    getTypeArgument(tv: GenericTypeParameter): NonPrimitiveType | undefined {
+    getTypeArgument(tv: GenericTypeParameter): TypeArgument | undefined {
         return this.substitution.get(tv);
     }
 
@@ -510,10 +511,6 @@ export class GenericVariantOfJavaClass extends IJavaClass {
 
     public registerExtendsImplementsOnAncestors(type?: NonPrimitiveType) {
         this.isGenericVariantOf.registerExtendsImplementsOnAncestors(type);
-    }
-
-    getFirstTypeParametersType(): JavaType | undefined {
-        return this.typeArguments[0];
     }
 
     isAbstract(): boolean {
@@ -562,7 +559,7 @@ export class GenericVariantOfJavaClass extends IJavaClass {
     canImplicitlyCastTo(otherType: JavaType): boolean {
 
         if (otherType instanceof GenericTypeParameter) {
-            for (let ext of otherType.upperBounds) {
+            for (let ext of otherType.bounds) {
                 if (!this.canImplicitlyCastTo(ext)) return false;
             }
 
@@ -601,16 +598,13 @@ export class GenericVariantOfJavaClass extends IJavaClass {
                 let myType = iibm.getTypeArgument(genericParameter);
                 let othersType = ot1.getTypeArgument(genericParameter);
 
-                if (TypeRelations.isSameType(myType, othersType)) continue;
+                if (TypeRelations.isSameTypeArgument(myType, othersType)) continue;
 
-                if (othersType instanceof GenericTypeParameter) {
-                    if (othersType.isWildcard) {
-                        for (let ext of othersType.upperBounds) {
-                            if (myType?.canImplicitlyCastTo(ext)) return true;
-                        }
-                    } else if (othersType.catches) {
-                        othersType.catches.push(myType);
-                    }
+                if (othersType?.kind == "wildcard") {
+                    if (!TypeRelations.contains(<WildcardType>othersType, myType, isSubtypeOfTypeArgument)) return false;
+                } else if (othersType instanceof GenericTypeParameter && othersType.catches) {
+                    let upper = TypeRelations.upperOf(myType);
+                    if (upper) othersType.catches.push(upper);
                 }
 
             }
@@ -637,16 +631,13 @@ export class GenericVariantOfJavaClass extends IJavaClass {
                 let myType = smgvo.getTypeArgument(genericParameter);
                 let othersType = ot1.getTypeArgument(genericParameter);
 
-                if (TypeRelations.isSameType(myType, othersType)) continue;
+                if (TypeRelations.isSameTypeArgument(myType, othersType)) continue;
 
-                if (othersType instanceof GenericTypeParameter && othersType.isWildcard) {
-                    for (let ext of othersType.upperBounds) {
-                        if (myType?.canImplicitlyCastTo(ext)) return true;
-                    }
-                }
-
-                if (othersType instanceof GenericTypeParameter && othersType.catches) {
-                    othersType.catches.push(myType);
+                if (othersType?.kind == "wildcard") {
+                    if (!TypeRelations.contains(<WildcardType>othersType, myType, isSubtypeOfTypeArgument)) return false;
+                } else if (othersType instanceof GenericTypeParameter && othersType.catches) {
+                    let upper = TypeRelations.upperOf(myType);
+                    if (upper) othersType.catches.push(upper);
                 }
             }
 
@@ -696,6 +687,13 @@ export class GenericVariantOfJavaClass extends IJavaClass {
     }
 
 
+}
+
+/**
+ * Subtype relation of type arguments until TypeRelations.isSubtype takes over (step 5 of the generics rewrite)
+ */
+function isSubtypeOfTypeArgument(a: NonPrimitiveType, b: NonPrimitiveType): boolean {
+    return TypeRelations.isSameType(a, b) || ((<any>a).canImplicitlyCastTo?.(b) ?? false);
 }
 
 TypeFactory.constructors.parameterizedClass = (decl, args) => new GenericVariantOfJavaClass(decl, args);
