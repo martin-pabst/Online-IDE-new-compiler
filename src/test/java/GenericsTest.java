@@ -506,3 +506,247 @@ class CovariantBox<T> implements CovariantBoxInterface<T> {
    public CovariantBox<T> self() { return this; }
    public String name() { return "mybox"; }
 }
+
+/**::
+ * P6 T inferred from two different argument types, first one returned
+ * { "expectedOutput": "a\n" }
+ */
+
+Object o = Util.pick("a", 1);
+println(o);
+class Util { static <T> T pick(T a, T b) { return a; } }
+
+/**::
+ * P7 F-bounded generic method
+ * { "expectedOutput": "b\n" }
+ */
+
+List<String> list = new ArrayList<>(); list.add("b"); list.add("a");
+String m = Util.max(list);
+println(m);
+class Util { static <T extends Comparable<T>> T max(List<T> list) { T best = list.get(0); for (T t : list) if (t.compareTo(best) > 0) best = t; return best; } }
+
+/**::
+ * P8 nested generic types
+ * { "expectedOutput": "3\n" }
+ */
+
+Map<String, List<Integer>> m = new HashMap<>();
+m.put("a", new ArrayList<>());
+m.get("a").add(3);
+int x = m.get("a").get(0);
+println(x);
+
+/**::
+ * P9 class extending generic class with concrete type argument
+ * { "expectedOutput": "6\n" }
+ */
+
+IntList il = new IntList();
+il.add(5);
+int v = il.get(0);
+List<Integer> li = il;
+println(v + li.size());
+class IntList extends ArrayList<Integer> {}
+
+/**::
+ * P10 wrong return type of inferred generic method
+ * { "expectedCompilationErrors": [{"id": "cantAssignValueToLocalVariable", "line": 6}] }
+ */
+
+String s = Util.id(5);
+class Util { static <T> T id(T t) { return t; } }
+
+/**::
+ * P11 generic method of generic class: method type parameter and class type parameter
+ * { "expectedOutput": "4\n" }
+ */
+
+Pair<String> p = new Pair<>("xyz");
+Integer n = p.combine(1, (s, i) -> s.length() + i);
+println(n);
+interface Combiner<X, Y> { Y combine(X x, Y y); }
+class Pair<A> { A a; Pair(A a){this.a=a;} <B> B combine(B b, Combiner<A, B> f) { return f.combine(a, b); } }
+
+/**::
+ * P12 raw types
+ * { "expectedOutput": "1\n" }
+ */
+
+List raw = new ArrayList<String>();
+raw.add(5);
+println(raw.size());
+
+/**::
+ * P13 generic method: same generic method used twice in one statement
+ * { "expectedOutput": "ab\n" }
+ */
+
+String r = Util.id("a") + Util.id("b");
+println(r);
+class Util { static <T> T id(T t) { return t; } }
+
+/**::
+ * P14 wildcard ? extends: reading gives upper bound
+ * { "expectedOutput": "3.5\n" }
+ */
+
+List<Double> ld = new ArrayList<>(); ld.add(3.5);
+List<? extends Number> ln = ld;
+Number nn = ln.get(0);
+println(nn);
+
+/**::
+ * Library generic methods: Collections.sort with lambda, Arrays.asList, Optional.map chains, stream chains
+ * { "expectedOutput": "c bb aaa\n6\nLENGTH 3\n20 40 " }
+ */
+
+List<String> words = new ArrayList<>();
+words.add("aaa"); words.add("c"); words.add("bb");
+Collections.sort(words, (a, b) -> a.length() - b.length());
+println(words.get(0) + " " + words.get(1) + " " + words.get(2));
+
+List<Integer> ints = Arrays.asList(1, 2, 3);
+int sum = 0;
+for (int i : ints) sum += i;
+println(sum);
+
+Optional<String> opt = Optional.of("abc").map(s -> s.length()).map(len -> "LENGTH " + len);
+println(opt.orElse("none"));
+
+List<Integer> numbers = new ArrayList<>();
+numbers.add(1); numbers.add(2); numbers.add(3); numbers.add(4);
+numbers.stream().map(x -> x * 10).filter(x -> x % 20 == 0).forEach(x -> print(x + " "));
+
+/**::
+ * User generic interface with default method, implemented by a generic class and by a lambda
+ * { "expectedOutput": "[x]\n<y>\n[3]\n" }
+ */
+
+Formatter<String> f1 = new Brackets<>();
+println(f1.formatTwice("x"));
+Formatter<String> f2 = s -> "<" + s + ">";
+println(f2.format("y"));
+Formatter<Integer> f3 = new Brackets<>();
+println(f3.formatTwice(3));
+
+interface Formatter<T> {
+   String format(T t);
+   default String formatTwice(T t) { return format(t); }
+}
+
+class Brackets<T> implements Formatter<T> {
+   public String format(T t) { return "[" + t + "]"; }
+}
+
+/**::
+ * Non-static inner class of a generic class uses the type parameter of the outer class
+ * { "expectedOutput": "a\nb\n" }
+ */
+
+MyList<String> l = new MyList<>();
+l.add("a");
+l.add("b");
+String s0 = l.get(0);
+println(s0);
+println(l.get(1));
+
+class MyList<T> {
+   Node first;
+   Node last;
+
+   void add(T value) {
+      Node node = new Node(value);
+      if (first == null) { first = node; last = node; }
+      else { last.next = node; last = node; }
+   }
+
+   T get(int index) {
+      Node n = first;
+      for (int i = 0; i < index; i++) n = n.next;
+      return n.value;
+   }
+
+   class Node {
+      T value;
+      Node next;
+      Node(T value) { this.value = value; }
+   }
+}
+
+/**::
+ * Class extends generic class with type argument which contains its own type parameter (A<T> extends B<List<T>>)
+ * { "expectedOutput": "2\nx\n" }
+ */
+
+ListBox<String> lb = new ListBox<>();
+List<String> content = new ArrayList<>();
+content.add("x");
+content.add("y");
+lb.set(content);
+println(lb.get().size());
+println(lb.first());
+
+class Box<T> {
+   T value;
+   void set(T t) { value = t; }
+   T get() { return value; }
+}
+
+class ListBox<T> extends Box<List<T>> {
+   T first() { return get().get(0); }
+}
+
+/**::
+ * Enhanced for loop over List<? extends MyShape> and over user class implementing Iterable<String>
+ * { "expectedOutput": "3\n12\nab\n" }
+ */
+
+List<Square> squares = new ArrayList<>();
+squares.add(new Square(1));
+squares.add(new Square(2));
+squares.add(new Square(3));
+println(Area.sumOfSides(squares) / 2);
+println(Area.sumOfSides(squares) * 2);
+
+Words w = new Words();
+String all = "";
+for (String s : w) all += s;
+println(all);
+
+interface MyShape { double side(); }
+
+class Square implements MyShape {
+   double s;
+   Square(double s) { this.s = s; }
+   public double side() { return s; }
+}
+
+class Area {
+   static double sumOfSides(List<? extends MyShape> shapes) {
+      double sum = 0;
+      for (MyShape s : shapes) sum += s.side();
+      return sum;
+   }
+}
+
+class Words implements Iterable<String> {
+   public Iterator<String> iterator() {
+      List<String> l = new ArrayList<>();
+      l.add("a");
+      l.add("b");
+      return l.iterator();
+   }
+}
+
+/**::
+ * Library methods returning This (fluent API) called on a subclass give the subclass type
+ * { "expectedWarnings": [] }
+ */
+
+class MyRectangle extends Rectangle {
+   void configure() {
+      MyRectangle r = this.setFillColor(Color.red).setBorderColor(Color.blue);
+      MyRectangle r2 = setFillColor(Color.green);
+   }
+}
