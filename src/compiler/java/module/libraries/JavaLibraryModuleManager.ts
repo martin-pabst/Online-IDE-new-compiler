@@ -7,6 +7,7 @@ import type { JavaCompiledModule } from "../JavaCompiledModule.ts";
 import { JavaTypeStore } from "../JavaTypeStore";
 import { JavaLibraryModule } from "./JavaLibraryModule";
 import { LibraryDeclarationParser } from "./LibraryDeclarationParser";
+import { InheritanceChecker } from "../../TypeResolver/InheritanceChecker.ts";
 import type * as monaco from 'monaco-editor'
 
 
@@ -84,8 +85,9 @@ export class JavaLibraryModuleManager {
             }
         }
 
+        let inheritanceChecker = new InheritanceChecker();
         for(let javaClass of this.typestore.getClasses()){
-            javaClass.checkIfInterfacesAreImplementedAndSupplementDefaultMethods();
+            inheritanceChecker.checkIfInterfacesAreImplementedAndSupplementDefaultMethods(javaClass);
         }
     }
 

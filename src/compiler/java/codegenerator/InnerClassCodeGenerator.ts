@@ -27,6 +27,7 @@ import { StaticNonPrimitiveType } from "../types/StaticNonPrimitiveType.ts";
 import { ExceptionTree } from "./ExceptionTree.ts";
 import { FlowAnalyzer } from "./FlowAnalyzer.ts";
 import { StatementCodeGenerator } from "./StatementCodeGenerator";
+import { InheritanceChecker } from "../TypeResolver/InheritanceChecker.ts";
 
 export class InnerClassCodeGenerator extends StatementCodeGenerator {
 
@@ -91,10 +92,6 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
         Object.assign(klass.runtimeClass.prototype, oldRuntimeClass.prototype);
         // snippet which instantiates object of this class calling its typescript constructor and its java constructor
 
-        // klass.checkIfInterfacesAreImplementedAndSupplementDefaultMethods({});
-        // klass.takeSignaturesFromOverriddenMethods({});
-        // klass.checkIfAbstractParentsAreImplemented();
-        
         let counter = this.innerclassCounter++;
         let template = `new this.$AnonymousInnerClass${counter}(${outerLocalVariables.map(v => Helpers.elementRelativeToStackbase(v!.stackframePosition!)).join(", ")})`;
         // this in context of Step.run-function points to Step-object
@@ -354,7 +351,7 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
 
         let outerClassFieldAccessHappened = this.outerClassFieldAccessTracker.hasAccessHappened();
 
-        klass.checkIfInterfacesAreImplementedAndSupplementDefaultMethods();
+        new InheritanceChecker().checkIfInterfacesAreImplementedAndSupplementDefaultMethods(klass);
 
         let outerLocalVariables = klass.fields.filter(f => f.innerClassCopyOfOuterClassLocalVariable).map(f => f.innerClassCopyOfOuterClassLocalVariable);
         // the values of these local variables of the enclosing method are copied into the lambda object here

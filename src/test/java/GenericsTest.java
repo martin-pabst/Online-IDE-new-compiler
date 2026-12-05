@@ -750,3 +750,47 @@ class MyRectangle extends Rectangle {
       MyRectangle r2 = setFillColor(Color.green);
    }
 }
+
+/**::
+ * Generic method of generic class whose bound mentions the class type parameter (<U extends T>)
+ * { "expectedOutput": "2\n1.5\n" }
+ */
+
+Holder<Number> h = new Holder<>();
+Integer two = 2;
+h.put(two);
+println(h.items.get(0));
+List<Double> doubles = new ArrayList<>();
+doubles.add(1.5);
+h.putAll(doubles);
+println(h.items.get(1));
+
+class Holder<T> {
+   List<T> items = new ArrayList<>();
+   <U extends T> void putAll(List<U> list) {
+      for (U u : list) items.add(u);
+   }
+   void put(T t) { items.add(t); }
+}
+
+/**::
+ * Raw types inside bounds and supertypes get the bounds of the type parameters of their class
+ * { "expectedOutput": "4\n" }
+ */
+
+Pair<String> p = new Pair<>();
+p.set("abcd");
+Size s = new Size();
+println(s.of(p));
+
+class Box<T extends Comparable<T>> {
+   T value;
+   void set(T t) { value = t; }
+   T get() { return value; }
+}
+
+class Pair<T extends Comparable<T>> extends Box<T> { }
+
+class Size {
+   <B extends Box> int of(B box) { return box.get().toString().length(); }
+}
