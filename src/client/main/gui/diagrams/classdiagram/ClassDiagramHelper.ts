@@ -51,7 +51,7 @@ export class ClassDiagramHelper {
 
                 if (isAggregatingClass &&
                     type instanceof GenericVariantOfJavaClass) {
-                    type.typeMap.forEach((v, k) => {
+                    type.typeArguments.forEach(v => {
                         if (v instanceof IJavaClass || v instanceof IJavaInterface) {
                             type = v;
                         }

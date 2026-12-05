@@ -21,6 +21,7 @@ import { LibraryKlassType, JavaTypeMap, JavaLibraryModule } from "./JavaLibraryM
 import { LdToken, LibraryDeclarationLexer } from "./LibraryDeclarationLexer";
 import { SystemModule } from "../../runtime/system/SystemModule.ts";
 import { ThisType } from "../../types/ThisType.ts";
+import { TypeFactory } from "../../types/generics/TypeFactory.ts";
 
 type ModifiersAndType = {
     visibility: Visibility,
@@ -325,7 +326,7 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
                 this.pushError("Der Typ " + type.identifier + " ist nicht generisch.");
                 this.skipTill(TokenType.greater, true);
             } else {
-                let typeMap: Map<GenericTypeParameter, JavaType> = new Map();
+                let typeArguments: NonPrimitiveType[] = [];
                 for (let gtp of type.genericTypeParameters!) {
                     let t = this.parseType(module);
 
@@ -338,21 +339,17 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
                         }
                     }
 
-                    typeMap.set(gtp, t)
+                    typeArguments.push(<NonPrimitiveType>t);
                     if (this.comesToken(TokenType.greater, false)) break;
                     this.expect(TokenType.comma, true);
                 }
                 this.expect(TokenType.greater, true);
-                type = type.getCopyWithConcreteType(typeMap);
+                type = TypeFactory.parameterize(<JavaClass | JavaInterface>type, typeArguments);
             }
         }
 
         while (this.comesToken(TokenType.leftSquareBracket, true)) {
-            if (type instanceof JavaArrayType) {
-                type.dimension++;
-            } else {
-                type = new JavaArrayType(type, 1, module, LibraryDeclarationParser.nullRange);
-            }
+            type = TypeFactory.arrayOf(type, 1);
             this.expect(TokenType.rightSquareBracket, true);
         }
 
@@ -576,7 +573,7 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
                     let isFinal = this.comesToken(TokenType.keywordFinal, true);
                     let type = this.parseType(module);
                     let isEllipsis = this.comesToken(TokenType.ellipsis, true);
-                    if (isEllipsis) type = new JavaArrayType(type, 1, module, EmptyRange.instance);
+                    if (isEllipsis) type = TypeFactory.arrayOf(type, 1);
                     let id = this.expectIdentifier();
                     m.parameters.push(new JavaParameter(id, EmptyRange.instance, module, type, isFinal, isEllipsis, false));
                 } while (this.comesToken(TokenType.comma, true));

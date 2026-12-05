@@ -8,6 +8,8 @@ import { NonPrimitiveType } from "./NonPrimitiveType";
 
 export class JavaPackage extends JavaType {
 
+    readonly kind = "package";
+
     childrenList: JavaType[] = [];
     childrenMap: Map<string, JavaType> = new Map();
 
@@ -17,10 +19,6 @@ export class JavaPackage extends JavaType {
             basePackage.childrenList.push(this);
             basePackage.childrenMap.set(identifier, this);
         }
-    }
-
-    getCopyWithConcreteType(typeMap: Map<GenericTypeParameter, JavaType>): JavaType {
-        return this;
     }
 
     getDefaultValue() {
@@ -34,16 +32,12 @@ export class JavaPackage extends JavaType {
         return name + this.identifier;
     }
 
-    getAbsoluteName(): string {
-        return this.toString();
-    }
-
     getCompletionItemDetail(): string {
-        return "package " + this.getAbsoluteName();
+        return "package " + this.toString();
     }
 
     getDeclaration(): string {
-        return "package " + this.getAbsoluteName() + ";";
+        return "package " + this.toString() + ";";
     }
 
     getChildTypeByIdentifier(identifier: string): JavaType | undefined {

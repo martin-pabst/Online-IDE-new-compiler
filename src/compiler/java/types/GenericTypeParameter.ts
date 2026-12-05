@@ -15,6 +15,8 @@ import { Error } from "../../common/Error.ts";
 
 export class GenericTypeParameter extends NonPrimitiveType {
 
+    readonly kind = "typeVariable";
+
     static uniqueID: number = 1;
 
     isWildcard: boolean;
@@ -62,14 +64,6 @@ export class GenericTypeParameter extends NonPrimitiveType {
         return this.identifier;
     }
 
-    getAbsoluteName(): string {
-        return this.pathAndIdentifierAsDotSeparatedString +
-            (this.lowerBound ? " super " + this.lowerBound?.pathAndIdentifierAsDotSeparatedString : "") +
-            // (this.lowerBound ? " super " + this.lowerBound?.toString() : "") +
-            // (this.upperBounds.length > 0 ? " extends " + this.upperBounds.map(ub => ub.toString()).join(" & ") : "");
-            (this.upperBounds.length > 0 ? " extends " + this.upperBounds.map(ub => ub.pathAndIdentifierAsDotSeparatedString).join(" & ") : "");
-    }
-
     isGenericVariant(): boolean {
         return false;
     }
@@ -111,25 +105,18 @@ export class GenericTypeParameter extends NonPrimitiveType {
         return this.getAllMethods().filter(m => m.identifier == identifier && m.isConstructor == isConstructor && (m.isStatic || !hasToBeStatic));
     }
 
-    getCopyWithConcreteType(typeMap: Map<GenericTypeParameter, JavaType>): JavaType {
-        let ownMappedType = typeMap.get(this);
-        if (ownMappedType) return ownMappedType;
+    /**
+     * Copy of a type parameter of a generic method whose actual type is inferred later (from the return type of a
+     * lambda function). The copy shares the inferred types with this type parameter, but a call of the same method
+     * inside the lambda function doesn't overwrite them (see GenericMethod.getNonGenericCopyWithConcreteTypes).
+     */
+    copyWithBounds(upperBounds: NonPrimitiveType[], lowerBound: NonPrimitiveType | undefined): GenericTypeParameter {
+        return new GenericTypeParameter(this.identifier, this.module, this.identifierRange, <any>upperBounds, lowerBound);
+    }
 
-        let copy = new GenericTypeParameter(this.identifier, this.module, this.identifierRange);
-        typeMap.set(this, copy);
-
+    copyForInference(): GenericTypeParameter {
+        let copy = new GenericTypeParameter(this.identifier, this.module, this.identifierRange, [...this.upperBounds], this.lowerBound);
         copy.catches = this.catches;
-
-        if (this.lowerBound) {
-            copy.lowerBound = this.lowerBound.getCopyWithConcreteType(typeMap) as NonPrimitiveType;
-        }
-
-        for (let ub of this.upperBounds) {
-            copy.upperBounds.push(ub.getCopyWithConcreteType(typeMap) as IJavaClass | IJavaInterface | GenericTypeParameter);
-        }
-
-        typeMap.delete(this);
-
         return copy;
     }
 

@@ -16,6 +16,10 @@ import { JavaTypeWithInstanceInitializer } from "./JavaTypeWithInstanceInitializ
 import { NonPrimitiveType } from "./NonPrimitiveType";
 import { Visibility } from "./Visibility";
 import * as monaco from 'monaco-editor'
+import { Substitution } from "./generics/Substitution.ts";
+import { MemberTypes } from "./generics/MemberTypes.ts";
+import { TypeFactory } from "./generics/TypeFactory.ts";
+import { TypeRelations } from "./generics/TypeRelations.ts";
 
 export abstract class IJavaClass extends JavaTypeWithInstanceInitializer {
 
@@ -194,15 +198,6 @@ export abstract class IJavaClass extends JavaTypeWithInstanceInitializer {
         return s;
     }
 
-    getAbsoluteName(): string {
-        let s: string = this.pathAndIdentifierAsDotSeparatedString;
-
-        if (this.genericTypeParameters && this.genericTypeParameters.length > 0) {
-            s += "<" + this.genericTypeParameters.map(gi => gi.getAbsoluteName()).join(", ") + ">";
-        }
-        return s;
-    }
-
     abstract isAbstract(): boolean;
 
     hasAncestorOrIs(objectType: NonPrimitiveType): boolean {
@@ -213,17 +208,19 @@ export abstract class IJavaClass extends JavaTypeWithInstanceInitializer {
         return ext.hasAncestorOrIs(objectType);
     }
 
-        findMethodWithSignature(otherMethod: JavaMethod): JavaMethod | undefined {
+    findMethodWithSignature(otherMethod: JavaMethod): JavaMethod | undefined {
         let otherMethodsIdentifier = otherMethod.identifier;
         let otherMethodsParameterCount = otherMethod.parameters.length;
         for (let method of this.getOwnMethods()) {
             if (method.identifier == otherMethodsIdentifier && method.parameters.length == otherMethodsParameterCount) {
                 let parameterTypesCompatible: boolean = true;
+                let adaptation = MemberTypes.adaptTypeParameters(method, otherMethod);
                 for (let i = 0; i < otherMethodsParameterCount; i++) {
                     let methodsParameterType = method.parameters[i].type;
                     let otherMethodsParameterType = otherMethod.parameters[i].type;
                     if (methodsParameterType && otherMethodsParameterType) {
-                        if (methodsParameterType.toString() != otherMethodsParameterType.toString()) {
+                        otherMethodsParameterType = adaptation.applyWrite(otherMethodsParameterType);
+                        if (!TypeRelations.isSameType(methodsParameterType, otherMethodsParameterType)) {
                             if (!(otherMethodsParameterType instanceof NonPrimitiveType && methodsParameterType instanceof NonPrimitiveType)) {
                                 parameterTypesCompatible = false;
                                 break;
@@ -250,6 +247,8 @@ export abstract class IJavaClass extends JavaTypeWithInstanceInitializer {
 
 
 export class JavaClass extends IJavaClass {
+
+    readonly kind = "class";
 
     isStatic: boolean = false;
     _isAbstract: boolean = false;
@@ -284,11 +283,6 @@ export class JavaClass extends IJavaClass {
     addImplements(impl: IJavaInterface | IJavaInterface[]) {
         if (!Array.isArray(impl)) impl = [impl];
         this.implements = this.implements.concat(impl);
-    }
-
-    getCopyWithConcreteType(typeMap: Map<GenericTypeParameter, NonPrimitiveType>): IJavaClass {
-        if (this.genericTypeParameters.length == 0) return this;
-        return new GenericVariantOfJavaClass(this, typeMap);
     }
 
     getExtends(): IJavaClass | undefined {
@@ -416,18 +410,8 @@ export class JavaClass extends IJavaClass {
         return decl;
     }
 
-    getMinimumConcreteGenericType(libraryTypeStore: JavaTypeStore) {
-        let typeMap: Map<GenericTypeParameter, NonPrimitiveType> = new Map();
-        if (!(this.genericTypeParameters?.length > 0)) return this;
-        for (let gp of this.genericTypeParameters) {
-            if (gp.upperBounds.length > 0) {
-                typeMap.set(gp, gp.upperBounds[0]);
-            } else {
-                typeMap.set(gp, <NonPrimitiveType>libraryTypeStore.getType("Object"))
-            }
-        }
-
-        return new GenericVariantOfJavaClass(this, typeMap);
+    getMinimumConcreteGenericType(libraryTypeStore: JavaTypeStore): IJavaClass {
+        return <IJavaClass>TypeFactory.raw(this, <NonPrimitiveType>libraryTypeStore.getType("Object"));
     }
 
     getMainMethod(): JavaMethod | undefined {
@@ -458,6 +442,10 @@ export class JavaClass extends IJavaClass {
 
 export class GenericVariantOfJavaClass extends IJavaClass {
 
+    readonly kind = "parameterizedClass";
+
+    private cachedSubstitution?: Substitution;
+
     private cachedFields?: JavaField[];
     private cachedMethods?: JavaMethod[];
 
@@ -465,10 +453,30 @@ export class GenericVariantOfJavaClass extends IJavaClass {
 
     private cachedImplements?: IJavaInterface[];
 
-    constructor(public isGenericVariantOf: JavaClass, public typeMap: Map<GenericTypeParameter, NonPrimitiveType>) {
+    private cachedAllImplementedInterfaces?: IJavaInterface[];
+
+    /**
+     * Only TypeFactory.parameterize calls this constructor.
+     * @param typeArguments in the order of the type parameters of isGenericVariantOf
+     */
+    constructor(public isGenericVariantOf: JavaClass, readonly typeArguments: readonly NonPrimitiveType[]) {
         super(isGenericVariantOf.identifier, isGenericVariantOf.identifierRange, isGenericVariantOf.pathAndIdentifierAsDotSeparatedString, isGenericVariantOf.module);
         this.isFinal = this.isGenericVariantOf.isFinal;
         this.documentation = this.isGenericVariantOf.documentation;
+    }
+
+    /**
+     * type parameters of isGenericVariantOf -> type arguments of this type
+     */
+    get substitution(): Substitution {
+        return this.cachedSubstitution ??= new Substitution(this.isGenericVariantOf.genericTypeParameters, this.typeArguments);
+    }
+
+    /**
+     * Type argument of this type for type parameter tv of isGenericVariantOf
+     */
+    getTypeArgument(tv: GenericTypeParameter): NonPrimitiveType | undefined {
+        return this.substitution.get(tv);
     }
 
     get runtimeClass(): Klass | undefined {
@@ -481,31 +489,7 @@ export class GenericVariantOfJavaClass extends IJavaClass {
 
 
     toString(): string {
-        let s: string = this.identifier;
-
-        let genericInformation = this.isGenericVariantOf.genericTypeParameters;
-
-        if (genericInformation && genericInformation.length > 0) {
-            s += "<" + genericInformation.map(gi => {
-                let type = this.typeMap.get(gi);
-                return type?.toString();
-            }).join(", ") + ">";
-        }
-        return s;
-    }
-
-    getAbsoluteName(): string {
-        let s: string = this.pathAndIdentifierAsDotSeparatedString;
-
-        let genericInformation = this.isGenericVariantOf.genericTypeParameters;
-
-        if (genericInformation && genericInformation.length > 0) {
-            s += "<" + genericInformation.map(gi => {
-                let type = this.typeMap.get(gi);
-                return type?.getAbsoluteName();
-            }).join(", ") + ">";
-        }
-        return s;
+        return this.identifier + "<" + this.typeArguments.map(type => type?.toString()).join(", ") + ">";
     }
 
     getDeclaration(): string {
@@ -514,13 +498,8 @@ export class GenericVariantOfJavaClass extends IJavaClass {
         if (this.isAbstract()) decl += "abstract ";
         decl += "class " + this.identifier;
 
-        let genericInformation = this.isGenericVariantOf.genericTypeParameters;
-        if (genericInformation && genericInformation.length > 0) {
-            decl += "<" + genericInformation.map(gi => {
-                let type = this.typeMap.get(gi);
-                return type?.toString();
-            }).join(", ") + ">";
-        }
+        decl += "<" + this.typeArguments.map(type => type?.toString()).join(", ") + ">";
+
         if (this.getExtends()) decl += " extends " + this.getExtends()!.toString();
         if (this.getImplements().length > 0) {
             decl += " implements " + this.getImplements().map(impl => impl.toString()).join(", ");
@@ -534,11 +513,7 @@ export class GenericVariantOfJavaClass extends IJavaClass {
     }
 
     getFirstTypeParametersType(): JavaType | undefined {
-        let genericInformation = this.isGenericVariantOf.genericTypeParameters;
-        if (genericInformation && genericInformation.length > 0) {
-            return this.typeMap.get(genericInformation[0]);
-        }
-        return undefined;
+        return this.typeArguments[0];
     }
 
     isAbstract(): boolean {
@@ -553,40 +528,12 @@ export class GenericVariantOfJavaClass extends IJavaClass {
         return false;
     }
 
-    getCopyWithConcreteType(otherTypeMap: Map<GenericTypeParameter, NonPrimitiveType>): IJavaClass {
-        let newTypeMap: Map<GenericTypeParameter, NonPrimitiveType> = new Map();
-        let copyNeeded = false;
-        this.typeMap.forEach((jt, gt) => {
-            let jtCopy = <NonPrimitiveType>jt.getCopyWithConcreteType(otherTypeMap);
-            if (jt != jtCopy) copyNeeded = true;
-            newTypeMap.set(gt, jtCopy);
-        })
-
-        if (!copyNeeded) return this;
-
-        return new GenericVariantOfJavaClass(this.isGenericVariantOf, newTypeMap);
-    }
-
     public getFields(): JavaField[] {
-        if (!this.cachedFields) {
-            this.cachedFields = [];
-
-            for (let field of this.isGenericVariantOf.getFields()) {
-                this.cachedFields.push(field.getCopyWithConcreteType(this.typeMap));
-            }
-        }
-        return this.cachedFields;
+        return this.cachedFields ??= this.isGenericVariantOf.getFields().map(f => MemberTypes.instantiateField(f, this.substitution));
     }
 
     public getOwnMethods(): JavaMethod[] {
-        if (!this.cachedMethods) {
-            this.cachedMethods = [];
-
-            for (let method of this.isGenericVariantOf.getOwnMethods()) {
-                this.cachedMethods.push(method.getCopyWithConcreteType(this.typeMap, this));
-            }
-        }
-        return this.cachedMethods;
+        return this.cachedMethods ??= this.isGenericVariantOf.getOwnMethods().map(m => MemberTypes.instantiateMethod(m, this, this.substitution));
     }
 
     public getAllMethods(): JavaMethod[] {
@@ -600,26 +547,16 @@ export class GenericVariantOfJavaClass extends IJavaClass {
 
     getExtends(): IJavaClass | undefined {
         let originalExtends = this.isGenericVariantOf.getExtends();
-        if (!this.cachedExtends && originalExtends) {
-            this.cachedExtends = <IJavaClass>originalExtends.getCopyWithConcreteType(this.typeMap);
-        }
-        return this.cachedExtends;
+        if (!originalExtends) return undefined;
+        return this.cachedExtends ??= <IJavaClass>this.substitution.applyRead(originalExtends);
     }
 
     getImplements(): IJavaInterface[] {
-        if (!this.cachedImplements) {
-            this.cachedImplements = this.isGenericVariantOf.getImplements().map(impl => <IJavaInterface>impl.getCopyWithConcreteType(this.typeMap));
-        }
-
-        return this.cachedImplements;
+        return this.cachedImplements ??= this.isGenericVariantOf.getImplements().map(impl => <IJavaInterface>this.substitution.applyRead(impl));
     }
 
-    cachedAllImplementedInterfaces?: IJavaInterface[];
     getAllImplementedInterfaces(): IJavaInterface[] {
-        if (!this.cachedAllImplementedInterfaces) {
-            this.cachedAllImplementedInterfaces = this.isGenericVariantOf.getAllImplementedInterfaces().map(impl => <IJavaInterface>impl.getCopyWithConcreteType(this.typeMap));
-        }
-        return this.cachedAllImplementedInterfaces!;
+        return this.cachedAllImplementedInterfaces ??= this.isGenericVariantOf.getAllImplementedInterfaces().map(impl => <IJavaInterface>this.substitution.applyRead(impl));
     }
 
     canImplicitlyCastTo(otherType: JavaType): boolean {
@@ -661,10 +598,10 @@ export class GenericVariantOfJavaClass extends IJavaClass {
             if (iibm == null) return false;
 
             for (let genericParameter of iibm.isGenericVariantOf.genericTypeParameters!) {
-                let myType = iibm.typeMap.get(genericParameter);
-                let othersType = ot1.typeMap.get(genericParameter);
+                let myType = iibm.getTypeArgument(genericParameter);
+                let othersType = ot1.getTypeArgument(genericParameter);
 
-                if (myType?.toString() == othersType?.toString()) continue;
+                if (TypeRelations.isSameType(myType, othersType)) continue;
 
                 if (othersType instanceof GenericTypeParameter) {
                     if (othersType.isWildcard) {
@@ -697,10 +634,10 @@ export class GenericVariantOfJavaClass extends IJavaClass {
             if (smgvo == null) return false;
 
             for (let genericParameter of smgvo.isGenericVariantOf.genericTypeParameters!) {
-                let myType = smgvo.typeMap.get(genericParameter);
-                let othersType = ot1.typeMap.get(genericParameter);
+                let myType = smgvo.getTypeArgument(genericParameter);
+                let othersType = ot1.getTypeArgument(genericParameter);
 
-                if (myType?.toString() == othersType?.toString()) continue;
+                if (TypeRelations.isSameType(myType, othersType)) continue;
 
                 if (othersType instanceof GenericTypeParameter && othersType.isWildcard) {
                     for (let ext of othersType.upperBounds) {
@@ -759,4 +696,6 @@ export class GenericVariantOfJavaClass extends IJavaClass {
     }
 
 
-} 
+}
+
+TypeFactory.constructors.parameterizedClass = (decl, args) => new GenericVariantOfJavaClass(decl, args);

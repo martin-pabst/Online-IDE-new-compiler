@@ -3,10 +3,11 @@ import { EmptyRange, IRange } from "../../../../common/range/Range";
 import { TokenType } from "../../../TokenType";
 import { JCM } from "../../../language/JavaCompilerMessages";
 import { JavaBaseModule } from "../../../module/JavaBaseModule";
-import { GenericTypeParameter } from "../../../types/GenericTypeParameter";
 import { JavaType } from "../../../types/JavaType";
 
 export abstract class PrimitiveType extends JavaType {
+
+    readonly kind = "primitive";
     myIndex: number;
 
     defaultValueAsString: string = "0";
@@ -44,10 +45,6 @@ export abstract class PrimitiveType extends JavaType {
 
     abstract getDefaultValue(): any;
 
-    getCopyWithConcreteType(_typeMap: Map<GenericTypeParameter, JavaType>): JavaType {
-        return this;
-    }
-
     static getUnboxedTypeIndex(type: JavaType): number {
         return PrimitiveType.boxedTypeIdentifiers.indexOf(type.identifier);
     }
@@ -65,10 +62,6 @@ export abstract class PrimitiveType extends JavaType {
 
     getDeclaration(): string {
         return this.identifier;
-    }
-
-    getAbsoluteName(): string {
-        return this.toString();
     }
 
     isByteShortIntLong(){

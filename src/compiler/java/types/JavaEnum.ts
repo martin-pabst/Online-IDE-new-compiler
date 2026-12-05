@@ -12,7 +12,7 @@ import { JavaMethod } from "./JavaMethod";
 import { NonPrimitiveType } from "./NonPrimitiveType";
 import { Visibility } from "./Visibility.ts";
 import { Klass } from "../../common/interpreter/StepFunction.ts";
-import { JavaArrayType } from "./JavaArrayType.ts";
+import { TypeFactory } from "./generics/TypeFactory.ts";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType.ts";
 import { JavaParameter } from "./JavaParameter.ts";
 import { JCM } from "../language/JavaCompilerMessages.ts";
@@ -21,6 +21,8 @@ import { ClassClass } from "../runtime/system/ClassClass.ts";
 
 
 export class JavaEnum extends JavaTypeWithInstanceInitializer {
+
+    readonly kind = "enum";
 
     fields: JavaField[] = [];
     methods: JavaMethod[] = [];
@@ -83,10 +85,6 @@ export class JavaEnum extends JavaTypeWithInstanceInitializer {
         return this.module.file;
     }
 
-    getCopyWithConcreteType(_typeMap: Map<GenericTypeParameter, NonPrimitiveType>): JavaEnum {
-        return this;
-    }
-
     getImplements(): JavaInterface[] {
         return this.implements;
     }
@@ -143,10 +141,6 @@ export class JavaEnum extends JavaTypeWithInstanceInitializer {
 
     toString(): string {
         return this.identifier;
-    }
-
-    getAbsoluteName(): string {
-        return this.pathAndIdentifierAsDotSeparatedString;
     }
 
     getDeclaration(): string {
@@ -206,7 +200,7 @@ export class JavaEnum extends JavaTypeWithInstanceInitializer {
         })
 
         let valuesMethod = new JavaMethod("values", EmptyRange.instance, this.module, TokenType.keywordPublic);
-        valuesMethod.returnParameterType = new JavaArrayType(this, 1, this.module, EmptyRange.instance);
+        valuesMethod.returnParameterType = TypeFactory.arrayOf(this, 1);
         valuesMethod.isStatic = true;
         valuesMethod.hasImplementationWithNativeCallingConvention = true;
 

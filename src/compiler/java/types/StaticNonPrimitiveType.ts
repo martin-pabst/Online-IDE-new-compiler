@@ -1,6 +1,5 @@
 import { Klass } from "../../common/interpreter/StepFunction.ts";
 import { JavaField } from "./JavaField.ts";
-import { GenericTypeParameter } from "./GenericTypeParameter";
 import { JavaType } from "./JavaType";
 import { JavaMethod } from "./JavaMethod";
 import { NonPrimitiveType } from "./NonPrimitiveType";
@@ -9,11 +8,10 @@ import type * as monaco from 'monaco-editor'
 
 export class StaticNonPrimitiveType extends JavaType {
 
+    readonly kind = "static";
+
     isMainClass: boolean = false;
 
-    getAbsoluteName(): string {
-        return this.nonPrimitiveType.getAbsoluteName();
-    }
     getCompletionItemDetail(): string {
         return "";
     }
@@ -45,10 +43,6 @@ export class StaticNonPrimitiveType extends JavaType {
         return this.nonPrimitiveType.fastExtendsImplements(identifier);
     }
 
-
-    getCopyWithConcreteType(typeMap: Map<GenericTypeParameter, JavaType>): JavaType {
-        return this;
-    }
 
     getDefaultValue() {
         return null;

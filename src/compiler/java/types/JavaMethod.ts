@@ -19,6 +19,8 @@ import { JavaAnnotation } from "./JavaAnnotation.ts";
 import { JavaCompilerStringConstants } from "../JavaCompilerStringConstants.ts";
 import { ThisType } from "./ThisType.ts";
 import { JavaAnnotations } from "./JavaAnnotations.ts";
+import { MemberTypes } from "./generics/MemberTypes.ts";
+import { Substitution } from "./generics/Substitution.ts";
 
 export class JavaMethod extends BaseSymbol {
 
@@ -88,40 +90,31 @@ export class JavaMethod extends BaseSymbol {
         }
     }
 
-    getCopyWithConcreteType(typeMap: Map<GenericTypeParameter, NonPrimitiveType>, genericClassOrInterfaceOrEnum: IJavaClass | JavaEnum | IJavaInterface): JavaMethod {
+    /**
+     * Copy of this method with other parameter and return types: for a parameterized type (e.g. String get(int)
+     * of List<String> for E get(int) of List<E>) or for a call of a generic method. See MemberTypes.
+     * @param genericTypeParameters type parameters of the copy; if undefined, it isn't generic.
+     */
+    createInstantiatedCopy(owner: IJavaClass | JavaEnum | IJavaInterface, parameters: JavaParameter[],
+        returnParameterType: JavaType | undefined, genericTypeParameters?: GenericTypeParameter[]): JavaMethod {
 
-        let copyNeeded: boolean = false;
-        let newParameters: JavaParameter[] = [];
-        for (let p of this.parameters) {
-            let copy = p.getCopyWithConcreteType(typeMap);
-            newParameters.push(copy);
-            if (copy != p) copyNeeded = true;
-        }
-
-        let newReturnParameter = this.returnParameterType;
-        if (this.returnParameterType && !this.returnParameterType.isPrimitive) {
-            newReturnParameter = (<NonPrimitiveType>this.returnParameterType).getCopyWithConcreteType(typeMap);
-        }
-
-        if (newReturnParameter != this.returnParameterType) copyNeeded = true;
-
-        if (!copyNeeded) return this;
-
-        let newMethod = new JavaMethod(this.identifier, this.identifierRange, this.module, this.visibility);
+        let newMethod = genericTypeParameters ? new GenericMethod(this.identifier, this.identifierRange, this.module, this.visibility, genericTypeParameters)
+            : new JavaMethod(this.identifier, this.identifierRange, this.module, this.visibility);
         newMethod.isConstructor = this.isConstructor;
         newMethod.isFinal = this.isFinal;
         newMethod.isAbstract = this.isAbstract;
         newMethod.isDefault = this.isDefault;
         newMethod.hasOuterClassParameter = this.hasOuterClassParameter;
-        newMethod.parameters = newParameters;
-        newMethod.returnParameterType = newReturnParameter;
+        newMethod.parameters = parameters;
+        newMethod.returnParameterType = returnParameterType;
         newMethod.hasImplementationWithNativeCallingConvention = this.hasImplementationWithNativeCallingConvention;
         newMethod.template = this.template;
-        newMethod.classEnumInterface = genericClassOrInterfaceOrEnum;
+        newMethod.classEnumInterface = owner;
         newMethod.isCopyOf = this;
         newMethod.documentation = this.documentation;
         newMethod.isStatic = this.isStatic;
 
+        // the runtime method is the one of this method
         this.getInternalName("java");
         this.getInternalName("native");
         newMethod.internalNameCacheWithGenericParameterIdentifiers = this.internalNameCache;
@@ -135,7 +128,9 @@ export class JavaMethod extends BaseSymbol {
         let newParameters: JavaParameter[] = [];
         for (let p of this.parameters) newParameters.push(p.getCopy());
 
-        let newMethod = new JavaMethod(this.identifier, this.identifierRange, this.module, this.visibility);
+        // a copy of a generic method is generic, too
+        let newMethod = this instanceof GenericMethod ? new GenericMethod(this.identifier, this.identifierRange, this.module, this.visibility, this.genericTypeParameters)
+            : new JavaMethod(this.identifier, this.identifierRange, this.module, this.visibility);
         newMethod.isConstructor = this.isConstructor;
         newMethod.isFinal = this.isFinal;
         newMethod.isAbstract = this.isAbstract;
@@ -426,26 +421,29 @@ export class GenericMethod extends JavaMethod {
         return errors;
     }
 
+    /**
+     * Copy of this method with all type parameters replaced by their inferred types (see catches). Type parameters
+     * which aren't inferred yet (e.g. R of <R> Stream<R> map(Function<T, R> f), which is inferred from the return
+     * value of lambda function f) are replaced by fresh copies, so the result is a GenericMethod again.
+     */
     getNonGenericCopyWithConcreteTypes(): JavaMethod {
 
         let typeMap: Map<GenericTypeParameter, NonPrimitiveType> = new Map();
-
-        let theresAtLeastOneUncatchedTypeParameter: boolean = false;
+        let remainingTypeParameters: GenericTypeParameter[] = [];
 
         for (let gp of this.genericTypeParameters) {
             let catchedParameterType = gp.catches![0];
-            if (!catchedParameterType) {
-                theresAtLeastOneUncatchedTypeParameter = true;
+            if (catchedParameterType) {
+                typeMap.set(gp, catchedParameterType);
             } else {
-                typeMap.set(gp, gp.catches![0]);
+                let copy = gp.copyForInference();
+                typeMap.set(gp, copy);
+                remainingTypeParameters.push(copy);
             }
         }
 
-        if (theresAtLeastOneUncatchedTypeParameter) {
-            return this.getCopyWithConcreteType(typeMap, this.classEnumInterface);
-        } else {
-            return super.getCopyWithConcreteType(typeMap, this.classEnumInterface);
-        }
+        return MemberTypes.instantiateGenericMethod(this, Substitution.fromMap(typeMap),
+            remainingTypeParameters.length > 0 ? remainingTypeParameters : undefined);
 
     }
 
@@ -456,71 +454,14 @@ export class GenericMethod extends JavaMethod {
 
         let typeMap: Map<GenericTypeParameter, NonPrimitiveType> = new Map();
 
-        let theresAtLeastOneUncatchedTypeParameter: boolean = false;
-
         for (let gp of this.genericTypeParameters) {
             let catchedParameterType = gp.catches![0];
-            if (!catchedParameterType) {
-                theresAtLeastOneUncatchedTypeParameter = true;
-            } else {
-                typeMap.set(gp, gp.catches![0]);
+            if (catchedParameterType) {
+                typeMap.set(gp, catchedParameterType);
             }
         }
 
-
-
-        return (<NonPrimitiveType>this.returnParameterType).getCopyWithConcreteType(typeMap);
-
-    }
-
-    getCopyWithConcreteType(typeMap: Map<GenericTypeParameter, NonPrimitiveType>, genericClassOrInterfaceOrEnum: IJavaClass | JavaEnum | IJavaInterface): GenericMethod {
-
-        let newGenericTypeParameters: GenericTypeParameter[] = [];
-        for (let gp of this.genericTypeParameters) {
-            let newType = <NonPrimitiveType>gp.getCopyWithConcreteType(typeMap);
-            // Type parameters whose actual type is already known (e.g. T of <T, R> List<R> map(List<T> list,
-            // Function<T, R> f), inferred from list before R gets inferred from lambda function f) are replaced by it.
-            if (newType.isGenericTypeParameter()) newGenericTypeParameters.push(<GenericTypeParameter>newType);
-            typeMap.set(gp, newType);
-        }
-
-        let copyNeeded: boolean = false;
-        let newParameters: JavaParameter[] = [];
-        for (let p of this.parameters) {
-            let copy = p.getCopyWithConcreteType(typeMap);
-            newParameters.push(copy);
-            if (copy != p) copyNeeded = true;
-        }
-
-        let newReturnParameter = this.returnParameterType;
-        if (this.returnParameterType && !this.returnParameterType.isPrimitive) {
-            newReturnParameter = (<NonPrimitiveType>this.returnParameterType).getCopyWithConcreteType(typeMap);
-        }
-
-        if (newReturnParameter != this.returnParameterType) copyNeeded = true;
-
-        if (!copyNeeded) return this;
-
-        let newMethod = new GenericMethod(this.identifier, this.identifierRange, this.module, this.visibility, newGenericTypeParameters);
-        newMethod.isConstructor = this.isConstructor;
-        newMethod.isFinal = this.isFinal;
-        newMethod.isAbstract = this.isAbstract;
-        newMethod.isDefault = this.isDefault;
-        newMethod.hasOuterClassParameter = this.hasOuterClassParameter;
-        newMethod.parameters = newParameters;
-        newMethod.returnParameterType = newReturnParameter;
-        newMethod.hasImplementationWithNativeCallingConvention = this.hasImplementationWithNativeCallingConvention;
-        newMethod.template = this.template;
-        newMethod.classEnumInterface = genericClassOrInterfaceOrEnum;
-        newMethod.isCopyOf = this;
-        newMethod.documentation = this.documentation;
-        newMethod.isStatic = this.isStatic;
-
-        this.getInternalName("java");
-        this.getInternalName("native");
-        newMethod.internalNameCacheWithGenericParameterIdentifiers = this.internalNameCache;
-
-        return newMethod;
+        return Substitution.fromMap(typeMap).applyRead(this.returnParameterType);
 
     }
 

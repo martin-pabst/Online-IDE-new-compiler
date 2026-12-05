@@ -1,49 +1,33 @@
-import { BaseArrayType, BaseType } from "../../common/BaseType";
+import { BaseArrayType } from "../../common/BaseType";
 import { CompilerFile } from "../../common/module/CompilerFile";
-import { IRange } from "../../common/range/Range";
-import { JavaBaseModule } from "../module/JavaBaseModule";
+import { EmptyRange } from "../../common/range/Range";
 import { JavaTypeStore } from "../module/JavaTypeStore";
 import { BinaryOperator, UnaryPrefixOperator } from "../parser/AST";
-import { GenericTypeParameter } from "./GenericTypeParameter";
-import { GenericVariantOfJavaClass } from "./JavaClass";
-import { GenericVariantOfJavaInterface } from "./JavaInterface";
+import { TypeFactory } from "./generics/TypeFactory.ts";
 import { JavaType } from "./JavaType";
 
+/**
+ * Array type, e.g. int[][]. Immutable; only TypeFactory.arrayOf creates array types.
+ */
 export class JavaArrayType extends JavaType implements BaseArrayType {
+
+    readonly kind = "array";
+
     getCompletionItemDetail(): string {
         return "";
     }
 
-    constructor(public elementType: JavaType, public dimension: number,
-        module: JavaBaseModule, identifierRange: IRange) {
-        super(elementType.identifier + "[]".repeat(dimension), identifierRange, module);
-
-        while(this.elementType instanceof JavaArrayType){
-            this.dimension += this.elementType.dimension;
-            this.elementType = this.elementType.elementType;
-        }
-
+    /**
+     * Only TypeFactory.arrayOf calls this constructor. elementType is no array type.
+     */
+    constructor(readonly elementType: JavaType, readonly dimension: number) {
+        super(elementType.identifier + "[]".repeat(dimension), EmptyRange.instance, elementType.module);
         this.isPrimitive = false;
         this.genericTypeParameters = undefined;
     }
 
     getDefaultValue(){
         return null;
-    }
-
-    getCopyWithConcreteType(_typeMap: Map<GenericTypeParameter, JavaType>): JavaType {
-
-        let mappedElemenType: JavaType | undefined;
-        if(this.elementType instanceof GenericVariantOfJavaClass || this.elementType instanceof GenericVariantOfJavaInterface){
-            mappedElemenType = this.elementType.getCopyWithConcreteType(<any>_typeMap);
-        } 
-        if(this.elementType instanceof GenericTypeParameter){
-            mappedElemenType = _typeMap.get(this.elementType);
-        } 
-
-        if(!mappedElemenType) return this;
-
-        return new JavaArrayType(mappedElemenType, this.dimension, this.module, this.identifierRange)
     }
 
     getFile(): CompilerFile {
@@ -62,12 +46,6 @@ export class JavaArrayType extends JavaType implements BaseArrayType {
         return s;
     }
 
-    getAbsoluteName(): string {
-        let s: string = this.elementType.getAbsoluteName();
-        for(let i = 0; i < this.dimension; i++) s += "[]";
-        return s;
-    }
-
     getDeclaration(): string {
         let s: string = this.elementType.getDeclaration();
         for(let i = 0; i < this.dimension; i++) s += "[]";
@@ -80,18 +58,12 @@ export class JavaArrayType extends JavaType implements BaseArrayType {
         return internalName;
     }
 
-    static increaseArrayDimension(type: JavaType): JavaArrayType {
-        if(type instanceof JavaArrayType){
-            type.dimension++;
-            return type;
-        }
-        return new JavaArrayType(type, 1, type.module, type.identifierRange);
-    }
-
     getElementType(): JavaType {
         if(this.dimension == 1) return this.elementType;
-        return new JavaArrayType(this.elementType, this.dimension - 1, this.module, this.identifierRange);
+        return TypeFactory.arrayOf(this.elementType, this.dimension - 1);
     }
 
 
 }
+
+TypeFactory.constructors.array = (element, dimension) => new JavaArrayType(element, dimension);

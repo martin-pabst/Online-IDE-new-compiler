@@ -30,6 +30,8 @@ import { FlowAnalyzer } from "./FlowAnalyzer.ts";
 import { OuterClassFieldAccessTracker } from "./OuterClassFieldAccessTracker.ts";
 import { GenericTypeParameter } from "../types/GenericTypeParameter.ts";
 import { ThisType } from "../types/ThisType.ts";
+import { TypeFactory } from "../types/generics/TypeFactory.ts";
+import { TypeRelations } from "../types/generics/TypeRelations.ts";
 import { SettingsStore } from "../../../client/settings/SettingsStore.ts";
 import { param } from "jquery";
 import { JavaPackage } from "../types/JavaPackage.ts";
@@ -215,12 +217,12 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         let supertype = supertypes.find(st => isSameType(st.isGenericVariantOf, targetBase));
         if (!supertype) return undefined;
 
-        let typeMap: Map<GenericTypeParameter, NonPrimitiveType> = new Map(klassType.typeMap);
+        let typeArguments: NonPrimitiveType[] = [...klassType.typeArguments];
         let inferredAnything: boolean = false;
 
         for (let gp of targetType.isGenericVariantOf.genericTypeParameters ?? []) {
-            let typeOfClassParameter = supertype.typeMap.get(gp);
-            let targetArgument: NonPrimitiveType | undefined = targetType.typeMap.get(gp);
+            let typeOfClassParameter = supertype.getTypeArgument(gp);
+            let targetArgument: NonPrimitiveType | undefined = targetType.getTypeArgument(gp);
 
             if (!(typeOfClassParameter instanceof GenericTypeParameter) || !genericClass.genericTypeParameters.includes(typeOfClassParameter)) continue;
 
@@ -230,12 +232,12 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             }
 
             if (targetArgument && typeOfClassParameter.canBeReplacedByConcreteType(targetArgument)) {
-                typeMap.set(typeOfClassParameter, targetArgument);
+                typeArguments[genericClass.genericTypeParameters.indexOf(typeOfClassParameter)] = targetArgument;
                 inferredAnything = true;
             }
         }
 
-        return inferredAnything ? genericClass.getCopyWithConcreteType(typeMap) : undefined;
+        return inferredAnything ? TypeFactory.parameterize(genericClass, typeArguments) : undefined;
     }
 
     compileBrackets(node: ASTBracketNode): Expr {
@@ -666,7 +668,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         }
 
         let remainingDimensions = arrayType.dimension - node.indices.length;
-        let remainingType = remainingDimensions > 0 ? (new JavaArrayType(arrayType.elementType, remainingDimensions, arrayType.module, EmptyRange.instance))
+        let remainingType = remainingDimensions > 0 ? TypeFactory.arrayOf(arrayType.elementType, remainingDimensions)
             : arrayType.elementType;
 
         let indexSnippets: Expr[] = [];
@@ -802,12 +804,8 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             let arrayLiteralSnippet = this.compileArrayLiteral(elementType, node.initialization);
             let literalType = arrayLiteralSnippet?.type;
             if (literalType && literalType instanceof JavaArrayType) {
-                if (literalType.dimension == -1) {
-                    literalType.dimension = node.dimensionCount || 1;
-                } else {
-                    if (node.dimensionCount && literalType.dimension != node.dimensionCount) {
-                        this.pushError(JCM.declaredArrayDimensionDoesNotFitArrayLiteral(node.dimensionCount, literalType.dimension), "error", node.range);
-                    }
+                if (node.dimensionCount && literalType.dimension != node.dimensionCount) {
+                    this.pushError(JCM.declaredArrayDimensionDoesNotFitArrayLiteral(node.dimensionCount, literalType.dimension), "error", node.range);
                 }
             }
             return arrayLiteralSnippet;
@@ -820,8 +818,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
     compileArrayLiteral(elementType: JavaType, node: ASTArrayLiteralNode): Expr | undefined {
 
         if (node.elements.length == 0) {
-            // Empty array gets dimension == -1
-            return term("[]", new JavaArrayType(elementType, 1, this.module, node.range), node.range);
+            return term("[]", TypeFactory.arrayOf(elementType, 1), node.range);
         }
 
         let elementSnippets: Expr[] = [];
@@ -852,7 +849,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             }
         }
 
-        let type = new JavaArrayType(elementType, 1, this.module, node.range);
+        let type = TypeFactory.arrayOf(elementType, 1);
 
         return joined(type, node.range, "[", ", ", "]", ...elementSnippets);
 
@@ -868,7 +865,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         //@ts-ignore
         let dimensionTerms: Expr[] = maybeUndefinedDimensionTerms;
 
-        let arrayType = new JavaArrayType(elementType, dimensionTerms.length, this.module, node.range);
+        let arrayType = TypeFactory.arrayOf(elementType, dimensionTerms.length);
 
 
         let prefix = `${Helpers.newArray}(${defaultValue}, `;
@@ -1770,14 +1767,14 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                 }
 
                 if (fromType != toType) {
-                    let toTypeString = toType.toString().toLocaleLowerCase();
-                    let fromTypeString = fromType.toString().toLocaleLowerCase();
-                    if (fromTypeString != toTypeString) {
-                        let toTypeIsString = toTypeString == 'string';
+                    // primitive type string and class String are considered the same here
+                    let isString = (type: JavaType) => type == this.stringType || type == this.stringNonPrimitiveType;
+                    if (!(TypeRelations.isSameType(fromType, toType) || isString(fromType) && isString(toType))) {
+                        let toTypeIsString = isString(toType);
                         if (this.canCastTo(fromType, toType, "implicit")) {
                             if (toTypeIsString) {
                                 castsNeeded += 3;
-                            } else if (toTypeString == 'object') {
+                            } else if (toType == this.objectType) {
                                 castsNeeded += 2;
                             } else {
                                 castsNeeded++;
@@ -1834,7 +1831,15 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                 }
             }
 
-            return { best: bestMethodSoFar.getNonGenericCopyWithConcreteTypes(), possible: possibleMethods };
+            let best = bestMethodSoFar.getNonGenericCopyWithConcreteTypes();
+
+            // the inferred types are in best now. The type parameters of the candidates (often those of the
+            // declarations) mustn't keep them, otherwise they would accept values of any type later on.
+            for (let m of possibleMethods) {
+                if (m instanceof GenericMethod) m.genericTypeParameters.forEach(gp => gp.catches = undefined);
+            }
+
+            return { best: best, possible: possibleMethods };
 
         }
 

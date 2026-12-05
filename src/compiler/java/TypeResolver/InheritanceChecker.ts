@@ -4,9 +4,11 @@ import { JCM } from "../language/JavaCompilerMessages.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
 import { ImplementInterfaceOrAbstractClassQuickfix } from "../monacoproviders/quickfix/ImplementInterfaceOrAbstractClassQuickfix.ts";
 import { GenericVariantOfJavaClass, IJavaClass, JavaClass } from "../types/JavaClass";
-import { GenericVariantOfJavaInterface, IJavaInterface, JavaInterface } from "../types/JavaInterface";
+import { GenericVariantOfJavaInterface, IJavaInterface } from "../types/JavaInterface";
 import { JavaMethod } from "../types/JavaMethod";
 import { NonPrimitiveType } from "../types/NonPrimitiveType";
+import { MemberTypes } from "../types/generics/MemberTypes.ts";
+import { TypeRelations } from "../types/generics/TypeRelations.ts";
 
 /**
  * Phase 5 of the TypeResolver: checks methods of classes against those of their base classes and interfaces:
@@ -88,12 +90,13 @@ export class InheritanceChecker {
             } else {
                 let isImplemented: boolean = false;
                 for (let concreteMethod of concreteMethods) {
-                    if (concreteMethod.returnParameterType?.toString() == abstractMethod.returnParameterType?.toString()) {
+                    let concreteReturnType = concreteMethod.returnParameterType;
+                    let abstractReturnType = abstractMethod.returnParameterType;
+                    if (abstractReturnType) abstractReturnType = MemberTypes.adaptTypeParameters(concreteMethod, abstractMethod).applyRead(abstractReturnType);
+                    if (TypeRelations.isSameType(concreteReturnType, abstractReturnType)) {
                         isImplemented = true;
                         concreteMethod.implementedMethod = abstractMethod;
                     } else {
-                        let concreteReturnType = concreteMethod.returnParameterType;
-                        let abstractReturnType = abstractMethod.returnParameterType;
                         if (concreteReturnType instanceof NonPrimitiveType && abstractReturnType instanceof NonPrimitiveType) {
                             if (concreteReturnType.canImplicitlyCastTo(abstractReturnType)) {
                                 isImplemented = true;
@@ -252,8 +255,7 @@ export class InheritanceChecker {
     }
 
     checkIfInterfacesAreImplementedAndSupplementDefaultMethods(klass: JavaClass) {
-        for (let ji of this.getInterfacesToCheck(klass)) {
-            let javaInterface = <JavaInterface>ji;
+        for (let javaInterface of this.getInterfacesToCheck(klass)) {
             let notImplementedMethods: JavaMethod[] = [];
             for (let method of javaInterface.getOwnMethods()) {
 
@@ -269,8 +271,7 @@ export class InheritanceChecker {
 
                         let functionIdentifier = copy.getInternalNameWithGenericParameterIdentifiers("java");
 
-                        // A generic variant (e.g. Container<String>) copies the runtime class of its interface when it is created,
-                        // which happens before the runtime classes of the user's interfaces are built. So take the interface's one.
+                        // the code of the default method is stored in the runtime class of the declaring interface
                         let declaringInterface: IJavaInterface = javaInterface instanceof GenericVariantOfJavaInterface ? javaInterface.isGenericVariantOf : javaInterface;
 
                         let f = () => {

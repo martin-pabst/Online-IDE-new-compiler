@@ -25,6 +25,7 @@ import { jump, Label, STEP } from "./Code";
 import { apply, Build, combine, compoundAssignment, ConstantValue, Expr, frame, isConstant, isPure, javaCall, term, toStack } from "./Expr";
 import { JavaLocalVariable } from "./JavaLocalVariable.ts";
 import { JavaSymbolTable } from "./JavaSymbolTable.ts";
+import { TypeRelations } from "../types/generics/TypeRelations.ts";
 
 var nOtherClass = 0, nVoid = 1, nBoolean = 2, nChar = 3, nByte = 4, nShort = 5, nInteger = 6, nLong = 7, nFloat = 8, nDouble = 9, nString = 10;
 
@@ -775,7 +776,10 @@ export abstract class BinopCastCodeGenerator {
                         return this.canCastTo(typeFrom.elementType, typeTo.elementType, castType);
                     }
 
-                    return typeFrom.elementType?.toString() == typeTo.elementType?.toString();
+                    // String[] is stored as string[] (see ASTNodeFactory.buildArrayTypeNode), so they are the same
+                    let isString = (type: JavaType) => type == this.stringType || type == this.stringNonPrimitiveType;
+                    return TypeRelations.isSameType(typeFrom.elementType, typeTo.elementType)
+                        || isString(typeFrom.elementType) && isString(typeTo.elementType);
                 }
                 if (typeFrom instanceof JavaArrayType) {
                     return typeTo.identifier == "Object";

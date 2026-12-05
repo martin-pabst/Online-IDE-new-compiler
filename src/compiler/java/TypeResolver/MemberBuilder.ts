@@ -5,7 +5,7 @@ import { JCM } from "../language/JavaCompilerMessages.ts";
 import { ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTFieldDeclarationNode, ASTInterfaceDefinitionNode } from "../parser/AST";
 import { InterfaceClass } from "../runtime/system/javalang/InterfaceClass";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType.ts";
-import { JavaArrayType } from "../types/JavaArrayType";
+import { TypeFactory } from "../types/generics/TypeFactory.ts";
 import { JavaClass } from "../types/JavaClass";
 import { JavaEnum } from "../types/JavaEnum";
 import { JavaField } from "../types/JavaField";
@@ -72,7 +72,7 @@ export class MemberBuilder {
             for (let p of methodNode.parameters) {
                 if (p.type?.resolvedType) {
 
-                    let type = p.isEllipsis ? new JavaArrayType(p.type.resolvedType, 1, module, p.type.range) : p.type.resolvedType;
+                    let type = p.isEllipsis ? TypeFactory.arrayOf(p.type.resolvedType, 1) : p.type.resolvedType;
 
                     let parameter = new JavaParameter(p.identifier, p.identifierRange,
                         module, type, p.isFinal, p.isEllipsis, p.trackMissingReadAccess);

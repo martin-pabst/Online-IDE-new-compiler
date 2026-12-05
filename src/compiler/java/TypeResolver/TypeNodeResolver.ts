@@ -5,7 +5,6 @@ import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { ASTArrayTypeNode, ASTBaseTypeNode, ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTGenericTypeInstantiationNode, ASTInterfaceDefinitionNode, ASTMethodDeclarationNode, ASTTypeNode, ASTWildcardTypeNode, TypeScope } from "../parser/AST";
 import { GenericTypeParameter } from "../types/GenericTypeParameter";
 import { TypeFactory } from "../types/generics/TypeFactory.ts";
-import { JavaArrayType } from "../types/JavaArrayType";
 import { IJavaClass, JavaClass } from "../types/JavaClass";
 import { IJavaInterface, JavaInterface } from "../types/JavaInterface";
 import { JavaPackage } from "../types/JavaPackage.ts";
@@ -24,11 +23,6 @@ export class TypeNodeResolver {
      * so their bounds have to be known. HeaderResolver uses this to resolve them on demand while it runs.
      */
     beforeErasureIsNeeded?: (decl: JavaClass | JavaInterface) => void;
-
-    /**
-     * Types with identical absolute name are identical in every detail, so each one is created only once per run.
-     */
-    private absoluteNameToResolvedTypeMap: Map<string, JavaType> = new Map();
 
     constructor(private ctx: ResolverContext) { }
 
@@ -60,7 +54,7 @@ export class TypeNodeResolver {
                 if (!isBaseOfInstantiation && type.hasGenericParameters() && (type instanceof JavaClass || type instanceof JavaInterface)) {
                     // raw type, e.g. List without type arguments
                     this.beforeErasureIsNeeded?.(type);
-                    type = this.cached(TypeFactory.raw(type, this.ctx.objectType));
+                    type = TypeFactory.raw(type, this.ctx.objectType);
                 }
                 module.registerTypeUsage(type, typeNode.range);
                 return typeNode.resolvedType = type;
@@ -71,7 +65,7 @@ export class TypeNodeResolver {
                 let arrayTypeNode = <ASTArrayTypeNode>typeNode;
                 let elementType = this.resolve(arrayTypeNode.arrayOf, module);
                 if (!elementType) return undefined;
-                return typeNode.resolvedType = this.cached(new JavaArrayType(elementType, arrayTypeNode.arrayDimensions, module, arrayTypeNode.range));
+                return typeNode.resolvedType = TypeFactory.arrayOf(elementType, arrayTypeNode.arrayDimensions);
             }
             case TokenType.voidType:
                 return typeNode.resolvedType = this.ctx.libraryModuleManager.typestore.getType("void");
@@ -100,29 +94,27 @@ export class TypeNodeResolver {
             return undefined;
         }
 
-        let typeMap: Map<GenericTypeParameter, NonPrimitiveType> = new Map();
-        for (let i = 0; i < typeArgumentNodes.length; i++) {
-            let typeArgument = this.resolve(typeArgumentNodes[i], module);
-            if (typeArgument) {
-                if (typeArgument.isPrimitive) {
-                    this.ctx.pushError(JCM.noPrimitiveTypeForGenericParameter(baseType.identifier), genericTypeNode.range, module);
-                } else {
-                    typeMap.set(typeParameters[i], <NonPrimitiveType>typeArgument);
-                }
-            }
-        }
-
-        // missing type arguments (diamond operator new X<>(...) or too few type arguments): erasure of the type parameter
-        if (typeArgumentNodes.length < typeParameters.length) {
-            if (baseType instanceof JavaClass || baseType instanceof JavaInterface) this.beforeErasureIsNeeded?.(baseType);
-            for (let i = typeArgumentNodes.length; i < typeParameters.length; i++) {
-                typeMap.set(typeParameters[i], TypeFactory.erasure(typeParameters[i], this.ctx.objectType));
-            }
-        }
-
         if (!(baseType instanceof JavaClass || baseType instanceof JavaInterface)) return baseType;
 
-        return this.cached(baseType.getCopyWithConcreteType(typeMap));
+        let typeArguments: (NonPrimitiveType | undefined)[] = [];
+        for (let i = 0; i < typeArgumentNodes.length; i++) {
+            let typeArgument = this.resolve(typeArgumentNodes[i], module);
+            if (typeArgument?.isPrimitive) {
+                this.ctx.pushError(JCM.noPrimitiveTypeForGenericParameter(baseType.identifier), genericTypeNode.range, module);
+                typeArgument = undefined;
+            }
+            typeArguments.push(<NonPrimitiveType | undefined>typeArgument);
+        }
+
+        // missing type arguments (diamond operator new X<>(...), too few or erroneous type arguments): erasure of the type parameter
+        if (typeArguments.length < typeParameters.length || typeArguments.includes(undefined)) {
+            this.beforeErasureIsNeeded?.(baseType);
+            for (let i = 0; i < typeParameters.length; i++) {
+                typeArguments[i] ??= TypeFactory.erasure(typeParameters[i], this.ctx.objectType);
+            }
+        }
+
+        return TypeFactory.parameterize(baseType, <NonPrimitiveType[]>typeArguments);
     }
 
     private resolveWildcard(wildcardTypeNode: ASTWildcardTypeNode, module: JavaBaseModule): GenericTypeParameter {
@@ -149,14 +141,6 @@ export class TypeNodeResolver {
             }
         }
 
-        return type;
-    }
-
-    private cached<T extends JavaType>(type: T): T {
-        let absoluteName = type.getAbsoluteName();
-        let cachedType = this.absoluteNameToResolvedTypeMap.get(absoluteName);
-        if (cachedType) return <T>cachedType;
-        this.absoluteNameToResolvedTypeMap.set(absoluteName, type);
         return type;
     }
 

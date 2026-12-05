@@ -13,7 +13,8 @@ import { JavaAnnotation } from "./JavaAnnotation.ts";
 import type * as monaco from 'monaco-editor'
 import type { ClassClass } from "../runtime/system/ClassClass.ts";
 import { JRC } from "../language/JavaRuntimeLibraryComments.ts";
-import { GenericVariantOfJavaClass, JavaClass } from "./JavaClass.ts";
+import type { JavaClass } from "./JavaClass.ts";
+import { TypeFactory } from "./generics/TypeFactory.ts";
 import { JavaCompilerStringConstants } from "../JavaCompilerStringConstants.ts";
 import { JavaAnnotations } from "./JavaAnnotations.ts";
 
@@ -214,9 +215,7 @@ export abstract class NonPrimitiveType extends JavaType implements BaseObjectTyp
         cf.classEnum = <any>this;
         cf.documentation = JRC.classFieldComment;
         cf.hiddenWhenDebugging = true;
-        let typeMap = new Map();
-        typeMap.set(classType.genericTypeParameters[0], this);
-        cf.type = new GenericVariantOfJavaClass(<JavaClass>classType, typeMap);
+        cf.type = TypeFactory.parameterize(<JavaClass>classType, [this]);
         return cf;
     }
 

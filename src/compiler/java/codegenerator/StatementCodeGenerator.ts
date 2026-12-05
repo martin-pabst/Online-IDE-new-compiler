@@ -27,6 +27,7 @@ import { ExceptionTree } from "./ExceptionTree.ts";
 import { FlowState } from "./FlowAnalyzer.ts";
 import { JavaLocalVariable } from "./JavaLocalVariable";
 import { TermCodeGenerator } from "./TermCodeGenerator";
+import { TypeRelations } from "../types/generics/TypeRelations.ts";
 
 export type CodeGenerationMode = "normal" | "repl" | "replStandalone";
 
@@ -393,7 +394,7 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
                 this.pushError(JCM.cantComputeCollectionElementType(collectionType.toString()), "error", node.collection.range);
             } else {
                 if (iterableInterface instanceof GenericVariantOfJavaInterface) {
-                    collectionElementType = iterableInterface.typeMap.get(iterableInterface.isGenericVariantOf.genericTypeParameters![0])!;
+                    collectionElementType = iterableInterface.typeArguments[0];
                 }
             }
             collectionElementType = this.replaceWildcardByUpperBound(collectionElementType);
@@ -455,7 +456,7 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
 
     typesAreIdentical(type1: JavaType, type2: JavaType) {
         if (!type1 || !type2) return false;
-        return type1.toString() == type2.toString();
+        return TypeRelations.isSameType(type1, type2);
     }
 
     /**

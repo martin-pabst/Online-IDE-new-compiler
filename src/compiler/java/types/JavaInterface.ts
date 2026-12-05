@@ -11,6 +11,10 @@ import { JavaType } from "./JavaType";
 import { NonPrimitiveType } from "./NonPrimitiveType";
 import { Visibility } from "./Visibility";
 import * as monaco from 'monaco-editor'
+import { Klass } from "../../common/interpreter/StepFunction.ts";
+import { Substitution } from "./generics/Substitution.ts";
+import { MemberTypes } from "./generics/MemberTypes.ts";
+import { TypeFactory } from "./generics/TypeFactory.ts";
 
 export abstract class IJavaInterface extends NonPrimitiveType {
 
@@ -74,15 +78,6 @@ export abstract class IJavaInterface extends NonPrimitiveType {
         return s;
     }
 
-    getAbsoluteName(): string {
-        let s: string = this.pathAndIdentifierAsDotSeparatedString;
-
-        if (this.genericTypeParameters && this.genericTypeParameters.length > 0) {
-            s += "<" + this.genericTypeParameters.map(gi => gi.getAbsoluteName()).join(", ") + ">";
-        }
-        return s;
-    }
-
     getCompletionItems(visibilityUpTo: Visibility, leftBracketAlreadyThere: boolean, identifierAndBracketAfterCursor: string,
         rangeToReplace: monaco.IRange, methodContext: JavaMethod | undefined, onlyStatic?: false): monaco.languages.CompletionItem[] {
 
@@ -119,6 +114,8 @@ export abstract class IJavaInterface extends NonPrimitiveType {
 
 
 export class JavaInterface extends IJavaInterface {
+
+    readonly kind = "interface";
 
     methods: JavaMethod[] = [];
     fields: JavaField[] = [];               // An interface may have fields, but they must be static final
@@ -162,11 +159,6 @@ export class JavaInterface extends IJavaInterface {
 
     }
 
-
-    getCopyWithConcreteType(typeMap: Map<GenericTypeParameter, NonPrimitiveType>): IJavaInterface {
-        if(this.genericTypeParameters.length == 0) return this;
-        return new GenericVariantOfJavaInterface(this, typeMap);
-    }
 
     getExtends(): IJavaInterface[] {
         return this.extends;
@@ -298,21 +290,44 @@ export class JavaInterface extends IJavaInterface {
 
 export class GenericVariantOfJavaInterface extends IJavaInterface {
 
+    readonly kind = "parameterizedInterface";
+
+    private cachedSubstitution?: Substitution;
+
     private cachedMethods?: JavaMethod[];
 
     private cachedExtends?: IJavaInterface[];
 
-    constructor(public isGenericVariantOf: JavaInterface, public typeMap: Map<GenericTypeParameter, NonPrimitiveType>) {
+    private cachedAllImplementedInterfaces?: IJavaInterface[];
+
+    /**
+     * Only TypeFactory.parameterize calls this constructor.
+     * @param typeArguments in the order of the type parameters of isGenericVariantOf
+     */
+    constructor(public isGenericVariantOf: JavaInterface, readonly typeArguments: readonly NonPrimitiveType[]) {
         super(isGenericVariantOf.identifier, isGenericVariantOf.identifierRange, isGenericVariantOf.pathAndIdentifierAsDotSeparatedString, isGenericVariantOf.module);
-        this.runtimeClass = isGenericVariantOf.runtimeClass;
+    }
+
+    /**
+     * type parameters of isGenericVariantOf -> type arguments of this type
+     */
+    get substitution(): Substitution {
+        return this.cachedSubstitution ??= new Substitution(this.isGenericVariantOf.genericTypeParameters, this.typeArguments);
+    }
+
+    /**
+     * Type argument of this type for type parameter tv of isGenericVariantOf
+     */
+    getTypeArgument(tv: GenericTypeParameter): NonPrimitiveType | undefined {
+        return this.substitution.get(tv);
+    }
+
+    get runtimeClass(): Klass | undefined {
+        return this.isGenericVariantOf?.runtimeClass;
     }
 
     getFirstTypeParametersType(): JavaType | undefined {
-        let genericInformation = this.isGenericVariantOf.genericTypeParameters;
-        if (genericInformation && genericInformation.length > 0) {
-            return this.typeMap.get(genericInformation[0]);
-        }
-        return undefined;
+        return this.typeArguments[0];
     }
 
     isFunctionalInterface(): boolean {
@@ -320,31 +335,7 @@ export class GenericVariantOfJavaInterface extends IJavaInterface {
     }
 
     toString(): string {
-        let s: string = this.identifier;
-
-        let genericTypeParameters = this.isGenericVariantOf.genericTypeParameters;
-
-        if (genericTypeParameters && genericTypeParameters.length > 0) {
-            s += "<" + genericTypeParameters.map(gi => {
-                let type = this.typeMap.get(gi);
-                return type?.toString();
-            }).join(", ") + ">";
-        }
-        return s;
-    }
-
-    getAbsoluteName(): string {
-        let s: string = this.pathAndIdentifierAsDotSeparatedString;
-
-        let genericTypeParameters = this.isGenericVariantOf.genericTypeParameters;
-
-        if (genericTypeParameters && genericTypeParameters.length > 0) {
-            s += "<" + genericTypeParameters.map(gi => {
-                let type = this.typeMap.get(gi);
-                return type?.getAbsoluteName();
-            }).join(", ") + ">";
-        }
-        return s;
+        return this.identifier + "<" + this.typeArguments.map(type => type?.toString()).join(", ") + ">";
     }
 
     getDeclaration(): string {
@@ -352,13 +343,7 @@ export class GenericVariantOfJavaInterface extends IJavaInterface {
         if (this.isStatic) decl += "static ";
         decl += "interface " + this.identifier;
 
-        let genericInformation = this.isGenericVariantOf.genericTypeParameters;
-        if (genericInformation && genericInformation.length > 0) {
-            decl += "<" + genericInformation.map(gi => {
-                let type = this.typeMap.get(gi);
-                return type?.getDeclaration();
-            }).join(", ") + ">";
-        }
+        decl += "<" + this.typeArguments.map(type => type?.getDeclaration()).join(", ") + ">";
 
         if(this.getExtends().length > 0){
             decl += " extends " + this.getExtends().map(ext => ext.toString()).join(", ");
@@ -376,29 +361,8 @@ export class GenericVariantOfJavaInterface extends IJavaInterface {
         return false;
     }
 
-    getCopyWithConcreteType(otherTypeMap: Map<GenericTypeParameter, NonPrimitiveType>): IJavaInterface {
-        let newTypeMap: Map<GenericTypeParameter, NonPrimitiveType> = new Map();
-        let copyNeeded = false;
-        this.typeMap.forEach((jt, gt) => {
-            let jtCopy = jt.getCopyWithConcreteType(otherTypeMap);
-            if (jt != jtCopy) copyNeeded = true;
-            newTypeMap.set(gt, <NonPrimitiveType>jtCopy);
-        })
-
-        if (!copyNeeded) return this;
-
-        return new GenericVariantOfJavaInterface(this.isGenericVariantOf, newTypeMap);
-    }
-
     public getOwnMethods(): JavaMethod[] {
-        if (!this.cachedMethods) {
-            this.cachedMethods = [];
-
-            for (let method of this.isGenericVariantOf.getOwnMethods()) {
-                this.cachedMethods.push(method.getCopyWithConcreteType(this.typeMap, this));
-            }
-        }
-        return this.cachedMethods;
+        return this.cachedMethods ??= this.isGenericVariantOf.getOwnMethods().map(m => MemberTypes.instantiateMethod(m, this, this.substitution));
     }
 
     public getAllMethods(): JavaMethod[] {
@@ -410,19 +374,11 @@ export class GenericVariantOfJavaInterface extends IJavaInterface {
     }
 
     getExtends(): IJavaInterface[] {
-        if (!this.cachedExtends) {
-            this.cachedExtends = this.isGenericVariantOf.getExtends().map(impl => <IJavaInterface>impl.getCopyWithConcreteType(this.typeMap));
-        }
-
-        return this.cachedExtends;
+        return this.cachedExtends ??= this.isGenericVariantOf.getExtends().map(impl => <IJavaInterface>this.substitution.applyRead(impl));
     }
 
-    cachedAllImplementedInterfaces?: IJavaInterface[];
     getAllImplementedInterfaces(): IJavaInterface[] {
-        if(!this.cachedAllImplementedInterfaces){
-            this.cachedAllImplementedInterfaces = this.isGenericVariantOf.getAllImplementedInterfaces().map(impl => <IJavaInterface>impl.getCopyWithConcreteType(this.typeMap));
-        }
-        return this.cachedAllImplementedInterfaces!;
+        return this.cachedAllImplementedInterfaces ??= this.isGenericVariantOf.getAllImplementedInterfaces().map(impl => <IJavaInterface>this.substitution.applyRead(impl));
     }
 
 
@@ -472,8 +428,8 @@ export class GenericVariantOfJavaInterface extends IJavaInterface {
         if (smgvo == null) return false;
 
         for (let genericParameter of smgvo.isGenericVariantOf.genericTypeParameters!) {
-            let myType = smgvo.typeMap.get(genericParameter);
-            let othersType = ot1.typeMap.get(genericParameter);
+            let myType = smgvo.getTypeArgument(genericParameter);
+            let othersType = ot1.getTypeArgument(genericParameter);
 
             if (!myType || !othersType) return false;
 
@@ -517,3 +473,5 @@ export class GenericVariantOfJavaInterface extends IJavaInterface {
         this.isGenericVariantOf.registerExtendsImplementsOnAncestors(type);
     }
 }
+
+TypeFactory.constructors.parameterizedInterface = (decl, args) => new GenericVariantOfJavaInterface(decl, args);

@@ -1,5 +1,4 @@
 import { IRange, languages } from "monaco-editor";
-import { GenericTypeParameter } from "./GenericTypeParameter";
 import { JavaField } from "./JavaField";
 import { JavaMethod } from "./JavaMethod";
 import { JavaType } from "./JavaType";
@@ -8,6 +7,8 @@ import { Visibility } from "./Visibility";
 import { EmptyRange } from "../../common/range/Range";
 
 export class ThisType extends NonPrimitiveType {
+
+    readonly kind = "this";
 
     private static _this: ThisType;
 
@@ -49,13 +50,7 @@ export class ThisType extends NonPrimitiveType {
     getCompletionItems(visibilityUpTo: Visibility, leftBracketAlreadyThere: boolean, identifierAndBracketAfterCursor: string, rangeToReplace: IRange, methodContext: JavaMethod | undefined, onlyStatic?: boolean): languages.CompletionItem[] {
         return [];
     }
-    getCopyWithConcreteType(typeMap: Map<GenericTypeParameter, JavaType>): JavaType {
-        return this;
-    }
     toString(): string {
-        return "This";
-    }
-    getAbsoluteName(): string {
         return "This";
     }
     getCompletionItemDetail(): string {
