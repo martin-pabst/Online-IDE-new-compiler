@@ -107,6 +107,9 @@ export class MyConsole {
             this.editor.layout();
         }
 
+        // provides the theme colors to the context menu, see comment in Editor.initGUI
+        this.consoleCommandline.classList.add("monaco-component");
+
         this.editor = monaco.editor.create(this.consoleCommandline, {
             value: [
                 ''

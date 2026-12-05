@@ -9,7 +9,7 @@ import { JavaCompiledModule } from "../../module/JavaCompiledModule.ts";
 import { JavaTypeStore } from "../../module/JavaTypeStore.ts";
 import { TokenType } from "../../TokenType.ts";
 import { JavaType } from "../../types/JavaType.ts";
-import { ASTAnonymousClassNode, ASTLambdaFunctionDeclarationNode, ASTStatementNode } from "../AST.ts";
+import { ASTAnonymousClassNode, ASTLambdaFunctionDeclarationNode, ASTMethodReferenceNode, ASTStatementNode } from "../AST.ts";
 
 
 export class JavaReplCodeGenerator extends StatementCodeGenerator {
@@ -78,7 +78,7 @@ export class JavaReplCodeGenerator extends StatementCodeGenerator {
         throw new Error("Method not implemented.");
     }
 
-    compileLambdaFunction(node: ASTLambdaFunctionDeclarationNode, expectedType: JavaType | undefined): Expr | undefined {
+    compileLambdaFunction(node: ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode, expectedType: JavaType | undefined): Expr | undefined {
         throw new Error("Method not implemented.");
     }
 

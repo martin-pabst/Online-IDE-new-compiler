@@ -112,24 +112,7 @@ export class JavaEnum extends JavaTypeWithInstanceInitializer {
         // e.g. List<MyEnum> can cast to List<?>, List<? extends Object>, List<? super MyEnum>
         // or to List<T> in generic method calls like static <T> void sort(List<T> list, ...)
         if (otherType instanceof GenericTypeParameter) {
-
-            if (otherType.isWildcard) {
-                for (let ext of otherType.upperBounds) {
-                    if (!this.canImplicitlyCastTo(ext)) return false;
-                }
-
-                if (otherType.lowerBound) {
-                    return this.canImplicitlyCastTo(otherType.lowerBound);
-                }
-                return true;
-            }
-
-            if (otherType.catches) {
-                otherType.catches.push(this);
-                return true;
-            }
-
-            return false;
+            return otherType.acceptsValueOfType(this);
         }
 
         if (otherType instanceof JavaInterface) {

@@ -437,6 +437,8 @@ export class Parser extends StatementParser {
             rangeStart, this.collectedAnnotations, parentNode);
         methodNode.documentation = documentation;
 
+        // methods of anonymous inner classes are declared inside other methods
+        let enclosingMethod = this.currentMethod;
         this.currentMethod = methodNode;
 
         // Return type and bounds of generic parameters got parsed before the method node existed,
@@ -482,7 +484,7 @@ export class Parser extends StatementParser {
             }
         }
 
-        this.currentMethod = undefined;
+        this.currentMethod = enclosingMethod;
 
         this.setEndOfRange(methodNode);
     }
@@ -819,10 +821,29 @@ export class Parser extends StatementParser {
         let classNode = this.nodeFactory.buildClassNode(this.nodeFactory.buildNodeWithModifiers(this.cct.range), undefined, parent, [], this.javaCompiledModule);
         classNode.identifierRange = newObjectNode.range;
         classNode.identifier = "$AnonymousInnerClass" + (this.anonymousInnerClassCounter++);
+        classNode.path = (parent.path != "" ? parent.path + "." : "") + classNode.identifier;
         classNode.range = newObjectNode.range;
         classNode.isAnonymousInnerType = true;
 
+        // e.g. new Iterator<R>() {...} inside <R> Stream<R> map(...): R is visible inside the anonymous class
+        let enclosingMethod = this.currentMethod;
+        classNode.enclosingMethod = enclosingMethod;
+
+        // Inside static methods, static initializers and initializers of static fields there is no object
+        // of the enclosing class (JLS §15.9.2), so the anonymous class behaves like a static nested class.
+        classNode.isStatic = this.isInStaticContext;
+
+        // Types inside the body (e.g. of fields) are resolved starting with this class, and anonymous classes
+        // declared inside the body are nested inside this class.
+        let enclosingClassOrInterface = this.currentClassOrInterface;
+        this.currentClassOrInterface = classNode;
+        this.currentMethod = undefined;
+
         this.parseClassBody(classNode);
+
+        this.currentClassOrInterface = enclosingClassOrInterface;
+        this.currentMethod = enclosingMethod;
+
         classNode.extends = newObjectNode.type;     // type maybe interface... we correct this later on in TypeResolver
 
         if (newObjectNode && classNode) {

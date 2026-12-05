@@ -190,7 +190,16 @@ export interface ASTMethodDeclarationNode extends ASTNode, ASTNodeWithModifiers,
 export interface ASTLambdaFunctionDeclarationNode extends ASTNode {
     kind: TokenType.lambdaOperator,
     parameters: ASTParameterNode[],
-    statement: ASTStatementNode | undefined
+    statement: ASTStatementNode | undefined,
+    builtFromMethodReference?: boolean     // see TermCodeGenerator.buildLambdaFunctionForMethodReference
+}
+
+// e.g. String::length, list::add, this::draw, Math::max, ArrayList::new
+export interface ASTMethodReferenceNode extends ASTTermNode {
+    kind: TokenType.methodReference,
+    objectOrType: ASTTermNode,          // term or class identifier in front of ::
+    identifier: string,                 // method identifier or "new" for a constructor reference
+    identifierRange: IRange
 }
 
 export interface ASTFieldDeclarationNode extends ASTNodeWithModifiers, ASTNode,
@@ -225,6 +234,10 @@ export interface ASTClassDefinitionNode
     implements: ASTTypeNode[],
     resolvedType: JavaClass | undefined;
     isAnonymousInnerType: boolean;
+
+    // Anonymous inner class: method in which it is declared (undefined e.g. if declared in a field initializer).
+    // Its generic type parameters are visible inside the anonymous class.
+    enclosingMethod?: ASTMethodDeclarationNode;
 
     isMainClass: boolean;
 
@@ -441,6 +454,8 @@ export interface ASTArrayLiteralNode extends ASTTermNode {
 
 export interface ASTThisNode extends ASTTermNode {
     kind: TokenType.keywordThis;
+    // qualified this, e.g. Outer.this: identifiers in front of .this (here: Outer)
+    qualifyingIdentifiers?: ASTNodeWithIdentifier[];
 }
 
 export interface ASTSuperNode extends ASTTermNode {

@@ -8,7 +8,7 @@ import { JCM } from "../language/JavaCompilerMessages.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { JavaTypeStore } from "../module/JavaTypeStore";
 import { JavaLibraryModule } from "../module/libraries/JavaLibraryModule.ts";
-import { ASTAnonymousClassNode, ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBinaryNode, ASTBracketNode, ASTCastNode, ASTEnumValueNode, ASTGenericTypeInstantiationNode, ASTLambdaFunctionDeclarationNode, ASTLiteralNode, ASTMethodCallNode, ASTNewArrayNode, ASTNewObjectNode, ASTPlusPlusMinusMinusSuffixNode, ASTSelectArrayElementNode, ASTSuperNode, ASTSymbolNode, ASTTermNode, ASTThisNode, ASTTypeNode, ASTUnaryPrefixNode } from "../parser/AST";
+import { ASTAnonymousClassNode, ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBinaryNode, ASTBracketNode, ASTCastNode, ASTEnumValueNode, ASTGenericTypeInstantiationNode, ASTLambdaFunctionDeclarationNode, ASTLiteralNode, ASTMethodCallNode, ASTMethodReferenceNode, ASTNode, ASTNewArrayNode, ASTNewObjectNode, ASTPlusPlusMinusMinusSuffixNode, ASTSelectArrayElementNode, ASTSuperNode, ASTSymbolNode, ASTTermNode, ASTThisNode, ASTTypeNode, ASTUnaryPrefixNode } from "../parser/AST";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType";
 import { JavaArrayType } from "../types/JavaArrayType";
 import { GenericVariantOfJavaClass, IJavaClass, JavaClass } from "../types/JavaClass.ts";
@@ -140,6 +140,9 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                 // is expected (see compileTermWithTargetType). Everywhere else they are not possible.
                 this.pushError(JCM.lambdaFunctionHereNotPossible(), "error", ast.range);
                 break;
+            case TokenType.methodReference:
+                this.pushError(JCM.methodReferenceHereNotPossible(), "error", ast.range);
+                break;
 
         }
 
@@ -151,16 +154,24 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
     }
 
     /**
+     * Lambda functions and method references are compiled by compileLambdaFunction as soon as the functional
+     * interface they implement is known.
+     */
+    isLambdaOrMethodReference(node: ASTNode | undefined): boolean {
+        return node?.kind == TokenType.lambdaOperator || node?.kind == TokenType.methodReference;
+    }
+
+    /**
      * Compiles term in a context that expects targetType (variable initialization, assignment, return statement).
      * If term is a new-expression with diamond operator (new X<>(...)) its type arguments are inferred from targetType.
      */
     compileTermWithTargetType(ast: ASTTermNode | undefined, targetType: JavaType | undefined): Expr | undefined {
-        if (ast?.kind == TokenType.lambdaOperator) {
+        if (this.isLambdaOrMethodReference(ast)) {
             if (!targetType) {
-                this.pushError(JCM.lambdaFunctionHereNotPossible(), "error", ast.range);
+                this.pushError(ast.kind == TokenType.methodReference ? JCM.methodReferenceHereNotPossible() : JCM.lambdaFunctionHereNotPossible(), "error", ast.range);
                 return undefined;
             }
-            return this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode>ast, targetType);
+            return this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode>ast, targetType);
         }
         if (ast?.kind != TokenType.newObject) return this.compileTerm(ast);
 
@@ -263,25 +274,73 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
     }
 
     compileKeywordSuper(node: ASTSuperNode): Expr | undefined {
-        let classContext = this.currentSymbolTable.classContext;
+        let classContext: NonPrimitiveType | StaticNonPrimitiveType | undefined = this.currentSymbolTable.classContext;
+
+        // inside a lambda function (e.g. built for method reference super::m) super denotes the enclosing object
+        let template = Helpers.elementRelativeToStackbase(0);
+        while (classContext instanceof JavaClass && classContext.isLambdaClass && classContext.outerType) {
+            template += "." + Helpers.outerClassAttributeIdentifier;
+            classContext = classContext.outerType;
+            this.outerClassFieldAccessTracker.onAccessHappened();
+        }
+
         if (!classContext || !(classContext instanceof IJavaClass || classContext instanceof JavaEnum)) {
             this.pushError(JCM.superOnlyInClassesOrEnums(), "error", node);
             return undefined;
         }
 
-
-
-        return { ...term(Helpers.elementRelativeToStackbase(0), classContext.getExtends(), node.range), superLevel: 1, stable: true };
+        return { ...term(template, classContext.getExtends(), node.range), superLevel: 1, stable: true };
     }
 
+    /**
+     * this denotes the object of the innermost class enclosing this position which isn't the class of a lambda
+     * function, Outer.this the object of the enclosing class Outer (JLS §15.8.3/4). Objects of non-static inner
+     * classes, anonymous classes and lambda functions reference the object of their enclosing class by
+     * attribute Helpers.outerClassAttributeIdentifier.
+     */
     compileKeywordThis(node: ASTThisNode): Expr | undefined {
-        let classContext = this.currentSymbolTable.classContext;
-        if (!classContext || !(classContext instanceof IJavaClass || classContext instanceof JavaEnum)) {
+        let qualifier = node.qualifyingIdentifiers?.[node.qualifyingIdentifiers.length - 1];
+
+        let template = Helpers.elementRelativeToStackbase(0);
+        let outerClassLevel = 0;
+        let objectAvailable = true;      // false if we passed a static context
+        let type: NonPrimitiveType | StaticNonPrimitiveType | undefined = this.currentSymbolTable.classContext;
+        let klass: NonPrimitiveType | undefined;
+
+        while (type) {
+            if (type instanceof StaticNonPrimitiveType) objectAvailable = false;
+            klass = type instanceof StaticNonPrimitiveType ? type.nonPrimitiveType : type;
+            let isLambdaClass = klass instanceof JavaClass && klass.isLambdaClass;
+            if (!isLambdaClass && (!qualifier || klass.identifier == qualifier.identifier)) break;
+
+            // only objects of non-static inner classes, anonymous classes and lambda functions know the enclosing object
+            if (!(klass instanceof JavaClass) || klass.isStatic) objectAvailable = false;
+            template += "." + Helpers.outerClassAttributeIdentifier;
+            outerClassLevel++;
+            type = klass.outerType;
+        }
+
+        if (qualifier) {
+            if (!type) {
+                this.pushError(JCM.qualifiedThisNotEnclosingClass(qualifier.identifier), "error", node);
+                return undefined;
+            }
+            this.registerUsagePosition(klass!, qualifier.identifierRange);
+            if (!objectAvailable) {
+                this.pushError(JCM.qualifiedThisInStaticContext(qualifier.identifier), "error", node);
+                return undefined;
+            }
+        }
+
+        if (!type || !objectAvailable || !(klass instanceof IJavaClass || klass instanceof JavaEnum)) {
             this.pushError(JCM.thisOnlyInClassesOrEnums(), "error", node);
             return undefined;
         }
 
-        return { ...term(Helpers.elementRelativeToStackbase(0), classContext, node.range), stable: true };
+        // lambda objects only get a reference to the enclosing object if it is needed
+        if (outerClassLevel > 0) this.outerClassFieldAccessTracker.onAccessHappened();
+
+        return { ...term(template, klass, node.range), stable: true };
     }
 
     compileExplicitCast(node: ASTCastNode): Expr | undefined {
@@ -432,8 +491,8 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         for (let i = 0; i < node.parameterValues.length; i++) {
             let pv = node.parameterValues[i];
-            if (pv.kind == TokenType.lambdaOperator) {
-                let snippet = this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode>pv, method.parameters[i].type);
+            if (this.isLambdaOrMethodReference(pv)) {
+                let snippet = this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode>pv, method.parameters[i].type);
                 if (!snippet) return undefined;
                 parameterValues[i] = snippet;
             } else {
@@ -1038,8 +1097,8 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                 this.pushAndGetNewSymbolTable(ast.rightSide.range, false);
                 ast.rightSide.instanceofVariables.forEach(v => this.currentSymbolTable.addSymbolWithoutAddingToStackframe(v));
             }
-            if (ast.rightSide?.kind == TokenType.lambdaOperator) {
-                rightOperand = this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode>ast.rightSide, leftOperand?.type);
+            if (this.isLambdaOrMethodReference(ast.rightSide)) {
+                rightOperand = this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode>ast.rightSide, leftOperand?.type);
             } else if (ast.operator == TokenType.assignment) {
                 rightOperand = this.compileTermWithTargetType(ast.rightSide, leftOperand?.type);
             } else {
@@ -1298,7 +1357,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         let snippets: (Expr | undefined)[] = [];
         let withErrors: boolean = false;
         for (let parameterValueNode of methodCallNode.parameterValues) {
-            if (parameterValueNode.kind == TokenType.lambdaOperator) {
+            if (this.isLambdaOrMethodReference(parameterValueNode)) {
                 snippets.push(undefined);
             } else {
                 let snippet = this.compileTerm(parameterValueNode);
@@ -1423,18 +1482,28 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         }
 
         let outerTypeTemplate: string = "";
+        let methodOfOuterType: boolean = false;
         // access method of outer type from inner-class method?
         if (!method && !node.nodeToGetObject && this.currentSymbolTable.classContext?.outerType) {
-            let outerType: NonPrimitiveType | StaticNonPrimitiveType | undefined = this.currentSymbolTable.classContext?.outerType;
-            while (outerType && outerType instanceof NonPrimitiveType) {
+            let klass: NonPrimitiveType | StaticNonPrimitiveType = this.currentSymbolTable.classContext;
+            let outerType: NonPrimitiveType | StaticNonPrimitiveType | undefined = klass.outerType;
+            // Objects of static nested classes and of anonymous classes or lambda functions declared in a static
+            // context don't reference an object of their enclosing class, so only its static methods are callable.
+            let outerObjectAvailable: boolean = true;
+            while (outerType) {
+                if (!(klass instanceof JavaClass) || klass.isStatic || outerType instanceof StaticNonPrimitiveType) outerObjectAvailable = false;
+                let outerNonPrimitiveType = outerType instanceof StaticNonPrimitiveType ? outerType.nonPrimitiveType : outerType;
                 outerTypeTemplate += "." + Helpers.outerClassAttributeIdentifier;
 
-                methods = this.searchMethod(node.identifier, outerType, parameterTypes, false, objectSnippet instanceof StaticNonPrimitiveType, true, node.identifierRange);
+                methods = this.searchMethod(node.identifier, outerNonPrimitiveType, parameterTypes, false, !outerObjectAvailable, true, node.identifierRange);
                 method = methods.best;
                 if (method) {
+                    methodOfOuterType = true;
+                    if (!method.isStatic) this.outerClassFieldAccessTracker.onAccessHappened();
                     break;
                 }
-                outerType = outerType.outerType;
+                klass = outerNonPrimitiveType;
+                outerType = outerNonPrimitiveType.outerType;
             }
         }
 
@@ -1464,8 +1533,8 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         for (let i = 0; i < node.parameterValues.length; i++) {
             let pv = node.parameterValues[i];
-            if (pv.kind == TokenType.lambdaOperator) {
-                let snippet = this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode>pv, method.parameters[i].type);
+            if (this.isLambdaOrMethodReference(pv)) {
+                let snippet = this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode>pv, method.parameters[i].type);
                 if (!snippet) return undefined;
                 parameterValueSnippets[i] = snippet;
             } else {
@@ -1538,7 +1607,11 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
 
         let objectTemplate: string;
-        if (objectSnippet.type instanceof StaticNonPrimitiveType) {
+        if (methodOfOuterType && method.isStatic) {
+            // static method of an enclosing class: neither the current object nor the current class knows it
+            let classIdentifier = (<NonPrimitiveType>method.classEnumInterface).pathAndIdentifierAsDotSeparatedString;
+            objectTemplate = `${Helpers.classes}["${classIdentifier}"].${method.getInternalNameWithGenericParameterIdentifiers(callingConvention)}(`
+        } else if (objectSnippet.type instanceof StaticNonPrimitiveType) {
             objectTemplate = `§1.${method.getInternalNameWithGenericParameterIdentifiers(callingConvention)}(`
         } else if (objectSnippet.superLevel && !method.isConstructor) {   // constructors of class and base class have distinct names as they include class identifier
             let classIdentifier = (<IJavaClass>objectSnippet.type).pathAndIdentifierAsDotSeparatedString;

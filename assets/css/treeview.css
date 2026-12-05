@@ -183,6 +183,19 @@
         background-color: var(--treeview-selected-hover-background, #2a4658c0);
     }
 
+    /* after a click on the caption line: selection and focus are kept, but not shown
+       (Treeview.setNewNodesIntoRootFolder) */
+    .jo_treeview_selection_hidden .jo_treeviewNode.jo_treeview_selected,
+    .jo_treeview_selection_hidden .jo_treeviewNode.jo_treeview_focus {
+        background-color: transparent;
+        border-color: transparent;
+    }
+
+    .jo_treeview_selection_hidden .jo_treeviewNode:hover.jo_treeview_selected,
+    .jo_treeview_selection_hidden .jo_treeviewNode:hover.jo_treeview_focus {
+        background-color: #50505057;
+    }
+
     .jo_treeviewChildren {
         display: flex;
         flex-direction: column;
