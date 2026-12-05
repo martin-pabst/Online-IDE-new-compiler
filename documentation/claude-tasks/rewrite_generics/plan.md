@@ -1,7 +1,42 @@
 # Plan: cleaning up generics in the type system and simplifying the TypeResolver
 
-Status: proposal, nothing implemented yet (2026-12-04).
+Status: implemented on branch `rewrite-generics` (2026-12-05), one commit per step, with the recommendations of §5.
+See "Implementation notes" below for where the implementation differs from the plan.
 Task: [rewrite_generics.md](rewrite_generics.md), items b. (type system / generics) and c. (TypeResolver).
+
+---
+
+## Implementation notes (2026-12-05)
+
+All steps 0–8 are done; all tests pass after every step. Differences from the plan:
+
+- **Import cycles (step 2):** `TypeFactory` doesn't import the type classes; `JavaClass.ts`, `JavaInterface.ts` and
+  `JavaArrayType.ts` register their constructors in `TypeFactory.constructors`. `TypeFactory`, `Substitution` and
+  `TypeRelations` use `import type` only. Caches are `WeakMap`s in `TypeFactory`, not fields of the declarations.
+- **Generic method signatures (step 2):** comparing `<R> Stream<R> map(...)` with `<R> LazyStream<R> map(...)` needs the
+  type parameters of one method renamed to those of the other first (JLS §8.4.4, `MemberTypes.adaptTypeParameters`).
+  The old `toString()` comparisons hid this.
+- **Raw types (step 5):** the plan represents a raw type as `Box<Object>` (§2.6) but also wants raw types to be
+  compatible with every parameterization (§2.7). That only works with a marker: parameterized types have `isRaw`, and
+  the supertypes of a raw type are raw. `new X<>()` without a target type to infer from is raw, too (before, it was only
+  accepted thanks to bug P1).
+- **Target type (step 5):** the "possible extension" of §2.9 was needed: `Optional.empty()` (declared as
+  `static Optional<T> empty()` with the class's `T`, now `static <T> Optional<T> empty()`) relied on P1. Type
+  parameters which no argument determines are now inferred from the target type of the call.
+- **New error messages:** `typeArgumentDoesNotFitBound` (P5), `wildcardParameterOnlyAcceptsNull` (e.g. `add(5)` on
+  `List<? extends Number>`, instead of a plain "method not found"), `typeParameterWithSuperBound` (`<T super X>` isn't
+  Java), `wildcardWithSeveralBounds`, `wildcardOnlyAsTypeArgument`.
+- **Further bugs found and fixed:** `<U extends T>` was rejected; generic methods with a class type parameter in their
+  parameter list (`<R> R apply(T t, Function<T, R> f)` on `Box<String>`) and constructors of generic base classes with
+  a type parameter in their parameter list failed at runtime with "... is not a function" (fixed by step 6);
+  `int[][]` is now a subtype of `Object[]`; `List<int[]>` no longer reports a bound error.
+- **Step 7** was mostly done in steps 2 and 3; it only added raw types for generic library types used without type
+  arguments.
+- **Step 8:** `GenericMethod` is merged into `JavaMethod` (`genericTypeParameters`, `isGeneric()`).
+
+Not done (outside this plan): boxing followed by widening (`Number n = 5;` is rejected), target typing of generic
+method calls and diamonds in argument position, compile-time checks of explicit casts between unrelated classes,
+parsing of `Outer<String>.Inner`, and `println(list)` prints the strings of a `List<String>` with quotes.
 
 ---
 
