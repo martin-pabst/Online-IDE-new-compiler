@@ -222,7 +222,10 @@ export class JavaMethod extends BaseSymbol {
      * Generic types are not checked exactly (erasure, type arguments): in case of doubt they are considered substitutable.
      */
     isReturnTypeSubstitutableFor(overriddenMethod: JavaMethod): boolean {
-        return JavaMethod.isReturnTypeSubstitutable(this.returnParameterType, overriddenMethod.returnParameterType);
+        // generic methods: R of <R> LazyStream<R> map(...) has to be compared with R of <R> Stream<R> map(...)
+        let overriddenType = overriddenMethod.returnParameterType;
+        if (overriddenType) overriddenType = MemberTypes.adaptTypeParameters(this, overriddenMethod).applyRead(overriddenType);
+        return JavaMethod.isReturnTypeSubstitutable(this.returnParameterType, overriddenType);
     }
 
     /**

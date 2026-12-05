@@ -8,6 +8,8 @@ import { JavaTypeStore } from "../JavaTypeStore";
 import { JavaLibraryModule } from "./JavaLibraryModule";
 import { LibraryDeclarationParser } from "./LibraryDeclarationParser";
 import { InheritanceChecker } from "../../TypeResolver/InheritanceChecker.ts";
+import { TypeFactory } from "../../types/generics/TypeFactory.ts";
+import type { NonPrimitiveType } from "../../types/NonPrimitiveType.ts";
 import type * as monaco from 'monaco-editor'
 
 
@@ -31,6 +33,7 @@ export class JavaLibraryModuleManager {
 
         this.typestore = new JavaTypeStore();
         this.compileClassesToTypes();
+        TypeFactory.objectType ??= <NonPrimitiveType>this.typestore.getType("Object");
 
         let ldp: LibraryDeclarationParser = new LibraryDeclarationParser(this.systemModule);
         ldp.parseClassOrEnumOrInterfaceDeclarationWithoutGenerics(this.systemModule.primitiveStringClass, this.systemModule);

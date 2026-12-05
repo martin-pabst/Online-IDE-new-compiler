@@ -12,8 +12,8 @@ import { type TypeArgument, type WildcardBoundKind, WildcardType } from "../Wild
  * import types, and every type class may use them without import cycles.
  */
 type TypeConstructors = {
-    parameterizedClass: (decl: JavaClass, args: readonly TypeArgument[]) => IJavaClass,
-    parameterizedInterface: (decl: JavaInterface, args: readonly TypeArgument[]) => IJavaInterface,
+    parameterizedClass: (decl: JavaClass, args: readonly TypeArgument[], isRaw: boolean) => IJavaClass,
+    parameterizedInterface: (decl: JavaInterface, args: readonly TypeArgument[], isRaw: boolean) => IJavaInterface,
     array: (element: JavaType, dimension: number) => JavaArrayType
 }
 
@@ -31,6 +31,11 @@ export class TypeFactory {
      * Registered by NullType.
      */
     static nullType: JavaType;
+
+    /**
+     * Class Object, registered by JavaLibraryModuleManager. Only needed if a type parameter has no bound yet.
+     */
+    static objectType: NonPrimitiveType;
 
     /**
      * declaration -> (type ids of the type arguments -> parameterized type)
@@ -62,10 +67,10 @@ export class TypeFactory {
     /**
      * decl with the given type arguments, e.g. List<String>. Declarations without type parameters are returned unchanged.
      */
-    static parameterize(decl: JavaClass, args: readonly TypeArgument[]): IJavaClass;
-    static parameterize(decl: JavaInterface, args: readonly TypeArgument[]): IJavaInterface;
-    static parameterize(decl: JavaClass | JavaInterface, args: readonly TypeArgument[]): IJavaClass | IJavaInterface;
-    static parameterize(decl: JavaClass | JavaInterface, args: readonly TypeArgument[]): IJavaClass | IJavaInterface {
+    static parameterize(decl: JavaClass, args: readonly TypeArgument[], isRaw?: boolean): IJavaClass;
+    static parameterize(decl: JavaInterface, args: readonly TypeArgument[], isRaw?: boolean): IJavaInterface;
+    static parameterize(decl: JavaClass | JavaInterface, args: readonly TypeArgument[], isRaw?: boolean): IJavaClass | IJavaInterface;
+    static parameterize(decl: JavaClass | JavaInterface, args: readonly TypeArgument[], isRaw: boolean = false): IJavaClass | IJavaInterface {
         if (decl.genericTypeParameters.length == 0) return decl;
 
         let cache = TypeFactory.instantiations.get(decl);
@@ -74,11 +79,11 @@ export class TypeFactory {
             TypeFactory.instantiations.set(decl, cache);
         }
 
-        let key = args.map(a => a?.typeId).join(",");
+        let key = (isRaw ? "raw:" : "") + args.map(a => a?.typeId).join(",");
         let type = cache.get(key);
         if (!type) {
-            type = decl.kind == "class" ? TypeFactory.constructors.parameterizedClass!(<JavaClass>decl, args)
-                : TypeFactory.constructors.parameterizedInterface!(<JavaInterface>decl, args);
+            type = decl.kind == "class" ? TypeFactory.constructors.parameterizedClass!(<JavaClass>decl, args, isRaw)
+                : TypeFactory.constructors.parameterizedInterface!(<JavaInterface>decl, args, isRaw);
             cache.set(key, type);
         }
         return type;
@@ -88,9 +93,22 @@ export class TypeFactory {
      * Raw type, e.g. Box without type arguments: every type parameter is replaced by its erasure, so
      * List ≙ List<Object> and Group ≙ Group<Shape> for class Group<T extends Shape>.
      */
-    static raw(decl: JavaClass | JavaInterface, objectType: NonPrimitiveType): IJavaClass | IJavaInterface {
+    static raw(decl: JavaClass | JavaInterface, objectType: NonPrimitiveType = TypeFactory.objectType): IJavaClass | IJavaInterface {
         if (decl.genericTypeParameters.length == 0) return decl;
-        return TypeFactory.parameterize(decl, decl.genericTypeParameters.map(tv => TypeFactory.erasure(tv, objectType)));
+        return TypeFactory.parameterize(decl, decl.genericTypeParameters.map(tv => TypeFactory.erasure(tv, objectType)), true);
+    }
+
+    /**
+     * Raw type of the class or interface of type, e.g. List for List<String>; other types unchanged
+     */
+    static rawOf(type: NonPrimitiveType): NonPrimitiveType {
+        switch (type.kind) {
+            case "parameterizedClass":
+            case "parameterizedInterface":
+                return TypeFactory.raw((<any>type).isGenericVariantOf);
+            default:
+                return type;
+        }
     }
 
     /**

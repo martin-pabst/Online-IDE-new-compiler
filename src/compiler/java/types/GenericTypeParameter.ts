@@ -97,48 +97,6 @@ export class GenericTypeParameter extends NonPrimitiveType {
         return this.getAllMethods().filter(m => m.identifier == identifier && m.isConstructor == isConstructor && (m.isStatic || !hasToBeStatic));
     }
 
-    canBeReplacedByConcreteType(gpType: JavaType): boolean {
-        if (!(gpType instanceof NonPrimitiveType)) return false;
-        for (let ub of this.bounds) {
-            if (!gpType.fastExtendsImplements(ub.identifier)) return false;
-        }
-
-        return true;
-    }
-
-    canImplicitlyCastTo(otherType: JavaType): boolean {
-        if (otherType.isPrimitive) return false;
-        if (otherType == this) return true;
-
-        if (otherType instanceof GenericTypeParameter) {
-            // e.g. value of type U fits into variable of type T for <U extends T>
-            for (let ub of this.bounds) {
-                if (ub instanceof GenericTypeParameter && ub.canImplicitlyCastTo(otherType)) return true;
-            }
-
-            return false;
-        }
-
-        for (let ub of this.bounds) {
-            if (ub.canImplicitlyCastTo(otherType)) return true;
-        }
-
-        return false;
-    }
-
-    canExplicitlyCastTo(otherType: JavaType): boolean {
-        if (otherType.isPrimitive) return false;
-        if (otherType == this) return true;
-
-        if (otherType instanceof GenericTypeParameter) return false;
-
-        for (let ub of this.bounds) {
-            if (ub.canExplicitlyCastTo(otherType)) return true;
-        }
-
-        return false;
-    }
-
     getCompletionItems(visibilityUpTo: Visibility, leftBracketAlreadyThere: boolean, identifierAndBracketAfterCursor: string, rangeToReplace: monaco.IRange, methodContext: JavaMethod | undefined, onlyStatic?: boolean | undefined): monaco.languages.CompletionItem[] {
         let items = [];
         for (let ub of this.bounds) {

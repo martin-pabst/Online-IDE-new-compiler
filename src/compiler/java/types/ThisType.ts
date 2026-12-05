@@ -29,12 +29,6 @@ export class ThisType extends NonPrimitiveType {
     isGenericTypeParameter(): boolean {
         return false;
     }
-    canExplicitlyCastTo(otherType: JavaType): boolean {
-        return false;
-    }
-    canImplicitlyCastTo(otherType: JavaType): boolean {
-        return false;
-    }
     getFields(): JavaField[] {
         return [];
     }

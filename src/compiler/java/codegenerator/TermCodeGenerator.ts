@@ -34,6 +34,7 @@ import { TypeFactory } from "../types/generics/TypeFactory.ts";
 import { TypeRelations } from "../types/generics/TypeRelations.ts";
 import { InferenceContext, type InferenceEnvironment } from "../types/generics/InferenceContext.ts";
 import { MemberTypes } from "../types/generics/MemberTypes.ts";
+import { Substitution } from "../types/generics/Substitution.ts";
 import type { ErrormessageWithId } from "../../../tools/language/LanguageManager.ts";
 import type { TypeArgument, WildcardType } from "../types/WildcardType.ts";
 import { SettingsStore } from "../../../client/settings/SettingsStore.ts";
@@ -69,6 +70,13 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
      * Is set by compileTermWithTargetType and consumed by compileNewObjectNode.
      */
     private targetTypeOfNewObject?: JavaType;
+
+    /**
+     * Type expected by the context of a method call, e.g. Optional<String> in Optional<String> o = Optional.empty();
+     * Type parameters of generic methods which can't be inferred from the arguments are inferred from it.
+     * Is set by compileTermWithTargetType and consumed by compileMethodCall.
+     */
+    private targetTypeOfMethodCall?: JavaType;
 
     isRepl: boolean = false;
 
@@ -192,6 +200,13 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             }
             return this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode>ast, targetType);
         }
+        if (ast?.kind == TokenType.methodCall) {
+            this.targetTypeOfMethodCall = targetType;
+            let snippet = this.compileTerm(ast);
+            this.targetTypeOfMethodCall = undefined;
+            return snippet;
+        }
+
         if (ast?.kind != TokenType.newObject) return this.compileTerm(ast);
 
         this.targetTypeOfNewObject = targetType;
@@ -238,7 +253,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             let targetArgument = targetArguments[i];
             let inferredArgument = targetArgument.kind == "wildcard" ? (<WildcardType>targetArgument).bound : <NonPrimitiveType>targetArgument;
 
-            if (inferredArgument && typeOfClassParameter.canBeReplacedByConcreteType(inferredArgument)) {
+            if (inferredArgument && TypeRelations.satisfiesBounds(inferredArgument, typeOfClassParameter, new Substitution(genericClass.genericTypeParameters, typeArguments))) {
                 typeArguments[genericClass.genericTypeParameters.indexOf(typeOfClassParameter)] = inferredArgument;
                 inferredAnything = true;
             }
@@ -385,20 +400,28 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
     }
 
+    /**
+     * Is (the class of) context the class or interface of type or one of its subclasses? Type arguments don't matter.
+     * Used for checks of visibility (protected) and of assignments to final fields.
+     */
+    isSubclassOf(context: JavaType | undefined, type: JavaType | undefined): boolean {
+        if (!context || !type) return false;
+        if (context instanceof StaticNonPrimitiveType) context = context.nonPrimitiveType;
+        if (type instanceof StaticNonPrimitiveType) type = type.nonPrimitiveType;
+        if (!(context instanceof NonPrimitiveType && type instanceof NonPrimitiveType)) return false;
+        return TypeRelations.isSubtype(TypeRelations.declarationOf(context), TypeRelations.declarationOf(type));
+    }
+
     compileExplicitCastFromObjectToObject(node: ASTCastNode, objectSnippet: Expr, sourceType: NonPrimitiveType, destType: NonPrimitiveType): Expr | undefined {
-        if (sourceType.fastExtendsImplements(destType.identifier)) {
+        if (TypeRelations.isSubtype(sourceType, destType)) {
             // upcast: no code needed, but static type of cast expression is destType (relevant for choosing overloaded methods)
             if (sourceType == destType) this.pushError(JCM.unneccessaryCast(), "info", node);
             return frame(objectSnippet, '§1', destType);
         }
 
-        // if (!destType.fastExtendsImplements(sourceType.identifier)) {
-        //     this.pushError(JCM.cantCastFromTo(sourceType.identifier, destType.identifier), "error", node);
-        //     return objectSnippet;
-        // }
-
-        if(sourceType.identifier == destType.identifier) {
-            return objectSnippet;
+        // e.g. (List<String>) listOfObjects: same class, the type arguments can't be checked at runtime
+        if (TypeRelations.declarationOf(sourceType) === TypeRelations.declarationOf(destType)) {
+            return frame(objectSnippet, '§1', destType);
         }
 
         if (destType instanceof GenericTypeParameter) {
@@ -1003,7 +1026,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             if (outerClassLevel == 0) {   // outerClassLevel > 0 could be inside run-Method or runnable which runs on other thread and has other stack than main program
                 const snippet = term(`${StepParams.stack}[0].${field.getInternalName()}`, field.type, range);
                 snippet.variableRead = true;
-                snippet.lefty = !field._isFinal || this.currentSymbolTable.methodContext?.isConstructor && this.currentSymbolTable.classContext.fastExtendsImplements(field.classEnum.identifier);
+                snippet.lefty = !field._isFinal || this.currentSymbolTable.methodContext?.isConstructor && this.isSubclassOf(this.currentSymbolTable.classContext, field.classEnum);
                 this.registerUsagePosition(field, range);
                 return snippet;
             }
@@ -1046,7 +1069,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             }
 
         }
-        snippet.lefty = !field._isFinal || this.currentSymbolTable.methodContext?.isConstructor && this.currentSymbolTable.classContext.fastExtendsImplements(field.classEnum.identifier);
+        snippet.lefty = !field._isFinal || this.currentSymbolTable.methodContext?.isConstructor && this.isSubclassOf(this.currentSymbolTable.classContext, field.classEnum);
 
         snippet.isFinalField = field._isFinal;
 
@@ -1267,9 +1290,9 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         let visibility: Visibility = TokenType.keywordPublic;
         if (this.currentSymbolTable.classContext) {
-            if (this.currentSymbolTable.classContext.fastExtendsImplements(objectType.identifier)) {
+            if (this.isSubclassOf(this.currentSymbolTable.classContext, objectType)) {
                 visibility = TokenType.keywordProtected;
-                if (objectType.fastExtendsImplements(this.currentSymbolTable.classContext.identifier)) {
+                if (this.isSubclassOf(objectType, this.currentSymbolTable.classContext)) {
                     visibility = TokenType.keywordPrivate;
                 }
             }
@@ -1339,7 +1362,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             } else {
                 let fieldTemplate = `${objectTemplate}.${field.getInternalName()}`;
                 let snippet = apply(field.type, range, fieldTemplate, objectSnippet);
-                let lefty = !field._isFinal || this.currentSymbolTable.methodContext?.isConstructor && this.currentSymbolTable.classContext.fastExtendsImplements(field.classEnum.identifier);
+                let lefty = !field._isFinal || this.currentSymbolTable.methodContext?.isConstructor && this.isSubclassOf(this.currentSymbolTable.classContext, field.classEnum);
                 return {
                     ...snippet, lefty: lefty, isFinalField: field._isFinal, place: { parts: [objectSnippet], build: template(fieldTemplate) },
                     variableRead: isVariableReadOrStable(objectSnippet)
@@ -1379,6 +1402,10 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
      * compileLambdaArgumentsAndInferTypes.
      */
     compileMethodCall(node: ASTMethodCallNode): Expr | undefined {
+
+        // consume target type before parameter values (which may contain method calls, too) get compiled
+        let targetType = this.targetTypeOfMethodCall;
+        this.targetTypeOfMethodCall = undefined;
 
         let pv = this.getParameterValueSnippets(node);
         let parameterValueSnippets = pv.snippets;
@@ -1534,7 +1561,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             this.pushError(JCM.cantCallAbstractMethodOfBaseClass(method.identifier), "error", node);
         }
 
-        method = this.compileLambdaArgumentsAndInferTypes(node.parameterValues, parameterValueSnippets, method, methods.inference, node.range);
+        method = this.compileLambdaArgumentsAndInferTypes(node.parameterValues, parameterValueSnippets, method, methods.inference, node.range, targetType);
         if (!method) return undefined;
 
         parameterValueSnippets = this.castParameterValuesAndPackEllipsis(parameterValueSnippets, method);
@@ -1728,7 +1755,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                 if (m.visibility == TokenType.keywordProtected) {
                     let mClassIdentifier = m.classEnumInterface.identifier;
                     if (this.classOfCurrentlyCompiledStaticInitialization) return this.classOfCurrentlyCompiledStaticInitialization.identifier == mClassIdentifier;
-                    if (this.currentSymbolTable.classContext) return this.currentSymbolTable.classContext.fastExtendsImplements(mClassIdentifier);
+                    if (this.currentSymbolTable.classContext) return this.isSubclassOf(this.currentSymbolTable.classContext, m.classEnumInterface);
                     return false;
                 }
             })
@@ -1829,11 +1856,12 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
      * types are known now. If method is generic, its type arguments are inferred (see InferenceContext): lambda
      * functions get the types inferred from the other arguments, the types of their return values give further
      * bounds.
+     * @param targetType type expected by the context of the call (see targetTypeOfMethodCall)
      * @returns method with the inferred types (method itself if it isn't generic), undefined if an argument couldn't
      *          be compiled
      */
     compileLambdaArgumentsAndInferTypes(argumentNodes: ASTTermNode[], argumentSnippets: (Expr | undefined)[],
-        method: JavaMethod, inference: InferenceContext | undefined, range: IRange): JavaMethod | undefined {
+        method: JavaMethod, inference: InferenceContext | undefined, range: IRange, targetType?: JavaType): JavaMethod | undefined {
 
         let lambdaIndices: number[] = [];
 
@@ -1855,6 +1883,8 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         }
 
         if (!inference) return method;
+
+        if (targetType && method.returnParameterType) inference.addTargetType(method.returnParameterType, targetType);
 
         let errors: ErrormessageWithId[] = [];
         let instantiatedMethod = MemberTypes.instantiateGenericMethod(method, inference.resolve(undefined, errors));

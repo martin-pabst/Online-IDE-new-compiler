@@ -116,6 +116,49 @@ export class InferenceContext {
     }
 
     /**
+     * The call is in a context which expects targetType (variable initialization, assignment, return statement), e.g.
+     * Optional<String> for Optional.empty() with <T> Optional<T> empty(). Only type parameters without bounds from
+     * the arguments are inferred from it (JLS §18.5.2 uses it for all of them).
+     */
+    addTargetType(returnType: JavaType, targetType: JavaType) {
+        if (targetType.isPrimitive || !this.mentionsVariables(returnType)) return;
+        let unbound = [...this.variables.values()].filter(v => !this.hasBounds(v));
+        if (unbound.length == 0) return;
+
+        let variableOf = (type: TypeArgument | undefined) => {
+            let v = type ? this.variableOf(type) : undefined;
+            return v && unbound.includes(v) ? v : undefined;
+        }
+
+        // T for target type X: T <: X
+        let v = variableOf(<NonPrimitiveType>returnType);
+        if (v) {
+            v.upperBounds.push(<NonPrimitiveType>targetType);
+            return;
+        }
+
+        // Optional<T> for target type Optional<String>: T = String
+        if (returnType.kind != "parameterizedClass" && returnType.kind != "parameterizedInterface") return;
+        if (!TypeRelations.isParameterized(targetType)) return;
+        let sup = TypeRelations.asSuper(<NonPrimitiveType>returnType, TypeRelations.declarationOf(<NonPrimitiveType>targetType));
+        if (!sup || !TypeRelations.isParameterized(sup)) return;
+
+        let supArguments = (<ParameterizedType>sup).typeArguments;
+        (<ParameterizedType>targetType).typeArguments.forEach((targetArgument, i) => {
+            let v = variableOf(supArguments[i]);
+            if (!v) return;
+            if (targetArgument.kind != "wildcard") {
+                v.equalBounds.push(<NonPrimitiveType>targetArgument);
+            } else {
+                // Optional<T> for Optional<? extends Number>: T <: Number, for Optional<? super Integer>: Integer <: T
+                let wildcard = <WildcardType>targetArgument;
+                if (wildcard.boundKind == "extends") v.upperBounds.push(wildcard.bound!);
+                if (wildcard.boundKind == "super") v.lowerBounds.push(wildcard.bound!);
+            }
+        });
+    }
+
+    /**
      * Type parameters which have to be known before a lambda function for a parameter of type parameterType is
      * compiled: those inside the parameter types of its function type, e.g. T for Function<? super T, ? extends R>.
      */
@@ -179,7 +222,7 @@ export class InferenceContext {
                 let pt = <ParameterizedType>t;
                 let sup = TypeRelations.asSuper(s, pt.isGenericVariantOf);     // ArrayList<String> -> List<String>
                 if (!sup) return false;
-                if (sup.kind != "parameterizedClass" && sup.kind != "parameterizedInterface") return true;     // raw type: accepted, as before
+                if (!TypeRelations.isParameterized(sup)) return true;     // raw type: accepted, as before
                 let supArguments = (<ParameterizedType>sup).typeArguments;
                 return pt.typeArguments.every((ta, i) => this.reduceContains(supArguments[i], ta));
             }
@@ -327,7 +370,7 @@ export class InferenceContext {
         if (v.equalBounds.length > 0) {
             type = v.equalBounds[0];
         } else if (v.lowerBounds.length > 0) {
-            type = this.lub(v.lowerBounds);
+            type = TypeRelations.lub(v.lowerBounds, this.env.objectType);
         } else if (v.upperBounds.length > 0) {
             type = v.upperBounds[0];
         } else {
@@ -346,35 +389,6 @@ export class InferenceContext {
         }
 
         return type;
-    }
-
-    /**
-     * Least upper bound, simplified: the type itself if all types are the same, else the first of them which is a
-     * supertype of all others, else the most specific common superclass, else the first common interface, else Object.
-     */
-    private lub(types: NonPrimitiveType[]): NonPrimitiveType {
-        let isSupertypeOfAll = (candidate: NonPrimitiveType) => types.every(t => TypeRelations.isSameType(t, candidate) || this.env.isAssignable(t, candidate));
-
-        let candidate = types.find(isSupertypeOfAll);
-        if (candidate) return candidate;
-
-        let first = types[0];
-        if (first.kind == "class" || first.kind == "parameterizedClass") {
-            let superclass = (<IJavaClass>first).getExtends();
-            while (superclass) {
-                if (isSupertypeOfAll(superclass) && superclass.identifier != "Object") return superclass;
-                superclass = superclass.getExtends();
-            }
-            for (let intf of <IJavaInterface[]>(<IJavaClass>first).getAllImplementedInterfaces()) {
-                if (isSupertypeOfAll(intf)) return intf;
-            }
-        } else if (first.kind == "interface" || first.kind == "parameterizedInterface") {
-            for (let intf of (<IJavaInterface>first).getAllImplementedInterfaces()) {
-                if (isSupertypeOfAll(intf)) return intf;
-            }
-        }
-
-        return this.env.objectType;
     }
 
 }

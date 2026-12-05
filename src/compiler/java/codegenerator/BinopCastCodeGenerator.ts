@@ -764,28 +764,8 @@ export abstract class BinopCastCodeGenerator {
             if (typeFrom == this.nullType) return true;
             if (typeFrom == this.stringType) typeFrom = this.primitiveStringClass.type;
 
-            if (typeFrom instanceof JavaArrayType || typeTo instanceof JavaArrayType) {
-                if (typeFrom instanceof JavaArrayType && typeTo instanceof JavaArrayType) {
-                    if(typeFrom.dimension != typeTo.dimension) return false;
-                    if(typeFrom.elementType instanceof NonPrimitiveType && typeTo.elementType instanceof NonPrimitiveType) {
-                        return this.canCastTo(typeFrom.elementType, typeTo.elementType, castType);
-                    }
-
-                    // String[] is stored as string[] (see ASTNodeFactory.buildArrayTypeNode), so they are the same
-                    let isString = (type: JavaType) => type == this.stringType || type == this.stringNonPrimitiveType;
-                    return TypeRelations.isSameType(typeFrom.elementType, typeTo.elementType)
-                        || isString(typeFrom.elementType) && isString(typeTo.elementType);
-                }
-                if (typeFrom instanceof JavaArrayType) {
-                    return typeTo.identifier == "Object";
-                }
-                return false;
-            }
-            if (castType == "explicit") {
-                return (<NonPrimitiveType>typeFrom).canExplicitlyCastTo(typeTo);
-            } else {
-                return (<NonPrimitiveType>typeFrom).canImplicitlyCastTo(typeTo);
-            }
+            // reference types (including arrays): subtyping rules
+            return castType == "explicit" ? TypeRelations.isCastable(typeFrom, typeTo) : TypeRelations.isSubtype(typeFrom, typeTo);
         }
 
         if (typeTo == this.stringType && typeFrom == this.nullType) return true;

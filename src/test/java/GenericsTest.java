@@ -950,3 +950,66 @@ class Box<T> {
    Box(T value) { this.value = value; }
    <R> Box<R> map(Function<? super T, ? extends R> f) { return new Box<>(f.apply(value)); }
 }
+
+/**::
+ * P1 ArrayList<Integer> must not be assignable to List<String>
+ * { "expectedCompilationErrors": [{"id": "cantAssignValueToLocalVariable", "line": 7}] }
+ */
+
+ArrayList<Integer> a = new ArrayList<>();
+List<String> l = a;
+
+/**::
+ * P2 SubBox<Integer> must not be assignable to Box<String>
+ * { "expectedCompilationErrors": [{"id": "cantAssignValueToLocalVariable", "line": 7}] }
+ */
+
+SubBox<Integer> s = new SubBox<>();
+Box<String> b = s;
+class Box<T> {}
+class SubBox<T> extends Box<T> {}
+
+/**::
+ * P3 HashMap<Integer, Integer> must not be assignable to Map<? extends Number, String>
+ * { "expectedCompilationErrors": [{"id": "cantAssignValueToLocalVariable", "line": 7}] }
+ */
+
+HashMap<Integer, Integer> h = new HashMap<>();
+Map<? extends Number, String> m = h;
+
+/**::
+ * P4 two different static nested classes with same identifier are not compatible
+ * { "expectedCompilationErrors": [{"id": "cantAssignValueToLocalVariable", "line": 6}] }
+ */
+
+A.X x = new B.X();
+class A { static class X {} }
+class B { static class X {} }
+
+/**::
+ * Raw types stay compatible with every parameterization, explicit casts may change type arguments
+ * { "expectedOutput": "2 x 1\n" }
+ */
+List raw = new ArrayList<String>();
+raw.add("x");
+List<String> strings = raw;
+strings.add("y");
+Object o = strings;
+List<String> back = (List<String>) o;
+ArrayList<String> arrayList = (ArrayList<String>) back;
+List<Object> objects = new ArrayList<>();
+objects.add(1);
+print(back.size() + " " + arrayList.get(0) + " " + objects.get(0) + "\n");
+
+/**::
+ * Type parameters which can't be inferred from the arguments are inferred from the target type
+ * { "expectedOutput": "true true\n" }
+ */
+Optional<String> o1 = Optional.empty();
+Optional<Integer> o2 = Maker.none();
+print(o1.isEmpty() + " " + o2.isEmpty() + "\n");
+class Maker {
+   static <T> Optional<T> none() {
+      return Optional.empty();
+   }
+}

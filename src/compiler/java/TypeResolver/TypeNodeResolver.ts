@@ -99,12 +99,19 @@ export class TypeNodeResolver {
 
         if (!(baseType instanceof JavaClass || baseType instanceof JavaInterface)) return baseType;
 
+        // diamond operator new X<>(...): the code generator infers the type arguments from the target type if there
+        // is one (TermCodeGenerator.inferTypeArgumentsOfDiamond), otherwise the raw type is compatible to everything
+        if (genericTypeNode.isDiamond) {
+            this.beforeErasureIsNeeded?.(baseType);
+            return TypeFactory.raw(baseType, this.ctx.objectType);
+        }
+
         let typeArguments: (TypeArgument | undefined)[] = [];
         for (let i = 0; i < typeArgumentNodes.length; i++) {
             typeArguments.push(this.resolveTypeArgument(typeArgumentNodes[i], baseType, module));
         }
 
-        // missing type arguments (diamond operator new X<>(...), too few or erroneous type arguments): erasure of the type parameter
+        // missing type arguments (too few or erroneous type arguments): erasure of the type parameter
         if (typeArguments.length < typeParameters.length || typeArguments.includes(undefined)) {
             this.beforeErasureIsNeeded?.(baseType);
             for (let i = 0; i < typeParameters.length; i++) {

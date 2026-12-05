@@ -209,39 +209,6 @@ export class JavaInterface extends IJavaInterface {
         return list;
     }
 
-    canImplicitlyCastTo(otherType: JavaType): boolean {
-        // a type parameter, e.g. T inside class Box<T>, may stand for any type
-        if (otherType instanceof GenericTypeParameter) return false;
-
-        // every interface type can be cast to class Object
-        if (otherType.identifier == 'Object') return true;
-
-        // e.g. interface TextContainer extends Container<String> can cast to Container<String>
-        // (the generic variants among the super-interfaces compare the type arguments)
-        if (otherType instanceof GenericVariantOfJavaInterface) {
-            return this.extends.some(intf => intf.canImplicitlyCastTo(otherType));
-        }
-
-        if (!(otherType instanceof JavaInterface)) return false;
-
-        if (otherType == this) return true;
-
-        for (let intf of this.extends) {
-            if (intf.canImplicitlyCastTo(otherType)) return true;
-        }
-
-        return false;
-    }
-
-    canExplicitlyCastTo(otherType: JavaType): boolean {
-        if (this.canImplicitlyCastTo(otherType)) return true;
-        if (otherType instanceof NonPrimitiveType) {
-            return otherType.canImplicitlyCastTo(this);
-        }
-
-        return false;
-    }
-
     getDeclaration(): string {
         let decl: string = TokenTypeReadable[this.visibility] + " ";
         decl += "interface " + this.identifier;
@@ -298,8 +265,9 @@ export class GenericVariantOfJavaInterface extends IJavaInterface {
     /**
      * Only TypeFactory.parameterize calls this constructor.
      * @param typeArguments in the order of the type parameters of isGenericVariantOf
+     * @param isRaw raw type, e.g. List without type arguments (see TypeFactory.raw)
      */
-    constructor(public isGenericVariantOf: JavaInterface, readonly typeArguments: readonly TypeArgument[]) {
+    constructor(public isGenericVariantOf: JavaInterface, readonly typeArguments: readonly TypeArgument[], readonly isRaw: boolean = false) {
         super(isGenericVariantOf.identifier, isGenericVariantOf.identifierRange, isGenericVariantOf.pathAndIdentifierAsDotSeparatedString, isGenericVariantOf.module);
     }
 
@@ -322,15 +290,14 @@ export class GenericVariantOfJavaInterface extends IJavaInterface {
     }
 
     toString(): string {
+        if (this.isRaw) return this.identifier;
         return this.identifier + "<" + this.typeArguments.map(type => type?.toString()).join(", ") + ">";
     }
 
     getDeclaration(): string {
         let decl: string = TokenTypeReadable[this.visibility] + " ";
         if (this.isStatic) decl += "static ";
-        decl += "interface " + this.identifier;
-
-        decl += "<" + this.typeArguments.map(type => type?.getDeclaration()).join(", ") + ">";
+        decl += "interface " + this.toString();
 
         if(this.getExtends().length > 0){
             decl += " extends " + this.getExtends().map(ext => ext.toString()).join(", ");
@@ -361,104 +328,24 @@ export class GenericVariantOfJavaInterface extends IJavaInterface {
     }
 
     getExtends(): IJavaInterface[] {
-        return this.cachedExtends ??= this.isGenericVariantOf.getExtends().map(impl => <IJavaInterface>this.substitution.applyRead(impl));
+        return this.cachedExtends ??= this.isGenericVariantOf.getExtends().map(impl => <IJavaInterface>this.supertype(impl));
     }
 
     getAllImplementedInterfaces(): IJavaInterface[] {
-        return this.cachedAllImplementedInterfaces ??= this.isGenericVariantOf.getAllImplementedInterfaces().map(impl => <IJavaInterface>this.substitution.applyRead(impl));
+        return this.cachedAllImplementedInterfaces ??= this.isGenericVariantOf.getAllImplementedInterfaces().map(impl => <IJavaInterface>this.supertype(impl));
     }
 
-
-    canExplicitlyCastTo(otherType: JavaType): boolean {
-        if (this.canImplicitlyCastTo(otherType)) return true;
-
-        if (otherType instanceof NonPrimitiveType) {
-            return otherType.canImplicitlyCastTo(this);
-        }
-
-        return false;
+    /**
+     * Supertype of the declaration as seen from this type: substituted, for raw types raw
+     */
+    private supertype(type: NonPrimitiveType): NonPrimitiveType {
+        return this.isRaw ? TypeFactory.rawOf(type) : this.substitution.applyRead(type);
     }
 
-    canImplicitlyCastTo(otherType: JavaType): boolean {
-
-        // a type parameter, e.g. T inside class Box<T>, may stand for any type
-        if (otherType instanceof GenericTypeParameter) return false;
-
-        // every interface type can be cast to class Object
-        if (otherType.identifier == 'Object') return true;
-
-        if (!(otherType instanceof IJavaInterface)) return false;
-
-        // List<Integer> or ArrayList<Integer> can cast to List
-        if (otherType instanceof JavaInterface) {
-            if (this.isGenericVariantOf.canImplicitlyCastTo(otherType)) return true;
-            return false;
-        }
-
-        // Now otherType instanceof GenericVariantFromJavaInteface
-        // Collection<Integer> can cast to Collection<Integer> or List<? extends Number>
-        let ot1 = <GenericVariantOfJavaInterface><any>otherType;
-
-        if (!this.isGenericVariantOf.canImplicitlyCastTo(ot1.isGenericVariantOf)) return false;
-
-        // Find concrete parameterized supertype of this.isGenericVariantFrom which is generic variant from otherType
-        // ... Find concrete parameterized supertype of ArrayList<Integer> which is generic variant from List (so: find List<Integer>)
-
-        // superTypeOfMeWhichIsGenericVariantOfOtherType ==> smgvo
-        let smgvo = this.findSuperTypeOfMeWhichIsGenericVariantOf(ot1);
-
-        if (smgvo == null) return false;
-
-        for (let genericParameter of smgvo.isGenericVariantOf.genericTypeParameters!) {
-            let myType = smgvo.getTypeArgument(genericParameter);
-            let othersType = ot1.getTypeArgument(genericParameter);
-
-            if (!myType || !othersType) return false;
-
-            if (othersType.kind == "wildcard") {
-                // List<Integer> -> List<? extends Number>, List<Object> -> List<? super Integer>
-                if (!TypeRelations.contains(<WildcardType>othersType, myType, isSubtypeOfTypeArgument)) return false;
-                continue;
-            }
-
-            // List<? extends Number> isn't a List<Number>
-            if (myType.kind == "wildcard") return false;
-
-            let myNonWildcardType = <NonPrimitiveType>myType;
-            let othersNonWildcardType = <NonPrimitiveType>othersType;
-            if (!(isSubtypeOfTypeArgument(myNonWildcardType, othersNonWildcardType) && isSubtypeOfTypeArgument(othersNonWildcardType, myNonWildcardType))) {
-                return false;
-            }
-
-        }
-
-        return true;
-    }
-
-    findSuperTypeOfMeWhichIsGenericVariantOf(otherType: GenericVariantOfJavaInterface): GenericVariantOfJavaInterface | null {
-        let otherTypeIsGenericVariantOf = otherType.isGenericVariantOf;
-        if (otherTypeIsGenericVariantOf == this.isGenericVariantOf) return this;
-
-        for (let st of this.getExtends()) {
-            if (st instanceof GenericVariantOfJavaInterface) {
-                let found = st.findSuperTypeOfMeWhichIsGenericVariantOf(otherType);
-                if (found != null) return found;
-            }
-        }
-
-        return null;
-    }
 
     public registerExtendsImplementsOnAncestors(type?: NonPrimitiveType) {
         this.isGenericVariantOf.registerExtendsImplementsOnAncestors(type);
     }
 }
 
-/**
- * Subtype relation of type arguments until TypeRelations.isSubtype takes over (step 5 of the generics rewrite)
- */
-function isSubtypeOfTypeArgument(a: NonPrimitiveType, b: NonPrimitiveType): boolean {
-    return TypeRelations.isSameType(a, b) || ((<any>a).canImplicitlyCastTo?.(b) ?? false);
-}
-
-TypeFactory.constructors.parameterizedInterface = (decl, args) => new GenericVariantOfJavaInterface(decl, args);
+TypeFactory.constructors.parameterizedInterface = (decl, args, isRaw) => new GenericVariantOfJavaInterface(decl, args, isRaw);

@@ -347,54 +347,6 @@ export class JavaClass extends IJavaClass {
 
     }
 
-    canImplicitlyCastTo(bType: JavaType): boolean {
-
-        if (bType == this || bType.identifier == this.identifier) return true;                   // A can cast to A.
-
-        // a type parameter, e.g. T inside class Box<T>, may stand for any type
-        if (bType instanceof GenericTypeParameter) return false;
-
-        if (bType instanceof IJavaInterface) {               // can class A cast to interface BI?
-            for (let x of this.implements) {                 // A implements X
-                if (x.canImplicitlyCastTo(bType)) return true;  // if x can cast to BI, then A can cast, too
-            }
-
-            if (this.extends) return this.extends.canImplicitlyCastTo(bType);
-
-            return false;
-        }
-
-        if (bType instanceof JavaClass) {                   // can class A cast to class B?
-            if (bType == this) return true;
-            if (!this.extends) return false;               // A should at least extend Object, so this must not happen...
-            return this.extends.canImplicitlyCastTo(bType); // A extends C; if C can cast to B, then also A can
-        }
-
-        if (bType instanceof GenericVariantOfJavaClass) {
-            // TODO: Group<T extends Shape> can't cast to Group<Rectangle>...
-
-            return this.canImplicitlyCastTo(bType.isGenericVariantOf);
-        }
-
-        return false;
-
-    }
-
-    canExplicitlyCastTo(bType: JavaType): boolean {
-        if (bType.isPrimitive) return false;
-
-        if (bType == this) return true;                   // A can cast to A.
-
-        if (this.canImplicitlyCastTo(bType)) return true;
-
-        if (bType instanceof NonPrimitiveType) {
-            return bType.canImplicitlyCastTo(this);
-        }
-
-        return false;
-
-    }
-
     getDeclaration(): string {
         let decl: string = TokenTypeReadable[this.visibility] + " ";
         if (this.isStatic) decl += "static ";
@@ -458,8 +410,9 @@ export class GenericVariantOfJavaClass extends IJavaClass {
     /**
      * Only TypeFactory.parameterize calls this constructor.
      * @param typeArguments in the order of the type parameters of isGenericVariantOf
+     * @param isRaw raw type, e.g. ArrayList without type arguments (see TypeFactory.raw)
      */
-    constructor(public isGenericVariantOf: JavaClass, readonly typeArguments: readonly TypeArgument[]) {
+    constructor(public isGenericVariantOf: JavaClass, readonly typeArguments: readonly TypeArgument[], readonly isRaw: boolean = false) {
         super(isGenericVariantOf.identifier, isGenericVariantOf.identifierRange, isGenericVariantOf.pathAndIdentifierAsDotSeparatedString, isGenericVariantOf.module);
         this.isFinal = this.isGenericVariantOf.isFinal;
         this.documentation = this.isGenericVariantOf.documentation;
@@ -489,6 +442,7 @@ export class GenericVariantOfJavaClass extends IJavaClass {
 
 
     toString(): string {
+        if (this.isRaw) return this.identifier;
         return this.identifier + "<" + this.typeArguments.map(type => type?.toString()).join(", ") + ">";
     }
 
@@ -496,9 +450,7 @@ export class GenericVariantOfJavaClass extends IJavaClass {
         let decl: string = TokenTypeReadable[this.visibility] + " ";
         if (this.isStatic) decl += "static ";
         if (this.isAbstract()) decl += "abstract ";
-        decl += "class " + this.identifier;
-
-        decl += "<" + this.typeArguments.map(type => type?.toString()).join(", ") + ">";
+        decl += "class " + this.toString();
 
         if (this.getExtends()) decl += " extends " + this.getExtends()!.toString();
         if (this.getImplements().length > 0) {
@@ -544,143 +496,25 @@ export class GenericVariantOfJavaClass extends IJavaClass {
     getExtends(): IJavaClass | undefined {
         let originalExtends = this.isGenericVariantOf.getExtends();
         if (!originalExtends) return undefined;
-        return this.cachedExtends ??= <IJavaClass>this.substitution.applyRead(originalExtends);
+        return this.cachedExtends ??= <IJavaClass>this.supertype(originalExtends);
     }
 
     getImplements(): IJavaInterface[] {
-        return this.cachedImplements ??= this.isGenericVariantOf.getImplements().map(impl => <IJavaInterface>this.substitution.applyRead(impl));
+        return this.cachedImplements ??= this.isGenericVariantOf.getImplements().map(impl => <IJavaInterface>this.supertype(impl));
     }
 
     getAllImplementedInterfaces(): IJavaInterface[] {
-        return this.cachedAllImplementedInterfaces ??= this.isGenericVariantOf.getAllImplementedInterfaces().map(impl => <IJavaInterface>this.substitution.applyRead(impl));
+        return this.cachedAllImplementedInterfaces ??= this.isGenericVariantOf.getAllImplementedInterfaces().map(impl => <IJavaInterface>this.supertype(impl));
     }
 
-    canImplicitlyCastTo(otherType: JavaType): boolean {
-
-        // a type parameter, e.g. T inside class Box<T>, may stand for any type
-        if (otherType instanceof GenericTypeParameter) return false;
-
-        if (!(otherType instanceof NonPrimitiveType)) return false;          // we can't cast a class type to a primitive type. Auto-Unboxing is done in BinOpCastCodeGenerator.ts
-
-        // ArrayList<Integer> can cast to List or to raw type ArrayList or to raw type List
-        if (otherType instanceof JavaInterface || otherType instanceof JavaClass) {
-            if (otherType.toString() == "Object") return true;
-            if (this.isGenericVariantOf.canExplicitlyCastTo(otherType)) return true;
-            return false;
-        }
-
-        if (otherType instanceof GenericVariantOfJavaInterface) {
-
-            // Now otherType instanceof GenericVariantOfJavaInterface
-            // ArrayList<Integer> can cast to Collection<Integer> or Collection<? extends Number>
-            let ot1 = <GenericVariantOfJavaInterface>otherType;
-
-            if (!this.isGenericVariantOf.canImplicitlyCastTo(ot1.isGenericVariantOf)) return false;
-
-            // Find concrete parameterized implemented interface of this.isGenericVariantOf which is generic variant of otherType
-            // ... Find concrete parameterized supertype of ArrayList<Integer> which is generic variant of List (so: find List<Integer>)
-
-            // interfaceImplementedByMeWhichIsGenericVariantOfOtherType ==> iibm
-            // scenario class ArrayList<X> should get cast to List<String>
-            // strategy: construct Type List<X> from ArrayList<X> and then compare X to String
-            let iibm = this.findInterfaceImplementedByMeWhichIsGenericVariantOf(ot1);
-
-            if (iibm == null) return false;
-
-            for (let genericParameter of iibm.isGenericVariantOf.genericTypeParameters!) {
-                let myType = iibm.getTypeArgument(genericParameter);
-                let othersType = ot1.getTypeArgument(genericParameter);
-
-                if (TypeRelations.isSameTypeArgument(myType, othersType)) continue;
-
-                if (othersType?.kind == "wildcard") {
-                    if (!TypeRelations.contains(<WildcardType>othersType, myType, isSubtypeOfTypeArgument)) return false;
-                }
-
-            }
-
-            return true;
-        }
-
-        if (otherType instanceof GenericVariantOfJavaClass) {
-            // Now otherType instanceof GenericVariantOfJavaClass
-            // MyArrayList<Integer> can cast to ArrayList<Integer> or ArrayList<? extends Number>
-            let ot1 = <GenericVariantOfJavaClass>otherType;
-
-            if (!this.isGenericVariantOf.canImplicitlyCastTo(ot1.isGenericVariantOf)) return false;
-
-            // Find concrete parameterized supertype of this.isGenericVariantFrom which is generic variant from otherType
-            // ... Find concrete parameterized supertype of MyArrayList<Integer> which is generic variant from ArrayList (so: find ArrayList<Integer>)
-
-            // superTypeOfMeWhichIsGenericVariantOfOtherType ==> smgvo
-            let smgvo = this.findSuperTypeOfMeWhichIsGenericVariantOf(ot1);
-
-            if (smgvo == null) return false;
-
-            for (let genericParameter of smgvo.isGenericVariantOf.genericTypeParameters!) {
-                let myType = smgvo.getTypeArgument(genericParameter);
-                let othersType = ot1.getTypeArgument(genericParameter);
-
-                if (TypeRelations.isSameTypeArgument(myType, othersType)) continue;
-
-                if (othersType?.kind == "wildcard") {
-                    if (!TypeRelations.contains(<WildcardType>othersType, myType, isSubtypeOfTypeArgument)) return false;
-                }
-            }
-
-            return true;
-
-        }
-
-        return false;
-    }
-
-    canExplicitlyCastTo(otherType: JavaType): boolean {
-        if (this.canImplicitlyCastTo(otherType)) return true;
-
-        if (otherType instanceof NonPrimitiveType) {
-            return otherType.canImplicitlyCastTo(this);
-        }
-
-        return false;
-
-    }
-
-    findInterfaceImplementedByMeWhichIsGenericVariantOf(otherType: GenericVariantOfJavaInterface): GenericVariantOfJavaInterface | null {
-
-        for (let st of this.getAllImplementedInterfaces()) {
-            if (st instanceof GenericVariantOfJavaInterface) {
-                let found = st.findSuperTypeOfMeWhichIsGenericVariantOf(otherType);
-                if (found != null) return found;
-            }
-        }
-
-        return null;
-    }
-
-    findSuperTypeOfMeWhichIsGenericVariantOf(otherType: GenericVariantOfJavaClass): GenericVariantOfJavaClass | null {
-        let otherTypeIsGenericVariantOf = otherType.isGenericVariantOf;
-        if (otherTypeIsGenericVariantOf == this.isGenericVariantOf) return this;
-
-        let ext = this.getExtends();
-
-        if (!ext) return null;
-
-        if (ext instanceof GenericVariantOfJavaClass) {
-            return ext.findSuperTypeOfMeWhichIsGenericVariantOf(otherType);
-        }
-
-        return null;
+    /**
+     * Supertype of the declaration as seen from this type: substituted, for raw types raw
+     */
+    private supertype(type: NonPrimitiveType): NonPrimitiveType {
+        return this.isRaw ? TypeFactory.rawOf(type) : this.substitution.applyRead(type);
     }
 
 
 }
 
-/**
- * Subtype relation of type arguments until TypeRelations.isSubtype takes over (step 5 of the generics rewrite)
- */
-function isSubtypeOfTypeArgument(a: NonPrimitiveType, b: NonPrimitiveType): boolean {
-    return TypeRelations.isSameType(a, b) || ((<any>a).canImplicitlyCastTo?.(b) ?? false);
-}
-
-TypeFactory.constructors.parameterizedClass = (decl, args) => new GenericVariantOfJavaClass(decl, args);
+TypeFactory.constructors.parameterizedClass = (decl, args, isRaw) => new GenericVariantOfJavaClass(decl, args, isRaw);

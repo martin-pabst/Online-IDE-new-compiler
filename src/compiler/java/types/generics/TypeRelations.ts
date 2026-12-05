@@ -6,11 +6,16 @@ import type { GenericVariantOfJavaInterface, IJavaInterface } from "../JavaInter
 import type { JavaType } from "../JavaType";
 import type { NonPrimitiveType } from "../NonPrimitiveType";
 import type { TypeArgument, WildcardType } from "../WildcardType";
+import type { Substitution } from "./Substitution";
 
 type ParameterizedType = GenericVariantOfJavaClass | GenericVariantOfJavaInterface;
 
 /**
- * Relations between types.
+ * Relations between reference types: identity, subtyping (JLS §4.10), containment of type arguments (JLS §4.5.1)
+ * and castability. Every rule about these relations exists exactly once, here.
+ *
+ * Conversions between primitive types, boxing and unboxing are in BinopCastCodeGenerator.canCastTo, which uses this
+ * class for reference types.
  */
 export class TypeRelations {
 
@@ -29,13 +34,16 @@ export class TypeRelations {
                 let pa = <ParameterizedType>a;
                 let pb = <ParameterizedType>b;
                 return pa.isGenericVariantOf === pb.isGenericVariantOf
+                    && pa.isRaw == pb.isRaw
                     && pa.typeArguments.length == pb.typeArguments.length
                     && pa.typeArguments.every((arg, i) => TypeRelations.isSameTypeArgument(arg, pb.typeArguments[i]));
             }
             case "array": {
                 let aa = <JavaArrayType>a;
                 let ab = <JavaArrayType>b;
-                return aa.dimension == ab.dimension && TypeRelations.isSameType(aa.elementType, ab.elementType);
+                // String[] is stored as string[] (see ASTNodeFactory.buildArrayTypeNode), so they are the same
+                return aa.dimension == ab.dimension && (TypeRelations.isSameType(aa.elementType, ab.elementType)
+                    || TypeRelations.isString(aa.elementType) && TypeRelations.isString(ab.elementType));
             }
             default:
                 return false;
@@ -55,25 +63,111 @@ export class TypeRelations {
     }
 
     /**
-     * JLS §4.5.1: does wildcard t contain type argument s? E.g. ? extends Number contains Integer and ? extends Integer,
-     * ? super Integer contains Number.
-     * isSubtype: until TypeRelations.isSubtype exists, the subtype relation of the type classes (canImplicitlyCastTo)
+     * Is s a subtype of t (JLS §4.10, reference types only)? E.g. ArrayList<Integer> <: List<Integer>,
+     * ArrayList<Integer> <: Collection<? extends Number>, Integer[] <: Number[], every reference type <: Object.
+     * Raw types (e.g. List without type arguments) are compatible with all parameterizations of their class, as
+     * before (no "unchecked" warnings).
      */
-    static contains(t: WildcardType, s: TypeArgument, isSubtype: (a: NonPrimitiveType, b: NonPrimitiveType) => boolean): boolean {
-        switch (t.boundKind) {
+    static isSubtype(s: JavaType, t: JavaType): boolean {
+        if (TypeRelations.isSameType(s, t)) return true;
+        if (s.kind == "null") return !t.isPrimitive;
+        if (s.isPrimitive || t.isPrimitive) return false;
+
+        // pseudo types: the static type of Math in Math.sin(x), This, packages
+        if (!TypeRelations.isReferenceType(s) || !TypeRelations.isReferenceType(t)) return false;
+
+        if (TypeRelations.isObject(t)) return true;
+
+        switch (t.kind) {
+            case "typeVariable":
+                // T <: T is handled above, S <: T only if S is a type variable whose bound is (a subtype of) T: <U extends T>
+                return s.kind == "typeVariable" && (<GenericTypeParameter>s).bounds.some(b => TypeRelations.isSubtype(b, t));
+            case "array":
+                return s.kind == "array" && TypeRelations.isArraySubtype(<JavaArrayType>s, <JavaArrayType>t);
+        }
+
+        if (s.kind == "typeVariable") return (<GenericTypeParameter>s).bounds.some(b => TypeRelations.isSubtype(b, t));
+        if (s.kind == "array") return false;            // arrays are only subtypes of Object (handled above)
+
+        // class, interface, enum, parameterized type
+        let sup = TypeRelations.asSuper(<NonPrimitiveType>s, TypeRelations.declarationOf(<NonPrimitiveType>t));
+        if (!sup) return false;
+        if (!TypeRelations.isParameterized(t) || !TypeRelations.isParameterized(sup)) return true;
+        let supArguments = (<ParameterizedType>sup).typeArguments;
+        return (<ParameterizedType>t).typeArguments.every((ta, i) => TypeRelations.contains(ta, supArguments[i]));
+    }
+
+    private static isArraySubtype(s: JavaArrayType, t: JavaArrayType): boolean {
+        if (s.dimension == t.dimension) {
+            if (s.elementType.isPrimitive || t.elementType.isPrimitive) return TypeRelations.isSameType(s, t);
+            return TypeRelations.isSubtype(s.elementType, t.elementType);      // Integer[] <: Number[]
+        }
+        // e.g. int[][] <: Object[] (int[] is an Object)
+        return s.dimension > t.dimension && TypeRelations.isObject(t.elementType);
+    }
+
+    /**
+     * Does type argument t contain type argument s (JLS §4.5.1)? E.g. ? extends Number contains Integer and
+     * ? extends Integer, ? super Integer contains Number, String contains only String.
+     */
+    static contains(t: TypeArgument, s: TypeArgument): boolean {
+        if (t.kind != "wildcard") return s.kind != "wildcard" && TypeRelations.isSameType(<NonPrimitiveType>s, <NonPrimitiveType>t);
+
+        let wildcard = <WildcardType>t;
+        switch (wildcard.boundKind) {
             case "unbounded":
                 return true;
             case "extends": {
-                let upper = s.kind == "wildcard" ? (<WildcardType>s).boundKind == "extends" ? (<WildcardType>s).bound : undefined : <NonPrimitiveType>s;
-                if (!upper) return t.bound!.identifier == "Object";       // ? and ? super X only fit into ? extends Object
-                return isSubtype(upper, t.bound!);
+                let upper = TypeRelations.upperOf(s);
+                if (!upper) return TypeRelations.isObject(wildcard.bound!);        // ? and ? super X only fit into ? extends Object
+                return TypeRelations.isSubtype(upper, wildcard.bound!);
             }
             case "super": {
                 let lower = s.kind == "wildcard" ? (<WildcardType>s).lowerBound() : <NonPrimitiveType>s;
                 if (!lower) return false;
-                return isSubtype(t.bound!, lower);
+                return TypeRelations.isSubtype(wildcard.bound!, lower);
             }
         }
+    }
+
+    /**
+     * Is an explicit cast from s to t possible (JLS §5.5, simplified)? Up- and downcasts are, e.g. (ArrayList<String>) list.
+     */
+    static isCastable(s: JavaType, t: JavaType): boolean {
+        return TypeRelations.isSubtype(s, t) || TypeRelations.isSubtype(t, s);
+    }
+
+    /**
+     * Does type argument arg fit to the bounds of type parameter tv? s: type arguments of the parameterized type,
+     * e.g. T := String for Box<String> with class Box<T extends Comparable<T>>: String <: Comparable<String>
+     */
+    static satisfiesBounds(arg: JavaType, tv: GenericTypeParameter, s: Substitution): boolean {
+        return tv.bounds.every(bound => TypeRelations.isSubtype(arg, s.applyRead(bound)));
+    }
+
+    /**
+     * Least upper bound, simplified: the first of the types which is a supertype of all others, else the most specific
+     * common superclass, else the first common interface, else Object.
+     */
+    static lub(types: NonPrimitiveType[], objectType: NonPrimitiveType): NonPrimitiveType {
+        let isSupertypeOfAll = (candidate: NonPrimitiveType) => types.every(t => TypeRelations.isSubtype(t, candidate));
+
+        let candidate = types.find(isSupertypeOfAll);
+        if (candidate) return candidate;
+
+        let first = types[0];
+        if (first.kind == "class" || first.kind == "parameterizedClass") {
+            let superclass = (<IJavaClass>first).getExtends();
+            while (superclass) {
+                if (!TypeRelations.isObject(superclass) && isSupertypeOfAll(superclass)) return superclass;
+                superclass = superclass.getExtends();
+            }
+        }
+        for (let st of TypeRelations.allSupertypes(first)) {
+            if ((st.kind == "interface" || st.kind == "parameterizedInterface") && isSupertypeOfAll(st)) return st;
+        }
+
+        return objectType;
     }
 
     /**
@@ -104,6 +198,24 @@ export class TypeRelations {
             if (found) return found;
         }
         return undefined;
+    }
+
+    /**
+     * All supertypes of s (without s), each declaration once, nearest first
+     */
+    private static allSupertypes(s: NonPrimitiveType): NonPrimitiveType[] {
+        let result: NonPrimitiveType[] = [];
+        let declarations: Set<NonPrimitiveType> = new Set([TypeRelations.declarationOf(s)]);
+        let queue = TypeRelations.directSupertypes(s);
+        while (queue.length > 0) {
+            let st = queue.shift()!;
+            let decl = TypeRelations.declarationOf(st);
+            if (declarations.has(decl)) continue;
+            declarations.add(decl);
+            result.push(st);
+            queue.push(...TypeRelations.directSupertypes(st));
+        }
+        return result;
     }
 
     /**
@@ -141,6 +253,40 @@ export class TypeRelations {
                 return (<GenericTypeParameter>s).bounds;
             default:
                 return [];
+        }
+    }
+
+    /**
+     * Parameterized type with type arguments, e.g. List<String>, but not the raw type List
+     */
+    static isParameterized(t: JavaType): boolean {
+        return (t.kind == "parameterizedClass" || t.kind == "parameterizedInterface") && !(<ParameterizedType>t).isRaw;
+    }
+
+    static isObject(t: JavaType): boolean {
+        return t.kind == "class" && t.identifier == "Object" && (<NonPrimitiveType>t).isLibraryType;
+    }
+
+    /**
+     * Primitive type string or class String
+     */
+    private static isString(t: JavaType): boolean {
+        return t.kind == "primitive" && t.identifier == "string" || t.kind == "class" && t.identifier == "String" && (<NonPrimitiveType>t).isLibraryType;
+    }
+
+    private static isReferenceType(t: JavaType): boolean {
+        switch (t.kind) {
+            case "class":
+            case "interface":
+            case "enum":
+            case "parameterizedClass":
+            case "parameterizedInterface":
+            case "typeVariable":
+            case "array":
+            case "null":
+                return true;
+            default:
+                return false;
         }
     }
 

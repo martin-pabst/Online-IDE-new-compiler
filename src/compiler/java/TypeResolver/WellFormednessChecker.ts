@@ -5,6 +5,7 @@ import { ASTGenericTypeInstantiationNode } from "../parser/AST";
 import { GenericVariantOfJavaClass } from "../types/JavaClass";
 import { GenericVariantOfJavaInterface } from "../types/JavaInterface";
 import { ResolverContext } from "./ResolverContext";
+import { TypeRelations } from "../types/generics/TypeRelations.ts";
 
 /**
  * Phase 6 of the TypeResolver: checks the type arguments of parameterized types against the bounds of the type
@@ -34,7 +35,7 @@ export class WellFormednessChecker {
             let gp = typeParameters[i];
             let gpType = parameterizedType.typeArguments[i];
             if (!gpType || gpType.kind == "wildcard") continue;
-            if (!gpType.isPrimitive && !gp.canBeReplacedByConcreteType(gpType)) {
+            if (!gpType.isPrimitive && !TypeRelations.satisfiesBounds(gpType, gp, parameterizedType.substitution)) {
                 this.ctx.pushError(JCM.cantReplaceGenericParamterBy(gp.getDeclaration(), gpType.toString()), typeNode.range, module);
             }
         }

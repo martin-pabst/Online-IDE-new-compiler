@@ -15,6 +15,7 @@ import type { ClassClass } from "../runtime/system/ClassClass.ts";
 import { JRC } from "../language/JavaRuntimeLibraryComments.ts";
 import type { JavaClass } from "./JavaClass.ts";
 import { TypeFactory } from "./generics/TypeFactory.ts";
+import { TypeRelations } from "./generics/TypeRelations.ts";
 import { JavaCompilerStringConstants } from "../JavaCompilerStringConstants.ts";
 import { JavaAnnotations } from "./JavaAnnotations.ts";
 
@@ -29,8 +30,20 @@ export abstract class NonPrimitiveType extends JavaType implements BaseObjectTyp
     abstract isGenericVariant(): boolean;
     abstract isGenericTypeParameter(): boolean;
 
-    abstract canExplicitlyCastTo(otherType: JavaType): boolean;  // you can cast long to int or Number to Integer EXPLICITLY, e.g. int c = (int)10L
-    abstract canImplicitlyCastTo(otherType: JavaType): boolean; // int gets cast to long implicitly; Integer gets cast to Number implicitly e.g. in: Number n = new Integer(10);
+    /**
+     * Is a cast to otherType possible, e.g. (Integer)number? See TypeRelations.isCastable. Conversions of primitive
+     * types are in BinopCastCodeGenerator.canCastTo.
+     */
+    canExplicitlyCastTo(otherType: JavaType): boolean {
+        return TypeRelations.isCastable(this, otherType);
+    }
+
+    /**
+     * Is this a subtype of otherType, e.g. Integer of Number? See TypeRelations.isSubtype.
+     */
+    canImplicitlyCastTo(otherType: JavaType): boolean {
+        return TypeRelations.isSubtype(this, otherType);
+    }
 
     abstract getFields(): JavaField[];
     abstract getOwnMethods(): JavaMethod[];

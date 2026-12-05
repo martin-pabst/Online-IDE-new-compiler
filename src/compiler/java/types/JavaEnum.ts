@@ -104,38 +104,6 @@ export class JavaEnum extends JavaTypeWithInstanceInitializer {
     }
 
 
-    canImplicitlyCastTo(otherType: JavaType): boolean {
-        if (otherType.isPrimitive) return false;
-
-        // a type parameter, e.g. T inside class Box<T>, may stand for any type
-        if (otherType instanceof GenericTypeParameter) return false;
-
-        if (otherType instanceof JavaInterface) {
-            for (let intf of this.implements) {
-                if (intf.canExplicitlyCastTo(otherType)) return true;
-            }
-            return false;
-        }
-
-        if (otherType instanceof JavaEnum) {
-            if (otherType == this) return true;
-            return false;
-        }
-
-        if (otherType instanceof JavaClass) {
-            if (otherType.identifier == 'Object') return true;
-            // MyEnum can cast to Enum (needed e.g. for ? extends Enum)
-            return this.baseEnumClass?.canImplicitlyCastTo(otherType) ?? false;
-        }
-
-        return false;
-
-    }
-
-    canExplicitlyCastTo(otherType: JavaType): boolean {
-        return this.canImplicitlyCastTo(otherType);
-    }
-
     toString(): string {
         return this.identifier;
     }
