@@ -15,7 +15,7 @@ import { GenericVariantOfJavaClass, IJavaClass, JavaClass } from "../types/JavaC
 import { JavaEnum } from "../types/JavaEnum.ts";
 import { JavaField } from "../types/JavaField";
 import { GenericVariantOfJavaInterface, IJavaInterface, JavaInterface } from "../types/JavaInterface.ts";
-import { GenericMethod, JavaMethod } from "../types/JavaMethod.ts";
+import { JavaMethod } from "../types/JavaMethod.ts";
 import { JavaParameter } from "../types/JavaParameter";
 import { JavaType } from "../types/JavaType";
 import { NonPrimitiveType } from "../types/NonPrimitiveType.ts";
@@ -576,8 +576,9 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         node: ASTNewObjectNode | ASTEnumValueNode, newObjectSnippet: Expr | undefined,
         enumValueIdentifier?: string, enumValueIndex?: number) {
 
-        if (klassType instanceof JavaClass && klassType.genericTypeParameters?.length || 0 > 0) {
-            klassType = (<JavaClass>klassType).getMinimumConcreteGenericType(this.libraryTypestore);
+        // new Box(...) without type arguments: raw type
+        if (klassType instanceof JavaClass && klassType.genericTypeParameters.length > 0) {
+            klassType = <IJavaClass>TypeFactory.raw(klassType, this.objectType);
         }
 
         parameterValues = this.castParameterValuesAndPackEllipsis(parameterValues, method);
@@ -1776,7 +1777,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
             if (!method.canTakeNumberOfParameters(parameterTypes.length)) continue;
 
-            let inference = method instanceof GenericMethod ? new InferenceContext(method, this.inferenceEnvironment) : undefined;
+            let inference = method.isGeneric() ? new InferenceContext(method, this.inferenceEnvironment) : undefined;
 
             let castsNeeded: number = 0;
             let ellipsisType: JavaType | undefined;

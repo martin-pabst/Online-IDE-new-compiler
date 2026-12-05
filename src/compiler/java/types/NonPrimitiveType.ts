@@ -27,9 +27,6 @@ import { JavaAnnotations } from "./JavaAnnotations.ts";
  */
 export abstract class NonPrimitiveType extends JavaType implements BaseObjectType {
 
-    abstract isGenericVariant(): boolean;
-    abstract isGenericTypeParameter(): boolean;
-
     /**
      * Is a cast to otherType possible, e.g. (Integer)number? See TypeRelations.isCastable. Conversions of primitive
      * types are in BinopCastCodeGenerator.canCastTo.

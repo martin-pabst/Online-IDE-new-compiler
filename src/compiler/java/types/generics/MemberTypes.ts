@@ -2,7 +2,7 @@ import type { JavaEnum } from "../JavaEnum";
 import { JavaField } from "../JavaField";
 import type { IJavaClass } from "../JavaClass";
 import type { GenericVariantOfJavaInterface, IJavaInterface, JavaInterface } from "../JavaInterface";
-import { GenericMethod, JavaMethod } from "../JavaMethod";
+import type { JavaMethod } from "../JavaMethod";
 import { JavaParameter } from "../JavaParameter";
 import { Substitution } from "./Substitution";
 import type { GenericTypeParameter } from "../GenericTypeParameter";
@@ -44,16 +44,15 @@ export class MemberTypes {
      * Returns m itself if no type changes.
      */
     static instantiateMethod(m: JavaMethod, owner: IJavaClass | JavaEnum | IJavaInterface, s: Substitution): JavaMethod {
-        let typeParameters = m instanceof GenericMethod ? m.genericTypeParameters : undefined;
-        return MemberTypes.instantiate(m, owner, s, typeParameters);
+        return MemberTypes.instantiate(m, owner, s, m.genericTypeParameters);
     }
 
     /**
-     * Generic method m with some of its type parameters replaced (s), e.g. after they have been inferred.
-     * remainingTypeParameters: type parameters of the result, undefined if it isn't generic any more.
+     * Generic method m with its type parameters replaced by the types inferred for a call (s). The result isn't
+     * generic any more.
      */
-    static instantiateGenericMethod(m: JavaMethod, s: Substitution, remainingTypeParameters?: GenericTypeParameter[]): JavaMethod {
-        return MemberTypes.instantiate(m, m.classEnumInterface, s, remainingTypeParameters);
+    static instantiateGenericMethod(m: JavaMethod, s: Substitution): JavaMethod {
+        return MemberTypes.instantiate(m, m.classEnumInterface, s, []);
     }
 
     /**
@@ -62,8 +61,7 @@ export class MemberTypes {
      * in a class implementing it.
      */
     static adaptTypeParameters(m: JavaMethod, other: JavaMethod): Substitution {
-        if (!(m instanceof GenericMethod && other instanceof GenericMethod)) return Substitution.EMPTY;
-        if (m.genericTypeParameters.length != other.genericTypeParameters.length) return Substitution.EMPTY;
+        if (!m.isGeneric() || m.genericTypeParameters.length != other.genericTypeParameters.length) return Substitution.EMPTY;
         return new Substitution(other.genericTypeParameters, m.genericTypeParameters);
     }
 
@@ -141,13 +139,13 @@ export class MemberTypes {
     }
 
     private static instantiate(m: JavaMethod, owner: IJavaClass | JavaEnum | IJavaInterface, s: Substitution,
-        typeParameters: GenericTypeParameter[] | undefined): JavaMethod {
+        typeParameters: GenericTypeParameter[] = []): JavaMethod {
 
         let parameters = m.parameters.map(p => MemberTypes.instantiateParameter(p, s));
         let returnType = m.returnParameterType && !m.returnParameterType.isPrimitive ? s.applyRead(m.returnParameterType) : m.returnParameterType;
 
         // <U extends T> void putAll(List<U> list) of Holder<Number>: the copy's owner tells InferenceContext that T is Number
-        let boundsChange = typeParameters?.some(tv => tv.bounds.some(b => s.applyRead(b) !== b)) ?? false;
+        let boundsChange = typeParameters.some(tv => tv.bounds.some(b => s.applyRead(b) !== b));
 
         let copyNeeded = returnType !== m.returnParameterType || parameters.some((p, i) => p !== m.parameters[i]) || boundsChange;
         if (!copyNeeded) return m;

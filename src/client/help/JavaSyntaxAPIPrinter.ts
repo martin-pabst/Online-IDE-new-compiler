@@ -4,7 +4,7 @@ import { JavaClass } from "../../compiler/java/types/JavaClass";
 import { JavaEnum } from "../../compiler/java/types/JavaEnum";
 import { JavaField } from "../../compiler/java/types/JavaField";
 import { JavaInterface } from "../../compiler/java/types/JavaInterface";
-import { GenericMethod, JavaMethod } from "../../compiler/java/types/JavaMethod";
+import { JavaMethod } from "../../compiler/java/types/JavaMethod";
 import { Visibility } from "../../compiler/java/types/Visibility.ts";
 import { APIPrinter } from "./APIPrinter";
 
@@ -74,7 +74,7 @@ export class JavaSyntaxAPIPrinter extends APIPrinter {
         s += this.indentation + this.getVisibility(method.visibility) + " ";
         if(method.isStatic) s += "static ";
         if(method.isFinal) s += "final ";
-        if(method instanceof GenericMethod){
+        if(method.isGeneric()){
             s += "<" + method.genericTypeParameters.map(tp => this.genericTypeParameterToString(tp)).join(", ") + "> ";           
         }
         if(!method.isConstructor){

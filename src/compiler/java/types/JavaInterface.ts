@@ -53,15 +53,6 @@ export abstract class IJavaInterface extends NonPrimitiveType {
         return super.getPossibleMethods(identifier, isConstructor, hasToBeStatic);
     }
 
-    findImplementedInterface(identifier: string): IJavaInterface | undefined {
-        if (this.identifier == identifier) return this;
-        for (let ext of this.getExtends()) {
-            let intf = ext.findImplementedInterface(identifier);
-            if (intf) return intf;
-        }
-        return undefined;
-    }
-
     getField(identifier: string, uptoVisibility: Visibility, forceStatic: boolean = false): JavaField | undefined {
         let field = this.getFields().find(f => f.identifier == identifier && f.visibility <= uptoVisibility && (f._isStatic || !forceStatic));
         if (field) return field;
@@ -135,14 +126,6 @@ export class JavaInterface extends IJavaInterface {
         return this.fields;
     }
 
-    isGenericVariant(): boolean {
-        return false;
-    }
-
-    isGenericTypeParameter(): boolean {
-        return false;
-    }
-
     addExtends(ext: IJavaInterface | IJavaInterface[]) {
         if (!Array.isArray(ext)) ext = [ext];
         this.extends = this.extends.concat(ext);
@@ -187,26 +170,6 @@ export class JavaInterface extends IJavaInterface {
             methods = methods.concat(impl.getAllMethods());
         }
         return methods;
-    }
-
-    private getAllInheritedMethodsHelper(alreadyFoundSignatureMap: Map<string, JavaMethod>) {
-        for (let m of this.methods) {
-            let signature = m.getInternalName("java");
-            if (!alreadyFoundSignatureMap.get(signature)) {
-                alreadyFoundSignatureMap.set(signature, m);
-            }
-        }
-        for (let intf of this.extends) {
-            (<JavaInterface>intf).getAllInheritedMethodsHelper(alreadyFoundSignatureMap);
-        }
-    }
-
-    public getAllInheritedMethods(): JavaMethod[] {
-        let map: Map<string, JavaMethod> = new Map();
-        this.getAllInheritedMethodsHelper(map);
-        let list: JavaMethod[] = [];
-        map.forEach((method, signatur) => list.push(method));
-        return list;
     }
 
     getDeclaration(): string {
@@ -305,14 +268,6 @@ export class GenericVariantOfJavaInterface extends IJavaInterface {
 
         return decl;
 
-    }
-
-    isGenericVariant(): boolean {
-        return true;
-    }
-
-    isGenericTypeParameter(): boolean {
-        return false;
     }
 
     public getOwnMethods(): JavaMethod[] {

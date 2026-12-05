@@ -164,19 +164,6 @@ export abstract class IJavaClass extends JavaTypeWithInstanceInitializer {
     }
 
 
-    findImplementedInterface(identifier: string): IJavaInterface | undefined {
-
-        for (let ext of this.getImplements()) {
-            let intf = ext.findImplementedInterface(identifier);
-            if (intf) return intf;
-        }
-
-        if (this.getExtends()) return this.getExtends()?.findImplementedInterface(identifier);
-
-        return undefined;
-    }
-
-
     getField(identifier: string, uptoVisibility: Visibility, forceStatic: boolean = false): JavaField | undefined {
         let field = this.getFields().find(f => f.identifier == identifier && f.visibility <= uptoVisibility && (f._isStatic || !forceStatic));
         if (field) return field;
@@ -269,14 +256,6 @@ export class JavaClass extends IJavaClass {
         this.genericTypeParameters = [];
     }
 
-    isGenericVariant(): boolean {
-        return false;
-    }
-
-    isGenericTypeParameter(): boolean {
-        return false;
-    }
-
     setExtends(ext: IJavaClass) {
         this.extends = ext;
     }
@@ -360,10 +339,6 @@ export class JavaClass extends IJavaClass {
             decl += " implements " + this.implements.map(impl => impl.toString()).join(", ");
         }
         return decl;
-    }
-
-    getMinimumConcreteGenericType(libraryTypeStore: JavaTypeStore): IJavaClass {
-        return <IJavaClass>TypeFactory.raw(this, <NonPrimitiveType>libraryTypeStore.getType("Object"));
     }
 
     getMainMethod(): JavaMethod | undefined {
@@ -466,14 +441,6 @@ export class GenericVariantOfJavaClass extends IJavaClass {
 
     isAbstract(): boolean {
         return this.isGenericVariantOf.isAbstract();
-    }
-
-    isGenericVariant(): boolean {
-        return true;
-    }
-
-    isGenericTypeParameter(): boolean {
-        return false;
     }
 
     public getFields(): JavaField[] {

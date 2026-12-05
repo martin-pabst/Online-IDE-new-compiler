@@ -73,14 +73,6 @@ export class JavaEnum extends JavaTypeWithInstanceInitializer {
         return this.baseEnumClass;
     }
 
-    isGenericTypeParameter(): boolean {
-        return false;
-    }
-
-    isGenericVariant(): boolean {
-        return false;
-    }
-
     getFile(): CompilerFile {
         return this.module.file;
     }

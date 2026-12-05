@@ -10,7 +10,7 @@ import { JavaClass } from "../types/JavaClass";
 import { JavaEnum } from "../types/JavaEnum";
 import { JavaField } from "../types/JavaField";
 import { JavaInterface } from "../types/JavaInterface";
-import { GenericMethod, JavaMethod } from "../types/JavaMethod";
+import { JavaMethod } from "../types/JavaMethod";
 import { JavaParameter } from "../types/JavaParameter";
 import { Declarations, ResolverContext } from "./ResolverContext";
 
@@ -46,16 +46,8 @@ export class MemberBuilder {
 
         for (let methodNode of node.methods) {
 
-            let method: JavaMethod;
-
-            if (methodNode.genericParameterDeclarations.length > 0) {
-                let genericParameters = methodNode.genericParameterDeclarations.map(gp => gp.resolvedType!);
-                method = new GenericMethod(methodNode.identifier, methodNode.identifierRange,
-                    module, methodNode.visibility, genericParameters);
-            } else {
-                method = new JavaMethod(methodNode.identifier, methodNode.identifierRange,
-                    module, methodNode.visibility);
-            }
+            let method = new JavaMethod(methodNode.identifier, methodNode.identifierRange, module, methodNode.visibility);
+            method.genericTypeParameters = methodNode.genericParameterDeclarations.map(gp => gp.resolvedType!);
 
             methodNode.method = method;
             method.isAbstract = methodNode.isAbstract;

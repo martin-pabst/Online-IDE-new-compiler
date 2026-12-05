@@ -29,6 +29,7 @@ import { FlowAnalyzer } from "./FlowAnalyzer.ts";
 import { StatementCodeGenerator } from "./StatementCodeGenerator";
 import { InheritanceChecker } from "../TypeResolver/InheritanceChecker.ts";
 import { MemberTypes } from "../types/generics/MemberTypes.ts";
+import { TypeFactory } from "../types/generics/TypeFactory.ts";
 import type { InferenceContext } from "../types/generics/InferenceContext.ts";
 
 export class InnerClassCodeGenerator extends StatementCodeGenerator {
@@ -219,7 +220,7 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
         if (klass instanceof JavaClass && klass.genericTypeParameters?.length > 0) {
             typeNode = <ASTGenericTypeInstantiationNode>{
                 kind: TokenType.genericTypeInstantiation, range: range, baseType: typeNode, actualTypeArguments: [],
-                isDiamond: true, resolvedType: klass.getMinimumConcreteGenericType(this.libraryTypestore)
+                isDiamond: true, resolvedType: TypeFactory.raw(klass, this.objectType)
             };
         }
 

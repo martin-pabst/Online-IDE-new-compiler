@@ -39,6 +39,11 @@ export class JavaMethod extends BaseSymbol {
     program?: Program;
 
     parameters: JavaParameter[] = [];
+
+    /**
+     * Type parameters of a generic method, e.g. T of <T> T id(T t). Empty if the method isn't generic.
+     */
+    genericTypeParameters: GenericTypeParameter[] = [];
     hasOuterClassParameter: boolean = false;            // constructors of non-static inner classes have invisible first parameter with identifier outerClassAttributeIdentifier
 
     template?: string;      // only for library Methods, i.e. Math.sin
@@ -97,6 +102,10 @@ export class JavaMethod extends BaseSymbol {
 
     }
 
+    isGeneric(): boolean {
+        return this.genericTypeParameters.length > 0;
+    }
+
     canTakeNumberOfParameters(n: number) {
         if (this.parameters.length == 0) return n == 0;
         if (this.parameters[this.parameters.length - 1].isEllipsis) {
@@ -114,8 +123,8 @@ export class JavaMethod extends BaseSymbol {
     createInstantiatedCopy(owner: IJavaClass | JavaEnum | IJavaInterface, parameters: JavaParameter[],
         returnParameterType: JavaType | undefined, genericTypeParameters?: GenericTypeParameter[]): JavaMethod {
 
-        let newMethod = genericTypeParameters ? new GenericMethod(this.identifier, this.identifierRange, this.module, this.visibility, genericTypeParameters)
-            : new JavaMethod(this.identifier, this.identifierRange, this.module, this.visibility);
+        let newMethod = new JavaMethod(this.identifier, this.identifierRange, this.module, this.visibility);
+        newMethod.genericTypeParameters = genericTypeParameters ?? [];
         newMethod.isConstructor = this.isConstructor;
         newMethod.isFinal = this.isFinal;
         newMethod.isAbstract = this.isAbstract;
@@ -143,9 +152,8 @@ export class JavaMethod extends BaseSymbol {
         let newParameters: JavaParameter[] = [];
         for (let p of this.parameters) newParameters.push(p.getCopy());
 
-        // a copy of a generic method is generic, too
-        let newMethod = this instanceof GenericMethod ? new GenericMethod(this.identifier, this.identifierRange, this.module, this.visibility, this.genericTypeParameters)
-            : new JavaMethod(this.identifier, this.identifierRange, this.module, this.visibility);
+        let newMethod = new JavaMethod(this.identifier, this.identifierRange, this.module, this.visibility);
+        newMethod.genericTypeParameters = this.genericTypeParameters;     // a copy of a generic method is generic, too
         newMethod.isConstructor = this.isConstructor;
         newMethod.isFinal = this.isFinal;
         newMethod.isAbstract = this.isAbstract;
@@ -253,14 +261,13 @@ export class JavaMethod extends BaseSymbol {
         // String[], which is primitive type string: as for assignments, String[] isn't compatible with Object[].
         if (type.isPrimitive || overriddenType.isPrimitive) return false;
 
-        // no instanceof here: runtime imports of GenericTypeParameter/JavaArrayType could cause import cycles
-        let isTypeParameterOrThisType = (t: JavaType) => t == ThisType.this() || ((<NonPrimitiveType>t).isGenericTypeParameter?.() ?? false);
+        let isTypeParameterOrThisType = (t: JavaType) => t.kind == "typeVariable" || t.kind == "this";
         if (isTypeParameterOrThisType(type) || isTypeParameterOrThisType(overriddenType)) return true;
 
         let array = <JavaArrayType>type;
         let overriddenArray = <JavaArrayType>overriddenType;
-        let isArray = array.dimension !== undefined;
-        let overriddenIsArray = overriddenArray.dimension !== undefined;
+        let isArray = type.kind == "array";
+        let overriddenIsArray = overriddenType.kind == "array";
 
         if (overriddenIsArray) {
             if (!isArray || array.dimension < overriddenArray.dimension) return false;
@@ -301,6 +308,7 @@ export class JavaMethod extends BaseSymbol {
         let decl: string = TokenTypeReadable[this.visibility] + " ";
         if (this.isStatic) decl += "static ";
         if (this.isFinal) decl += "final ";
+        if (this.isGeneric()) decl += "<" + this.genericTypeParameters.map(p => p.identifier).join(", ") + "> ";
         if (!this.isConstructor) {
             let returnParameterTypeIdentifier = this.returnParameterType?.toString();
             if (this.returnParameterType == ThisType.this()) {
@@ -408,25 +416,5 @@ export class JavaMethod extends BaseSymbol {
         return this.identifier.startsWith(JavaCompilerStringConstants.mainMethodIdentifier);
     }
 
-
-}
-
-
-export class GenericMethod extends JavaMethod {
-
-    constructor(identifier: string, identifierRange: IRange, module: JavaBaseModule,
-        visibility: Visibility = TokenType.keywordPublic, public genericTypeParameters: GenericTypeParameters) {
-        super(identifier, identifierRange, module, visibility);
-
-    }
-
-    getDeclaration(): string {
-        let decl: string = TokenTypeReadable[this.visibility] + " ";
-        if (this.isStatic) decl += "static ";
-        if (this.isFinal) decl += "final ";
-        decl += "<" + this.genericTypeParameters.map(p => p.identifier).join(", ") + "> ";
-        decl += this.returnParameterType?.toString() + " " + this.identifier;
-        return decl + "(" + this.parameters.map(p => p.getDeclaration()).join(", ") + ")";
-    }
 
 }

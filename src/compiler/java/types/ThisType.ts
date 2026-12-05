@@ -23,12 +23,6 @@ export class ThisType extends NonPrimitiveType {
         return ThisType._this;
     }
 
-    isGenericVariant(): boolean {
-        return false;
-    }
-    isGenericTypeParameter(): boolean {
-        return false;
-    }
     getFields(): JavaField[] {
         return [];
     }

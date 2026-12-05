@@ -4,7 +4,7 @@ import type { GenericTypeParameter } from "../GenericTypeParameter";
 import type { JavaArrayType } from "../JavaArrayType";
 import type { GenericVariantOfJavaClass, IJavaClass } from "../JavaClass";
 import type { GenericVariantOfJavaInterface, IJavaInterface } from "../JavaInterface";
-import type { GenericMethod } from "../JavaMethod";
+import type { JavaMethod } from "../JavaMethod";
 import type { JavaType } from "../JavaType";
 import type { NonPrimitiveType } from "../NonPrimitiveType";
 import type { TypeArgument, WildcardType } from "../WildcardType";
@@ -63,7 +63,7 @@ export class InferenceContext {
      */
     private receiver: Substitution;
 
-    constructor(readonly method: GenericMethod, private env: InferenceEnvironment) {
+    constructor(readonly method: JavaMethod, private env: InferenceEnvironment) {
         for (let tv of method.genericTypeParameters) this.variables.set(tv, new InferenceVariable(tv));
         let owner = method.classEnumInterface;
         this.receiver = owner?.kind == "parameterizedClass" || owner?.kind == "parameterizedInterface"

@@ -10,7 +10,7 @@ import { GenericVariantOfJavaClass, JavaClass } from "../../types/JavaClass";
 import { JavaEnum } from "../../types/JavaEnum";
 import { JavaInterface } from "../../types/JavaInterface";
 import { JavaType } from "../../types/JavaType";
-import { GenericMethod, JavaMethod } from "../../types/JavaMethod";
+import { JavaMethod } from "../../types/JavaMethod";
 import { NonPrimitiveType } from "../../types/NonPrimitiveType";
 import { JavaParameter } from "../../types/JavaParameter";
 import { Visibility } from "../../types/Visibility";
@@ -558,9 +558,8 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
         if (decl.type == "method") {
             this.comesToken(TokenType.leftBracket, true);
             // method
-            let m = genericParameters.length == 0 ?
-                new JavaMethod(identifier, EmptyRange.instance, module, modifiers.visibility) :
-                new GenericMethod(identifier, EmptyRange.instance, module, modifiers.visibility, genericParameters);
+            let m = new JavaMethod(identifier, EmptyRange.instance, module, modifiers.visibility);
+            m.genericTypeParameters = genericParameters;
             m.returnParameterType = type;
             m.isConstructor = isConstructor;
             m.documentation = decl.comment;

@@ -56,14 +56,6 @@ export class GenericTypeParameter extends NonPrimitiveType {
         return this.identifier;
     }
 
-    isGenericVariant(): boolean {
-        return false;
-    }
-
-    isGenericTypeParameter(): boolean {
-        return true;
-    }
-
     getFile(): CompilerFile {
         return this.module.file;
     }
