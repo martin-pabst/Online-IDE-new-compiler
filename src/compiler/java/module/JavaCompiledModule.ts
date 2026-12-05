@@ -242,7 +242,7 @@ export class JavaCompiledModule extends JavaBaseModule {
 
         if (!mainMethod) return false;
 
-        let methodStub = mainRuntimeClass[mainMethod.getInternalNameWithGenericParameterIdentifiers("java")];
+        let methodStub = mainRuntimeClass[mainMethod.getRuntimeName("java")];
         if (!methodStub) return false;
 
         let THIS = mainRuntimeClass;

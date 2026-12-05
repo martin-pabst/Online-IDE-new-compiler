@@ -288,7 +288,6 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
             method.parameters[i].identifierRange = node.parameters[i].identifierRange;
             if (!node.builtFromMethodReference) this.registerUsagePosition(method.parameters[i], node.parameters[i].identifierRange);
         }
-        method.takeInternalJavaNameWithGenericParamterIdentifiersFrom(methodToImplement);
 
         method.identifierRange = node.statement?.range || node.range;
 
@@ -518,7 +517,7 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
 
             // let getBaseClass: string = `let obj = ${Helpers.elementRelativeToStackbase(0)};\nlet baseKlass = ${Helpers.classes}.Object.getPrototypeOf(Object.getPrototypeOf(obj));\n`
             let getBaseClass: string = `let obj = ${Helpers.elementRelativeToStackbase(0)};\nlet baseKlass = ${Helpers.classes}.${baseClass.identifier};\n`
-            let superCall: string = `baseKlass.prototype.${baseConstructor.getInternalName(baseConstructor.hasImplementationWithNativeCallingConvention ? "native" : "java")}.call(obj${parametersForSuperCall});\n`;
+            let superCall: string = `baseKlass.prototype.${baseConstructor.getRuntimeName(baseConstructor.hasImplementationWithNativeCallingConvention ? "native" : "java")}.call(obj${parametersForSuperCall});\n`;
             let returnCall: string = `${Helpers.return}(${Helpers.elementRelativeToStackbase(0)});\n`;
 
             code.push(getBaseClass + superCall);
@@ -559,7 +558,7 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
                     __t.pushProgram(method!.program!, callback);
                 }
 
-                runtimeClass.prototype[method.getInternalName("java")] = functionStub;
+                runtimeClass.prototype[method.getRuntimeName("java")] = functionStub;
 
             }
 
@@ -811,7 +810,7 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
                         } else {
                             let parameterlessConstructor = parameterlessConstructors[0];
                             if (parameterlessConstructor.hasImplementationWithNativeCallingConvention) {
-                                code.splice(insertPositionForImplicitSuperCall, 0, `${Helpers.elementRelativeToStackbase(0)}.${parameterlessConstructor.getInternalName("native")}();\n`);
+                                code.splice(insertPositionForImplicitSuperCall, 0, `${Helpers.elementRelativeToStackbase(0)}.${parameterlessConstructor.getRuntimeName("native")}();\n`);
                             } else {
                                 // A constructor with the java calling convention may hand control
                                 // back to the scheduler before it is done, so the rest of this
@@ -822,7 +821,7 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
                                 // there is overwritten again once the base constructor resumes.
                                 // The base class constructor pushes this onto the stack.
                                 code.splice(insertPositionForImplicitSuperCall, 0,
-                                    `${Helpers.elementRelativeToStackbase(0)}.${parameterlessConstructor.getInternalName("java")}(${StepParams.thread}, undefined);\n`, STEP,
+                                    `${Helpers.elementRelativeToStackbase(0)}.${parameterlessConstructor.getRuntimeName("java")}(${StepParams.thread}, undefined);\n`, STEP,
                                     cleanup(`${StepParams.stack}.pop();\n`));
                             }
                         }
@@ -864,16 +863,16 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
                         __t.s.push(this, ...parameters);
                         __t.pushProgram(method!.program!);
                     }
-                    runtimeClass[method.getInternalNameWithGenericParameterIdentifiers("java")] = functionStub;
+                    runtimeClass[method.getRuntimeName("java")] = functionStub;
                 } else {
                     functionStub = function (this: any, __t: Thread, __callback: CallbackFunction, ...parameters: any) {
                         __t.s.push(this, ...parameters);
                         __t.pushProgram(method!.program!, __callback);
                     }
-                    runtimeClass.prototype[method.getInternalNameWithGenericParameterIdentifiers("java")] = functionStub;
-                    // Copies of the method for generic variants of its class are called by its own internal name. It
-                    // differs from the name above if the method took over the name of an overridden or implemented
-                    // method with other return type, e.g. MyBox<T> self() implementing Box<T> self() of interface Box<T>.
+                    runtimeClass.prototype[method.getRuntimeName("java")] = functionStub;
+                    // The runtime name differs from the own internal name if the method took over the name of an
+                    // overridden or implemented method with other return type, e.g. MyBox<T> self() implementing
+                    // Box<T> self() of interface Box<T>. Calls of the method itself may use it, too.
                     runtimeClass.prototype[method.getInternalName("java")] = functionStub;
                     // e.g. method with covariant return type which overrides a base class method and implements an interface method
                     for (let bridgeName of method.getBridgeInternalJavaNames()) {

@@ -181,15 +181,15 @@ export class InheritanceChecker {
 
             if (baseMethods.length > 0) {
                 let baseMethod = baseMethods[0];
-                // name of an interface method which m implements, see checkIfInterfacesAreImplementedAndSupplementDefaultMethods
-                let nameOfImplementedInterfaceMethod = m.getInternalNameWithGenericParameterIdentifiers("java");
-                m.takeInternalJavaNameWithGenericParamterIdentifiersFrom(baseMethod);
                 if (isOwnInstanceMethod) {
-                    // Like the bridge methods of javac: m has to be callable by the internal names of all methods
+                    // name of an interface method which m implements, see checkIfInterfacesAreImplementedAndSupplementDefaultMethods
+                    let nameOfImplementedInterfaceMethod = m.getRuntimeName("java");
+                    m.setRuntimeNameFrom(baseMethod);
+                    // Like the bridge methods of javac: m has to be callable by the runtime names of all methods
                     // it overrides or implements.
                     if (nameOfImplementedInterfaceMethod != internalName) m.addBridgeInternalJavaName(nameOfImplementedInterfaceMethod);
                     for (let m1 of baseMethods) {
-                        m.addBridgeInternalJavaName(m1.getInternalNameWithGenericParameterIdentifiers("java"));
+                        m.addBridgeInternalJavaName(m1.getRuntimeName("java"));
                         m1.getBridgeInternalJavaNames().forEach(name => m.addBridgeInternalJavaName(name));
                     }
                 }
@@ -263,13 +263,12 @@ export class InheritanceChecker {
 
                 if (!classesMethod) {
                     if (method.isDefault) {
+                        // e.g. default T first() of Container<String>: the copy has the runtime name of the declaration
+                        // (_mj$first$T$), the code of the default method is stored under it.
                         let copy = method.getCopy();
-                        // e.g. default T first() of Container<String>: the code of the default method is stored under the
-                        // name with generic parameter identifiers, and calls via the interface use this name, too.
-                        if (!klass.isLibraryType) copy.takeInternalJavaNameWithGenericParamterIdentifiersFrom(method);
                         klass.methods.push(copy);
 
-                        let functionIdentifier = copy.getInternalNameWithGenericParameterIdentifiers("java");
+                        let functionIdentifier = copy.getRuntimeName("java");
 
                         // the code of the default method is stored in the runtime class of the declaring interface
                         let declaringInterface: IJavaInterface = javaInterface instanceof GenericVariantOfJavaInterface ? javaInterface.isGenericVariantOf : javaInterface;
@@ -291,8 +290,8 @@ export class InheritanceChecker {
 
                         // code of default methods of library interfaces is never regenerated
                         if (!klass.isLibraryType && !javaInterface.isLibraryType) {
-                            // the code generator calls the callbacks of the original method, not of copies made for generic variants
-                            (method.isCopyOf ?? method).callbackAfterCodeGeneration.push(f);
+                            // the code generator calls the callbacks of the declaration, not of copies made for generic variants
+                            method.declaration.callbackAfterCodeGeneration.push(f);
                         }
 
                     } else if (klass._isAbstract) {
@@ -303,14 +302,17 @@ export class InheritanceChecker {
                         // It keeps classEnumInterface == javaInterface, so calls are generated like interface calls.
                         let copy = method.getCopy();
                         copy.isAbstract = true;
-                        copy.takeInternalJavaNameWithGenericParamterIdentifiersFrom(method);
                         copy.implementedMethod = method;
                         klass.methods.push(copy);
                     } else {
                         notImplementedMethods.push(method);
                     }
                 } else {
-                    classesMethod.takeInternalJavaNameWithGenericParamterIdentifiersFrom(method);
+                    // Calls via the interface use the interface method's runtime name. Library classes implement both
+                    // names, but user classes mustn't rename methods of library classes they inherit.
+                    if (klass.isLibraryType || !classesMethod.declaration.classEnumInterface.isLibraryType) {
+                        classesMethod.setRuntimeNameFrom(method);
+                    }
                     classesMethod.implementedMethod = method;
                 }
 

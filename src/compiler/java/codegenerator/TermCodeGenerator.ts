@@ -596,7 +596,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         }
 
         // call javascript constructor and directly thereafter call java constructor
-        let template: string = `§1.${method.getInternalNameWithGenericParameterIdentifiers(callingConvention)}(`;
+        let template: string = `§1.${method.getRuntimeName(callingConvention)}(`;
 
         // instantiation of non-static inner class-object?
         // we can't rely on method.hasOuterClassParameter because this object instantiation
@@ -1625,23 +1625,23 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         if (methodOfOuterType && method.isStatic) {
             // static method of an enclosing class: neither the current object nor the current class knows it
             let classIdentifier = (<NonPrimitiveType>method.classEnumInterface).pathAndIdentifierAsDotSeparatedString;
-            objectTemplate = `${Helpers.classes}["${classIdentifier}"].${method.getInternalNameWithGenericParameterIdentifiers(callingConvention)}(`
+            objectTemplate = `${Helpers.classes}["${classIdentifier}"].${method.getRuntimeName(callingConvention)}(`
         } else if (objectSnippet.type instanceof StaticNonPrimitiveType) {
-            objectTemplate = `§1.${method.getInternalNameWithGenericParameterIdentifiers(callingConvention)}(`
+            objectTemplate = `§1.${method.getRuntimeName(callingConvention)}(`
         } else if (objectSnippet.superLevel && !method.isConstructor) {   // constructors of class and base class have distinct names as they include class identifier
             let classIdentifier = (<IJavaClass>objectSnippet.type).pathAndIdentifierAsDotSeparatedString;
             if (method.isStatic) {
-                objectTemplate = `${Helpers.classes}["${classIdentifier}"].${method.getInternalNameWithGenericParameterIdentifiers(callingConvention)}(`
+                objectTemplate = `${Helpers.classes}["${classIdentifier}"].${method.getRuntimeName(callingConvention)}(`
             } else {
                 objectTemplate = `${Helpers.classes}["${classIdentifier}"].prototype`
-                    + `.${method.getInternalNameWithGenericParameterIdentifiers(callingConvention)}.call(§1,`;
+                    + `.${method.getRuntimeName(callingConvention)}.call(§1,`;
             }
         } else {
             if (method.isStatic) {
-                //objectTemplate = `§1.constructor.${method.getInternalNameWithGenericParameterIdentifiers(callingConvention)}(`
-                objectTemplate = `§1.${objectSnippet instanceof StaticNonPrimitiveType ? "" : "constructor."}${method.getInternalNameWithGenericParameterIdentifiers(callingConvention)}(`
+                //objectTemplate = `§1.constructor.${method.getRuntimeName(callingConvention)}(`
+                objectTemplate = `§1.${objectSnippet instanceof StaticNonPrimitiveType ? "" : "constructor."}${method.getRuntimeName(callingConvention)}(`
             } else {
-                objectTemplate = `§1${outerTypeTemplate}.${method.getInternalNameWithGenericParameterIdentifiers(callingConvention)}(`
+                objectTemplate = `§1${outerTypeTemplate}.${method.getRuntimeName(callingConvention)}(`
             }
         }
 

@@ -1013,3 +1013,48 @@ class Maker {
       return Optional.empty();
    }
 }
+
+/**::
+ * Generic method with class type parameter in its parameter list, called on a parameterized type (runtime name of copies)
+ * { "expectedOutput": "3\n" }
+ */
+Box<String> b = new Box<>("abc");
+Integer n = b.apply("xyz", s -> s.length());
+println(n);
+class Box<T> {
+   T value;
+   Box(T value) { this.value = value; }
+   <R> R apply(T t, Function<T, R> f) { return f.apply(t); }
+}
+
+/**::
+ * Constructor of generic base class with type parameter in its parameter list (explicit and implicit super call)
+ * { "expectedOutput": "abc 3\nxyz\n" }
+ */
+Sub s = new Sub("abc");
+println(s.value + " " + s.size);
+Sub2 s2 = new Sub2("xyz");
+println(s2.value);
+class Box<T> {
+   T value;
+   Box(T value) { this.value = value; }
+}
+class Sub extends Box<String> {
+   int size = 3;
+   Sub(String v) { super(v); }
+}
+class Sub2 extends Box<String> {
+   int x = 1;
+}
+
+/**::
+ * Method inherited from base class implements method of generic interface (different internal names)
+ * { "expectedOutput": "b b b\n" }
+ */
+Getter<String> g = new C();
+C c = new C();
+B b = c;
+print(g.get() + " " + c.get() + " " + b.get() + "\n");
+interface Getter<T> { T get(); }
+class B { public String get() { return "b"; } }
+class C extends B implements Getter<String> { }

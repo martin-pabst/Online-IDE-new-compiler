@@ -60,14 +60,26 @@ export class JavaMethod extends BaseSymbol {
 
     declare module: JavaCompiledModule;
 
+    /**
+     * Declaration of this method: the method itself, or, for a copy, the declaration of the method it was copied from.
+     * Copies are made for parameterized types (String get(int) of List<String>), calls of generic methods, lambda
+     * functions and default methods which classes inherit. A copy has the runtime name of its declaration.
+     */
+    declaration: JavaMethod = this;
+
     protected internalNameCache: { [callingConvention: string]: string } = {}
-    protected internalNameCacheWithGenericParameterIdentifiers: { [callingConvention: string]: string } = {}
+
+    /**
+     * Runtime name (java calling convention) of the method which this declaration overrides or implements, see
+     * setRuntimeNameFrom
+     */
+    private inheritedRuntimeName?: string;
 
     /**
      * Additional internal names (java calling convention) under which the code generator stores this method in the
      * runtime class, like the bridge methods of javac. Needed if a method overrides/implements several methods with
-     * different internal names, e.g. a method with covariant return type which overrides a method of its base class
-     * and implements a method of an interface.
+     * different runtime names, e.g. a method with covariant return type which overrides a method of its base class
+     * and implements a method of an interface. Only declarations have bridge names.
      */
     protected bridgeInternalJavaNames: string[] = [];
 
@@ -78,8 +90,6 @@ export class JavaMethod extends BaseSymbol {
     programStub?: string;       // only for debugging purposes
 
     callbackAfterCodeGeneration: (() => void)[] = [];
-
-    isCopyOf?: JavaMethod;
 
     constructor(identifier: string, identifierRange: IRange, module: JavaBaseModule,
         public visibility: Visibility = TokenType.keywordPublic) {
@@ -116,19 +126,18 @@ export class JavaMethod extends BaseSymbol {
         newMethod.hasImplementationWithNativeCallingConvention = this.hasImplementationWithNativeCallingConvention;
         newMethod.template = this.template;
         newMethod.classEnumInterface = owner;
-        newMethod.isCopyOf = this;
+        newMethod.declaration = this.declaration;
         newMethod.documentation = this.documentation;
         newMethod.isStatic = this.isStatic;
-
-        // the runtime method is the one of this method
-        this.getInternalName("java");
-        this.getInternalName("native");
-        newMethod.internalNameCacheWithGenericParameterIdentifiers = this.internalNameCache;
 
         return newMethod;
 
     }
 
+    /**
+     * Copy with copies of the parameters (e.g. for a lambda function, which renames them). It has the runtime name of
+     * this method's declaration.
+     */
     getCopy(): JavaMethod {
 
         let newParameters: JavaParameter[] = [];
@@ -142,7 +151,7 @@ export class JavaMethod extends BaseSymbol {
         newMethod.isAbstract = this.isAbstract;
         newMethod.returnParameterType = this.returnParameterType;
         newMethod.parameters = newParameters;
-        newMethod.isCopyOf = this;
+        newMethod.declaration = this.declaration;
         newMethod.classEnumInterface = this.classEnumInterface;
         newMethod.isStatic = this.isStatic;
 
@@ -162,42 +171,37 @@ export class JavaMethod extends BaseSymbol {
         return this.internalNameCache[callingConvention];
     }
 
-    getInternalNameWithGenericParameterIdentifiers(callingConvention: CallingConvention): string {
-        if (!this.internalNameCacheWithGenericParameterIdentifiers[callingConvention]) {
-            this.internalNameCacheWithGenericParameterIdentifiers[callingConvention] = this.getInternalName(callingConvention);
-        }
-        return this.internalNameCacheWithGenericParameterIdentifiers[callingConvention];
-    }
-
-    takeInternalJavaNameWithGenericParamterIdentifiersFrom(method: JavaMethod) {
-        this.internalNameCacheWithGenericParameterIdentifiers["java"] = method.getInternalNameWithGenericParameterIdentifiers("java");
+    /**
+     * Name of the function which implements this method in the runtime class. Copies have the name of their
+     * declaration, computed from the declaration's types (e.g. _mj$get$E$int for E get(int) of List<E>, also for the
+     * copy for List<String>). A declaration which overrides or implements another method has that method's runtime
+     * name (see setRuntimeNameFrom); the code generator stores it under its own internal name and its bridge names, too.
+     */
+    getRuntimeName(callingConvention: CallingConvention): string {
+        let declaration = this.declaration;
+        if (callingConvention == "java" && declaration.inheritedRuntimeName) return declaration.inheritedRuntimeName;
+        return declaration.getInternalName(callingConvention);
     }
 
     /**
-     * Copies of a method (e.g. for generic variants of its class) share the bridge names of the original method.
-     * A copy for a generic variant is called by the original method's own internal name, the original method itself
-     * by its internal name with generic parameter identifiers, which may differ (e.g. if it took over the name of an
-     * implemented interface method). So methods overriding the copy have to be callable by the names of all methods
-     * it is a copy of, too.
+     * The declaration of this method overrides or implements method, so calls of method have to reach it.
+     * Only InheritanceChecker calls this.
+     */
+    setRuntimeNameFrom(method: JavaMethod) {
+        this.declaration.inheritedRuntimeName = method.getRuntimeName("java");
+    }
+
+    /**
+     * Bridge names of the declaration (see bridgeInternalJavaNames)
      */
     getBridgeInternalJavaNames(): string[] {
-        if (!this.isCopyOf) return this.bridgeInternalJavaNames;
-
-        let ownName = this.getInternalNameWithGenericParameterIdentifiers("java");
-        let names: string[] = [];
-        let original: JavaMethod = this;
-        while (original.isCopyOf) {
-            original = original.isCopyOf;
-            let name = original.getInternalNameWithGenericParameterIdentifiers("java");
-            if (name != ownName && !names.includes(name)) names.push(name);
-        }
-
-        return original.bridgeInternalJavaNames.concat(names.filter(name => !original.bridgeInternalJavaNames.includes(name)));
+        return this.declaration.bridgeInternalJavaNames;
     }
 
     addBridgeInternalJavaName(name: string) {
-        if (name == this.getInternalNameWithGenericParameterIdentifiers("java")) return;
-        if (!this.bridgeInternalJavaNames.includes(name)) this.bridgeInternalJavaNames.push(name);
+        let declaration = this.declaration;
+        if (name == declaration.getRuntimeName("java")) return;
+        if (!declaration.bridgeInternalJavaNames.includes(name)) declaration.bridgeInternalJavaNames.push(name);
     }
 
     /**
@@ -310,7 +314,7 @@ export class JavaMethod extends BaseSymbol {
     }
 
     getPathWithMethodIdentifier(): string {
-        return this.classEnumInterface.pathAndIdentifierAsDotSeparatedString + "." + this.getInternalNameWithGenericParameterIdentifiers("java");
+        return this.classEnumInterface.pathAndIdentifierAsDotSeparatedString + "." + this.getRuntimeName("java");
     }
 
     getCompletionLabel(withTypes: boolean = true) {
