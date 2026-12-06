@@ -1,5 +1,10 @@
 # Online-IDE
-Programmiersprache, die eine [große Teilmenge von Java](https://learnj.de/doku.php?id=unterschiede_zu_java:start) umfasst zusammen mit einer Entwicklungsumgebung (mit Compiler, Interpreter und Debugger), die **komplett im Browser** ausgeführt wird.
+Browserbasierte Entwicklungsumgebung (mit Compiler, Interpreter, Debugger) für Schulen mit den Programmiersprachen
+  * [Java](https://learnj.de)
+  * [Python](https://python-ide.de)
+  * [Maschinensprache (Assember)](https://www.learnj.de/1213/doku.php?id=anhang:assembler:start)
+
+Der Java-Compiler ist selbstgeschrieben und umfasst eine [große Teilmenge der Java-Spezifikation](https://learnj.de/doku.php?id=unterschiede_zu_java:start), der Python-Compiler basiert auf [Pyiodide](https://pyodide.org/).
 
 Die IDE gibt es in zwei Varianten: als **[Online-IDE für Schulen](https://www.online-ide.de)** zur Verwendung im Unterricht und bei den Schüler/innen zu Hause sowie als kleine **[Embedded-IDE](#2-embedded-ide)** (Open Source, GNU GPL v3), die in beliebige Webseiten eingebunden werden kann und mit der beispielsweise Informatiklehrkräfte begleitend zum Unterricht eine interaktive Dokumentation für die Schüler/innen erstellen können. Die [Dokumentation der Programmiersprache zusammen mit einem umfangreichen interaktiven Java-Kurs finden Sie hier.](https://www.learnj.de)
 
@@ -37,12 +42,4 @@ Nach dem Checkout des Repository können Sie den dist-Ordner mit den fertigen Pr
 
 ## Integration in eigene Webseiten
 Die Integration der Embedded-Version in eigene Webseiten [ist hier beschrieben.](https://learnj.de/doku.php?id=onlineide:integration:start)
-
-Benötigt werden
-  - dist/assets/fonts
-  - dist/assets/graphics
-  - dist/assets/mp3
-  - dist/lib
-  - dist/online-ide-embedded.css
-  - dist/online-ide-embedded.js
 
