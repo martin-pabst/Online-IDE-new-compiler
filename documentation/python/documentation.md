@@ -60,6 +60,7 @@ Editor support (errors, completion, hover, rename, ...) doesn't come from an own
 | Protocol | `runtime/PythonProtocol.ts` | message types and shared memory layout between main thread and engine |
 | Libraries | `libraries/*` | catalogue of the Pyodide packages programs can import |
 | Debugger view | `debugger/PythonDebugger.ts` | variables, watch expressions, files and call stack of the paused program (see 6.8) |
+| Console (REPL) | `repl/PythonRepl.ts`, `repl/PythonReplValuePresenter.ts` | executes statements typed into the console tab (see 6.9) |
 
 ---
 
@@ -90,7 +91,8 @@ are loaded when a Python workspace is opened (`enable`):
 
 ```ts
 public enable(main: IMain) {
-    // hide tabs Python doesn't use: JUnit, disassembler ("Code"), console (no Python REPL yet), class diagram
+    // hide tabs Python doesn't use: JUnit, disassembler ("Code"), class diagram (the console tab is shown
+    // because PythonLanguage registers a repl, see 6.9)
     ...
     (<PythonCompiler>this.getCompiler(main)).enableLanguageServer();
 
@@ -598,10 +600,12 @@ def __getattr__(name: str) -> Any: ...
    JSPI is available (always in mode "jspi", in mode "sab" in Chromium browsers), otherwise synchronously.
    `callPromising` lets Python code wait for promises with `run_sync`: the blocking functions of mode "jspi" and
    libraries loaded while the program runs need it.
-5. `ide_runner.run()` compiles and executes the start file with a fresh namespace (`__name__ == "__main__"`):
+5. `ide_runner.run()` compiles and executes the start file with a fresh namespace (`__name__ == "__main__"`),
+   which afterwards is the console's namespace (see 6.9):
 
    ```python
    namespace = {"__name__": "__main__", "__file__": path, "__builtins__": builtins}
+   _new_console(namespace)
    try:
        try:
            code, last_expression = _compile(path)
@@ -619,12 +623,15 @@ def __getattr__(name: str) -> Any: ...
        except SystemExit as exit_exception:
            status = "exited"
            ...
-       return [status, None, ide_debugger.statement_count()]
+       return [status, None, ide_debugger.statement_count(), None]
    except KeyboardInterrupt:
-       return ["stopped", None, None]
+       return ["stopped", None, None, None]
    except BaseException as error:  # everything else is an error in the user's program
-       return ["error", json.dumps(describe_error(error, file_index)), None]
+       return ["error", json.dumps(describe_error(error)), None, None]
    ```
+
+   The fourth element is the value of a console statement (see 6.9). `describe_error` (`ide_base.py`) reduces the
+   traceback to lines of project files.
 
    If the program ends with an expression statement, `_compile` parses the file with `ast` and compiles this
    expression separately (mode "eval"); its value is printed with `repr` unless it is `None`, like in Python's
@@ -1106,6 +1113,66 @@ the command in mode "sab", in mode "jspi" a command arriving while the program a
 Expressions and `__repr__` methods run inside the `sys.monitoring` callback, where no line events are
 reported, so they can't hit breakpoints.
 
+After console statements executed while no program runs, the view shows the variables of the console's
+namespace instead (no call stack, see 6.9). Its data source is an interface, `DebugInfoSource`
+(`requestDebugInfo`), implemented by `PythonRuntime` (paused program) and `PythonRepl` (console's namespace).
+A console statement executed in the paused program increments `PythonRuntime.getValuesVersion()`, so the
+view shows the values again although the pause (`PauseSnapshot`) is the same.
+
+### 6.9 Console (REPL)
+
+`PythonLanguage` registers a `PythonRepl` (`ProgrammingLanguage.registerRepl`), so the console tab is shown for
+Python workspaces (`MyConsole.adaptToRepl`). The console only uses the abstract `Repl` and its
+`ReplValuePresenter`; where a statement is executed depends on the interpreter's state:
+
+| State | Where | How |
+|---|---|---|
+| program paused | stack frame selected in the debugger view | `DebugRequest` `{ kind: "execute", statement, frame }`, answered by `ide_inspect.py` like a watch expression |
+| no program runs ("standalone") | console's namespace | like a program run: `RunRequest.statement` |
+| program runs | - | error message: the engine is busy |
+
+A statement may consist of several statements (Shift+Enter). If it ends with an expression whose value isn't
+`None`, this value is the result, as in Python's interactive mode (`ide_inspect.execute_statement`); it's
+described like a variable of the debugger view (`DebugVariable`: short repr, `ref` for its children).
+
+**The console's namespace.** `ide_runner.py` keeps it in an `Inspector` whose `namespace` takes the place of the
+stack frames. Each program run replaces it by the namespace of the program's main module (as in IDLE), even if
+the program fails or is stopped, so the user can inspect the program's variables afterwards. `PythonRepl` asks
+for a new, empty namespace (`RunRequest.newSession`) after the stop button was pressed in state "standalone"
+(`Repl.init`) and after switching workspaces; modules of the project are imported anew then. Otherwise
+modules imported in the console stay imported, and the project folder keeps the files the program has written:
+the engine writes only files changed in the IDE meanwhile (`PythonEngine.#writeProject`).
+
+**Standalone statements** run like programs, so output, `input()`, `time.sleep`, the speed, the stop button and
+breakpoints in functions of the project's files work as usual. `PythonRepl.#executeStandalone` creates a thread
+of its own with the console's program (one `PythonStep` of a `PythonModule` for `<console>`), whose
+`PythonRuntime` gets the statement (`PythonCompiler.createConsoleRuntime`). As in the Java console, the
+interpreter's other threads are set aside meanwhile (`Scheduler.saveAllThreadsBut`: in state "stopped" the
+interpreter keeps the main thread of the next run ready), and the runtime ends with
+`Thread.returnFromREPLProgram`: the scheduler calls `callbackAfterReplProgramFinished`, which restores the
+interpreter's state without the message "execution time". `Interpreter.#getExternalRuntime` prefers the current
+thread's runtime, so pause and single steps work in functions the statement calls. While the statement runs, the
+repl's state is "none" (the stop button stops it); afterwards it's "standalone": the debugger view stays visible
+and shows the console's namespace, and the stop button discards it. Editing the program hides the debugger
+view again (`compilationFinishedWithNewExecutable`), but keeps the namespace.
+
+Errors are shown in the console (`NameError: ...`); if they occurred inside the project's files, their traceback
+is printed into the output with links (`PythonRuntime.printConsoleError`).
+
+**Values in the console** (`PythonConsoleValue`) know where their children can be requested and how long their
+`ref` is valid: values computed in a paused program as long as it stays at the same pause, values of the
+console's namespace as long as it isn't replaced (`PythonRepl.getSession()`). Children of the namespace's values
+(and the debugger view after standalone statements) are requested with the message `sessionRequest`, which the
+worker answers when no program runs (`PythonEngine.handleSessionRequest` → `ide_runner.handle_session_request`).
+Such a request can't wait: `input()` raises `EOFError` and `sleep` returns at once. A request taking longer than
+3 s (e.g. an endless loop in a watch expression) is interrupted with SIGINT in mode "sab", otherwise the worker
+is terminated.
+
+**Mode "jspi".** Lines of console code (`<console>`) are no lines of the project, but they yield to the
+worker's event loop every 128 lines (`ide_debugger._on_line_intern`), so the stop button works. Loops on a single
+line (`while True: pass`) don't report a line event per iteration, they are stopped by terminating the worker
+after 2 s (as in programs).
+
 ---
 
 ## 7. Libraries
@@ -1296,3 +1363,9 @@ Pyodide in process (`PythonInProcessHost`, mode "basic", loaded once per vitest 
 the program runs can't be loaded in mode "basic". Pausing, stepping, paced mode and loading libraries while the
 program runs need a browser and were tested manually with Playwright, as was the debugger view.
 `DebuggerViewTest.py` tests its Python side (`ide_inspect.py`) directly.
+
+The console is tested on both levels: `ConsoleTest.py` tests `ide_inspect.py` (request "execute" in a stack
+frame, the console's namespace), `src/test/PythonRepl.test.ts` executes console statements through `PythonRepl`
+after program runs (namespace, values and their children, errors, files, requests for the namespace). The
+interpreter's timer drives the statements there, so these tests are asynchronous. Statements in a paused program
+need a browser (mode "basic" can't pause).

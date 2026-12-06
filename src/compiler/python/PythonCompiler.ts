@@ -17,7 +17,7 @@ import { PythonExecutable } from "./PythonExecutable";
 import { PythonModule } from "./PythonModule";
 import { PythonModuleManager } from "./PythonModuleManager";
 import { PythonHosts } from "./runtime/PythonHosts";
-import { PythonRuntime, RunFile } from "./runtime/PythonRuntime";
+import { ConsoleStatement, PythonRuntime, RunFile } from "./runtime/PythonRuntime";
 
 const compileTimeout = 300;
 
@@ -223,6 +223,21 @@ export class PythonCompiler implements Compiler {
 
         const runtime = new PythonRuntime(host, thread.scheduler.interpreter, files, entry,
             PythonLibraryManager.getLibraryModules(), this.main);
+        runtime.attach(thread);
+        return runtime;
+    }
+
+    /**
+     * Runtime for a console statement (see PythonRepl): the statement can use all files of the workspace.
+     */
+    createConsoleRuntime(thread: Thread, consoleStatement: ConsoleStatement): PythonRuntime | undefined {
+        const host = PythonHosts.getHost(this.main);
+        if (!host) {
+            console.error("No python host available.");
+            return undefined;
+        }
+        const runtime = new PythonRuntime(host, thread.scheduler.interpreter, this.#collectRunFiles(), -1,
+            PythonLibraryManager.getLibraryModules(), this.main, consoleStatement);
         runtime.attach(thread);
         return runtime;
     }

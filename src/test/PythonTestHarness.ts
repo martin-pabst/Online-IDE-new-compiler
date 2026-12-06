@@ -51,7 +51,7 @@ let hostPromise: Promise<PythonInProcessHost> | undefined;
 /**
  * pyodide is loaded once per vitest worker (test files share module state, see vitest.config.ts)
  */
-function getHost(): Promise<PythonInProcessHost> {
+export function getHost(): Promise<PythonInProcessHost> {
     if (!hostPromise) {
         hostPromise = (async () => {
             const { loadPyodide } = await import("pyodide");

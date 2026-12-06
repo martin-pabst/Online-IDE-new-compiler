@@ -102,4 +102,19 @@ export class PythonMessages {
         "en": "Loading Python language server ..."
     });
 
+    static consoleWhileProgramRuns = () => lm({
+        "de": "Während ein Programm läuft, kann die Console keine Anweisungen ausführen. Pausieren Sie es, um Anweisungen an der aktuellen Programmposition auszuführen.",
+        "en": "The console can't execute statements while a program is running. Pause it to execute statements at the current program position."
+    });
+
+    static consoleStatementStopped = () => lm({
+        "de": "Die Ausführung wurde abgebrochen.",
+        "en": "Execution has been stopped."
+    });
+
+    static consoleStatementNotExecuted = () => lm({
+        "de": "Die Anweisung konnte nicht ausgeführt werden, da das Programm nicht mehr pausiert.",
+        "en": "The statement couldn't be executed because the program isn't paused any more."
+    });
+
 }

@@ -263,7 +263,9 @@ export class Interpreter {
      */
     #getExternalRuntime(): ExternalRuntime | undefined {
         if (!this.isRunningOrPaused()) return undefined;
-        let thread = this.#mainThread;
+        // a console statement runs in a thread of its own (see PythonRepl)
+        let currentThread = this.scheduler.getCurrentThread();
+        let thread = currentThread?.externalRuntime ? currentThread : this.#mainThread;
         if (!thread || thread.state == ThreadState.terminated || thread.state == ThreadState.terminatedWithException) return undefined;
         return thread.externalRuntime;
     }

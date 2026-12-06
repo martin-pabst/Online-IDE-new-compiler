@@ -1,7 +1,11 @@
-"""Runs a python program of the Online-IDE and prepares errors.
+"""Runs a python program or a console statement of the Online-IDE and prepares errors.
 
 PythonEngine.ts writes the files of the workspace into PROJECT. Tracebacks are reduced to lines of project
-files: lines inside pyodide only confuse students.
+files: lines inside pyodide only confuse students (see ide_base.describe_error).
+
+Console statements (see PythonRepl.ts) typed while no program runs are executed in the console's namespace. After a
+program has run, this is the namespace of its main module (as in IDLE), so its variables can be inspected; the IDE can
+start an empty one. Console statements typed while a program is paused are executed by ide_inspect.py.
 """
 import ast
 import builtins
@@ -11,13 +15,13 @@ import os
 import shutil
 import sys
 import time
-import traceback
 
 import ide_base
 import ide_ctl
 import ide_debugger
 import ide_imports
-from ide_base import PROJECT, before_wait, block, is_user_file, relative, sleep
+from ide_base import PROJECT, before_wait, block, describe_error, flush_output, is_user_file, relative, sleep
+from ide_inspect import Inspector, execute_statement
 
 # pygame shouldn't print an advertisement when it's imported.
 os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
@@ -96,33 +100,6 @@ def _forget_user_modules() -> None:
             del sys.modules[name]
 
 
-def describe_error(error: BaseException, file_index: dict, aliases: dict) -> dict:
-    """aliases: path in PROJECT -> path of the file in the IDE (python files without suffix are written as
-    <name>.py, see PythonCompiler.#collectRunFiles); the traceback text shows the IDE's file names."""
-    details = traceback.TracebackException.from_exception(error)
-    user_frames = [f for f in details.stack if is_user_file(f.filename)]
-    details.stack = traceback.StackSummary.from_list(user_frames)
-    text = "".join(details.format())
-    for path, alias in aliases.items():
-        text = text.replace(f'File "{path}"', f'File "{alias}"')
-    text = text.replace(PROJECT + "/", "")
-    file = line = column = None
-    if user_frames:
-        file, line = file_index.get(user_frames[-1].filename), user_frames[-1].lineno
-        column = getattr(user_frames[-1], "colno", None)
-        if column is not None:
-            column += 1
-    message = str(error)
-    if isinstance(error, SyntaxError):
-        message = error.msg
-        if error.filename and is_user_file(error.filename):
-            file, line = file_index.get(error.filename), error.lineno
-            column = error.offset
-    frames = [{"file": file_index.get(f.filename), "line": f.lineno, "function": f.name} for f in user_frames]
-    return {"type": type(error).__name__, "message": message, "file": file, "line": line, "column": column,
-            "traceback": text, "frames": frames}
-
-
 def _compile(path: str):
     """Compiles the program. Returns [code, code of last expression or None].
 
@@ -139,30 +116,58 @@ def _compile(path: str):
     return compile(tree, path, "exec"), last_expression
 
 
+# the console's namespace and the Inspector which describes its values (see PythonRepl.ts)
+_console = None
+
+
+def _new_console(namespace: dict = None) -> Inspector:
+    global _console
+    if namespace is None:
+        namespace = {"__name__": "__main__", "__builtins__": builtins}
+    _console = Inspector([], namespace)
+    return _console
+
+
 def run(request_json: str):
-    """Runs the program. Returns [status, error as json or None, number of executed statements or None]."""
+    """Runs the program or a console statement (request["statement"]). Returns [status, error as json or None,
+    number of executed statements or None, value of the console statement as json or None]."""
     request = json.loads(request_json)
     file_paths = [f"{PROJECT}/{path}" for path in request["files"]]
-    file_index = {path: index for index, path in enumerate(file_paths)}
-    aliases = {f"{PROJECT}/{path}": f"{PROJECT}/{alias}" for path, alias in request.get("aliases", {}).items()}
-    path = file_paths[request["entry"]]
     ide_base.RUN_FILES = [(request.get("aliases", {}).get(p, p), p) for p in request["files"]]
+    statement = request.get("statement")
+    # console statements continue in the console's namespace: modules imported there stay
+    new_console = statement is None or bool(request.get("newSession")) or _console is None
 
-    _forget_user_modules()
+    if new_console:
+        _forget_user_modules()
     ide_imports.prepare(request["libraryModules"])
     os.chdir(PROJECT)
     if PROJECT not in sys.path:
         sys.path.insert(0, PROJECT)
 
+    if statement is not None:
+        return _execute(str(statement), _new_console() if new_console else _console, file_paths)
+
     _libraries("begin_run")
     try:
-        return _run(path, file_paths, file_index, aliases, bool(request["pauseAtStart"]))
+        return _run(file_paths[request["entry"]], file_paths, bool(request["pauseAtStart"]))
     finally:
         _libraries("end_run")
 
 
-def _run(path: str, file_paths: list, file_index: dict, aliases: dict, pause_at_start: bool):
+def _exit_status(exit_exception: SystemExit) -> str:
+    if exit_exception.code not in (None, 0):
+        if isinstance(exit_exception.code, int):
+            print(f"Exit code: {exit_exception.code}", file=sys.stderr)
+        else:
+            print(exit_exception.code, file=sys.stderr)
+    return "exited"
+
+
+def _run(path: str, file_paths: list, pause_at_start: bool):
     namespace = {"__name__": "__main__", "__file__": path, "__builtins__": builtins}
+    # the console continues with the program's variables (even if the program fails or is stopped)
+    _new_console(namespace)
     try:
         try:
             code, last_expression = _compile(path)
@@ -180,14 +185,41 @@ def _run(path: str, file_paths: list, file_index: dict, aliases: dict, pause_at_
                 sys.stderr.flush()
             status = "finished"
         except SystemExit as exit_exception:
-            status = "exited"
-            if exit_exception.code not in (None, 0):
-                if isinstance(exit_exception.code, int):
-                    print(f"Exit code: {exit_exception.code}", file=sys.stderr)
-                else:
-                    print(exit_exception.code, file=sys.stderr)
-        return [status, None, ide_debugger.statement_count()]
+            status = _exit_status(exit_exception)
+        return [status, None, ide_debugger.statement_count(), None]
     except KeyboardInterrupt:
-        return ["stopped", None, None]
+        return ["stopped", None, None, None]
     except BaseException as error:  # everything else is an error in the user's program
-        return ["error", json.dumps(describe_error(error, file_index, aliases)), None]
+        return ["error", json.dumps(describe_error(error)), None, None]
+
+
+def _execute(statement: str, console: Inspector, file_paths: list):
+    """Console statement while no program runs. Functions of the project it calls stop at breakpoints."""
+    try:
+        try:
+            ide_debugger.start(file_paths, False)
+            try:
+                value = execute_statement(statement, console.namespace, console.namespace)
+            finally:
+                ide_debugger.stop()
+                flush_output()
+            description = console.describe_result(value)
+            status = "finished"
+        except SystemExit as exit_exception:
+            description = None
+            status = _exit_status(exit_exception)
+        return [status, None, None, json.dumps(description) if description is not None else None]
+    except KeyboardInterrupt:
+        return ["stopped", None, None, None]
+    except BaseException as error:
+        return ["error", json.dumps(describe_error(error)), None, None]
+
+
+def handle_session_request(request_json: str) -> str:
+    """Request (DebugRequest in PythonProtocol.ts) for the console's namespace while no program runs: children of
+    values shown in the console, variables, watch expressions and changed values of the debugger view."""
+    console = _console if _console is not None else _new_console()
+    try:
+        return console.handle(request_json)
+    except BaseException as error:  # KeyboardInterrupt: the IDE interrupted a request which took too long
+        return json.dumps({"id": json.loads(request_json).get("id"), "error": f"{type(error).__name__}: {error}"})

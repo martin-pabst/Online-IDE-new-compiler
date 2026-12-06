@@ -67,6 +67,12 @@ self.onmessage = (event: MessageEvent<ToEngine>) => {
                 post({ type: "done", runId: message.request.runId, status: "error", error: null, statementCount: null });
             });
             break;
+        case "sessionRequest":
+            // the console's namespace may only be inspected while no program runs
+            lastRun = lastRun.then(() => engine!.handleSessionRequest(message.request)).catch((err) => {
+                post({ type: "sessionResponse", response: { id: message.request.id, error: String((err as Error)?.message ?? err) } });
+            });
+            break;
         default:
             engine?.handleMessage(message);
     }

@@ -17,7 +17,7 @@ import time
 
 import ide_ctl
 from ide_base import MODE, before_wait, block, flush_output
-from ide_inspect import Inspector
+from ide_inspect import CONSOLE, Inspector
 
 M = sys.monitoring
 TOOL = M.DEBUGGER_ID
@@ -44,6 +44,7 @@ class _State:
     counting_complete = True    # False as soon as code ran with line events off
     speed = -1                  # lines per second, -1: maximum speed (SystemTools.get_speed)
     next_yield = 0.0
+    console_lines = 0           # lines of console statements executed (mode "jspi", see _on_line_intern)
 
 
 S = _State()
@@ -128,6 +129,8 @@ def _pause(frame, index: int, line: int) -> None:
     while command == REQUEST:
         if inspector is None:
             inspector = Inspector(frames)
+        # code executed for the request (e.g. a console statement calling a function of the program) doesn't pause:
+        # sys.monitoring doesn't report events inside its callbacks
         response = inspector.handle(str(ide_ctl.takeRequest()))
         command = int(block(ide_ctl.answerRequest(response)))
     S.pause_requested = False
@@ -157,17 +160,29 @@ def _on_line(code, line):
         return DISABLE
 
 
+def _yield_to_event_loop() -> None:
+    """mode "jspi": every ~30 ms the program lets the worker receive messages (stop, pause, breakpoints, ...)"""
+    if time.monotonic() > S.next_yield:
+        S.next_yield = time.monotonic() + 0.03
+        before_wait()
+        _apply_control(block(ide_ctl.yieldToEventLoop()))
+
+
 def _on_line_intern(code, line):
     index = S.file_index.get(code.co_filename)
     if index is None:
+        if MODE == "jspi" and code.co_filename == CONSOLE:
+            # console statement (see ide_runner.py): never stop there, but a loop in it must not block the stop button
+            S.console_lines += 1
+            if (S.console_lines & 127) == 0:
+                _yield_to_event_loop()
+            return None
         return DISABLE      # library code: never stop there
 
     S.count += 1
 
-    if MODE == "jspi" and (S.count & 127) == 0 and time.monotonic() > S.next_yield:
-        S.next_yield = time.monotonic() + 0.03
-        before_wait()
-        _apply_control(block(ide_ctl.yieldToEventLoop()))
+    if MODE == "jspi" and (S.count & 127) == 0:
+        _yield_to_event_loop()
 
     step_mode = S.step_mode
     stop = False
@@ -237,6 +252,7 @@ def start(file_paths: list, pause_at_start: bool) -> None:
     S.counting_complete = True
     S.speed = -1
     S.next_yield = time.monotonic() + 0.03
+    S.console_lines = 0
     _apply_control(ide_ctl.readControl())
     if MODE == "basic":
         # programs can't be paused in mode basic (nothing can block)

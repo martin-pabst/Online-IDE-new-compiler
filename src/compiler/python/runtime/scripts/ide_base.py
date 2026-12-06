@@ -5,6 +5,7 @@ waitForCommand, waitForPermit) block the python thread in mode "sab" (Atomics.wa
 mode "jspi" which is awaited by block() (stack switching). In mode "basic" they don't block.
 """
 import sys
+import traceback
 
 import ide_ctl
 
@@ -92,3 +93,36 @@ def is_user_file(filename: str) -> bool:
 
 def relative(filename: str) -> str:
     return filename[len(PROJECT) + 1:] if is_user_file(filename) else filename
+
+
+def describe_error(error: BaseException) -> dict:
+    """Error of the program or of a console statement as ProgramError (see PythonProtocol.ts).
+
+    The traceback is reduced to lines of project files: lines inside pyodide only confuse students. Files are given as
+    index into RUN_FILES, the traceback text shows their names in the IDE (python files without suffix are written as
+    <name>.py, see PythonCompiler.#collectRunFiles).
+    """
+    file_index = {f"{PROJECT}/{path}": index for index, (_, path) in enumerate(RUN_FILES)}
+    details = traceback.TracebackException.from_exception(error)
+    user_frames = [f for f in details.stack if is_user_file(f.filename)]
+    details.stack = traceback.StackSummary.from_list(user_frames)
+    text = "".join(details.format())
+    for shown, path in RUN_FILES:
+        if shown != path:
+            text = text.replace(f'File "{PROJECT}/{path}"', f'File "{PROJECT}/{shown}"')
+    text = text.replace(PROJECT + "/", "")
+    file = line = column = None
+    if user_frames:
+        file, line = file_index.get(user_frames[-1].filename), user_frames[-1].lineno
+        column = getattr(user_frames[-1], "colno", None)
+        if column is not None:
+            column += 1
+    message = str(error)
+    if isinstance(error, SyntaxError):
+        message = error.msg
+        if error.filename and is_user_file(error.filename):
+            file, line = file_index.get(error.filename), error.lineno
+            column = error.offset
+    frames = [{"file": file_index.get(f.filename), "line": f.lineno, "function": f.name} for f in user_frames]
+    return {"type": type(error).__name__, "message": message, "file": file, "line": line, "column": column,
+            "traceback": text, "frames": frames}

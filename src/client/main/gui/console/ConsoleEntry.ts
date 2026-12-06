@@ -103,14 +103,23 @@ export class ConsoleEntry {
         let $childcontainer = this.$consoleEntry.find('.jo_ceChildContainer');
 
         let childrenList = await this.repl.valuePresenter.getChildren(this.value);
+
+        // children the presenter didn't return (placeholders) and children which aren't shown
+        let more = 0;
+        childrenList = childrenList.filter(child => {
+            more += child.more ?? 0;
+            return !child.more;
+        });
+        more += Math.max(0, childrenList.length - 100);
+
         for(let i = 0; i < Math.min(childrenList.length, 100); i++){
             let iv = childrenList[i];
-            let de = new ConsoleEntry(this.repl, false, null, iv.value, undefined, iv.identifier + " =", this, false, 'var(--console-fieldidentifier)');
+            let de = new ConsoleEntry(this.repl, false, null, iv.value, undefined, iv.identifier ? iv.identifier + " =" : null, this, false, 'var(--console-fieldidentifier)');
             $childcontainer.append(de.$consoleEntry);
         }
 
-        if(childrenList.length > 100){
-            let de = new ConsoleEntry(this.repl, false, null, undefined, ConsoleMessages.moreElements(childrenList.length - 100), null, this, false, 'var(--console-fieldidentifier)');
+        if(more > 0){
+            let de = new ConsoleEntry(this.repl, false, null, undefined, ConsoleMessages.moreElements(more), null, this, false, 'var(--console-fieldidentifier)');
             $childcontainer.append(de.$consoleEntry);
         }
 

@@ -188,8 +188,12 @@ export class MyConsole {
                     that.statements.push(command);
                     that.historyPos = 0;
 
+                    // the statement may take a while (e.g. it pauses at a breakpoint in a method it calls), meanwhile
+                    // the user can type the next one. Its errors are shown in the console entry.
+                    this.editor.getModel()?.setValue('');
+                    this.showCompilationErrors([]);
+
                     let returnValue = await repl.executeAsync(command!, false);
-                    this.showCompilationErrors(returnValue?.errors);
 
                     if (typeof returnValue !== "undefined") {
                         if (typeof returnValue.value == "undefined" && returnValue.errors?.length > 0 && returnValue.errors?.find(error => error.level == "error")) {
@@ -197,7 +201,9 @@ export class MyConsole {
                         } else {
                             that.writeConsoleEntry(repl, command, returnValue);
                         }
-                        this.editor.getModel()?.setValue('');
+                    } else if (this.editor.getModel()?.getValue() == '') {
+                        // not executed: the user may correct it
+                        this.editor.getModel()?.setValue(command);
                     }
                     setTimeout(() => {
                         this.editor.focus();

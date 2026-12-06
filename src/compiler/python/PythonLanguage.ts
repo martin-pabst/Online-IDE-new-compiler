@@ -14,6 +14,7 @@ import { PythonCompletionItemProvider } from "./monacoproviders/PythonCompletion
 import { PythonHoverProvider, PythonSignatureHelpProvider } from "./monacoproviders/PythonHoverAndSignatureProviders";
 import { PythonDefinitionProvider, PythonDocumentHighlightProvider, PythonReferenceProvider, PythonRenameProvider } from "./monacoproviders/PythonNavigationProviders";
 import { PythonCompiler } from "./PythonCompiler";
+import { PythonRepl } from "./repl/PythonRepl";
 import { PythonHosts } from "./runtime/PythonHosts";
 import { PythonWorkerHost } from "./runtime/PythonWorkerHost";
 
@@ -44,6 +45,7 @@ export class PythonLanguage extends ProgrammingLanguage {
     public registerMain(main: IMain, errorMarker: ErrorMarker) {
         const compiler = new PythonCompiler(main, errorMarker);
         this.registerCompiler(main, compiler);
+        this.registerRepl(main, new PythonRepl(main, compiler));
         this.registerSettings(main, main.getSettings());
     }
 

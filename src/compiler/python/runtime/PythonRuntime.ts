@@ -7,21 +7,19 @@ import { ThreadState } from "../../common/interpreter/ThreadState";
 import type { CompilerFile } from "../../common/module/CompilerFile";
 import type { ProgramPointerPositionInfo } from "../../common/monacoproviders/ProgramPointerManager";
 import type { IRange } from "../../common/range/Range";
+import type { DebugInfoSource } from "../debugger/DebugInfoSource";
 import { PythonMessages } from "../language/PythonMessages";
 import type { PythonModule } from "../PythonModule";
 import type { PythonHost } from "./PythonHost";
 import {
     BreakpointInfo, breakpointIndex, ControlState, CTL_CMD, CTL_CMD_READY, CTL_FRAME_PENDING, CTL_PACED, CTL_PAUSE_REQUEST,
     CTL_PERMITS, CTL_POS_FILE, CTL_POS_LINE, CTL_REQUEST_LENGTH, CTL_SPEED, CTL_STDIN_LENGTH, CTL_STDIN_STATE, CTL_VERSION, CTL_WAKE,
-    DebugCommand, DebugRequest, DebugResponse, FromEngine, MAX_FILES, MAX_LINES, PauseSnapshot, ProgramError, RunStatus,
-    SIGATTENTION, SIGINT, STDIN_EOF, STDIN_READY, UserSpritesheet
+    DebugCommand, DebugRequest, DebugRequestWithoutId, DebugResponse, DebugVariable, FromEngine, MAX_FILES, MAX_LINES,
+    PauseSnapshot, ProgramError, RunStatus, SIGATTENTION, SIGINT, STDIN_EOF, STDIN_READY, UserSpritesheet
 } from "./PythonProtocol";
 import { PygameEventQueue } from "./pygame/PygameEventQueue";
 import { PygameScreen } from "./pygame/PygameScreen";
 import { SystemLibrarySupport } from "./system/SystemLibrarySupport";
-
-/** Omit for each member of a union type */
-type DistributiveOmit<T, K extends PropertyKey> = T extends any ? Omit<T, K> : never;
 
 export type RunFile = {
     file: CompilerFile,
@@ -38,7 +36,14 @@ export type RunFile = {
 
 type RuntimeState = "notStarted" | "starting" | "running" | "paused" | "done";
 
-type DoneInfo = { status: RunStatus, error: ProgramError | null, statementCount: number | null };
+/** value: result of a console statement (null if there's nothing to show) */
+export type DoneInfo = { status: RunStatus, error: ProgramError | null, statementCount: number | null, value?: DebugVariable | null };
+
+/**
+ * Console statement the runtime executes instead of a program (see PythonRepl)
+ * @param newSession true: in a new namespace, otherwise in the namespace of the previous run or statement
+ */
+export type ConsoleStatement = { statement: string, newSession: boolean };
 
 const STDERR_COLOR = 0xff6060;
 const INFO_COLOR = 0x808080;
@@ -50,8 +55,11 @@ const INFO_COLOR = 0x808080;
  *
  * Speed: at maximum speed the program runs freely in the engine ("free mode"). With a speed limit
  * ("paced mode") the engine needs a permit for each line: each interpreter step grants one.
+ *
+ * Instead of a program it can execute a console statement (see PythonRepl): it runs like a program (output, input,
+ * stop, breakpoints in the project's files), but ends with Thread.returnFromREPLProgram.
  */
-export class PythonRuntime implements ExternalRuntime {
+export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
 
     static #nextRunId = 1;
     readonly runId: number = PythonRuntime.#nextRunId++;
@@ -85,6 +93,10 @@ export class PythonRuntime implements ExternalRuntime {
     #debugRequests: { request: DebugRequest, resolve: (response: DebugResponse | undefined) => void }[] = [];
     #debugRequestInFlight?: { request: DebugRequest, resolve: (response: DebugResponse | undefined) => void };
     #nextDebugRequestId: number = 1;
+    /** incremented whenever a console statement has been executed in the paused program (values may have changed) */
+    #valuesVersion: number = 0;
+
+    #doneWaiters: ((done: DoneInfo) => void)[] = [];
 
     /** display of a pygame program (created when the program opens it) */
     #pygameScreen?: PygameScreen;
@@ -96,9 +108,11 @@ export class PythonRuntime implements ExternalRuntime {
     /**
      * @param libraryModules libraries the IDE provides: top level module name -> pyodide packages
      * (see PythonLibraryManager.getLibraryModules)
+     * @param consoleStatement executed instead of the program starting with files[entry]
      */
     constructor(private host: PythonHost, private interpreter: Interpreter, private files: RunFile[],
-        private entry: number, private libraryModules: Record<string, string[]>, private main?: IMain) {
+        private entry: number, private libraryModules: Record<string, string[]>, private main?: IMain,
+        private consoleStatement?: ConsoleStatement) {
     }
 
     attach(thread: Thread) {
@@ -155,6 +169,24 @@ export class PythonRuntime implements ExternalRuntime {
         return this.#done?.statementCount ?? undefined;
     }
 
+    // ----------------- result -----------------------------------------------------------
+
+    /**
+     * Resolves when the program (or console statement) has ended, also if it has been stopped.
+     */
+    whenDone(): Promise<DoneInfo> {
+        if (this.#done) return Promise.resolve(this.#done);
+        return new Promise(resolve => this.#doneWaiters.push(resolve));
+    }
+
+    /**
+     * Prints an error of a console statement into the output if it occurred inside the project's files (with links
+     * to the lines of the traceback). The console only shows its message.
+     */
+    printConsoleError(error: ProgramError) {
+        if (error.frames.length > 0) this.#reportError(error);
+    }
+
     // ----------------- debugger view (PythonDebugger) ---------------------------------
 
     /**
@@ -169,16 +201,30 @@ export class PythonRuntime implements ExternalRuntime {
     }
 
     /**
-     * Asks the paused program for variables, children of values or the value of a watch expression
-     * (see ide_inspect.py). Resolves with undefined if the program doesn't stay paused until it answers.
+     * Asks the paused program for variables, children of values or the value of a watch expression, or lets it
+     * execute a console statement (see ide_inspect.py). Resolves with undefined if the program doesn't stay paused
+     * until it answers.
      */
-    requestDebugInfo(request: DistributiveOmit<DebugRequest, "id">): Promise<DebugResponse | undefined> {
+    requestDebugInfo(request: DebugRequestWithoutId): Promise<DebugResponse | undefined> {
         if (!this.#isPausedForRequests()) return Promise.resolve(undefined);
         const fullRequest = { ...request, id: this.#nextDebugRequestId++ } as DebugRequest;
         return new Promise(resolve => {
-            this.#debugRequests.push({ request: fullRequest, resolve: resolve });
+            this.#debugRequests.push({
+                request: fullRequest, resolve: (response) => {
+                    if (response && request.kind == "execute") this.#valuesVersion++;
+                    resolve(response);
+                }
+            });
             this.#sendNextDebugRequest();
         });
+    }
+
+    /**
+     * Changes whenever a console statement has been executed in the paused program: the debugger view shows the
+     * values again.
+     */
+    getValuesVersion(): number {
+        return this.#valuesVersion;
     }
 
     #isPausedForRequests(): boolean {
@@ -348,6 +394,8 @@ export class PythonRuntime implements ExternalRuntime {
                 entry: this.entry,
                 libraryModules: this.libraryModules,
                 pauseAtStart: this.#pauseAtStart,
+                statement: this.consoleStatement?.statement,
+                newSession: this.consoleStatement?.newSession,
                 control: control,
                 userSpritesheet: this.#userSpritesheetForRun(),
                 systemState: systemState
@@ -655,13 +703,25 @@ export class PythonRuntime implements ExternalRuntime {
         if (this.#stopTimer) clearTimeout(this.#stopTimer);
         this.host.removeListener(this.#listener);
         for (const runFile of this.files) runFile.module?.breakpointListeners.delete(this.#breakpointListener);
+        const waiters = this.#doneWaiters;
+        this.#doneWaiters = [];
+        waiters.forEach(waiter => waiter(done));
     }
 
     #finish(thread: Thread) {
         const done = this.#done!;
-        if (done.status == "error" && done.error) this.#reportError(done.error);
+        if (this.consoleStatement) {
+            if (done.status == "error" && done.error) this.printConsoleError(done.error);
+        } else if (done.status == "error" && done.error) {
+            this.#reportError(done.error);
+        }
         if (this.#deferredLibraries.length > 0) {
             this.#printInfo(PythonMessages.librariesLoadedAfterRun(this.#deferredLibraries.join(", ")));
+        }
+        if (this.consoleStatement) {
+            // errors of console statements are shown in the console, the interpreter doesn't stop with an error
+            thread.returnFromREPLProgram();
+            return;
         }
         if (done.status == "error") {
             thread.state = ThreadState.terminatedWithException;

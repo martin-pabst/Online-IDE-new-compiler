@@ -1,6 +1,12 @@
 export type ReplValueChild = {
+    /** "": the child has no name (e.g. element of a python set) */
     identifier: string,
-    value: any
+    value: any,
+    /**
+     * > 0: placeholder for this number of further children the presenter doesn't return (identifier and value
+     * are ignored then)
+     */
+    more?: number
 }
 
 /**

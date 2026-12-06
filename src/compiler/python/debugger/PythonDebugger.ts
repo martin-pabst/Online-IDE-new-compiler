@@ -5,8 +5,12 @@ import { Debugger } from "../../common/debugger/Debugger";
 import { DebM } from "../../common/debugger/DebuggerMessages";
 import { IMain } from "../../common/IMain";
 import { PythonMessages } from "../language/PythonMessages";
+// only a type import: PythonRepl imports Program, which would change the order in which the modules are evaluated
+// (import cycle of the java types)
+import type { PythonRepl } from "../repl/PythonRepl";
 import type { DebugVariable, PauseSnapshot, StackEntry } from "../runtime/PythonProtocol";
 import { PythonRuntime } from "../runtime/PythonRuntime";
+import type { DebugInfoSource } from "./DebugInfoSource";
 import '/assets/css/debugger.css';
 
 /**
@@ -25,6 +29,9 @@ type FrameEntry = { index: number };
 
 const CALLSTACK_POSITION_KEY = "callstackEntry";
 
+/** the console's namespace takes the place of the stack frames (see #showConsoleNamespace) */
+const CONSOLE_SNAPSHOT: PauseSnapshot = { file: -1, line: 0, stack: [{ function: "<console>", file: -1, line: 0 }] };
+
 /** keeps quotes (StringTools.escapeHtml removes them, but they belong to python's repr of strings) */
 function escapeHtml(text: string): string {
     return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -39,7 +46,9 @@ function escapeHtml(text: string): string {
  * - files of the workspace (only in the online IDE: the embedded IDE shows its own file list),
  * - the call stack: clicking an entry selects its frame.
  *
- * The data come from the paused program (PythonRuntime.requestDebugInfo, answered by ide_inspect.py).
+ * The data come from the paused program (PythonRuntime.requestDebugInfo, answered by ide_inspect.py). After
+ * console statements executed while no program runs, the view shows the variables of the console's namespace
+ * (PythonRepl.requestDebugInfo).
  */
 export class PythonDebugger extends Debugger {
 
@@ -47,8 +56,15 @@ export class PythonDebugger extends Debugger {
     #watchTreeview: Treeview<ValueEntry, ValueEntry>;
     #callstackTreeview: Treeview<FrameEntry, FrameEntry>;
 
+    /** paused program (undefined while the console's namespace is shown) */
     #runtime?: PythonRuntime;
+    /** answers the view's requests: the paused program or the console (PythonRepl) */
+    #source?: DebugInfoSource;
     #snapshot?: PauseSnapshot;
+    /** PythonRuntime.getValuesVersion when the values of the current pause were requested */
+    #valuesVersion: number = 0;
+    /** namespace of the console shown last (PythonRepl.getSession) */
+    #consoleSession?: number;
     /** selected stack frame (index into snapshot.stack, 0: innermost) */
     #frame: number = 0;
     /** incremented with each update: answers belonging to older updates are ignored */
@@ -109,25 +125,68 @@ export class PythonDebugger extends Debugger {
     }
 
     /**
-     * Called by the interpreter when the program has been paused.
+     * Called by the interpreter when the program has been paused, and by the console after statements.
      */
     public updateView(): void {
         const runtime = this.main.getInterpreter()?.scheduler?.getCurrentThread()?.externalRuntime;
-        if (!(runtime instanceof PythonRuntime)) return;
-        const snapshot = runtime.getPauseSnapshot();
-        if (!snapshot || snapshot.stack.length == 0) return;
-        // the interpreter may report the same pause twice
-        if (runtime == this.#runtime && snapshot == this.#snapshot) return;
+        const snapshot = runtime instanceof PythonRuntime ? runtime.getPauseSnapshot() : undefined;
+        if (runtime instanceof PythonRuntime && snapshot && snapshot.stack.length > 0) {
+            this.#showPause(runtime, snapshot);
+            return;
+        }
+        // the view is only shown for python, so the repl is a PythonRepl
+        const repl = <PythonRepl | undefined>this.main.getRepl();
+        if (repl?.state == "standalone" && typeof repl.getSession == "function") this.#showConsoleNamespace(repl);
+    }
+
+    /**
+     * Stack frame selected in the call stack (index into the pause's stack, 0: innermost). Console statements are
+     * executed there.
+     */
+    public getSelectedFrame(): number {
+        return this.#frame;
+    }
+
+    #showPause(runtime: PythonRuntime, snapshot: PauseSnapshot) {
+        if (runtime == this.#runtime && snapshot == this.#snapshot) {
+            // the interpreter may report the same pause twice, but a console statement may have changed values
+            if (runtime.getValuesVersion() == this.#valuesVersion) return;
+            this.#valuesVersion = runtime.getValuesVersion();
+            this.#previousValues = new Map(this.#currentValues);
+            this.#refresh();
+            return;
+        }
 
         if (runtime != this.#runtime) this.#currentValues = new Map();
         this.#runtime = runtime;
+        this.#source = runtime;
         this.#snapshot = snapshot;
+        this.#valuesVersion = runtime.getValuesVersion();
+        this.#consoleSession = undefined;
         this.#previousValues = this.#currentValues;
         this.#currentValues = new Map();
         this.#frame = 0;
         this.#hideCallstackPosition();
 
         this.#showCallstack();
+        this.#refresh();
+    }
+
+    /**
+     * Variables of the console's namespace after console statements (there's no call stack). Values changed by the
+     * last statement are highlighted.
+     */
+    #showConsoleNamespace(repl: PythonRepl) {
+        if (repl.getSession() != this.#consoleSession) this.#currentValues = new Map();
+        this.#consoleSession = repl.getSession();
+        this.#runtime = undefined;
+        this.#source = repl;
+        this.#snapshot = CONSOLE_SNAPSHOT;
+        this.#previousValues = this.#currentValues;
+        this.#currentValues = new Map();
+        this.#frame = 0;
+        this.#hideCallstackPosition();
+        this.#callstackTreeview.clear();
         this.#refresh();
     }
 
@@ -149,6 +208,7 @@ export class PythonDebugger extends Debugger {
         this.#rememberExpandedNodes(this.#variablesTreeview);
         this.#rememberExpandedNodes(this.#watchTreeview);
         this.#runtime = undefined;
+        this.#source = undefined;
         this.#snapshot = undefined;
         this.#frame = 0;
         this.#variablesTreeview.clear();
@@ -184,7 +244,7 @@ export class PythonDebugger extends Debugger {
         const generation = this.#generation;
         const frameKey = this.#frameKey();
         const stackEntry = this.#snapshot!.stack[this.#frame];
-        const response = await this.#runtime!.requestDebugInfo({ kind: "frame", frame: this.#frame });
+        const response = await this.#source!.requestDebugInfo({ kind: "frame", frame: this.#frame });
         if (generation != this.#generation) return;
 
         const treeview = this.#variablesTreeview;
@@ -231,13 +291,13 @@ export class PythonDebugger extends Debugger {
      */
     #makeExpandable(node: ValueNode, entry: ValueEntry, ref: number) {
         const generation = this.#generation;
-        const runtime = this.#runtime;
+        const source = this.#source;
         let loaded = false;
         node.removeAllExpandListeners();
         node.addExpandListener(async () => {
             if (loaded || generation != this.#generation) return;
             loaded = true;
-            const response = await runtime?.requestDebugInfo({ kind: "children", ref: ref });
+            const response = await source?.requestDebugInfo({ kind: "children", ref: ref });
             if (generation != this.#generation || !response?.variables) return;
             this.#addValues(node.treeview, response.variables, entry, entry.path);
         });
@@ -286,7 +346,7 @@ export class PythonDebugger extends Debugger {
 
         const setValue = async (text: string) => {
             requestPending = true;
-            const response = await this.#runtime?.requestDebugInfo({ kind: "set", edit: edit, expression: text, frame: this.#frame });
+            const response = await this.#source?.requestDebugInfo({ kind: "set", edit: edit, expression: text, frame: this.#frame });
             requestPending = false;
             if (generation != this.#generation) return;
             if (response && !response.error) {
@@ -380,8 +440,8 @@ export class PythonDebugger extends Debugger {
         node.removeAllExpandListeners();
 
         const generation = this.#generation;
-        const response = this.#snapshot && this.#runtime
-            ? await this.#runtime.requestDebugInfo({ kind: "evaluate", expression: expression, frame: this.#frame })
+        const response = this.#snapshot && this.#source
+            ? await this.#source.requestDebugInfo({ kind: "evaluate", expression: expression, frame: this.#frame })
             : undefined;
         if (generation != this.#generation) return;
 

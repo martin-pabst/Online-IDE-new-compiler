@@ -1,12 +1,17 @@
-"""Variables, watch expressions and values for the debugger view (PythonDebugger.ts).
+"""Variables, watch expressions and values for the debugger view (PythonDebugger.ts) and the console (PythonRepl.ts).
 
-While the program is paused, the view sends requests (DebugRequest in PythonProtocol.ts), ide_debugger.py
-passes them to the Inspector of the current pause:
+While the program is paused, the view and the console send requests (DebugRequest in PythonProtocol.ts),
+ide_debugger.py passes them to the Inspector of the current pause:
 - {"kind": "frame", "frame": i}: variables of stack frame i (0: innermost frame)
 - {"kind": "children", "ref": r}: elements/attributes of an expandable value
 - {"kind": "evaluate", "expression": e, "frame": i}: watch expression, evaluated in stack frame i
 - {"kind": "set", "edit": n, "expression": e, "frame": i}: the user changed a value in the view: the value of
   expression e (evaluated in stack frame i) replaces the value at place n
+- {"kind": "execute", "statement": s, "frame": i}: console statement, executed in stack frame i. The response
+  holds the value of its last expression (see execute_statement) or the error it raised.
+
+While no program runs, an Inspector of the console's namespace answers these requests (see ide_runner.py): the
+namespace takes the place of the stack frames then.
 
 Values are described by a short repr. Containers and objects of the program's own classes get a reference number
 (ref > 0): the view requests their children when the user expands them. Values in a place that can get another
@@ -14,15 +19,22 @@ value (variable, list element, dict value, attribute) get a number for request "
 repr shows the whole value: the user edits this text, so an omission ("...") would end up in the new value.
 References and places are valid during one pause.
 """
+import ast
 import itertools
 import json
 import reprlib
 import sys
 import types
 
-from ide_base import is_user_file
+from ide_base import describe_error, flush_output, is_user_file
 
 MAX_CHILDREN = 100
+
+# file name of console statements (in tracebacks)
+CONSOLE = "<console>"
+
+# result of a console statement which doesn't end with an expression
+NO_VALUE = object()
 
 # reprlib marks each omission (of elements, characters or nesting levels) with fillvalue. Reprs of builtin values
 # never contain this character, so it shows whether a repr is complete; it is shown as "...".
@@ -76,10 +88,24 @@ def _visible(name: str, value) -> bool:
     return not name.startswith("__") and not isinstance(value, _HIDDEN_TYPES)
 
 
+def execute_statement(statement: str, globals_: dict, locals_):
+    """Executes a console statement (one or more statements, like a cell of a Jupyter notebook). If it ends with an
+    expression, the expression's value is returned (as in python's interactive mode), otherwise NO_VALUE."""
+    tree = ast.parse(statement, CONSOLE, "exec")
+    last_expression = None
+    if tree.body and isinstance(tree.body[-1], ast.Expr):
+        last_expression = compile(ast.Expression(tree.body.pop().value), CONSOLE, "eval")
+    exec(compile(tree, CONSOLE, "exec"), globals_, locals_)
+    return NO_VALUE if last_expression is None else eval(last_expression, globals_, locals_)
+
+
 class Inspector:
 
-    def __init__(self, frames: list):
-        self.frames = frames        # frames of project files, innermost first
+    def __init__(self, frames: list, namespace: dict = None):
+        """frames: frames of project files of the paused program, innermost first; namespace: the console's
+        namespace while no program runs (frames are ignored then)"""
+        self.frames = frames
+        self.namespace = namespace
         self.objects = [None]       # ref -> value
         self.places = [None]        # edit -> (container, key, is_attribute): place of a value
 
@@ -96,6 +122,8 @@ class Inspector:
                 response = self._evaluate(str(request["expression"]), int(request.get("frame", 0)))
             elif kind == "set":
                 response = self._set(int(request["edit"]), str(request["expression"]), int(request.get("frame", 0)))
+            elif kind == "execute":
+                response = self._execute(str(request["statement"]), int(request.get("frame", 0)))
             else:
                 response = {"error": f"unknown request {kind}"}
         except Exception as error:
@@ -116,7 +144,21 @@ class Inspector:
             description["edit"] = len(self.places) - 1
         return description
 
+    def describe_result(self, value):
+        """Description of the value of a console statement, None if there's nothing to show (as in python's
+        interactive mode)."""
+        return None if value is NO_VALUE or value is None else self.describe("", value)
+
+    def _scope(self, frame_index: int) -> tuple:
+        """globals and locals for expressions and statements"""
+        if self.namespace is not None:
+            return self.namespace, self.namespace
+        frame = self.frames[min(frame_index, len(self.frames) - 1)]
+        return frame.f_globals, frame.f_locals
+
     def _frame(self, index: int) -> dict:
+        if self.namespace is not None:
+            return {"variables": self._namespace(self.namespace), "globals": None}
         frame = self.frames[index]
         if frame.f_code.co_name == "<module>":
             return {"variables": self._namespace(frame.f_globals), "globals": None}
@@ -150,18 +192,16 @@ class Inspector:
         return children
 
     def _evaluate(self, expression: str, frame_index: int) -> dict:
-        frame = self.frames[min(frame_index, len(self.frames) - 1)]
         try:
-            value = eval(expression, frame.f_globals, frame.f_locals)
+            value = eval(expression, *self._scope(frame_index))
         except Exception as error:
             return {"error": f"{type(error).__name__}: {error}"}
         return {"variables": [self.describe(expression, value)]}
 
     def _set(self, edit: int, expression: str, frame_index: int) -> dict:
         container, key, is_attribute = self.places[edit]
-        frame = self.frames[min(frame_index, len(self.frames) - 1)]
         try:
-            value = eval(expression, frame.f_globals, frame.f_locals)
+            value = eval(expression, *self._scope(frame_index))
             if is_attribute:
                 setattr(container, key, value)
             else:
@@ -169,3 +209,15 @@ class Inspector:
         except Exception as error:
             return {"error": f"{type(error).__name__}: {error}"}
         return {}
+
+    def _execute(self, statement: str, frame_index: int) -> dict:
+        """Console statement while the program is paused. An error of the statement is its result, but stopping the
+        program (KeyboardInterrupt) or exit() end the program."""
+        try:
+            value = execute_statement(statement, *self._scope(frame_index))
+        except Exception as error:
+            return {"error": f"{type(error).__name__}: {error}", "exception": describe_error(error)}
+        finally:
+            flush_output()
+        description = self.describe_result(value)
+        return {"variables": [description]} if description is not None else {}

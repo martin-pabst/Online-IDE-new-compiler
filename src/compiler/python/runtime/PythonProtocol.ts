@@ -138,7 +138,15 @@ export type DebugRequest =
     /** watch expression */
     | { id: number, kind: "evaluate", expression: string, frame: number }
     /** the user changed a value: the value of expression replaces the value at place edit (DebugVariable.edit) */
-    | { id: number, kind: "set", edit: number, expression: string, frame: number };
+    | { id: number, kind: "set", edit: number, expression: string, frame: number }
+    /** console statement (see PythonRepl) */
+    | { id: number, kind: "execute", statement: string, frame: number };
+
+/** Omit for each member of a union type */
+export type DistributiveOmit<T, K extends PropertyKey> = T extends any ? Omit<T, K> : never;
+
+/** DebugRequest without id (it's added when the request is sent) */
+export type DebugRequestWithoutId = DistributiveOmit<DebugRequest, "id">;
 
 export interface DebugVariable {
     name: string;
@@ -158,12 +166,17 @@ export interface DebugVariable {
 
 export interface DebugResponse {
     id: number;
-    /** request "frame": local variables (module level: global variables); "evaluate": the expression's value */
+    /**
+     * request "frame": local variables (module level: global variables); "evaluate": the expression's value;
+     * "execute": the value of the statement's last expression (missing if there's nothing to show, see ide_inspect.py)
+     */
     variables?: DebugVariable[];
     /** request "frame" for a function: global variables */
     globals?: DebugVariable[] | null;
     /** request "set": no error means that the value has been replaced */
     error?: string;
+    /** request "execute": error raised by the statement */
+    exception?: ProgramError;
 }
 
 /** Error of the python program, prepared by ide_runner.py (only lines of project files) */
@@ -195,8 +208,16 @@ export interface ProjectFile {
 export interface RunRequest {
     runId: number;
     files: ProjectFile[];
-    /** index of file to start */
+    /** index of file to start (ignored for console statements) */
     entry: number;
+    /**
+     * Console statement (see PythonRepl): if given, it is executed in the console's namespace instead of the
+     * program (see ide_runner.py). The project folder keeps files the previous run has written, only files changed
+     * in the IDE are written anew.
+     */
+    statement?: string;
+    /** console statement: execute it in a new namespace (otherwise the namespace of the previous run or statement) */
+    newSession?: boolean;
     /**
      * Libraries the IDE provides: top level module name -> pyodide packages to load if the program imports this
      * module (see PythonLibraryManager.getLibraryModules and ide_imports.py)
@@ -270,7 +291,12 @@ export type ToEngine =
     | { type: "pygameEvents", runId: number, events: number[] }
     /** library system: gamepads and microphone changed */
     | { type: "systemState", runId: number, state: SystemState }
-    | { type: "stop", runId: number };
+    | { type: "stop", runId: number }
+    /**
+     * Request for the console's namespace while no program runs (values shown in the console, debugger view after
+     * console statements, see PythonRepl), answered by "sessionResponse". Queued behind a running program.
+     */
+    | { type: "sessionRequest", request: DebugRequest };
 
 /** Messages engine -> main thread */
 export type FromEngine =
@@ -319,5 +345,7 @@ export type FromEngine =
     /** mode "jspi": engine waits for permits (paced mode) at given position */
     | { type: "waitingForPermit", runId: number, file: number, line: number, consumed: number }
     | { type: "resumed", runId: number }
-    | { type: "done", runId: number, status: RunStatus, error: ProgramError | null, statementCount: number | null }
-    | { type: "fatal", runId: number, error: string };
+    /** value: console statement's result (null if there's nothing to show, see ide_inspect.py) */
+    | { type: "done", runId: number, status: RunStatus, error: ProgramError | null, statementCount: number | null, value?: DebugVariable | null }
+    | { type: "fatal", runId: number, error: string }
+    | { type: "sessionResponse", response: DebugResponse };

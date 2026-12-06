@@ -2,7 +2,7 @@ import type { PyodideAPI } from "pyodide";
 import {
     BlockingMode, CTL_CMD, CTL_CMD_READY, CTL_CONSUMED, CTL_PACED, CTL_PAUSE_REQUEST, CTL_PERMITS, CTL_POS_FILE,
     CTL_POS_LINE, CTL_REQUEST_LENGTH, CTL_SPEED, CTL_STDIN_LENGTH, CTL_STDIN_STATE, CTL_VERSION, CTL_WAKE, ControlState, DebugCommand,
-    DebugRequest, FromEngine, MAX_FILES, MAX_LINES, ProgramError, ProjectFile, RunRequest, RunStatus, SharedBuffers, STDIN_EOF, STDIN_IDLE, STDIN_READY, SystemSpritesheetUrls,
+    DebugRequest, DebugResponse, DebugVariable, FromEngine, MAX_FILES, MAX_LINES, ProgramError, ProjectFile, RunRequest, RunStatus, SharedBuffers, STDIN_EOF, STDIN_IDLE, STDIN_READY, SystemSpritesheetUrls,
     STDIN_WAITING, ToEngine
 } from "./PythonProtocol";
 
@@ -35,7 +35,7 @@ const STOP = "__ide_stop__";
 
 type PendingKind = "command" | "input" | "permit" | "yield" | "sleep";
 
-type RunResult = { status: RunStatus, error: ProgramError | null, statementCount: number | null };
+type RunResult = { status: RunStatus, error: ProgramError | null, statementCount: number | null, value?: DebugVariable | null };
 
 /**
  * Files the engine reads while a program runs. They are read synchronously, because python can't wait for
@@ -86,6 +86,12 @@ export class PythonEngine {
 
     // packages imported while the program ran which couldn't be loaded then (see ide_imports.py)
     #deferredPackages: string[] = [];
+
+    // files in the project folder as written by #writeProject (path -> text)
+    #projectFiles: Map<string, string> = new Map();
+
+    // a request for the console's namespace is being answered (see handleSessionRequest): nothing may block
+    #answeringSessionRequest: boolean = false;
 
     // mode "jspi": requests of the debugger view the paused program hasn't answered yet, command received while
     // the program answered a request
@@ -255,6 +261,7 @@ export class PythonEngine {
     // ---------------- blocking functions of module ide_ctl --------------------------------
 
     #sleep(ms: number): Promise<any> | undefined {
+        if (this.#answeringSessionRequest) return undefined;
         const deadline = performance.now() + ms;
         switch (this.mode) {
             case "sab": {
@@ -290,6 +297,8 @@ export class PythonEngine {
     }
 
     #readLine(prompt: string): Promise<any> | string | undefined {
+        // no input while a request for the console's namespace is answered (EOFError)
+        if (this.#answeringSessionRequest) return undefined;
         switch (this.mode) {
             case "sab":
                 return this.#readLineSab(prompt);
@@ -306,6 +315,7 @@ export class PythonEngine {
     }
 
     #readLineSab(prompt: string = ""): string | undefined {
+        if (this.#answeringSessionRequest) return undefined;
         const ctl = this.#ctl!;
         Atomics.store(ctl, CTL_STDIN_STATE, STDIN_WAITING);
         this.post({ type: "input", runId: this.#runId, prompt: prompt });
@@ -533,18 +543,45 @@ export class PythonEngine {
                     this.#resolvePending("any", STOP);
                 }
                 break;
+            case "sessionRequest":
+                // the web worker queues it behind a running program (see PythonWorker.ts)
+                this.handleSessionRequest(message.request);
+                break;
         }
+    }
+
+    /**
+     * Request for the console's namespace while no program runs (see handle_session_request in ide_runner.py). The
+     * code it executes (watch expressions, __repr__ of the program's classes) can't wait for input or sleep: nobody
+     * would answer.
+     */
+    handleSessionRequest(request: DebugRequest) {
+        let response: DebugResponse;
+        this.#answeringSessionRequest = true;
+        try {
+            const runner = this.pyodide.pyimport("ide_runner");
+            try {
+                response = JSON.parse(runner.handle_session_request(JSON.stringify(request)));
+            } finally {
+                runner.destroy();
+            }
+        } catch (err) {
+            response = { id: request.id, error: String((err as Error)?.message ?? err) };
+        } finally {
+            this.#answeringSessionRequest = false;
+        }
+        this.post({ type: "sessionResponse", response: response });
     }
 
     // ---------------- running programs ----------------------------------------------------
 
     /**
-     * Runs a program: loads the libraries it imports, then executes it.
+     * Runs a program or a console statement: loads the libraries it imports, then executes it.
      */
     async run(request: RunRequest): Promise<void> {
         this.#prepare(request);
         try {
-            await this.#loadPackages(this.#importedPackages(request.files, request.entry, request.libraryModules));
+            await this.#loadPackages(this.#importedPackages(request.files, request.entry, request.libraryModules, request.statement));
         } catch (err) {
             this.#done(this.#errorToResult(err));
             return;
@@ -581,10 +618,13 @@ export class PythonEngine {
     }
 
     /**
-     * pyodide packages of the libraries imported by the python files of the project (see ide_imports.py)
+     * pyodide packages of the libraries imported by the python files of the project and by the console statement
+     * (see ide_imports.py)
      */
-    #importedPackages(files: ProjectFile[], entry: number | undefined, libraryModules: Record<string, string[]>): string[] {
+    #importedPackages(files: ProjectFile[], entry: number | undefined, libraryModules: Record<string, string[]>,
+        statement?: string): string[] {
         const sources = files.filter((file, index) => index == entry || file.path.endsWith(".py")).map(file => file.text);
+        if (statement !== undefined) sources.push(statement);
         const ideImports = this.pyodide.pyimport("ide_imports");
         let moduleNames: string[];
         try {
@@ -637,7 +677,8 @@ export class PythonEngine {
         return JSON.stringify({
             files: this.#files, entry: request.entry, pauseAtStart: request.pauseAtStart,
             libraryModules: request.libraryModules,
-            aliases: Object.fromEntries(request.files.filter(f => f.alias).map(f => [f.path, f.alias]))
+            aliases: Object.fromEntries(request.files.filter(f => f.alias).map(f => [f.path, f.alias])),
+            statement: request.statement, newSession: request.newSession
         });
     }
 
@@ -687,12 +728,13 @@ export class PythonEngine {
     }
 
     #convertResult(result: any): RunResult {
-        const [status, errorJson, count] = result.toJs();
+        const [status, errorJson, count, valueJson] = result.toJs();
         result.destroy();
         return {
             status: status,
             error: errorJson ? JSON.parse(errorJson) : null,
-            statementCount: typeof count == "number" ? count : null
+            statementCount: typeof count == "number" ? count : null,
+            value: valueJson ? JSON.parse(valueJson) : null
         }
     }
 
@@ -719,17 +761,30 @@ export class PythonEngine {
     }
 
     #done(result: RunResult) {
-        this.post({ type: "done", runId: this.#runId, status: result.status, error: result.error, statementCount: result.statementCount });
+        this.post({
+            type: "done", runId: this.#runId, status: result.status, error: result.error,
+            statementCount: result.statementCount, value: result.value
+        });
     }
 
+    /**
+     * Writes the files of the workspace into the project folder. A program starts with a fresh folder. A console
+     * statement continues with the files of the previous run (the program may have written some): only files changed
+     * in the IDE meanwhile are written.
+     */
     #writeProject(request: RunRequest) {
-        this.pyodide.runPython("import ide_runner\nide_runner.clear_project()");
+        if (request.statement === undefined || request.newSession) {
+            this.pyodide.runPython("import ide_runner\nide_runner.clear_project()");
+            this.#projectFiles.clear();
+        }
         const FS = this.pyodide.FS;
         for (const file of request.files) {
+            if (this.#projectFiles.get(file.path) === file.text) continue;
             const path = `${PROJECT}/${file.path}`;
             const dir = path.slice(0, path.lastIndexOf("/"));
             FS.mkdirTree(dir);
             FS.writeFile(path, file.text);
+            this.#projectFiles.set(file.path, file.text);
         }
         // python files without suffix are written as "<name>.py" (importable), the link lets open("<name>") find
         // them as well
