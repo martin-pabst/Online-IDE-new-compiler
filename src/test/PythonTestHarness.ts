@@ -40,6 +40,12 @@ type TestInfo = {
     input?: string[]
 }
 
+/**
+ * vitest's default of 5 s is too short: the first test of each worker loads pyodide, and tests that import a
+ * library load its wheels (pandas, sympy, pygame: ~1-3 s each when run alone, ~5 s in the full parallel run).
+ */
+const PYTHON_TEST_TIMEOUT_MS = 30_000;
+
 let hostPromise: Promise<PythonInProcessHost> | undefined;
 
 /**
@@ -170,7 +176,7 @@ function runTest(name: string, program: string, lineOffset: number, testInfo: Te
             if (stderr) console.log(chalk.gray("stderr:      ") + stderr);
             throw new Error(failures.join("\n"));
         }
-    });
+    }, PYTHON_TEST_TIMEOUT_MS);
 
 }
 
