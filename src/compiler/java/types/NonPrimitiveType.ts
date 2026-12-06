@@ -10,10 +10,11 @@ import { StaticNonPrimitiveType } from "./StaticNonPrimitiveType.ts";
 import { Visibility } from "./Visibility.ts";
 import { BaseObjectType } from "../../common/BaseType.ts";
 import { JavaAnnotation } from "./JavaAnnotation.ts";
-import type * as monaco from 'monaco-editor'
 import type { ClassClass } from "../runtime/system/ClassClass.ts";
 import { JRC } from "../language/JavaRuntimeLibraryComments.ts";
-import { GenericVariantOfJavaClass, JavaClass } from "./JavaClass.ts";
+import type { JavaClass } from "./JavaClass.ts";
+import { TypeFactory } from "./generics/TypeFactory.ts";
+import { TypeRelations } from "./generics/TypeRelations.ts";
 import { JavaCompilerStringConstants } from "../JavaCompilerStringConstants.ts";
 import { JavaAnnotations } from "./JavaAnnotations.ts";
 
@@ -25,11 +26,20 @@ import { JavaAnnotations } from "./JavaAnnotations.ts";
  */
 export abstract class NonPrimitiveType extends JavaType implements BaseObjectType {
 
-    abstract isGenericVariant(): boolean;
-    abstract isGenericTypeParameter(): boolean;
+    /**
+     * Is a cast to otherType possible, e.g. (Integer)number? See TypeRelations.isCastable. Conversions of primitive
+     * types are in BinopCastCodeGenerator.canCastTo.
+     */
+    canExplicitlyCastTo(otherType: JavaType): boolean {
+        return TypeRelations.isCastable(this, otherType);
+    }
 
-    abstract canExplicitlyCastTo(otherType: JavaType): boolean;  // you can cast long to int or Number to Integer EXPLICITLY, e.g. int c = (int)10L
-    abstract canImplicitlyCastTo(otherType: JavaType): boolean; // int gets cast to long implicitly; Integer gets cast to Number implicitly e.g. in: Number n = new Integer(10);
+    /**
+     * Is this a subtype of otherType, e.g. Integer of Number? See TypeRelations.isSubtype.
+     */
+    canImplicitlyCastTo(otherType: JavaType): boolean {
+        return TypeRelations.isSubtype(this, otherType);
+    }
 
     abstract getFields(): JavaField[];
     abstract getOwnMethods(): JavaMethod[];
@@ -50,9 +60,6 @@ export abstract class NonPrimitiveType extends JavaType implements BaseObjectTyp
     }
 
     abstract getField(identifier: string, uptoVisibility: Visibility, forceStatic?: boolean): JavaField | undefined;
-
-    abstract getCompletionItems(visibilityUpTo: Visibility, leftBracketAlreadyThere: boolean, identifierAndBracketAfterCursor: string,
-        rangeToReplace: monaco.IRange, methodContext: JavaMethod | undefined, onlyStatic?: boolean): monaco.languages.CompletionItem[];
 
     visibility: Visibility = TokenType.keywordPublic;
     isStatic: boolean = false; // static inner classes behave differently from non-static inner classes
@@ -214,18 +221,8 @@ export abstract class NonPrimitiveType extends JavaType implements BaseObjectTyp
         cf.classEnum = <any>this;
         cf.documentation = JRC.classFieldComment;
         cf.hiddenWhenDebugging = true;
-        let typeMap = new Map();
-        typeMap.set(classType.genericTypeParameters[0], this);
-        cf.type = new GenericVariantOfJavaClass(<JavaClass>classType, typeMap);
+        cf.type = TypeFactory.parameterize(<JavaClass>classType, [this]);
         return cf;
-    }
-
-    getArraySnippetEnding(dimension: number): string {
-        let snippetEnding: string = "";
-        for (let i = 0; i < dimension; i++) {
-            snippetEnding += "[$" + i + "]";
-        }
-        return snippetEnding;
     }
 
     getChildTypeByIdentifier(identifier: string): JavaType | undefined {

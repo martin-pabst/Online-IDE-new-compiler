@@ -280,7 +280,7 @@ names.add("anton");
 names.add("Charlie");
 names.add("Bert");
 Collections.sort(names);
-assertEquals("[\"Bert\", \"Charlie\", \"anton\"]", names.toString(), "Collections.sort uses String.compareTo");
+assertEquals("[Bert, Charlie, anton]", names.toString(), "Collections.sort uses String.compareTo");
 
 String nullString = null;
 boolean npeThrown = false;
@@ -320,7 +320,7 @@ words.add("bert");
 words.add("[x]");
 assertEquals(-1, words.get(0).compareToIgnoreCase(words.get(2)), "compareToIgnoreCase of String objects");
 Collections.sort(words, (a, b) -> a.compareToIgnoreCase(b));
-assertEquals("[\"[x]\", \"anton\", \"bert\", \"Charlie\"]", words.toString(), "sort with compareToIgnoreCase");
+assertEquals("[[x], anton, bert, Charlie]", words.toString(), "sort with compareToIgnoreCase");
 
 String nullString = null;
 boolean npeThrown = false;

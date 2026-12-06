@@ -4,6 +4,8 @@ import { JavaField } from "../../types/JavaField";
 import { ASTClassDefinitionNode, ASTFieldDeclarationNode, ASTMethodDeclarationNode } from "../../parser/AST";
 import { JavaCompiledModule } from "../../module/JavaCompiledModule";
 import { TokenType } from "../../TokenType";
+import { AccessorGenerator } from "../completion/ClassBodyGenerators";
+import { MonacoProviderLanguage } from "../MonacoProviderLanguage";
 
 
 class GenerateGetterAndSetterQuickfix extends Quickfix {
@@ -19,24 +21,29 @@ class GenerateGetterAndSetterQuickfix extends Quickfix {
 
     provideCodeAction(model: editor.ITextModel): languages.CodeAction | undefined {
         if(!this.field?.type) return;
-        let firstLetterUppercaseIdentifier = this.field.identifier[0].toLocaleUpperCase() + this.field.identifier.substring(1);
+
+        // indentation of the class body (line of the field declaration) and indentation unit of the editor
+        let baseIndentation = model.getLineContent(this.field.identifierRange.startLineNumber).match(/^\s*/)![0];
+        let options = model.getOptions();
+        let unit = options.insertSpaces ? " ".repeat(options.indentSize ?? options.tabSize) : "\t";
+        let format = (code: string) => "\n" + AccessorGenerator.indent(code, baseIndentation, unit) + "\n";
 
         let title = "";
         let text = "";
-        let getterText = `\n   public ${this.field.type.toString()} get${firstLetterUppercaseIdentifier}(){\n   return ${this.field.identifier};\n   }\n`;
-        let setterText = `\n   public void set${firstLetterUppercaseIdentifier}(${this.field.type.toString()} ${this.field.identifier}){\n   this.${this.field.identifier} = ${this.field.identifier};\n   }\n`;
+        let getterText = format(AccessorGenerator.getter(this.field));
+        let setterText = format(AccessorGenerator.setter(this.field));
 
         switch (this.type) {
             case "getter":
-                title = "Getter-Methode für " + this.field.identifier + " ergänzen";
+                title = MonacoProviderLanguage.addGetterFor(this.field.identifier);
                 text = getterText;
                 break;
             case "setter":
-                title = "Setter-Methode für " + this.field.identifier + " ergänzen";
+                title = MonacoProviderLanguage.addSetterFor(this.field.identifier);
                 text = setterText;
                 break;
             case "both":
-                title = "Getter- und Setter-Methode für " + this.field.identifier + " ergänzen";
+                title = MonacoProviderLanguage.addGetterAndSetterFor(this.field.identifier);
                 text = getterText + setterText;
                 break;
         }
@@ -106,11 +113,9 @@ export class GenerateGetterAndSetterQuickfixHelper {
 
         for (let fieldNode of classNode.fieldsOrInstanceInitializers.filter(node => node.kind == TokenType.fieldDeclaration)) {
             let field = fieldNode.resolvedField;
-            if(!field) continue;
-            if (field.identifier == 'class') continue;
-            let firstLetterUppercaseIdentifier = field.identifier[0].toLocaleUpperCase() + field.identifier.substring(1);
-            let getterNeeded = !methodMap.get("get" + firstLetterUppercaseIdentifier)
-            let setterNeeded = !methodMap.get("set" + firstLetterUppercaseIdentifier)
+            if (!field || !AccessorGenerator.canHaveGetter(field)) continue;
+            let getterNeeded = !methodMap.get(AccessorGenerator.accessorName("get", field));
+            let setterNeeded = AccessorGenerator.canHaveSetter(field) && !methodMap.get(AccessorGenerator.accessorName("set", field));
 
             if (getterNeeded) {
                 classNode.module.quickfixes.push(new GenerateGetterAndSetterQuickfix(fieldNode, field, lineToInsert, "getter"));

@@ -3,11 +3,12 @@ import { IRange } from "../../common/range/Range";
 import { TokenType } from "../TokenType";
 import { JavaSymbolTable } from "../codegenerator/JavaSymbolTable.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
-import { GenericTypeParameter } from "../types/GenericTypeParameter.ts";
+import { TypeVariable } from "../types/TypeVariable.ts";
 import { JavaClass } from "../types/JavaClass.ts";
 import { JavaEnum } from "../types/JavaEnum.ts";
 import { JavaInterface } from "../types/JavaInterface.ts";
 import { JavaType } from "../types/JavaType.ts";
+import type { WildcardType } from "../types/WildcardType.ts";
 import { JavaMethod } from "../types/JavaMethod.ts";
 import { Visibility } from "../types/Visibility.ts";
 import type * as monaco from 'monaco-editor'
@@ -115,7 +116,7 @@ export interface ASTGenericParameterDeclarationNode extends ASTNodeWithIdentifie
     kind: TokenType.genericParameterDefinition;
     extends?: ASTTypeNode[];
     super?: ASTTypeNode;
-    resolvedType?: GenericTypeParameter;
+    resolvedType?: TypeVariable;
 }
 
 // e.g. class List<E extends Comparable<E>>
@@ -134,12 +135,19 @@ export interface ASTTypeNode extends ASTNode {
 
     parentTypeScope?: TypeScope
     resolvedType?: JavaType;
+    /**
+     * Type of a qualified class instance creation a.new Inner(): java looks Inner up among the inner classes of the
+     * type of a. TypeNodeResolver only resolves it if it's a type of its own (e.g. A.B in b.new A.B()), otherwise the
+     * code generator does (TermCodeGenerator.resolveInnerClassOfObject).
+     */
+    isTypeOfQualifiedNew?: boolean;
 }
 
 export interface ASTWildcardTypeNode extends ASTTypeNode {
     kind: TokenType.wildcardType,
     extends: ASTTypeNode[],
-    super?: ASTTypeNode
+    super?: ASTTypeNode,
+    resolvedWildcard?: WildcardType     // a wildcard isn't a type (resolvedType), see TypeNodeResolver.resolveTypeArgument
 }
 
 export interface ASTVoidTypeNode extends ASTTypeNode {
@@ -169,6 +177,8 @@ export interface ASTBaseTypeNode extends ASTTypeNode {
     kind: TokenType.baseType,
     identifiers: ASTNodeWithIdentifier[],
     isInStaticContext?: boolean     // inside static field, static method or static initializer
+    /** parameterized type in front of the identifiers, e.g. Outer<String> in Outer<String>.Inner */
+    qualifier?: ASTGenericTypeInstantiationNode
 }
 
 // e.g. public int getValue(String key)
@@ -390,6 +400,8 @@ export interface ASTMethodCallNode extends ASTNodeWithIdentifier, ASTTermNode {
     parameterValues: ASTTermNode[];
     commaPositions: monaco.IPosition[];
     rightBracketPosition?: monaco.IPosition;
+    /** explicit type arguments of a generic method, e.g. String in Util.<String>id("x") */
+    typeArguments?: ASTTypeNode[];
 }
 
 export interface ASTAttributeDereferencingNode extends ASTTermNode {

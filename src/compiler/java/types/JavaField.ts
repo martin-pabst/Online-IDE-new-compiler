@@ -4,7 +4,6 @@ import { IRange } from "../../common/range/Range";
 import { TokenType, TokenTypeReadable } from "../TokenType";
 import { JavaLocalVariable } from "../codegenerator/JavaLocalVariable";
 import { JavaBaseModule } from "../module/JavaBaseModule";
-import { GenericTypeParameter } from "./GenericTypeParameter";
 import { JavaClass } from "./JavaClass";
 import { JavaEnum } from "./JavaEnum";
 import { JavaInterface } from "./JavaInterface";
@@ -38,18 +37,6 @@ export class JavaField extends BaseField {
 
     getFieldIndentifier(): string {
         return this.getInternalName();
-    }
-
-    getCopyWithConcreteType(typeMap: Map<GenericTypeParameter, JavaType>): JavaField {
-        let newType: JavaType = this.type.getCopyWithConcreteType(typeMap);
-        if(newType == this.type) return this;
-
-        let copy = new JavaField(this.identifier, this.identifierRange, this.module,
-             newType, this.visibility);
-        copy.documentation = this.documentation;
-        copy.internalName = this.getInternalName();
-
-        return copy;
     }
 
     getInternalName(): string {

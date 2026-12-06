@@ -6,7 +6,7 @@ import { IRange } from "../../common/range/Range";
 import { TokenType, TokenTypeReadable } from "../TokenType";
 import { JavaBaseModule } from "../module/JavaBaseModule";
 import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
-import { GenericTypeParameters, GenericTypeParameter } from "./GenericTypeParameter";
+import { TypeVariables, TypeVariable } from "./TypeVariable";
 import { JavaArrayType } from "./JavaArrayType.ts";
 import { IJavaClass, JavaClass } from "./JavaClass";
 import { JavaEnum } from "./JavaEnum";
@@ -19,6 +19,8 @@ import { JavaAnnotation } from "./JavaAnnotation.ts";
 import { JavaCompilerStringConstants } from "../JavaCompilerStringConstants.ts";
 import { ThisType } from "./ThisType.ts";
 import { JavaAnnotations } from "./JavaAnnotations.ts";
+import { MemberTypes } from "./generics/MemberTypes.ts";
+import { Substitution } from "./generics/Substitution.ts";
 
 export class JavaMethod extends BaseSymbol {
 
@@ -37,6 +39,11 @@ export class JavaMethod extends BaseSymbol {
     program?: Program;
 
     parameters: JavaParameter[] = [];
+
+    /**
+     * Type parameters of a generic method, e.g. T of <T> T id(T t). Empty if the method isn't generic.
+     */
+    genericTypeParameters: TypeVariable[] = [];
     hasOuterClassParameter: boolean = false;            // constructors of non-static inner classes have invisible first parameter with identifier outerClassAttributeIdentifier
 
     template?: string;      // only for library Methods, i.e. Math.sin
@@ -50,16 +57,34 @@ export class JavaMethod extends BaseSymbol {
 
     implementedMethod?: JavaMethod;
 
+    /**
+     * Only for methods of lambda functions whose return type is being inferred (see
+     * InnerClassCodeGenerator.compileLambdaFunction): the types of the values their return statements return
+     */
+    lambdaReturnTypes?: JavaType[];
+
     declare module: JavaCompiledModule;
 
+    /**
+     * Declaration of this method: the method itself, or, for a copy, the declaration of the method it was copied from.
+     * Copies are made for parameterized types (String get(int) of List<String>), calls of generic methods, lambda
+     * functions and default methods which classes inherit. A copy has the runtime name of its declaration.
+     */
+    declaration: JavaMethod = this;
+
     protected internalNameCache: { [callingConvention: string]: string } = {}
-    protected internalNameCacheWithGenericParameterIdentifiers: { [callingConvention: string]: string } = {}
+
+    /**
+     * Runtime name (java calling convention) of the method which this declaration overrides or implements, see
+     * setRuntimeNameFrom
+     */
+    private inheritedRuntimeName?: string;
 
     /**
      * Additional internal names (java calling convention) under which the code generator stores this method in the
      * runtime class, like the bridge methods of javac. Needed if a method overrides/implements several methods with
-     * different internal names, e.g. a method with covariant return type which overrides a method of its base class
-     * and implements a method of an interface.
+     * different runtime names, e.g. a method with covariant return type which overrides a method of its base class
+     * and implements a method of an interface. Only declarations have bridge names.
      */
     protected bridgeInternalJavaNames: string[] = [];
 
@@ -71,12 +96,14 @@ export class JavaMethod extends BaseSymbol {
 
     callbackAfterCodeGeneration: (() => void)[] = [];
 
-    isCopyOf?: JavaMethod;
-
     constructor(identifier: string, identifierRange: IRange, module: JavaBaseModule,
         public visibility: Visibility = TokenType.keywordPublic) {
         super(identifier, identifierRange, module);
 
+    }
+
+    isGeneric(): boolean {
+        return this.genericTypeParameters.length > 0;
     }
 
     canTakeNumberOfParameters(n: number) {
@@ -88,60 +115,51 @@ export class JavaMethod extends BaseSymbol {
         }
     }
 
-    getCopyWithConcreteType(typeMap: Map<GenericTypeParameter, NonPrimitiveType>, genericClassOrInterfaceOrEnum: IJavaClass | JavaEnum | IJavaInterface): JavaMethod {
-
-        let copyNeeded: boolean = false;
-        let newParameters: JavaParameter[] = [];
-        for (let p of this.parameters) {
-            let copy = p.getCopyWithConcreteType(typeMap);
-            newParameters.push(copy);
-            if (copy != p) copyNeeded = true;
-        }
-
-        let newReturnParameter = this.returnParameterType;
-        if (this.returnParameterType && !this.returnParameterType.isPrimitive) {
-            newReturnParameter = (<NonPrimitiveType>this.returnParameterType).getCopyWithConcreteType(typeMap);
-        }
-
-        if (newReturnParameter != this.returnParameterType) copyNeeded = true;
-
-        if (!copyNeeded) return this;
+    /**
+     * Copy of this method with other parameter and return types: for a parameterized type (e.g. String get(int)
+     * of List<String> for E get(int) of List<E>) or for a call of a generic method. See MemberTypes.
+     * @param genericTypeParameters type parameters of the copy; if undefined, it isn't generic.
+     */
+    createInstantiatedCopy(owner: IJavaClass | JavaEnum | IJavaInterface, parameters: JavaParameter[],
+        returnParameterType: JavaType | undefined, genericTypeParameters?: TypeVariable[]): JavaMethod {
 
         let newMethod = new JavaMethod(this.identifier, this.identifierRange, this.module, this.visibility);
+        newMethod.genericTypeParameters = genericTypeParameters ?? [];
         newMethod.isConstructor = this.isConstructor;
         newMethod.isFinal = this.isFinal;
         newMethod.isAbstract = this.isAbstract;
         newMethod.isDefault = this.isDefault;
         newMethod.hasOuterClassParameter = this.hasOuterClassParameter;
-        newMethod.parameters = newParameters;
-        newMethod.returnParameterType = newReturnParameter;
+        newMethod.parameters = parameters;
+        newMethod.returnParameterType = returnParameterType;
         newMethod.hasImplementationWithNativeCallingConvention = this.hasImplementationWithNativeCallingConvention;
         newMethod.template = this.template;
-        newMethod.classEnumInterface = genericClassOrInterfaceOrEnum;
-        newMethod.isCopyOf = this;
+        newMethod.classEnumInterface = owner;
+        newMethod.declaration = this.declaration;
         newMethod.documentation = this.documentation;
         newMethod.isStatic = this.isStatic;
-
-        this.getInternalName("java");
-        this.getInternalName("native");
-        newMethod.internalNameCacheWithGenericParameterIdentifiers = this.internalNameCache;
 
         return newMethod;
 
     }
 
+    /**
+     * Copy with copies of the parameters (e.g. for a lambda function, which renames them). It has the runtime name of
+     * this method's declaration.
+     */
     getCopy(): JavaMethod {
 
         let newParameters: JavaParameter[] = [];
         for (let p of this.parameters) newParameters.push(p.getCopy());
 
         let newMethod = new JavaMethod(this.identifier, this.identifierRange, this.module, this.visibility);
+        newMethod.genericTypeParameters = this.genericTypeParameters;     // a copy of a generic method is generic, too
         newMethod.isConstructor = this.isConstructor;
         newMethod.isFinal = this.isFinal;
         newMethod.isAbstract = this.isAbstract;
         newMethod.returnParameterType = this.returnParameterType;
         newMethod.parameters = newParameters;
-        newMethod.isCopyOf = this;
+        newMethod.declaration = this.declaration;
         newMethod.classEnumInterface = this.classEnumInterface;
         newMethod.isStatic = this.isStatic;
 
@@ -161,42 +179,37 @@ export class JavaMethod extends BaseSymbol {
         return this.internalNameCache[callingConvention];
     }
 
-    getInternalNameWithGenericParameterIdentifiers(callingConvention: CallingConvention): string {
-        if (!this.internalNameCacheWithGenericParameterIdentifiers[callingConvention]) {
-            this.internalNameCacheWithGenericParameterIdentifiers[callingConvention] = this.getInternalName(callingConvention);
-        }
-        return this.internalNameCacheWithGenericParameterIdentifiers[callingConvention];
-    }
-
-    takeInternalJavaNameWithGenericParamterIdentifiersFrom(method: JavaMethod) {
-        this.internalNameCacheWithGenericParameterIdentifiers["java"] = method.getInternalNameWithGenericParameterIdentifiers("java");
+    /**
+     * Name of the function which implements this method in the runtime class. Copies have the name of their
+     * declaration, computed from the declaration's types (e.g. _mj$get$E$int for E get(int) of List<E>, also for the
+     * copy for List<String>). A declaration which overrides or implements another method has that method's runtime
+     * name (see setRuntimeNameFrom); the code generator stores it under its own internal name and its bridge names, too.
+     */
+    getRuntimeName(callingConvention: CallingConvention): string {
+        let declaration = this.declaration;
+        if (callingConvention == "java" && declaration.inheritedRuntimeName) return declaration.inheritedRuntimeName;
+        return declaration.getInternalName(callingConvention);
     }
 
     /**
-     * Copies of a method (e.g. for generic variants of its class) share the bridge names of the original method.
-     * A copy for a generic variant is called by the original method's own internal name, the original method itself
-     * by its internal name with generic parameter identifiers, which may differ (e.g. if it took over the name of an
-     * implemented interface method). So methods overriding the copy have to be callable by the names of all methods
-     * it is a copy of, too.
+     * The declaration of this method overrides or implements method, so calls of method have to reach it.
+     * Only InheritanceChecker calls this.
+     */
+    setRuntimeNameFrom(method: JavaMethod) {
+        this.declaration.inheritedRuntimeName = method.getRuntimeName("java");
+    }
+
+    /**
+     * Bridge names of the declaration (see bridgeInternalJavaNames)
      */
     getBridgeInternalJavaNames(): string[] {
-        if (!this.isCopyOf) return this.bridgeInternalJavaNames;
-
-        let ownName = this.getInternalNameWithGenericParameterIdentifiers("java");
-        let names: string[] = [];
-        let original: JavaMethod = this;
-        while (original.isCopyOf) {
-            original = original.isCopyOf;
-            let name = original.getInternalNameWithGenericParameterIdentifiers("java");
-            if (name != ownName && !names.includes(name)) names.push(name);
-        }
-
-        return original.bridgeInternalJavaNames.concat(names.filter(name => !original.bridgeInternalJavaNames.includes(name)));
+        return this.declaration.bridgeInternalJavaNames;
     }
 
     addBridgeInternalJavaName(name: string) {
-        if (name == this.getInternalNameWithGenericParameterIdentifiers("java")) return;
-        if (!this.bridgeInternalJavaNames.includes(name)) this.bridgeInternalJavaNames.push(name);
+        let declaration = this.declaration;
+        if (name == declaration.getRuntimeName("java")) return;
+        if (!declaration.bridgeInternalJavaNames.includes(name)) declaration.bridgeInternalJavaNames.push(name);
     }
 
     /**
@@ -221,7 +234,10 @@ export class JavaMethod extends BaseSymbol {
      * Generic types are not checked exactly (erasure, type arguments): in case of doubt they are considered substitutable.
      */
     isReturnTypeSubstitutableFor(overriddenMethod: JavaMethod): boolean {
-        return JavaMethod.isReturnTypeSubstitutable(this.returnParameterType, overriddenMethod.returnParameterType);
+        // generic methods: R of <R> LazyStream<R> map(...) has to be compared with R of <R> Stream<R> map(...)
+        let overriddenType = overriddenMethod.returnParameterType;
+        if (overriddenType) overriddenType = MemberTypes.adaptTypeParameters(this, overriddenMethod).applyRead(overriddenType);
+        return JavaMethod.isReturnTypeSubstitutable(this.returnParameterType, overriddenType);
     }
 
     /**
@@ -245,14 +261,13 @@ export class JavaMethod extends BaseSymbol {
         // String[], which is primitive type string: as for assignments, String[] isn't compatible with Object[].
         if (type.isPrimitive || overriddenType.isPrimitive) return false;
 
-        // no instanceof here: runtime imports of GenericTypeParameter/JavaArrayType could cause import cycles
-        let isTypeParameterOrThisType = (t: JavaType) => t == ThisType.this() || ((<NonPrimitiveType>t).isGenericTypeParameter?.() ?? false);
+        let isTypeParameterOrThisType = (t: JavaType) => t.kind == "typeVariable" || t.kind == "this";
         if (isTypeParameterOrThisType(type) || isTypeParameterOrThisType(overriddenType)) return true;
 
         let array = <JavaArrayType>type;
         let overriddenArray = <JavaArrayType>overriddenType;
-        let isArray = array.dimension !== undefined;
-        let overriddenIsArray = overriddenArray.dimension !== undefined;
+        let isArray = type.kind == "array";
+        let overriddenIsArray = overriddenType.kind == "array";
 
         if (overriddenIsArray) {
             if (!isArray || array.dimension < overriddenArray.dimension) return false;
@@ -293,6 +308,7 @@ export class JavaMethod extends BaseSymbol {
         let decl: string = TokenTypeReadable[this.visibility] + " ";
         if (this.isStatic) decl += "static ";
         if (this.isFinal) decl += "final ";
+        if (this.isGeneric()) decl += "<" + this.genericTypeParameters.map(p => p.identifier).join(", ") + "> ";
         if (!this.isConstructor) {
             let returnParameterTypeIdentifier = this.returnParameterType?.toString();
             if (this.returnParameterType == ThisType.this()) {
@@ -306,74 +322,7 @@ export class JavaMethod extends BaseSymbol {
     }
 
     getPathWithMethodIdentifier(): string {
-        return this.classEnumInterface.pathAndIdentifierAsDotSeparatedString + "." + this.getInternalNameWithGenericParameterIdentifiers("java");
-    }
-
-    getCompletionLabel(withTypes: boolean = true) {
-
-        let label = "";
-
-        // if (this.returnParameterType != null && this.returnParameterType.identifier != "void") {
-        //     label += this.returnParameterType.toString() + " ";
-        // }
-
-        label += this.identifier + "(";
-
-        let parameters = this.parameters;
-        for (let i = 0; i < parameters.length; i++) {
-
-            let p = parameters[i];
-            if (p.isEllipsis) {
-                let arrayType: JavaArrayType = <any>p.type;
-                label += arrayType.getElementType().toString() + "... " + p.identifier;
-            } else {
-                label += (withTypes ? (p.type.toString() + " ") : "") + p.identifier;
-            }
-
-            if (i < parameters.length - 1) {
-                label += ", ";
-            }
-
-        }
-
-        label += ")";
-
-        return label;
-    }
-
-    getCompletionSnippet(leftBracketAlreadyThere: boolean) {
-
-        if (leftBracketAlreadyThere) return this.identifier + "($0";
-
-        let snippet = "";
-
-        snippet += this.identifier + "(";
-
-        let isVoidReturn = this.returnParameterType == null || this.returnParameterType.identifier == "void";
-        // let isVoidReturnDelta = isVoidReturn ? 1 : 0;
-        let isVoidReturnDelta = 1;
-
-        let parameters = this.parameters;
-        for (let i = 0; i < parameters.length; i++) {
-
-            let p = parameters[i];
-            snippet += "${" + ((i + 1) % (parameters.length + isVoidReturnDelta)) + ":" + p.identifier + "}";
-
-            if (i < parameters.length - 1) {
-                snippet += ", ";
-            }
-
-        }
-
-        snippet += ")";
-
-        if (this.returnParameterType == null || this.returnParameterType.identifier == "void") {
-            snippet += ";$0";
-        } else {
-            snippet += "$0";
-        }
-
-        return snippet;
+        return this.classEnumInterface.pathAndIdentifierAsDotSeparatedString + "." + this.getRuntimeName("java");
     }
 
     isFullSpeedMethod(): boolean {
@@ -400,137 +349,5 @@ export class JavaMethod extends BaseSymbol {
         return this.identifier.startsWith(JavaCompilerStringConstants.mainMethodIdentifier);
     }
 
-
-}
-
-
-export class GenericMethod extends JavaMethod {
-
-    constructor(identifier: string, identifierRange: IRange, module: JavaBaseModule,
-        visibility: Visibility = TokenType.keywordPublic, public genericTypeParameters: GenericTypeParameters) {
-        super(identifier, identifierRange, module, visibility);
-
-    }
-
-    initCatches() {
-        for (let p of this.genericTypeParameters) {
-            p.catches = [];
-        }
-    }
-
-    checkCatches(methodCallPosition: IRange): Error[] {
-        let errors: Error[] = [];
-        for (let gp of this.genericTypeParameters) {
-            gp.checkCatches(errors, methodCallPosition);
-        }
-        return errors;
-    }
-
-    getNonGenericCopyWithConcreteTypes(): JavaMethod {
-
-        let typeMap: Map<GenericTypeParameter, NonPrimitiveType> = new Map();
-
-        let theresAtLeastOneUncatchedTypeParameter: boolean = false;
-
-        for (let gp of this.genericTypeParameters) {
-            let catchedParameterType = gp.catches![0];
-            if (!catchedParameterType) {
-                theresAtLeastOneUncatchedTypeParameter = true;
-            } else {
-                typeMap.set(gp, gp.catches![0]);
-            }
-        }
-
-        if (theresAtLeastOneUncatchedTypeParameter) {
-            return this.getCopyWithConcreteType(typeMap, this.classEnumInterface);
-        } else {
-            return super.getCopyWithConcreteType(typeMap, this.classEnumInterface);
-        }
-
-    }
-
-    getNonGenericCopyOfReturnParameterType(): JavaType | undefined {
-        if (!this.returnParameterType) return undefined;
-
-        if (this.returnParameterType.isPrimitive) return this.returnParameterType;
-
-        let typeMap: Map<GenericTypeParameter, NonPrimitiveType> = new Map();
-
-        let theresAtLeastOneUncatchedTypeParameter: boolean = false;
-
-        for (let gp of this.genericTypeParameters) {
-            let catchedParameterType = gp.catches![0];
-            if (!catchedParameterType) {
-                theresAtLeastOneUncatchedTypeParameter = true;
-            } else {
-                typeMap.set(gp, gp.catches![0]);
-            }
-        }
-
-
-
-        return (<NonPrimitiveType>this.returnParameterType).getCopyWithConcreteType(typeMap);
-
-    }
-
-    getCopyWithConcreteType(typeMap: Map<GenericTypeParameter, NonPrimitiveType>, genericClassOrInterfaceOrEnum: IJavaClass | JavaEnum | IJavaInterface): GenericMethod {
-
-        let newGenericTypeParameters: GenericTypeParameter[] = [];
-        for (let gp of this.genericTypeParameters) {
-            let newType = <NonPrimitiveType>gp.getCopyWithConcreteType(typeMap);
-            // Type parameters whose actual type is already known (e.g. T of <T, R> List<R> map(List<T> list,
-            // Function<T, R> f), inferred from list before R gets inferred from lambda function f) are replaced by it.
-            if (newType.isGenericTypeParameter()) newGenericTypeParameters.push(<GenericTypeParameter>newType);
-            typeMap.set(gp, newType);
-        }
-
-        let copyNeeded: boolean = false;
-        let newParameters: JavaParameter[] = [];
-        for (let p of this.parameters) {
-            let copy = p.getCopyWithConcreteType(typeMap);
-            newParameters.push(copy);
-            if (copy != p) copyNeeded = true;
-        }
-
-        let newReturnParameter = this.returnParameterType;
-        if (this.returnParameterType && !this.returnParameterType.isPrimitive) {
-            newReturnParameter = (<NonPrimitiveType>this.returnParameterType).getCopyWithConcreteType(typeMap);
-        }
-
-        if (newReturnParameter != this.returnParameterType) copyNeeded = true;
-
-        if (!copyNeeded) return this;
-
-        let newMethod = new GenericMethod(this.identifier, this.identifierRange, this.module, this.visibility, newGenericTypeParameters);
-        newMethod.isConstructor = this.isConstructor;
-        newMethod.isFinal = this.isFinal;
-        newMethod.isAbstract = this.isAbstract;
-        newMethod.isDefault = this.isDefault;
-        newMethod.hasOuterClassParameter = this.hasOuterClassParameter;
-        newMethod.parameters = newParameters;
-        newMethod.returnParameterType = newReturnParameter;
-        newMethod.hasImplementationWithNativeCallingConvention = this.hasImplementationWithNativeCallingConvention;
-        newMethod.template = this.template;
-        newMethod.classEnumInterface = genericClassOrInterfaceOrEnum;
-        newMethod.isCopyOf = this;
-        newMethod.documentation = this.documentation;
-        newMethod.isStatic = this.isStatic;
-
-        this.getInternalName("java");
-        this.getInternalName("native");
-        newMethod.internalNameCacheWithGenericParameterIdentifiers = this.internalNameCache;
-
-        return newMethod;
-
-    }
-
-    getDeclaration(): string {
-        let decl: string = TokenTypeReadable[this.visibility] + " ";
-        if (this.isStatic) decl += "static ";
-        if (this.isFinal) decl += "final ";
-        decl += "<" + this.genericTypeParameters.map(p => p.identifier).join(", ") + "> ";
-        decl += this.returnParameterType?.toString() + " " + this.identifier;
-        return decl + "(" + this.parameters.map(p => p.getDeclaration()).join(", ") + ")";
-    }
 
 }

@@ -772,6 +772,24 @@ export class Thread {
         }, maximumLength);
     }
 
+    /**
+     * toString() of a collection (ArrayList, HashSet, ...) with the given elements: pushes a String object onto the
+     * stack. As in java, the elements are converted by their toString method, so strings appear without quotes:
+     * [a, b]. (Arrays put strings in quotes, see _arrayOfObjectsToString.)
+     */
+    _collectionToString(elements: any[], callback?: CallbackParameter) {
+        if (elements.length == 0) {
+            this.s.push(new StringClass("[]"));
+            if (callback) callback();
+            return;
+        }
+        let textContainer: TextContainer = { text: "" };
+        ArrayToStringCaster.arrayOfObjectsToString(textContainer, this, elements, () => {
+            this.s.push(new StringClass(textContainer.text));
+            if (callback) callback();
+        }, 200, false);
+    }
+
     _primitiveElementOrArrayToString(element: any): string {
         if (Array.isArray(element)) {
             return "[" + element.map(e => this._primitiveElementOrArrayToString(e)).join(", ") + "]";

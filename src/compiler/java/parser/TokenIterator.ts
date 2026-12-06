@@ -444,6 +444,10 @@ export class TokenIterator {
             if ((tt == TokenType.shiftRight || tt == TokenType.shiftRightUnsigned) && nonSpaceTokenTypesFound.indexOf(TokenType.lower) < 0) {
                 return "statement";
             }
+            // .< only occurs in calls of generic methods with explicit type arguments, e.g. Util.<String>id(x);
+            if (tt == TokenType.lower && nonSpaceTokenTypesFound[nonSpaceTokenTypesFound.length - 1] == TokenType.dot) {
+                return "statement";
+            }
             if (TokenIterator.possibleTokensInsideVariableDeclaration.indexOf(tt) < 0) {
                 if (tt == TokenType.equal && !nonSpaceTokenTypesFound.find(tt => tt != TokenType.identifier) && nonSpaceTokenTypesFound.length >= 2) {
                     // this is for cases like "int a == 10;"

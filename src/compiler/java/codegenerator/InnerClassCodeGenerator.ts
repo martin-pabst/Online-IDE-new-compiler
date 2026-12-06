@@ -12,7 +12,7 @@ import { JavaTypeStore } from "../module/JavaTypeStore";
 import { ASTAnnotationNode, ASTAnonymousClassNode, ASTBinaryNode, ASTBlockNode, ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTFieldDeclarationNode, ASTInstanceInitializerNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTMethodCallNode, ASTMethodDeclarationNode, ASTMethodReferenceNode, ASTParameterNode, ASTSymbolNode, ASTCastNode, ASTNewObjectNode, ASTTypeNode, ASTBaseTypeNode, ASTGenericTypeInstantiationNode, ASTReturnNode, ASTStatementNode, ASTStaticInitializerNode, ASTTermNode, ASTUnaryPrefixNode, TypeScope } from "../parser/AST";
 import { ObjectClass } from "../runtime/system/javalang/ObjectClassStringClass.ts";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType.ts";
-import { GenericTypeParameter } from "../types/GenericTypeParameter.ts";
+import { TypeVariable } from "../types/TypeVariable.ts";
 import { JavaAnnotation } from "../types/JavaAnnotation.ts";
 import { IJavaClass, JavaClass } from "../types/JavaClass.ts";
 import { JavaEnum } from "../types/JavaEnum.ts";
@@ -27,6 +27,10 @@ import { StaticNonPrimitiveType } from "../types/StaticNonPrimitiveType.ts";
 import { ExceptionTree } from "./ExceptionTree.ts";
 import { FlowAnalyzer } from "./FlowAnalyzer.ts";
 import { StatementCodeGenerator } from "./StatementCodeGenerator";
+import { InheritanceChecker } from "../TypeResolver/InheritanceChecker.ts";
+import { MemberTypes } from "../types/generics/MemberTypes.ts";
+import { TypeFactory } from "../types/generics/TypeFactory.ts";
+import type { InferenceContext } from "../types/generics/InferenceContext.ts";
 
 export class InnerClassCodeGenerator extends StatementCodeGenerator {
 
@@ -91,10 +95,6 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
         Object.assign(klass.runtimeClass.prototype, oldRuntimeClass.prototype);
         // snippet which instantiates object of this class calling its typescript constructor and its java constructor
 
-        // klass.checkIfInterfacesAreImplementedAndSupplementDefaultMethods({});
-        // klass.takeSignaturesFromOverriddenMethods({});
-        // klass.checkIfAbstractParentsAreImplemented();
-        
         let counter = this.innerclassCounter++;
         let template = `new this.$AnonymousInnerClass${counter}(${outerLocalVariables.map(v => Helpers.elementRelativeToStackbase(v!.stackframePosition!)).join(", ")})`;
         // this in context of Step.run-function points to Step-object
@@ -110,21 +110,6 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
         return snippet;
     }
 
-    /**
-     * Parameter types of a lambda function which implements method methodToImplement of a functional interface,
-     * e.g. String for parameter t of Consumer<? super String>.accept(T t)
-     */
-    getParameterTypesOfLambdaFunction(methodToImplement: JavaMethod): JavaType[] {
-        return methodToImplement.parameters.map(p => {
-            if (p.type instanceof GenericTypeParameter) {
-                if (p.type.lowerBound) return p.type.lowerBound;
-                return p.type;
-            } else {
-                return p.type;
-            }
-        })
-    }
-
     methodReferenceCounter: number = 0;
     /**
      * A method reference is compiled like a lambda function with the parameters p0, p1, ... of the functional
@@ -136,14 +121,14 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
      * As in Java, the object in front of :: is evaluated only once, when the method reference is evaluated:
      * it is stored in an invisible local variable which the lambda function captures.
      */
-    compileMethodReference(node: ASTMethodReferenceNode, expectedType: JavaType | undefined): Expr | undefined {
-        if (!expectedType || !this.isFunctionalInterface(expectedType)) {
+    compileMethodReference(node: ASTMethodReferenceNode, expectedType: JavaType | undefined, inference?: InferenceContext): Expr | undefined {
+        let functionType = MemberTypes.functionType(expectedType);
+        if (!functionType) {
             this.pushError(JCM.methodReferenceHereNotPossible(), "error", node.range);
             return undefined;
         }
 
-        let methodToImplement = (<IJavaInterface>expectedType).getOwnMethods().find(m => !m.isDefault)!;
-        let parameterTypes = this.getParameterTypesOfLambdaFunction(methodToImplement);
+        let parameterTypes = functionType.method.parameters.map(p => p.type);
         // errors inside the lambda function are reported at the method identifier
         let range = node.identifierRange;
 
@@ -220,7 +205,7 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
             builtFromMethodReference: true
         }
 
-        let lambdaSnippet = this.compileLambdaFunction(lambdaNode, expectedType);
+        let lambdaSnippet = this.compileLambdaFunction(lambdaNode, expectedType, inference);
         if (!lambdaSnippet || storeObjectCode.length == 0) return lambdaSnippet;
 
         return { ...lambdaSnippet, pre: [...storeObjectCode, ...lambdaSnippet.pre] };
@@ -235,7 +220,7 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
         if (klass instanceof JavaClass && klass.genericTypeParameters?.length > 0) {
             typeNode = <ASTGenericTypeInstantiationNode>{
                 kind: TokenType.genericTypeInstantiation, range: range, baseType: typeNode, actualTypeArguments: [],
-                isDiamond: true, resolvedType: klass.getMinimumConcreteGenericType(this.libraryTypestore)
+                isDiamond: true, resolvedType: TypeFactory.raw(klass, this.objectType)
             };
         }
 
@@ -253,27 +238,35 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
     }
 
     lambdaCounter: number = 0;
-    compileLambdaFunction(node: ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode, expectedType: JavaType | undefined): Expr | undefined {
-        if (node?.kind == TokenType.methodReference) return this.compileMethodReference(node, expectedType);
+    /**
+     * @param inference if the lambda function is the argument of a call of a generic method whose type arguments are
+     *        being inferred: the types of the values returned by the lambda function give bounds for them
+     */
+    compileLambdaFunction(node: ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode, expectedType: JavaType | undefined,
+        inference?: InferenceContext): Expr | undefined {
+        if (node?.kind == TokenType.methodReference) return this.compileMethodReference(node, expectedType, inference);
 
         if (!node || !expectedType) return undefined;
 
-        if (!this.isFunctionalInterface(expectedType)) {
+        // JLS §9.9: the function type of e.g. Function<? super T, ? extends R> is the one of Function<T, R>, so
+        // x -> x * 2 for a parameter of this type in <R> Stream<R> map(...) returns an Integer and R is inferred as Integer.
+        let functionType = MemberTypes.functionType(expectedType);
+        if (!functionType) {
             this.pushError(JCM.lambdaFunctionHereNotPossible(), "error", node.range);
             return undefined;
         }
 
         if (!node.statement) return undefined;
 
-        let functionalInterface = <IJavaInterface>expectedType;
-        let methodToImplement = functionalInterface.getOwnMethods().find(m => !m.isDefault)!;
+        let functionalInterface = functionType.interfaceType;
+        let methodToImplement = functionType.method;
 
         if (node.parameters.length != methodToImplement.parameters.length) {
             this.pushError(JCM.lambdaFunctionWrongParameterCount(node.parameters.length, methodToImplement.parameters.length, functionalInterface.identifier), "error", node.range);
             return;
         }
 
-        let methodToImplementParameterTypes: JavaType[] = this.getParameterTypesOfLambdaFunction(methodToImplement);
+        let methodToImplementParameterTypes: JavaType[] = methodToImplement.parameters.map(p => p.type);
 
         for (let i = 0; i < node.parameters.length; i++) {
             let lambdaParameter = node.parameters[i];
@@ -296,16 +289,13 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
             method.parameters[i].identifierRange = node.parameters[i].identifierRange;
             if (!node.builtFromMethodReference) this.registerUsagePosition(method.parameters[i], node.parameters[i].identifierRange);
         }
-        method.takeInternalJavaNameWithGenericParamterIdentifiersFrom(methodToImplement);
-
-        // JLS §9.9: the function type of e.g. Function<? super T, ? extends R> is the one of Function<T, R>, so
-        // x -> x * 2 for a parameter of this type in <R> Stream<R> map(...) returns an Integer and R is inferred as Integer.
-        let returnType = method.returnParameterType;
-        if (returnType instanceof GenericTypeParameter && returnType.isWildcard) {
-            method.returnParameterType = returnType.lowerBound ?? returnType.upperBounds[0] ?? this.objectType;
-        }
 
         method.identifierRange = node.statement?.range || node.range;
+
+        // e.g. R of Function<Integer, R> in a call of <R> Stream<R> map(Function<? super T, ? extends R> mapper):
+        // the return statements collect the types of their values instead of casting them to R
+        let collectReturnTypes = inference?.mentionsVariables(method.returnParameterType) ?? false;
+        if (collectReturnTypes) method.lambdaReturnTypes = [];
 
         // Parser converts lambda functions with expression body (x -> expression) into lambda functions
         // with body { return expression; }. If the functional interface's method has return type void
@@ -352,9 +342,11 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
 
         this.compileMethodDeclaration(methodNode, klass);
 
+        if (collectReturnTypes) inference!.addLambdaReturnTypes(method.lambdaReturnTypes!, method.returnParameterType!);
+
         let outerClassFieldAccessHappened = this.outerClassFieldAccessTracker.hasAccessHappened();
 
-        klass.checkIfInterfacesAreImplementedAndSupplementDefaultMethods();
+        new InheritanceChecker().checkIfInterfacesAreImplementedAndSupplementDefaultMethods(klass);
 
         let outerLocalVariables = klass.fields.filter(f => f.innerClassCopyOfOuterClassLocalVariable).map(f => f.innerClassCopyOfOuterClassLocalVariable);
         // the values of these local variables of the enclosing method are copied into the lambda object here
@@ -433,13 +425,6 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
         TokenType.multiplicationAssignment, TokenType.divisionAssignment, TokenType.moduloAssignment,
         TokenType.ANDAssigment, TokenType.XORAssigment, TokenType.ORAssigment,
         TokenType.shiftLeftAssigment, TokenType.shiftRightAssigment, TokenType.shiftRightUnsignedAssigment];
-
-    isFunctionalInterface(type: JavaType | undefined) {
-        if (!type) return false;
-        if (!(type instanceof IJavaInterface)) return false;
-        if (type.getOwnMethods().filter(m => !m.isDefault).length != 1) return false;
-        return true;
-    }
 
     protected compileInstanceFieldsAndInitializer(cdef: ASTClassDefinitionNode | ASTEnumDefinitionNode, classContext: JavaClass | JavaEnum) {
         let fieldCode: Code = [];
@@ -533,7 +518,7 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
 
             // let getBaseClass: string = `let obj = ${Helpers.elementRelativeToStackbase(0)};\nlet baseKlass = ${Helpers.classes}.Object.getPrototypeOf(Object.getPrototypeOf(obj));\n`
             let getBaseClass: string = `let obj = ${Helpers.elementRelativeToStackbase(0)};\nlet baseKlass = ${Helpers.classes}.${baseClass.identifier};\n`
-            let superCall: string = `baseKlass.prototype.${baseConstructor.getInternalName(baseConstructor.hasImplementationWithNativeCallingConvention ? "native" : "java")}.call(obj${parametersForSuperCall});\n`;
+            let superCall: string = `baseKlass.prototype.${baseConstructor.getRuntimeName(baseConstructor.hasImplementationWithNativeCallingConvention ? "native" : "java")}.call(obj${parametersForSuperCall});\n`;
             let returnCall: string = `${Helpers.return}(${Helpers.elementRelativeToStackbase(0)});\n`;
 
             code.push(getBaseClass + superCall);
@@ -574,7 +559,7 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
                     __t.pushProgram(method!.program!, callback);
                 }
 
-                runtimeClass.prototype[method.getInternalName("java")] = functionStub;
+                runtimeClass.prototype[method.getRuntimeName("java")] = functionStub;
 
             }
 
@@ -826,7 +811,7 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
                         } else {
                             let parameterlessConstructor = parameterlessConstructors[0];
                             if (parameterlessConstructor.hasImplementationWithNativeCallingConvention) {
-                                code.splice(insertPositionForImplicitSuperCall, 0, `${Helpers.elementRelativeToStackbase(0)}.${parameterlessConstructor.getInternalName("native")}();\n`);
+                                code.splice(insertPositionForImplicitSuperCall, 0, `${Helpers.elementRelativeToStackbase(0)}.${parameterlessConstructor.getRuntimeName("native")}();\n`);
                             } else {
                                 // A constructor with the java calling convention may hand control
                                 // back to the scheduler before it is done, so the rest of this
@@ -837,7 +822,7 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
                                 // there is overwritten again once the base constructor resumes.
                                 // The base class constructor pushes this onto the stack.
                                 code.splice(insertPositionForImplicitSuperCall, 0,
-                                    `${Helpers.elementRelativeToStackbase(0)}.${parameterlessConstructor.getInternalName("java")}(${StepParams.thread}, undefined);\n`, STEP,
+                                    `${Helpers.elementRelativeToStackbase(0)}.${parameterlessConstructor.getRuntimeName("java")}(${StepParams.thread}, undefined);\n`, STEP,
                                     cleanup(`${StepParams.stack}.pop();\n`));
                             }
                         }
@@ -879,16 +864,16 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
                         __t.s.push(this, ...parameters);
                         __t.pushProgram(method!.program!);
                     }
-                    runtimeClass[method.getInternalNameWithGenericParameterIdentifiers("java")] = functionStub;
+                    runtimeClass[method.getRuntimeName("java")] = functionStub;
                 } else {
                     functionStub = function (this: any, __t: Thread, __callback: CallbackFunction, ...parameters: any) {
                         __t.s.push(this, ...parameters);
                         __t.pushProgram(method!.program!, __callback);
                     }
-                    runtimeClass.prototype[method.getInternalNameWithGenericParameterIdentifiers("java")] = functionStub;
-                    // Copies of the method for generic variants of its class are called by its own internal name. It
-                    // differs from the name above if the method took over the name of an overridden or implemented
-                    // method with other return type, e.g. MyBox<T> self() implementing Box<T> self() of interface Box<T>.
+                    runtimeClass.prototype[method.getRuntimeName("java")] = functionStub;
+                    // The runtime name differs from the own internal name if the method took over the name of an
+                    // overridden or implemented method with other return type, e.g. MyBox<T> self() implementing
+                    // Box<T> self() of interface Box<T>. Calls of the method itself may use it, too.
                     runtimeClass.prototype[method.getInternalName("java")] = functionStub;
                     // e.g. method with covariant return type which overrides a base class method and implements an interface method
                     for (let bridgeName of method.getBridgeInternalJavaNames()) {

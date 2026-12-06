@@ -2,18 +2,35 @@ import { BaseType } from "../../common/BaseType";
 import { IRange } from "../../common/range/Range";
 import { JavaBaseModule } from "../module/JavaBaseModule";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType";
-import { GenericTypeParameters, GenericTypeParameter } from "./GenericTypeParameter.ts";
+import { TypeVariables } from "./TypeVariable.ts";
+
+/**
+ * Kind of a type. Algorithms on types (see types/generics/) switch on it instead of using instanceof, which would
+ * need imports of the type classes (and cause import cycles).
+ */
+export type TypeKind =
+    "primitive"                 // int, ..., void and the primitive type string
+    | "null" | "static" | "this" | "package"
+    | "class" | "interface" | "enum"
+    | "parameterizedClass" | "parameterizedInterface"
+    | "typeVariable"            // type parameter, e.g. T in class Box<T>. Wildcards are no types, see WildcardType.
+    | "array";
 
 export abstract class JavaType extends BaseType {
 
-    isPrimitive: boolean;
-    genericTypeParameters: GenericTypeParameters | undefined;
+    static nextTypeId: number = 1;
 
-    abstract getCopyWithConcreteType(typeMap: Map<GenericTypeParameter, JavaType>): JavaType;
+    abstract readonly kind: TypeKind;
+
+    /**
+     * Unique number of this type object, used for cache keys (see TypeFactory)
+     */
+    readonly typeId: number = JavaType.nextTypeId++;
+
+    isPrimitive: boolean;
+    genericTypeParameters: TypeVariables | undefined;
 
     declare module: JavaBaseModule;
-
-    
 
     constructor(identifier: string, identifierRange: IRange, module: JavaBaseModule){
         super(identifier, identifierRange, module);
@@ -44,14 +61,6 @@ export abstract class JavaType extends BaseType {
     getInternalName(): string {
         return this.identifier;
     }
-
-    /**
-     * This is used for the type cache in class TypeResolver. It yields type identifiers with paths
-     * and generics, e.g.
-     * A.B.C<ArrayList<D.E>>
-     * Types with identical absolute name have to be identical in every detail.
-     */
-    abstract getAbsoluteName(): string;
 
     getChildTypeByIdentifier(identifier: string): JavaType | undefined {
         return undefined;

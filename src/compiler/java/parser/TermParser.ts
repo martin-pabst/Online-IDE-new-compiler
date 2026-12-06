@@ -383,6 +383,9 @@ export abstract class TermParser extends TokenIterator {
             if (this.tt == TokenType.keywordThis) {
                 return this.parseQualifiedThis(node);
             }
+            if (this.tt == TokenType.lower) {
+                return this.parseMethodCallWithTypeArguments(node);
+            }
             if (this.lookahead(1).tt == TokenType.leftBracket) {
                 return this.parseMethodCall(node);
             } else {
@@ -417,6 +420,22 @@ export abstract class TermParser extends TokenIterator {
         qualifyingIdentifiers.unshift({ identifier: (<ASTSymbolNode>node).identifier, identifierRange: node.range });
 
         return this.nodeFactory.buildQualifiedThisNode(thisToken, qualifyingIdentifiers);
+    }
+
+    /**
+     * Call of a generic method with explicit type arguments, e.g. Util.<String>id("x") or this.<T>first(list).
+     * Current token is <, nodeToGetObject is the term in front of the dot.
+     */
+    parseMethodCallWithTypeArguments(nodeToGetObject: ASTTermNode): ASTTermNode | undefined {
+        let typeArguments = this.parseTypeArguments();
+        for (let typeArgument of typeArguments) {
+            if (typeArgument.kind == TokenType.wildcardType) {
+                this.pushError(JCM.wildcardAsTypeArgumentOfMethod(), "error", typeArgument.range);
+            }
+        }
+        let node = this.parseMethodCall(nodeToGetObject);
+        if (node?.kind == TokenType.methodCall) (<ASTMethodCallNode>node).typeArguments = typeArguments;
+        return node;
     }
 
     parseMethodCall(nodeToGetObject: ASTTermNode | undefined): ASTTermNode | undefined {
@@ -527,53 +546,13 @@ export abstract class TermParser extends TokenIterator {
                 returnedType = wildcardType;
                 break;
             case TokenType.identifier:
-                let range: IRange = this.cct.range;
-                let identifier = this.expectAndSkipIdentifierAsString();
+                let type: ASTTypeNode = this.parseClassOrInterfaceType(replaceStringByPrimitiveString);
 
-                if(identifier == "string"){
-                    let error = this.pushError(JCM.useOfStringWithSmallLetterAsIdentifier(), "error", range);
-                    this.module.quickfixes.push(new ReplaceTokenQuickfix(range, "String", JCM.upperCaseStringQuickfixMessage(), error));
-                }
-
-                if (this.comesToken(TokenType.ellipsis, false)) replaceStringByPrimitiveString = true;
-
-                if (replaceStringByPrimitiveString && identifier == "String") {
-                    identifier = "string";
-                }
-
-                let type: ASTTypeNode = this.nodeFactory.buildBaseTypeNode(identifier, range);
-
-                while (this.comesToken(TokenType.dot, true)) {
-                    let stringToken = this.expectAndSkipIdentifierAsToken();
-                    if (stringToken) {
-                        (<ASTBaseTypeNode>type).identifiers.push({
-                            identifier: <string>stringToken.value,
-                            identifierRange: stringToken.range
-                        });
-                        this.setEndOfRange(type);
-                    }
-                }
-
-
-                this.setEndOfRange(type);
-
-                if (this.comesToken(TokenType.lower, true)) {     // generic parameter invocation?
-                    type = this.nodeFactory.buildGenericTypeInstantiationNode(type, type.range);
-                    do {
-                        let actualTypeArgument = this.parseType(false);
-                        if (actualTypeArgument) (<ASTGenericTypeInstantiationNode>type).actualTypeArguments.push(actualTypeArgument);
-                    } while (this.comesToken(TokenType.comma, true))
-
-                    if (this.comesToken([TokenType.shiftRight, TokenType.shiftRightUnsigned], false)) {
-                        this.exchangeShiftRightForTwoClosingGreater();
-                    }
-
-                    this.expect(TokenType.greater, true);
-                    this.setEndOfRange(type);
-
-                    if ((<ASTGenericTypeInstantiationNode>type).actualTypeArguments.length == 0) {
-                        (<ASTGenericTypeInstantiationNode>type).isDiamond = true;
-                    }
+                // inner class of a parameterized type, e.g. Outer<String>.Inner or Outer<String>.Inner<Integer>
+                while (type.kind == TokenType.genericTypeInstantiation && this.comesToken(TokenType.dot, false)
+                    && this.lookahead(1).tt == TokenType.identifier) {
+                    this.nextToken();   // skip .
+                    type = this.parseClassOrInterfaceType(false, <ASTGenericTypeInstantiationNode>type);
                 }
 
                 if (this.comesToken(TokenType.leftRightSquareBracket, true)) {
@@ -595,6 +574,78 @@ export abstract class TermParser extends TokenIterator {
 
     }
 
+
+    /**
+     * Class or interface type without array dimensions, e.g. String, java.util.List<String>, Outer.Inner<T>.
+     * Current token is the first identifier.
+     * @param qualifier parameterized type in front of the identifiers, e.g. Outer<String> in Outer<String>.Inner
+     */
+    parseClassOrInterfaceType(replaceStringByPrimitiveString: boolean, qualifier?: ASTGenericTypeInstantiationNode): ASTTypeNode {
+        let range: IRange = this.cct.range;
+        let identifier = this.expectAndSkipIdentifierAsString();
+
+        if (identifier == "string") {
+            let error = this.pushError(JCM.useOfStringWithSmallLetterAsIdentifier(), "error", range);
+            this.module.quickfixes.push(new ReplaceTokenQuickfix(range, "String", JCM.upperCaseStringQuickfixMessage(), error));
+        }
+
+        if (this.comesToken(TokenType.ellipsis, false)) replaceStringByPrimitiveString = true;
+
+        if (replaceStringByPrimitiveString && identifier == "String" && !qualifier) {
+            identifier = "string";
+        }
+
+        let type: ASTTypeNode = this.nodeFactory.buildBaseTypeNode(identifier, range);
+        if (qualifier) {
+            (<ASTBaseTypeNode>type).qualifier = qualifier;
+            type.range = { ...qualifier.range };
+        }
+
+        while (this.comesToken(TokenType.dot, true)) {
+            let stringToken = this.expectAndSkipIdentifierAsToken();
+            if (stringToken) {
+                (<ASTBaseTypeNode>type).identifiers.push({
+                    identifier: <string>stringToken.value,
+                    identifierRange: stringToken.range
+                });
+                this.setEndOfRange(type);
+            }
+        }
+
+
+        this.setEndOfRange(type);
+
+        if (this.comesToken(TokenType.lower, false)) {     // generic parameter invocation?
+            type = this.nodeFactory.buildGenericTypeInstantiationNode(type, type.range);
+            (<ASTGenericTypeInstantiationNode>type).actualTypeArguments = this.parseTypeArguments();
+            this.setEndOfRange(type);
+
+            if ((<ASTGenericTypeInstantiationNode>type).actualTypeArguments.length == 0) {
+                (<ASTGenericTypeInstantiationNode>type).isDiamond = true;
+            }
+        }
+
+        return type;
+    }
+
+    /**
+     * Type arguments, e.g. <String, List<Integer>>, or <> (diamond). Current token is <.
+     */
+    parseTypeArguments(): ASTTypeNode[] {
+        this.nextToken();   // skip <
+        let typeArguments: ASTTypeNode[] = [];
+        do {
+            let typeArgument = this.parseType(false);
+            if (typeArgument) typeArguments.push(typeArgument);
+        } while (this.comesToken(TokenType.comma, true))
+
+        if (this.comesToken([TokenType.shiftRight, TokenType.shiftRightUnsigned], false)) {
+            this.exchangeShiftRightForTwoClosingGreater();
+        }
+
+        this.expect(TokenType.greater, true);
+        return typeArguments;
+    }
 
     buildBaseType(identifier: string): ASTTypeNode {
         let type: ASTTypeNode;
@@ -733,6 +784,7 @@ export abstract class TermParser extends TokenIterator {
         let type = this.parseType(false);
 
         if (!type) return undefined;
+        if (node) type.isTypeOfQualifiedNew = true;      // a.new Inner()
 
         let newObjectNode = this.nodeFactory.buildNewObjectNode(startToken, type, node);
 

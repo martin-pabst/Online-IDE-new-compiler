@@ -1,13 +1,15 @@
 import { Klass } from "../../../common/interpreter/StepFunction";
 import { SystemModule } from "../../runtime/system/SystemModule";
 import { TokenType } from "../../TokenType.ts";
-import { GenericTypeParameter } from "../../types/GenericTypeParameter";
+import { TypeVariable } from "../../types/TypeVariable";
 import { JavaType } from "../../types/JavaType";
 import type { JavaCompiledModule } from "../JavaCompiledModule.ts";
 import { JavaTypeStore } from "../JavaTypeStore";
 import { JavaLibraryModule } from "./JavaLibraryModule";
 import { LibraryDeclarationParser } from "./LibraryDeclarationParser";
-import type * as monaco from 'monaco-editor'
+import { InheritanceChecker } from "../../TypeResolver/InheritanceChecker.ts";
+import { TypeFactory } from "../../types/generics/TypeFactory.ts";
+import type { NonPrimitiveType } from "../../types/NonPrimitiveType.ts";
 
 
 export class JavaLibraryModuleManager {
@@ -30,6 +32,7 @@ export class JavaLibraryModuleManager {
 
         this.typestore = new JavaTypeStore();
         this.compileClassesToTypes();
+        TypeFactory.objectType ??= <NonPrimitiveType>this.typestore.getType("Object");
 
         let ldp: LibraryDeclarationParser = new LibraryDeclarationParser(this.systemModule);
         ldp.parseClassOrEnumOrInterfaceDeclarationWithoutGenerics(this.systemModule.primitiveStringClass, this.systemModule);
@@ -64,11 +67,11 @@ export class JavaLibraryModuleManager {
 
         }
 
-        let classToGenericTypeParameterMap: Map<Klass, Record<string, GenericTypeParameter>> = new Map();
+        let classToGenericTypeParameterMap: Map<Klass, Record<string, TypeVariable>> = new Map();
 
         for(let module of this.libraryModules){
             for(let klass of module.classesInterfacesEnums){
-                let genericTypeParameterMap: Record<string, GenericTypeParameter> = {};
+                let genericTypeParameterMap: Record<string, TypeVariable> = {};
                 classToGenericTypeParameterMap.set(klass, genericTypeParameterMap);
                 ldp.genericParameterMapStack.push(genericTypeParameterMap);
                 ldp.parseClassOrInterfaceDeclarationGenericsAndExtendsImplements(klass, this.typestore, module);
@@ -84,13 +87,10 @@ export class JavaLibraryModuleManager {
             }
         }
 
+        let inheritanceChecker = new InheritanceChecker();
         for(let javaClass of this.typestore.getClasses()){
-            javaClass.checkIfInterfacesAreImplementedAndSupplementDefaultMethods();
+            inheritanceChecker.checkIfInterfacesAreImplementedAndSupplementDefaultMethods(javaClass);
         }
-    }
-
-    getTypeCompletionItems(module: JavaCompiledModule, rangeToReplace: monaco.IRange): monaco.languages.CompletionItem[] {
-        return this.typestore.getTypeCompletionItems(undefined, rangeToReplace, false, true, this.getImports(module));
     }
 
     getImports(module: JavaCompiledModule): string[][] {

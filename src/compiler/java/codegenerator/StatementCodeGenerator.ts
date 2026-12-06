@@ -12,12 +12,12 @@ import { ReplaceTokenQuickfix } from "../monacoproviders/quickfix/ReplaceTokenQu
 import { ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBinaryNode, ASTBlockNode, ASTBracketNode, ASTBreakNode, ASTCaseNode, ASTContinueNode, ASTDoWhileNode, ASTEnhancedForLoopNode, ASTFirstMainMethodStatementNode, ASTForLoopNode, ASTIfNode, ASTInitialFieldAssignmentInMainProgramNodes, ASTLambdaFunctionDeclarationNode, ASTMethodReferenceNode, ASTLocalVariableDeclaration, ASTLocalVariableDeclarations, ASTMethodCallNode, ASTNode, ASTPrintStatementNode, ASTReturnNode, ASTStatementNode, ASTSwitchCaseNode, ASTSymbolNode, ASTSynchronizedBlockNode, ASTTermNode, ASTThrowNode, ASTTryCatchNode, ASTUnaryPrefixNode, ASTWhileNode } from "../parser/AST";
 import { ObjectClass } from "../runtime/system/javalang/ObjectClassStringClass.ts";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType";
-import { GenericTypeParameter } from "../types/GenericTypeParameter.ts";
+import { TypeVariable } from "../types/TypeVariable.ts";
 import { JavaArrayType } from "../types/JavaArrayType.ts";
-import { GenericVariantOfJavaClass, IJavaClass } from "../types/JavaClass.ts";
+import { ParameterizedClassType, IJavaClass } from "../types/JavaClass.ts";
 import { JavaEnum } from "../types/JavaEnum.ts";
 import { JavaField } from "../types/JavaField.ts";
-import { GenericVariantOfJavaInterface, IJavaInterface } from "../types/JavaInterface.ts";
+import { ParameterizedInterfaceType, IJavaInterface } from "../types/JavaInterface.ts";
 import { JavaMethod } from "../types/JavaMethod.ts";
 import { JavaType } from "../types/JavaType.ts";
 import { NonPrimitiveType } from "../types/NonPrimitiveType.ts";
@@ -27,6 +27,8 @@ import { ExceptionTree } from "./ExceptionTree.ts";
 import { FlowState } from "./FlowAnalyzer.ts";
 import { JavaLocalVariable } from "./JavaLocalVariable";
 import { TermCodeGenerator } from "./TermCodeGenerator";
+import { TypeRelations } from "../types/generics/TypeRelations.ts";
+import { MemberTypes } from "../types/generics/MemberTypes.ts";
 
 export type CodeGenerationMode = "normal" | "repl" | "replStandalone";
 
@@ -208,6 +210,9 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
         if (node.term) {
 
             if (!method.returnParameterType || method.returnParameterType == this.voidType) {
+                // compile term nevertheless: errors inside it and type information for code completion
+                // (e.g. e -> e.§ in a lambda function whose functional interface method returns void)
+                this.compileTerm(node.term);
                 this.pushError(JCM.returnValueNotExpected(), "error", node.range);
                 return undefined;
             }
@@ -215,12 +220,13 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
             let termExpression = this.compileTermWithTargetType(node.term, method.returnParameterType);
             if (!termExpression) return undefined;
 
-            if (method.returnParameterType instanceof GenericTypeParameter && method.returnParameterType.catches) {
+            if (method.lambdaReturnTypes) {
+                // lambda function whose return type is being inferred, see InnerClassCodeGenerator.compileLambdaFunction
                 if (termExpression.type.isPrimitive) termExpression = this.box(termExpression);
-                method.returnParameterType.catches.push(<NonPrimitiveType>termExpression.type);
+                if (termExpression.type != this.voidType) method.lambdaReturnTypes.push(termExpression.type);
             } else {
                 if (!this.canCastTo(termExpression.type, method.returnParameterType, "implicit")) {
-                    this.pushError(JCM.wrongReturnValueType(method.returnParameterType.identifier, termExpression.type?.identifier || "(---)"), "error", node.keywordReturnRange);
+                    this.pushError(JCM.wrongReturnValueType(method.returnParameterType.toString(), termExpression.type?.toString() || "(---)"), "error", node.keywordReturnRange);
                     return undefined;
                 }
 
@@ -335,18 +341,8 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
             */
             code.push(...statement(collectionExpression, value => `${Helpers.elementRelativeToStackbase(stackIndexForCollection)} = ${Helpers.checkNPE(value, collectionRange)}.getElements();\n`, collectionRange));
 
-            collectionElementType = this.objectType;
-            if (collectionType instanceof GenericVariantOfJavaClass) {
-                let firstGenericParametersType = collectionType.getFirstTypeParametersType();
-                if (!firstGenericParametersType) {
-                    this.pushError(JCM.cantComputeArrayElementType(collectionType.toString()), "error", node.collection.range);
-                } else {
-                    collectionElementType = firstGenericParametersType;
-                }
-            } else if (collectionType.identifier == "Group") {
-                collectionElementType = this.libraryTypestore.getType("Shape")!;
-            }
-            collectionElementType = this.replaceWildcardByUpperBound(collectionElementType);
+            collectionElementType = MemberTypes.elementTypeOfIterable(collectionType, this.iterableType)
+                ?? (collectionType.identifier == "Group" ? this.libraryTypestore.getType("Shape")! : this.objectType);
             let loopVariableNeedsConversion = false;
             if (node.elementType.kind != TokenType.varType) {
                 if (!this.typesAreIdentical(elementType!, collectionElementType)) {
@@ -385,18 +381,8 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
             code.push(...statement(collectionExpression, value => `${Helpers.checkNPE(value, collectionRange)}._mj$iterator$Iterator$(${StepParams.thread}, undefined);\n`), STEP,
                 `${iterator} = ${Helpers.threadStack}.pop();\n`, ...at(collectionRange));
 
-            collectionElementType = this.objectType;
-            let nptCollectionType = collectionType as (IJavaClass | IJavaInterface);
-
-            let iterableInterface = nptCollectionType.findImplementedInterface("Iterable");
-            if (!iterableInterface) {
-                this.pushError(JCM.cantComputeCollectionElementType(collectionType.toString()), "error", node.collection.range);
-            } else {
-                if (iterableInterface instanceof GenericVariantOfJavaInterface) {
-                    collectionElementType = iterableInterface.typeMap.get(iterableInterface.isGenericVariantOf.genericTypeParameters![0])!;
-                }
-            }
-            collectionElementType = this.replaceWildcardByUpperBound(collectionElementType);
+            // raw Iterable: elements of type Object
+            collectionElementType = MemberTypes.elementTypeOfIterable(<NonPrimitiveType>collectionType, this.iterableType) ?? this.objectType;
 
             let loopVariableNeedsConversion = false;
             if (node.elementType.kind != TokenType.varType) {
@@ -442,20 +428,9 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
 
     }
 
-    /**
-     * Elements of a collection with wildcard element type have the wildcard's upper bound as type,
-     * e.g. List<? extends Number> -> Number, List<? extends T> -> T; List<?> and List<? super X> -> Object
-     */
-    replaceWildcardByUpperBound(type: JavaType): JavaType {
-        if (type instanceof GenericTypeParameter && type.isWildcard) {
-            return type.upperBounds.find(ub => ub.identifier != "Object") ?? this.objectType;
-        }
-        return type;
-    }
-
     typesAreIdentical(type1: JavaType, type2: JavaType) {
         if (!type1 || !type2) return false;
-        return type1.toString() == type2.toString();
+        return TypeRelations.isSameType(type1, type2);
     }
 
     /**
@@ -1098,17 +1073,8 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
 
             if (destinationType) {
 
-                // allow instantiating generic types without declaring generic parameters like
-                // List<String> test = new ArrayList<String>;
-                if (initializationNode.kind == TokenType.newObject) {
-                    if (destinationType instanceof GenericVariantOfJavaClass || destinationType instanceof GenericVariantOfJavaInterface) {
-                        if (this.canCastTo(initValueSnippet.type, destinationType.isGenericVariantOf, "implicit")) {
-                            return { ...initValueSnippet, type: destinationType };
-                        }
-                    }
-
-                }
-
+                // (new ArrayList() without type arguments and diamonds which couldn't be inferred are raw types, which
+                // fit to every parameterization, see TypeRelations.isSubtype)
                 if (!this.canCastTo(initValueSnippet.type, destinationType, "implicit")) {
                     // byte b = 10; short s = 300; char c = 65;
                     if (this.isImplicitConstantNarrowingPossible(initValueSnippet, destinationType)) {

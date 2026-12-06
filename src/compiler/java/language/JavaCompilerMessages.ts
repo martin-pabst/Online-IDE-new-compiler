@@ -175,18 +175,27 @@ export class JCM {
         "fr": `Impossible de trouver un constructeur correspondant à cette signature.`,
     })
 
+    /**
+     * Appended to cantInstantiateFromAbstractClass and (for interfaces) cantInstantiateFromType
+     */
+    private static anonymousClassHint = {
+        "de": ` Aber Du könntest die Instanz einer anonymen Klasse einfügen mit der Syntax new Interface() { Klassenrumpf } oder new AbstrakteKlasse(Parameter) { Klassenrumpf }.`,
+        "en": ` But you could create an instance of an anonymous class with the syntax new Interface() { class body } or new AbstractClass(parameters) { class body }.`,
+        "fr": ` Mais vous pourriez créer une instance d'une classe anonyme avec la syntaxe new Interface() { corps de classe } ou new ClasseAbstraite(paramètres) { corps de classe }.`,
+    }
+
     static cantInstantiateFromAbstractClass = () => le({
         "id": "cantInstantiateFromAbstractClass",
-        "de":`Von einer abstrakten Klasse kann man keine Objekte instanzieren.`,
-        "en": `You can't create objects of an abstract class.`,
-        "fr": `Vous ne pouvez pas instancier d'objets à partir d'une classe abstraite.`,
+        "de":`Von einer abstrakten Klasse kann man keine Objekte instanzieren.${JCM.anonymousClassHint.de}`,
+        "en": `You can't create objects of an abstract class.${JCM.anonymousClassHint.en}`,
+        "fr": `Vous ne pouvez pas instancier d'objets à partir d'une classe abstraite.${JCM.anonymousClassHint.fr}`,
     })
 
-    static cantInstantiateFromType = (type: string) => le({
+    static cantInstantiateFromType = (type: string, isInterface: boolean) => le({
         "id": "cantInstantiateFromType",
-        "de": `Vom Datentyp ${type} können keine Objekte instanziiert werden.`,
-        "en": `You can't create objects of type ${type}.`, 
-        "fr": `Vous ne pouvez pas instancier d'objets à partir de ce type ${type}.`
+        "de": `Vom Datentyp ${type} können keine Objekte instanziiert werden.${isInterface ? JCM.anonymousClassHint.de : ""}`,
+        "en": `You can't create objects of type ${type}.${isInterface ? JCM.anonymousClassHint.en : ""}`,
+        "fr": `Vous ne pouvez pas instancier d'objets à partir de ce type ${type}.${isInterface ? JCM.anonymousClassHint.fr : ""}`
     })
 
     static interfacesDontHaveConstructors = () => le({
@@ -940,9 +949,9 @@ export class JCM {
 
     static wrongSyntaxAfterKeywordNew = () => le({
         "id": "wrongSyntaxAfterKeywordNew",
-        "de": "Es wird die Syntax new Klasse(Parameter...) oder new Typ[ArrayLänge]... erwartet.",
-        "en": `Keyword new has syntax new Class(parameters...) or new ArrayType[length].`,
-        "fr": `Le mot-clé new a la syntaxe new Classe(paramètres...) ou new TypeTableau[longueur].`,
+        "de": "Es wird die Syntax new Klasse(Parameter...), new Typ[ArrayLänge]..., new Klasse(Parameter...) { Klassenrumpf } oder new Interface() { Klassenrumpf } (anonyme Klasse) erwartet.",
+        "en": `Keyword new has syntax new Class(parameters...), new ArrayType[length], new Class(parameters...) { class body } or new Interface() { class body } (anonymous class).`,
+        "fr": `Le mot-clé new a la syntaxe new Classe(paramètres...), new TypeTableau[longueur], new Classe(paramètres...) { corps de classe } ou new Interface() { corps de classe } (classe anonyme).`,
     })
 
     static secondOperandExpected = (operator: string) => le({
@@ -1116,6 +1125,48 @@ export class JCM {
         "fr": `Seules les classes, les interfaces, les énumérations et les paramètres de type génériques peuvent être utilisés comme borne inférieure pour un paramètre générique.`,
     })
 
+    static typeParameterWithSuperBound = () => le({
+        "id": "typeParameterWithSuperBound",
+        "de": `Ein Typparameter kann nur mit extends beschränkt werden. super ist nur bei Wildcards möglich (z. B. List<? super Integer>).`,
+        "en": `A type parameter can only be bounded with extends. super is only possible for wildcards (e.g. List<? super Integer>).`,
+        "fr": `Un paramètre de type ne peut être borné qu'avec extends. super n'est possible que pour les jokers (p. ex. List<? super Integer>).`,
+    })
+
+    static wildcardWithSeveralBounds = () => le({
+        "id": "wildcardWithSeveralBounds",
+        "de": `Eine Wildcard kann nur eine Schranke haben (? extends X oder ? super X).`,
+        "en": `A wildcard can only have one bound (? extends X or ? super X).`,
+        "fr": `Un joker ne peut avoir qu'une seule borne (? extends X ou ? super X).`,
+    })
+
+    static wildcardAsTypeArgumentOfMethod = () => le({
+        "id": "wildcardAsTypeArgumentOfMethod",
+        "de": `Die Typargumente eines Methodenaufrufs (z. B. Util.<String>methode()) können keine Wildcards (?) sein.`,
+        "en": `The type arguments of a method call (e.g. Util.<String>method()) can't be wildcards (?).`,
+        "fr": `Les arguments de type d'un appel de méthode (p. ex. Util.<String>methode()) ne peuvent pas être des jokers (?).`,
+    })
+
+    static wrongNumberOfTypeArgumentsOfMethod = (method: string, expected: number, actual: number) => le({
+        "id": "wrongNumberOfTypeArgumentsOfMethod",
+        "de": `Die Methode ${method} hat ${expected} Typparameter, angegeben sind aber ${actual} Typargumente.`,
+        "en": `Method ${method} has ${expected} type parameters, but ${actual} type arguments are given.`,
+        "fr": `La méthode ${method} a ${expected} paramètres de type, mais ${actual} arguments de type sont donnés.`,
+    })
+
+    static wildcardOnlyAsTypeArgument = () => le({
+        "id": "wildcardOnlyAsTypeArgument",
+        "de": `Eine Wildcard (?) ist nur als Typargument möglich, z. B. List<?>.`,
+        "en": `A wildcard (?) is only possible as type argument, e.g. List<?>.`,
+        "fr": `Un joker (?) n'est possible que comme argument de type, p. ex. List<?>.`,
+    })
+
+    static wildcardParameterOnlyAcceptsNull = (type: string, method: string) => le({
+        "id": "wildcardParameterOnlyAcceptsNull",
+        "de": `Bei einem Objekt vom Typ ${type} kann der Methode ${method} nur null übergeben werden, denn der genaue Typ hinter der Wildcard (?) ist nicht bekannt.`,
+        "en": `On an object of type ${type} only null can be passed to method ${method}, because the exact type behind the wildcard (?) is unknown.`,
+        "fr": `Sur un objet de type ${type}, seul null peut être passé à la méthode ${method}, car le type exact derrière le joker (?) est inconnu.`,
+    })
+
     static afterExtendsClassNeeded = () => le({
         "id": "afterExtendsClassNeeded",
         "de": `Hinter extends muss eine Klasse stehen.`,
@@ -1156,6 +1207,13 @@ export class JCM {
         "de": `Der Datentyp ${type} hat keinen Unterdatentyp ${subtype}.`,
         "en": `Type ${type} has no subtype ${subtype}.`,
         "fr": `Le type ${type} n'a pas de sous-type ${subtype}.`,
+    })
+
+    static staticTypeOfParameterizedType = (parameterizedType: string, type: string, declaration: string) => le({
+        "id": "staticTypeOfParameterizedType",
+        "de": `${type} ist keine nicht-statische innere Klasse und kann daher nicht über den parametrisierten Typ ${parameterizedType} angesprochen werden. Schreibe ${declaration}.${type}.`,
+        "en": `${type} is no non-static inner class, so it can't be selected from the parameterized type ${parameterizedType}. Write ${declaration}.${type}.`,
+        "fr": `${type} n'est pas une classe interne non statique et ne peut donc pas être sélectionné à partir du type paramétré ${parameterizedType}. Écris ${declaration}.${type}.`,
     })
 
     static typeIsNotVisible = (type: string) => le({
@@ -1211,7 +1269,7 @@ export class JCM {
     })
 
     /**
-     * class GenericTypeParameter
+     * class TypeVariable
      */
     static parameterNotDefined = (identifier: string) => le({
         "id": "parameterNotDefined",
@@ -1223,8 +1281,15 @@ export class JCM {
     static parameterContradictoryBound = (identifier: string, bounds: string) => le({
         "id": "parameterContradictoryBound",
         "de": `Der generische Parameter ${identifier} hat bei diesem Methodenaufruf widersprüchliche Ausprägungen: ${bounds}`,
-        "en": `Generic parameter ${identifier} is bound in a contradictory way in this method call.`,
-        "fr": `Le paramètre générique ${identifier} est lié de manière contradictoire dans cet appel de méthode.`,
+        "en": `Generic parameter ${identifier} is bound in a contradictory way in this method call: ${bounds}`,
+        "fr": `Le paramètre générique ${identifier} est lié de manière contradictoire dans cet appel de méthode : ${bounds}`,
+    })
+
+    static typeArgumentDoesNotFitBound = (type: string, typeParameterDeclaration: string) => le({
+        "id": "typeArgumentDoesNotFitBound",
+        "de": `Der Typ ${type} passt nicht zur Schranke ${typeParameterDeclaration}.`,
+        "en": `Type ${type} does not fit the bound ${typeParameterDeclaration}.`,
+        "fr": `Le type ${type} ne respecte pas la borne ${typeParameterDeclaration}.`,
     })
 
     /**

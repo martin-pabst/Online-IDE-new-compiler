@@ -1,12 +1,10 @@
 import type { IRange } from "monaco-editor";
 import { JavaType } from "./JavaType";
 import type { JavaBaseModule } from "../module/JavaBaseModule";
-import type { GenericTypeParameter } from "./GenericTypeParameter";
-import * as monaco from 'monaco-editor'
-import type { TokenType } from "../TokenType";
-import { NonPrimitiveType } from "./NonPrimitiveType";
 
 export class JavaPackage extends JavaType {
+
+    readonly kind = "package";
 
     childrenList: JavaType[] = [];
     childrenMap: Map<string, JavaType> = new Map();
@@ -17,10 +15,6 @@ export class JavaPackage extends JavaType {
             basePackage.childrenList.push(this);
             basePackage.childrenMap.set(identifier, this);
         }
-    }
-
-    getCopyWithConcreteType(typeMap: Map<GenericTypeParameter, JavaType>): JavaType {
-        return this;
     }
 
     getDefaultValue() {
@@ -34,16 +28,12 @@ export class JavaPackage extends JavaType {
         return name + this.identifier;
     }
 
-    getAbsoluteName(): string {
-        return this.toString();
-    }
-
     getCompletionItemDetail(): string {
-        return "package " + this.getAbsoluteName();
+        return "package " + this.toString();
     }
 
     getDeclaration(): string {
-        return "package " + this.getAbsoluteName() + ";";
+        return "package " + this.toString() + ";";
     }
 
     getChildTypeByIdentifier(identifier: string): JavaType | undefined {
@@ -55,34 +45,5 @@ export class JavaPackage extends JavaType {
             return [...this.basePackage.getPath(), this.identifier];
         } else return [this.identifier];
     }
-
-    getCompletionItems(visibility: TokenType, leftBracketAlreadyThere: boolean, identifierAndBracketAfterCursor: string, rangeToReplace: IRange, typeMap: Map<GenericTypeParameter, JavaType> | undefined): monaco.languages.CompletionItem[] {
-        let items: monaco.languages.CompletionItem[] = [];
-
-        for (let child of this.childrenList) {
-            if (child instanceof JavaPackage) {
-                items.push({
-                    label: child.identifier,
-                    kind: monaco.languages.CompletionItemKind.Module,
-                    detail: child.getCompletionItemDetail(),
-                    insertText: child.identifier,
-                    documentation: child.getDocumentation(),
-                    range: rangeToReplace
-                });
-            } else if (child instanceof NonPrimitiveType) {
-                items.push({
-                    label: child.identifier,
-                    kind: monaco.languages.CompletionItemKind.Class,
-                    detail: child.getCompletionItemDetail(),
-                    insertText: child.identifier,
-                    documentation: child.getDocumentation(),
-                    range: rangeToReplace
-                });
-            }
-        }
-
-        return items;
-    }
-
 
 }
