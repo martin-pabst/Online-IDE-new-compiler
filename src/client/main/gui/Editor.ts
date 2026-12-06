@@ -461,7 +461,7 @@ export class Editor {
                 let result = await repl.executeAsync(text, true);
                 if (typeof result != "undefined") {
 
-                    monaco.editor.colorize(text + ": " + result.text, 'myJava', { tabSize: 3 }).then((text) => {
+                    monaco.editor.colorize(text + ": " + result.text, repl.monacoLanguageId, { tabSize: 3 }).then((text) => {
                         if (text.endsWith("<br/>")) text = text.substr(0, text.length - 5);
                         that.cw = {
                             getId: function () {

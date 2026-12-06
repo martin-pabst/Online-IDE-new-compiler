@@ -63,8 +63,6 @@ export class PythonLanguage extends ProgrammingLanguage {
         if (bottomDiv) {
             bottomDiv.jUnitTab?.setVisible(false);
             bottomDiv.disassemblerTab?.setVisible(false);
-            // there's no python REPL yet
-            bottomDiv.console?.tab?.setVisible(false);
         }
 
         const rightDiv = main.getRightDiv();

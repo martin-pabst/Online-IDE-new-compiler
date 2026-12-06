@@ -304,7 +304,6 @@ export class JavaLanguage extends ProgrammingLanguage {
         if (bottomDiv) {
             bottomDiv.jUnitTab?.setVisible(true);
             bottomDiv.disassemblerTab?.setVisible(true);
-            bottomDiv.console?.tab?.setVisible(true);
         }
         let rightDiv = main.getRightDiv();
         if (rightDiv) {
@@ -328,7 +327,6 @@ export class JavaLanguage extends ProgrammingLanguage {
         if (bottomDiv) {
             bottomDiv.jUnitTab?.setVisible(false);
             bottomDiv.disassemblerTab?.setVisible(false);
-            bottomDiv.console?.tab?.setVisible(false);
         }
         let rightDiv = main.getRightDiv();
         if (rightDiv) {

@@ -34,8 +34,8 @@ export class JavaSignatureHelpProvider extends BaseMonacoProvider implements mon
 
         let onlineIDEConsole = main.getBottomDiv()?.console;
         if (onlineIDEConsole?.editor?.getModel() == model) {
-            onlineIDEConsole.compile();
-            module = (<JavaRepl>main.getRepl()).getCurrentModule();
+            let text = model.getValue(monaco.editor.EndOfLinePreference.LF, false);
+            module = (<JavaRepl>main.getRepl()).compileForCodeAssistance(text);
         } else {
             module = <JavaCompiledModule>main.getCurrentWorkspace()?.getModuleForMonacoModel(model);
             if (module?.isMoreThanOneVersionAheadOfLastCompilation()) {

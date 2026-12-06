@@ -294,7 +294,6 @@ export class ByAssemblyLanguage extends ProgrammingLanguage {
         if(bottomDiv){
             bottomDiv.jUnitTab?.setVisible(false);
             bottomDiv.disassemblerTab?.setVisible(false);
-            bottomDiv.console?.tab?.setVisible(false);
         }
 
         let rightDiv = main.getRightDiv();

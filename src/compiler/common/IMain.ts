@@ -3,7 +3,6 @@ import { Settings } from "../../client/settings/Settings.ts";
 import { GUIFile } from "../../client/workspace/File.ts";
 import { Workspace } from "../../client/workspace/Workspace.ts";
 import { Compiler } from "../common/Compiler.ts";
-import { JavaRepl } from "../java/parser/repl/JavaRepl.ts";
 import { Disassembler } from "./disassembler/Disassembler.ts";
 import { ActionManager } from "./interpreter/ActionManager.ts";
 import { Interpreter } from "./interpreter/Interpreter.ts";

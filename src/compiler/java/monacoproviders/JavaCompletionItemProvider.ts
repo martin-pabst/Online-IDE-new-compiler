@@ -63,8 +63,8 @@ export class JavaCompletionItemProvider extends BaseMonacoProvider implements mo
     private async findModule(main: IMain, model: monaco.editor.ITextModel): Promise<{ module?: JavaCompiledModule, isConsole: boolean }> {
         let onlineIDEConsole = main.getBottomDiv()?.console;
         if (onlineIDEConsole?.editor?.getModel() == model) {
-            onlineIDEConsole.compile();
-            return { module: (<JavaRepl>main.getRepl()).getCurrentModule(), isConsole: true };
+            let text = model.getValue(monaco.editor.EndOfLinePreference.LF, false);
+            return { module: (<JavaRepl>main.getRepl()).compileForCodeAssistance(text), isConsole: true };
         }
 
         let module = main.getCurrentWorkspace()?.getModuleForMonacoModel(model);

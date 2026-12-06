@@ -136,8 +136,8 @@ export async function complete(codeWithCursor: string, options: CompletionOption
     let model = createModelLikeIDE(code);
     if (options.console) {
         // the provider recognizes the console by its model and takes the console's module from the repl
-        main.getBottomDiv = () => <any>{ console: { editor: { getModel: () => model }, compile: () => { } } };
-        main.getRepl = () => <any>{ getCurrentModule: () => module };
+        main.getBottomDiv = () => <any>{ console: { editor: { getModel: () => model } } };
+        main.getRepl = () => <any>{ compileForCodeAssistance: () => module, getCurrentModule: () => module };
     }
     try {
         let list = await provider.provideCompletionItems(model, position, context);

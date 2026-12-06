@@ -115,6 +115,16 @@ export class ConsoleMessages {
         'en': 'Error'
     });
 
+    static noValueReturned = () => lm({
+        'de': 'Kein Wert zurückgegeben.',
+        'en': 'No value returned.'
+    });
+
+    static moreElements = (count: number) => lm({
+        'de': `${count} weitere Elemente...`,
+        'en': `${count} more elements...`
+    });
+
 }
 
 /**

@@ -29,9 +29,12 @@ export abstract class ProgrammingLanguage {
         return this.#compilers.get(main);
     }
 
-    getRepl(main: IMain): Repl {   // TODO: Base Repl class
+    /**
+     * undefined if the language has no repl; the console is only shown for languages with a repl
+     */
+    getRepl(main: IMain): Repl | undefined {
         return this.#repls.get(main);
-    } 
+    }
     
     getSettings(main: IMain): Settings {
         return this.#settings.get(main);

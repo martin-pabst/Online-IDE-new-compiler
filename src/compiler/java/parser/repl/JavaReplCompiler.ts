@@ -7,10 +7,12 @@ import { JavaReplCodeGenerator } from "./JavaReplCodeGenerator.ts";
 import { JavaReplCompiledModule } from "./JavaReplCompiledModule.ts";
 import { JavaReplParser } from "./JavaReplParser.ts";
 
+export type ProgramAndModule = { module: JavaReplCompiledModule, program: Program | undefined };
+
 export class JavaReplCompiler {
 
     compile(code: string, symbolTable: JavaSymbolTable, executable: JavaExecutable, withToStringCall: boolean, isStandalone: boolean)
-        :{module: JavaReplCompiledModule, program: Program | undefined} {
+        : ProgramAndModule {
         let replCompiledModule: JavaReplCompiledModule = new JavaReplCompiledModule(code);
 
         let lexerOutput = new Lexer().lex(code);
