@@ -238,10 +238,27 @@ export class MainMenu {
                                 identifier: GuiMessages.VideoTutorials(),
                                 link: "https://www.learnj.de/doku.php?id=api:ide_manual:start"
                             },
+                            { identifier: "-" },
                             {
                                 identifier: GuiMessages.JavaTutorial(),
                                 link: "https://www.learnj.de/doku.php"
                             },
+                            {
+                                identifier: GuiMessages.APIDoc(),
+                                link: "https://www.learnj.de/doku.php?id=api:documentation:start"
+                                // link: "api_documentation.html"
+                            },
+                            {
+                                identifier: GuiMessages.APIReference(),
+                                //link: "https://www.learnj.de/doku.php?id=api:documentation:start"
+                                link: serverURL + "api_documentation.html?csrfToken=" + csrfToken + "&lang=" + language
+                            },
+                            { identifier: "-" },
+                            {
+                                identifier: GuiMessages.PythonTutorial(),
+                                link: "https://www.python-ide.de/doku.php"
+                            },
+                            { identifier: "-" },
                             {
                                 identifier: GuiMessages.AssemblerTutorial(),
                                 link: "https://www.learnj.de/1213/doku.php?id=rechner:assembler:start"
@@ -254,17 +271,6 @@ export class MainMenu {
                             //     identifier: "Materialien für Lehrkräfte",
                             //     link: "servlet/teachers/index.html"
                             // },
-                            { identifier: "-" },
-                            {
-                                identifier: GuiMessages.APIDoc(),
-                                link: "https://www.learnj.de/doku.php?id=api:documentation:start"
-                                // link: "api_documentation.html"
-                            },
-                            {
-                                identifier: GuiMessages.APIReference(),
-                                //link: "https://www.learnj.de/doku.php?id=api:documentation:start"
-                                link: serverURL + "api_documentation.html?csrfToken=" + csrfToken + "&lang=" + language
-                            },
                             { identifier: "-" },
                             {
                                 identifier: GuiMessages.Shortcuts(),

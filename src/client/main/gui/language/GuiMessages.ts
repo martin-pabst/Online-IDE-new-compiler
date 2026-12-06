@@ -340,6 +340,12 @@ export class GuiMessages {
         "fr": "Tutoriel Java interactif avec de nombreux exemples",
     })
 
+    static PythonTutorial = () => lm({
+        "de": "Nutzung von Python in der Online-IDE",
+        "en": "Using Python in the Online-IDE",
+        "fr": "Utilisation de Python dans l'IDE en ligne",
+    })
+
     static AssemblerTutorial = () => lm({
         "de": "Interaktives Assembler-Tutorial mit vielen Beispielen",
         "en": "Interactive Assembler tutorial",
@@ -353,15 +359,15 @@ export class GuiMessages {
     })
 
     static APIDoc = () => lm({
-        "de": "API-Dokumentation",
-        "en": "API documentation",
-        "fr": "Documentation API",
+        "de": "Java API-Dokumentation",
+        "en": "Java API documentation",
+        "fr": "Documentation API Java",
     })
 
     static APIReference = () => lm({
-        "de": "API-Verzeichnis",
-        "en": "API reference",
-        "fr": "Référence API",
+        "de": "Java API-Verzeichnis",
+        "en": "Java API reference",
+        "fr": "Référence API Java",
     })
 
     static Shortcuts = () => lm({
