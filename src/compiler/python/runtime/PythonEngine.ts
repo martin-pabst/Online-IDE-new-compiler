@@ -22,6 +22,11 @@ import { SystemEngineSupport } from "./system/SystemEngineSupport";
 const graphics2dModules: Record<string, string> = import.meta.glob<string>("./graphics/*.py",
     { query: "?raw", import: "default", eager: true });
 
+/** Graphics and Games (python modules in ./gng: the top level modules graphics_and_games_klassen and ide_gng and the
+ * package intern, see PythonLibraries.ts); keys: "./gng/<path>" */
+const gngModules: Record<string, string> = import.meta.glob<string>("./gng/**/*.py",
+    { query: "?raw", import: "default", eager: true });
+
 const IDE_MODULES = "/home/pyodide/.ide";
 const PROJECT = "/home/pyodide/project";
 
@@ -207,6 +212,11 @@ export class PythonEngine {
         FS.mkdirTree(`${IDE_MODULES}/graphics2d`);
         for (const [path, source] of Object.entries(graphics2dModules)) {
             FS.writeFile(`${IDE_MODULES}/graphics2d/${path.substring(path.lastIndexOf("/") + 1)}`, source);
+        }
+        for (const [path, source] of Object.entries(gngModules)) {
+            const target = `${IDE_MODULES}/${path.substring("./gng/".length)}`;
+            FS.mkdirTree(target.substring(0, target.lastIndexOf("/")));
+            FS.writeFile(target, source);
         }
         this.pyodide.runPython(`import sys\nif "${IDE_MODULES}" not in sys.path:\n    sys.path.insert(0, "${IDE_MODULES}")\nimport ide_runner`);
     }

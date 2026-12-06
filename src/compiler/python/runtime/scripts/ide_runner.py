@@ -62,9 +62,9 @@ builtins.input = _input
 ide_imports.add_post_import_hook("pygame", lambda module: importlib.import_module("ide_pygame"), ("numpy",))
 
 
-# library adapters (modules with functions begin_run, end_run and optionally after_main); graphics2d draws with
-# pygame, so it has to finish before pygame is shut down
-_ADAPTERS = ("graphics2d", "ide_pygame")
+# library adapters (modules with functions begin_run, end_run and optionally after_main); graphics2d and Graphics and
+# Games (ide_gng) draw with pygame, so they have to finish before pygame is shut down
+_ADAPTERS = ("graphics2d", "ide_gng", "ide_pygame")
 
 
 def _libraries(function_name: str) -> None:

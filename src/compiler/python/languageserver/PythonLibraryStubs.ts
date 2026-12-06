@@ -2,6 +2,7 @@ import { lm } from "../../../tools/language/LanguageManager";
 import { SpriteLibrary } from "../../java/runtime/graphics/SpriteLibrary.js";
 import { PythonLibraries } from "../libraries/PythonLibraries";
 import { getGraphics2dStub } from "./Graphics2dStub";
+import { getGraphicsAndGamesStubs } from "./GraphicsAndGamesStub";
 import { getSystemStub } from "./SystemStub";
 import { PYGAME_LOCALS_CLASSES, PYGAME_LOCALS_INTS, PYGAME_LOCALS_STRINGS, PYGAME_NAMES, PYGAME_SUBMODULES } from "./PygameStubNames";
 
@@ -26,6 +27,8 @@ const SUBMODULES: Record<string, string[]> = {
     "sklearn": ["linear_model", "model_selection", "datasets", "tree", "neighbors", "cluster", "metrics", "preprocessing",
         "ensemble", "svm", "naive_bayes", "neural_network", "decomposition", "pipeline"],
     "pygame": ["locals", ...PYGAME_SUBMODULES],
+    // Graphics and Games: from intern.zeichenfenster import Zeichenfenster
+    "intern": ["zeichenfenster"],
 };
 
 /** libraries that have real stubs in typeshed */
@@ -53,7 +56,8 @@ function getSpecialStubs(): Record<string, string> {
         "pygame/constants": pygameLocals,
         "spritelibrary": getSpritelibraryStub(),
         "graphics2d": getGraphics2dStub(),
-        "system": getSystemStub()
+        "system": getSystemStub(),
+        ...getGraphicsAndGamesStubs()
     };
 }
 

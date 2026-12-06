@@ -76,6 +76,17 @@ export const PythonLibraries: PythonLibrary[] = [
         })
     },
     {
+        // Graphics and Games of informatikschulbuch.de (Klaus Reinold), python modules in ../runtime/gng; the
+        // implementation is the IDE's module ide_gng, the textbook's programs import Zeichenfenster from
+        // intern.zeichenfenster
+        id: "graphics_and_games", kind: "ide", identifier: "Graphics and Games", packages: ["pygame-ce"],
+        importNames: ["graphics_and_games_klassen", "intern"],
+        description: () => lm({
+            "de": "Graphics and Games (informatikschulbuch.de): Rechteck, Kreis, Dreieck, Text, Figur, Turtle, Ereignisbehandlung; from graphics_and_games_klassen import *, from intern.zeichenfenster import Zeichenfenster",
+            "en": "Graphics and Games (informatikschulbuch.de, german): Rechteck, Kreis, Dreieck, Text, Figur, Turtle, Ereignisbehandlung; from graphics_and_games_klassen import *, from intern.zeichenfenster import Zeichenfenster"
+        })
+    },
+    {
         // python module ../runtime/scripts/system.py (see SystemEngineSupport, SystemLibrarySupport)
         id: "system", kind: "ide", identifier: "system", packages: [], importNames: ["system"],
         description: () => lm({

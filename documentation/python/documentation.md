@@ -1111,7 +1111,8 @@ reported, so they can't hit breakpoints.
 ## 7. Libraries
 
 `libraries/PythonLibraries.ts` lists the libraries the IDE provides (numpy, matplotlib, pandas, scipy, sympy,
-networkx, Pillow, scikit-learn, pygame). They don't have to be activated: the engine loads a library when a program
+networkx, Pillow, scikit-learn, pygame, and the IDE's own libraries spritelibrary, graphics2d, system and Graphics
+and Games). They don't have to be activated: the engine loads a library when a program
 imports it. The workspace settings dialog only lists them; `workspace.settings.libraries` and `libraries` in the
 configuration of an embedded IDE are ignored for Python (`PythonCompiler.setLibraries` does nothing).
 
@@ -1204,6 +1205,55 @@ side `system/SystemEngineSupport.ts` registers the JavaScript module `ide_system
 The sound names (`SoundTools.sounds`) come with `EngineConfig.sounds`; the language server stub
 (`languageserver/SystemStub.ts`) declares them as well, with the documentation of the Java classes (`JRC`).
 Tests: `src/test/python/SystemTest.py`.
+
+### 7.2 The library Graphics and Games
+
+Graphics and Games (Klaus Reinold, [informatikschulbuch.de](https://informatikschulbuch.de/jahrgangsstufe-9-uebersicht/objektorientierte-modellierung-und-programmierung),
+documentation at gng4py.informatikschulbuch.de) is the German teaching library of the textbook (Rechteck, Kreis,
+Dreieck, Text, Figur, Turtle, Ereignisbehandlung). It's registered as library `graphics_and_games` (kind `"ide"`,
+package `pygame-ce`) under the module names of the original, so the textbook's templates run unchanged:
+
+```python
+from graphics_and_games_klassen import Figur, Rechteck   # also: from graphics_and_games_klassen import *
+from intern.zeichenfenster import Zeichenfenster
+```
+
+The modules lie in `runtime/gng/` and are written to `/home/pyodide/.ide/` keeping their paths (top level modules
+`graphics_and_games_klassen` and `ide_gng`, package `intern`):
+
+- `ide_gng.py`: the original's `intern/zeichenfenster.py` (version of May 2026: held keys call `TasteGedrueckt`
+  in every tick), adapted to the IDE. `Zeichenfenster` and the internal classes live here, so that a folder
+  `intern` of the user's project can't replace them for `graphics_and_games_klassen`.
+- `graphics_and_games_klassen.py`: the original's wrapper classes, nearly unchanged (`from ide_gng import *`).
+- `intern/zeichenfenster.py`: re-exports `ide_gng` (`__all__`).
+
+`Zeichenfenster` is reachable like in the original: the templates import it from `intern.zeichenfenster`
+(`Zeichenfenster().Pausieren()`, `Zeichenfenster().Darstellen()`), and the original's `graphics_and_games_klassen`
+has no `__all__`, so `from graphics_and_games_klassen import *` defines `Zeichenfenster` and the colors (`ROT`, ...)
+as well. It isn't predefined without import.
+
+The original runs its main loop (events, `TasteGedrueckt`, `AktionAusfuehren` if started, drawing; `FPS` ticks per
+second, 4 by default) in a thread. There are no threads in Pyodide, so `ide_gng` runs this loop (`_Takt`) like
+graphics2d runs its game loop: while the main program waits (`ide_base.SLEEP_HOOK`) and in `after_main` (adapter
+in `ide_runner._ADAPTERS`) as long as an observer's class overrides `AktionAusfuehren`, `TasteGedrueckt` or
+`MausGeklickt` (`_hat_akteure`; the original's window stays open until it's closed). Frames: see the docstring of
+`ide_gng.py`.
+
+Timing details the templates depend on: like in the original, changes of objects (positions, sizes) are applied when
+the window is drawn, i.e. at the end of each tick and in `Figur.Gehen`/`FensterNeuZeichnen`, so collision tests inside
+a tick see the state of the last frame (in template 4_7_A10 Florian picks the flower on his start cell only because of
+that). Outside ticks (main program) collision tests apply pending changes first, because the original's thread draws
+concurrently.
+
+Bugs of the original fixed: `sichtbar=False` in constructors, `Text.TextVerkleinern`, invisible texts were drawn,
+`Turtle.EnthaeltFarbe`, a 5x5 square at (0, 0) for each turtle, keys released before the next tick were lost (or
+raised `ValueError`), `Figur.Darstellen()`; `Zeichenfenster.Darstellen` (used by template 4_7_A00) is
+`FensterNeuZeichnen`; the default width of `Dreieck` is 100 (was 1001).
+
+Language server: real stubs in `languageserver/GraphicsAndGamesStub.ts` (German docstrings of the original;
+`intern.zeichenfenster` is a submodule in `SUBMODULES`). The parameters of `TasteGedrueckt` and `MausGeklickt` are
+positional-only, so overrides with other parameter names (`MausGeklickt(self, x, y, button)`) are no errors.
+Tests: `src/test/python/GraphicsAndGamesTest.py` (includes two templates verbatim).
 
 ---
 
