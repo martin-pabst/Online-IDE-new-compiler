@@ -621,6 +621,12 @@ class Group(Shape, Generic[T]):
         ${j(JRC.groupDestroyAllChildrenComment)}
     def render_as_static_bitmap(self) -> None:
         ${j(JRC.groupRenderAsStaticBitmapComment)}
+    @overload
+    def get_colliding_shapes(self, shapes: Group[V] | Iterable[V]) -> list[V]:
+        ${j(JRC.shapeGetCollidingShapesGroupComment)}
+    @overload
+    def get_colliding_shapes(self, shapes: Shape) -> list[T]:
+        ${j(JRC.groupGetCollidingShapesComment)}
     def get_collision_pairs(self, other_group: Group[V], max_one_collision_per_shape: bool = False) -> list[CollisionPair[T, V]]:
         ${j(JRC.groupGetCollisionPairsComment)}
     def __len__(self) -> int: ...
