@@ -116,39 +116,49 @@ export class Login {
         jQuery('#bitteWartenText').html(LoginMessages.pleaseWaitWhileSaving());
         jQuery('#bitteWarten').css('display', 'flex');
 
-        if (this.main.workspacesOwnerId != this.main.user.id) {
-            this.main.teacherExplorer.onHomeButtonClicked();
-        }
+        // no periodic saving while logging out
+        this.main.networkManager.stopTimer();
 
-        this.main.networkManager.sendUpdatesAsync().then(() => {
-
-            this.main.pruefungManagerForStudents?.stopPruefung(false);
-
-            this.main.rightDiv.classDiagram.clearAfterLogout();
-
-            let logoutRequest: LogoutRequest = {
-                currentWorkspaceId: this.main.currentWorkspace?.pruefung_id == null ? this.main.currentWorkspace?.id : null
-            }
-
-            let that = this;
-            ajax('logout', logoutRequest, () => {
-                // window.location.href = 'index.html';
-
-                if (this.loggedInWithVidis) {
-                    // window.location.assign("https://aai-test.vidis.schule/auth/realms/vidis/protocol/openid-connect/logout?ID_TOKEN_HINT=" + this.vidis_id_token + "&post_logout_redirect_uri=https%3A%2F%2Fonline-ide.de/vidisLogout");
-                    window.location.assign("https://aai.vidis.schule/auth/realms/vidis/protocol/openid-connect/logout?ID_TOKEN_HINT=" + this.vidis_id_token + "&post_logout_redirect_uri=https%3A%2F%2Fonline-ide.de/vidisLogout");
-
-                } else {
-                    jQuery('#bitteWartenText').html(LoginMessages.done());
-                    window.location.assign("/" + (isSilent ? "?silent=true" : ""));
-                    // that.showLoginForm();
-                }
-
-            });
-        });
+        this.saveAndSendLogoutRequest(isSilent);
 
         PushClientManager.getInstance().close();
 
+    }
+
+    /**
+     * Every request that needs the session must be finished before the logout request is sent: the server
+     * may process requests in any order, one that arrives after the logout fails with 401 and ajaxAsync
+     * shows the alert "Nicht eingeloggt.".
+     */
+    private async saveAndSendLogoutRequest(isSilent: boolean) {
+        if (this.main.workspacesOwnerId != this.main.user.id) {
+            await this.main.teacherExplorer.onHomeButtonClicked();
+        }
+
+        await this.main.networkManager.sendUpdatesAsync();
+
+        await this.main.pruefungManagerForStudents?.stopPruefung(false);
+
+        this.main.rightDiv.classDiagram.clearAfterLogout();
+
+        let logoutRequest: LogoutRequest = {
+            currentWorkspaceId: this.main.currentWorkspace?.pruefung_id == null ? this.main.currentWorkspace?.id : null
+        }
+
+        ajax('logout', logoutRequest, () => {
+            // window.location.href = 'index.html';
+
+            if (this.loggedInWithVidis) {
+                // window.location.assign("https://aai-test.vidis.schule/auth/realms/vidis/protocol/openid-connect/logout?ID_TOKEN_HINT=" + this.vidis_id_token + "&post_logout_redirect_uri=https%3A%2F%2Fonline-ide.de/vidisLogout");
+                window.location.assign("https://aai.vidis.schule/auth/realms/vidis/protocol/openid-connect/logout?ID_TOKEN_HINT=" + this.vidis_id_token + "&post_logout_redirect_uri=https%3A%2F%2Fonline-ide.de/vidisLogout");
+
+            } else {
+                jQuery('#bitteWartenText').html(LoginMessages.done());
+                window.location.assign("/" + (isSilent ? "?silent=true" : ""));
+                // that.showLoginForm();
+            }
+
+        });
     }
 
     sendLoginRequest(singleUseToken: string | null) {

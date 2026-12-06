@@ -93,7 +93,7 @@ export class NetworkManager {
         })
     }
 
-    savePruefungWorkspace(pruefungWorkspace: Workspace){
+    savePruefungWorkspace(pruefungWorkspace: Workspace): Promise<BaseResponse> {
 
         let request: SendUpdatesRequest = {
             workspacesWithoutFiles: [pruefungWorkspace.getWorkspaceData(false)],
@@ -104,8 +104,13 @@ export class NetworkManager {
             getModifiedWorkspaces: false
         }
 
-        ajaxAsync('servlet/sendUpdates', request);
+        return ajaxAsync('servlet/sendUpdates', request);
 
+    }
+
+    stopTimer() {
+        if (this.interval != null) clearInterval(this.interval);
+        this.interval = null;
     }
 
     async sendUpdatesAsync(sendIfNothingIsDirty: boolean = false, sendBeacon: boolean = false, alertIfNewWorkspacesFound: boolean = false): Promise<boolean> {
@@ -117,14 +122,18 @@ export class NetworkManager {
         let classDiagram = this.main.rightDiv?.classDiagram;
         let gui_state = this.main.guiState;
 
+        // The gui state goes in parallel with the workspaces and files, but the returned promise resolves only
+        // after both requests are finished: logout relies on this, a request that reaches the server after
+        // the logout request fails with 401 (alert "Nicht eingeloggt.").
+        let guiStateSaved: Promise<void> = Promise.resolve();
         let guiStateNeedsSaving = false;
         if (classDiagram?.dirty || this.main.gui_state_dirty) {
 
             gui_state.classDiagram = classDiagram?.serialize();
             guiStateNeedsSaving = true;
             if (!sendBeacon) {
-                this.sendUpdateGuiState(false).then((success) => {
-                    if(success){                    
+                guiStateSaved = this.sendUpdateGuiState(false).then((success) => {
+                    if(success){
                         this.main.gui_state_dirty = false;
                         if(classDiagram) classDiagram.dirty = false;
                     }
@@ -133,6 +142,12 @@ export class NetworkManager {
             this.forcedUpdatesInARow = 0;
         }
 
+        let success = await this.sendWorkspaceAndFileUpdates(sendIfNothingIsDirty, sendBeacon, alertIfNewWorkspacesFound, guiStateNeedsSaving);
+        await guiStateSaved;
+        return success;
+    }
+
+    private async sendWorkspaceAndFileUpdates(sendIfNothingIsDirty: boolean, sendBeacon: boolean, alertIfNewWorkspacesFound: boolean, guiStateNeedsSaving: boolean): Promise<boolean> {
 
         let wdList: WorkspaceData[] = [];
         let fdList: FileData[] = [];

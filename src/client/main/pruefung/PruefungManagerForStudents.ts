@@ -131,16 +131,12 @@ export class PruefungManagerForStudents {
     }
 
     /**
-     * 
+     * Resolves only after the requests to the server are finished: logout sends its request afterwards,
+     * a request that reaches the server after the logout request fails with 401 (alert "Nicht eingeloggt.").
      * @param renderWorkspaces set to false if user has logged out
-     * @returns 
+     * @returns
      */
     async stopPruefung(renderWorkspaces: boolean) {
-        // this is not done reliably by fetchAndRenderOwnWorkspaces later on, so we call it explicitly here to make sure all changes are sent to the server before we potentially switch to other workspaces
-        this.main.networkManager.savePruefungWorkspace(this.main.currentWorkspace);
-
-        console.log("Stopping pruefung...");
-
         if (this.timer != null) clearInterval(this.timer);
         this.timer = null;
 
@@ -148,22 +144,26 @@ export class PruefungManagerForStudents {
             return;
         }
 
+        console.log("Stopping pruefung...");
+
+        // this is not done reliably by fetchAndRenderOwnWorkspaces later on, so we call it explicitly here to make sure all changes are sent to the server before we potentially switch to other workspaces
+        let workspaceSaved = this.main.networkManager.savePruefungWorkspace(this.main.currentWorkspace);
+
         this.main.getInterpreter().resetRuntime();
 
-        // if (!renderWorkspaces) {
         let request: ReportPruefungStudentStateRequest = { pruefungId: this.pruefung.id, running: false }
-        ajaxAsync('/servlet/reportPruefungState', request)
-        // }
-
+        let stateReported = ajaxAsync('/servlet/reportPruefungState', request);
 
         this.pruefung = null;
-        
+
         if (this.main.getSettings().getValue("pruefung.showClassDiagram") == "no") {
             this.main.rightDiv.setClassDiagramTabVisible(true);
         }
 
         this.main.projectExplorer.workspaceTreeview.setVisible(true);
         jQuery('#pruefunglaeuft').css('display', 'none');
+
+        await Promise.all([workspaceSaved, stateReported]);
 
         if (renderWorkspaces) {
             this.main.workspaceList = [];
