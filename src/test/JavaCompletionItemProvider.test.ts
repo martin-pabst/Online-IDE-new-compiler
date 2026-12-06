@@ -420,24 +420,128 @@ describe("completion after new and in class headers", () => {
         expect(r.apply("ArrayList")).toBe(`ArrayList<String> l = new ArrayList<>()`);
     });
 
-    test("no interfaces and non-instantiable classes after new", async () => {
+    test("interfaces and abstract classes only as anonymous class after new, no non-instantiable classes", async () => {
         let r = await complete(`List<String> l = new Li§`);
-        expectCompletions(r, { contains: ["LinkedList"], notContains: ["List"], visibleOnly: true });
+        expectCompletions(r, { contains: ["LinkedList", "List<String>() {...}"], notContains: ["List"], visibleOnly: true });
 
         r = await complete(`Object o = new Ma§`);
-        expectCompletions(r, { notContains: ["Math", "Map"], visibleOnly: true });
+        expectCompletions(r, { contains: ["Map<K, V>() {...}"], notContains: ["Math", "Map"], visibleOnly: true });
+
+        // Number has no constructor, Object3d is abstract and final
+        r = await complete(`Object o = new §`);
+        expectCompletions(r, { contains: ["Actor() {...}", "Runnable() {...}"], notContains: ["Number() {...}", "Object3d() {...}"] });
     });
 
-    test("classes of expected type first, anonymous class for interfaces", async () => {
+    test("classes of expected type first, then other classes, then other interfaces and abstract classes", async () => {
         let r = await complete(`List<String> l = new §`);
         expect(r.item("ArrayList").sortText < r.item("Object").sortText).toBe(true);
+        expect(r.item("List<String>() {...}").sortText < r.item("Object").sortText).toBe(true);
+        expect(r.item("Object").sortText < r.item("Runnable() {...}").sortText).toBe(true);
 
         r = await complete(`Comparator<String> c = new §`);
         expect(r.apply("Comparator<String>() {...}")).toBe(dedent(`
             Comparator<String> c = new Comparator<String>() {
+               public int compare(String object1, String object2) {
+                  // TODO: Methode implementieren
+                  return 0;
+               }
+            }
+        `));
+    });
+
+    test("anonymous class: a stub for each method to implement, TODO comments are placeholders", async () => {
+        let r = await complete(`Iterator<String> it = new §`);
+        expect(r.item("Iterator<String>() {...}").insertText).toContain("\t\t${1:// TODO: Methode implementieren}\n\t\treturn false;");
+        expect(r.apply("Iterator<String>() {...}")).toBe(dedent(`
+            Iterator<String> it = new Iterator<String>() {
+               public boolean hasNext() {
+                  // TODO: Methode implementieren
+                  return false;
+               }
+
+               public String next() {
+                  // TODO: Methode implementieren
+                  return null;
+               }
+            }
+        `));
+
+        // no methods to implement: empty body, suggest methods to override
+        r = await complete(`Actor a = new §`);
+        expect(r.item("Actor() {...}").command?.id).toBe("editor.action.triggerSuggest");
+        expect(r.apply("Actor() {...}")).toBe(dedent(`
+            Actor a = new Actor() {
 
             }
         `));
+    });
+
+    test("anonymous class of abstract class: constructor parameters are placeholders", async () => {
+        let r = await complete(`
+            Figur f = new §
+            abstract class Figur {
+               Figur(int x, int y) { }
+               abstract byte b();
+               protected abstract double flaeche(double faktor);
+               void zeichne() { }
+            }
+        `);
+        let item = r.item("Figur(int x, int y) {...}");
+        expect(item.insertText.startsWith("Figur(${1:x}, ${2:y}) {")).toBe(true);
+        expect(item.command?.id).toBe("editor.action.triggerParameterHints");
+        expect(r.apply("Figur(int x, int y) {...}")).toBe(dedent(`
+            Figur f = new Figur(x, y) {
+               public byte b() {
+                  // TODO: Methode implementieren
+                  return (byte) 0;
+               }
+
+               protected double flaeche(double faktor) {
+                  // TODO: Methode implementieren
+                  return 0.0;
+               }
+            }
+            abstract class Figur {
+               Figur(int x, int y) { }
+               abstract byte b();
+               protected abstract double flaeche(double faktor);
+               void zeichne() { }
+            }
+        `));
+    });
+
+    test("anonymous class: type variables the expected type doesn't determine are placeholders that change together", async () => {
+        let r = await complete(`Object o = new §`);
+        expect(r.item("Comparator<T>() {...}").insertText).toContain("Comparator<${1:T}>() {\n\tpublic int compare(${1:T} object1, ${1:T} object2) {");
+
+        r = await complete(`
+            Object o = new §
+            abstract class MyMap<K, V> {
+               abstract V get(K key);
+               abstract <K> K other(K k, V v);
+            }
+        `);
+        let insertText = r.item("MyMap<K, V>() {...}").insertText;
+        expect(insertText).toContain("public ${2:V} get(${1:K} key)");
+        // the method's own type parameter K hides the class's K
+        expect(insertText).toContain("public <K> K other(K k, ${2:V} v)");
+    });
+
+    test("anonymous class: type arguments from expected supertype, generated code compiles", async () => {
+        let code = `
+            Comparable<String> c = new §
+            abstract class MyList<E> implements Comparable<E> {
+               abstract <U> U map(Function<E, U> f);
+               abstract E get(int i);
+            }
+        `;
+        let r = await complete(code);
+        let applied = r.apply("MyList<String>() {...}");
+        expect(applied).toContain("public <U> U map(Function<String, U> f) {");
+        expect(applied).toContain("public String get(int i) {");
+        expect(applied).toContain("public int compareTo(String object) {");
+        let { module } = await compile(applied.replace(/^}$/m, "};"));
+        expect(module.errors.filter(e => e.level == "error").map(e => e.message)).toEqual([]);
     });
 
     test("identifier ending with new is no keyword new", async () => {
@@ -641,6 +745,16 @@ describe("completion in class body", () => {
             contains: ["override f()", "override toString()"],
             notContains: ["override g()", "override getClass()", "override wait()", "override notify()"]
         });
+    });
+
+    test("no implement item for abstract method which a base class implements as final method", async () => {
+        // Object3d declares abstract scaleX, Camera3d implements it as final method
+        let r = await complete(`
+            class A extends Camera3d {
+               sc§
+            }
+        `);
+        expectCompletions(r, { notContains: ["implement scaleX(angleDeg)", "override scaleX(angleDeg)"] });
     });
 
     test("implement interface method", async () => {

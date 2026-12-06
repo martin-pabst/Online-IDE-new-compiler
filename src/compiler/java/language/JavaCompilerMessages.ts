@@ -175,18 +175,27 @@ export class JCM {
         "fr": `Impossible de trouver un constructeur correspondant à cette signature.`,
     })
 
+    /**
+     * Appended to cantInstantiateFromAbstractClass and (for interfaces) cantInstantiateFromType
+     */
+    private static anonymousClassHint = {
+        "de": ` Aber Du könntest die Instanz einer anonymen Klasse einfügen mit der Syntax new Interface() { Klassenrumpf } oder new AbstrakteKlasse(Parameter) { Klassenrumpf }.`,
+        "en": ` But you could create an instance of an anonymous class with the syntax new Interface() { class body } or new AbstractClass(parameters) { class body }.`,
+        "fr": ` Mais vous pourriez créer une instance d'une classe anonyme avec la syntaxe new Interface() { corps de classe } ou new ClasseAbstraite(paramètres) { corps de classe }.`,
+    }
+
     static cantInstantiateFromAbstractClass = () => le({
         "id": "cantInstantiateFromAbstractClass",
-        "de":`Von einer abstrakten Klasse kann man keine Objekte instanzieren.`,
-        "en": `You can't create objects of an abstract class.`,
-        "fr": `Vous ne pouvez pas instancier d'objets à partir d'une classe abstraite.`,
+        "de":`Von einer abstrakten Klasse kann man keine Objekte instanzieren.${JCM.anonymousClassHint.de}`,
+        "en": `You can't create objects of an abstract class.${JCM.anonymousClassHint.en}`,
+        "fr": `Vous ne pouvez pas instancier d'objets à partir d'une classe abstraite.${JCM.anonymousClassHint.fr}`,
     })
 
-    static cantInstantiateFromType = (type: string) => le({
+    static cantInstantiateFromType = (type: string, isInterface: boolean) => le({
         "id": "cantInstantiateFromType",
-        "de": `Vom Datentyp ${type} können keine Objekte instanziiert werden.`,
-        "en": `You can't create objects of type ${type}.`, 
-        "fr": `Vous ne pouvez pas instancier d'objets à partir de ce type ${type}.`
+        "de": `Vom Datentyp ${type} können keine Objekte instanziiert werden.${isInterface ? JCM.anonymousClassHint.de : ""}`,
+        "en": `You can't create objects of type ${type}.${isInterface ? JCM.anonymousClassHint.en : ""}`,
+        "fr": `Vous ne pouvez pas instancier d'objets à partir de ce type ${type}.${isInterface ? JCM.anonymousClassHint.fr : ""}`
     })
 
     static interfacesDontHaveConstructors = () => le({
@@ -940,9 +949,9 @@ export class JCM {
 
     static wrongSyntaxAfterKeywordNew = () => le({
         "id": "wrongSyntaxAfterKeywordNew",
-        "de": "Es wird die Syntax new Klasse(Parameter...) oder new Typ[ArrayLänge]... erwartet.",
-        "en": `Keyword new has syntax new Class(parameters...) or new ArrayType[length].`,
-        "fr": `Le mot-clé new a la syntaxe new Classe(paramètres...) ou new TypeTableau[longueur].`,
+        "de": "Es wird die Syntax new Klasse(Parameter...), new Typ[ArrayLänge]..., new Klasse(Parameter...) { Klassenrumpf } oder new Interface() { Klassenrumpf } (anonyme Klasse) erwartet.",
+        "en": `Keyword new has syntax new Class(parameters...), new ArrayType[length], new Class(parameters...) { class body } or new Interface() { class body } (anonymous class).`,
+        "fr": `Le mot-clé new a la syntaxe new Classe(paramètres...), new TypeTableau[longueur], new Classe(paramètres...) { corps de classe } ou new Interface() { corps de classe } (classe anonyme).`,
     })
 
     static secondOperandExpected = (operator: string) => le({

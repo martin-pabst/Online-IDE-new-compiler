@@ -512,7 +512,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         }
 
         if (!(resolvedType instanceof IJavaClass)) {
-            this.pushError(JCM.cantInstantiateFromType(resolvedType.identifier), "error", node.range);
+            this.pushError(JCM.cantInstantiateFromType(resolvedType.identifier, resolvedType instanceof IJavaInterface), "error", node.range);
             return undefined;
         }
 

@@ -13,6 +13,7 @@ export enum CompletionCategory {
     ClassBodyGenerator = 3, // constructor, getters, setters, overriding/implementing methods
     Keyword = 4,            // keywords and statement snippets
     Type = 5,               // classes, interfaces, enums, packages, primitive types
+    AnonymousClass = 6,     // after new: interfaces and abstract classes (except the expected type)
 }
 
 export function sortText(category: CompletionCategory, label: string, depth: number = 0): string {

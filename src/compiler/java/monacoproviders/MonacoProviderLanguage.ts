@@ -217,6 +217,11 @@ export class MonacoProviderLanguage {
     "en": `anonymous class`,
     })
 
+    static todoImplementMethod = () => lm({
+    "de": `// TODO: Methode implementieren`,
+    "en": `// TODO: implement method`,
+    })
+
     static addGetter = () => lm({
     "de": `Getter-Methode ergänzen`,
     "en": `add getter method`,

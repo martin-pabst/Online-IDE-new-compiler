@@ -32,7 +32,10 @@ export class JavaCompletionService {
             case "member": return JavaCompletionService.memberItems(context, request);
             case "afterNew": return TypeCompletions.items(request.compiler, request.module, {
                 range: context.replaceRange, classContext: context.classContext,
-                afterNew: { expectedType: context.expectedType, leftBracketAlreadyThere: context.leftBracketAlreadyThere }
+                afterNew: {
+                    expectedType: context.expectedType, leftBracketAlreadyThere: context.leftBracketAlreadyThere,
+                    objectType: <IJavaClass>JavaCompletionService.objectType(request)
+                }
             });
             case "classHeader": return JavaCompletionService.classHeaderItems(context, request);
             case "annotation": return AnnotationCompletions.items(context);

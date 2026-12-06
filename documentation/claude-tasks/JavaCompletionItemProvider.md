@@ -33,9 +33,9 @@ resolves documentation lazily (`resolveCompletionItem`). Everything else lives i
 | `CompletionItemFactory.ts` | creates all items; retrigger commands; method labels and snippets (moved from `JavaMethod`); lazy documentation |
 | `CompletionRanking.ts` | the only place for `sortText`: category, then depth (inheritance depth), then label |
 | `MemberCompletions.ts` | members of a type by `kind` (moved from the type classes); one item per overload; class literal only after a class identifier |
-| `TypeCompletions.ts` | types and packages (moved from `JavaTypeStore`); after `new` only instantiable classes, the expected type's subclasses first, and an anonymous class for interfaces and abstract classes |
+| `TypeCompletions.ts` | types and packages (moved from `JavaTypeStore`); after `new` instantiable classes (the expected type's subclasses first), and interfaces and abstract classes as anonymous class (`AnonymousClassGenerator`; ranked last, except the expected type itself) |
 | `StatementSnippets.ts` | data table of keywords and statement snippets with conditions (`when`), plus for-each items for visible arrays/Iterables |
-| `ClassBodyGenerators.ts` | getters, setters, constructor, override/implement; `AccessorGenerator` is shared with `GenerateGetterAndSetterQuickfix` |
+| `ClassBodyGenerators.ts` | getters, setters, constructor, override/implement; `AccessorGenerator` is shared with `GenerateGetterAndSetterQuickfix`; `AnonymousClassGenerator`: code after `new` for interfaces and abstract classes (type arguments from the expected type or as placeholders, constructor arguments as placeholders, a stub with a TODO placeholder for each method to implement) |
 | `AnnotationCompletions.ts` | annotations that fit the declaration after the cursor |
 | `VisibleVariables.ts` | local variables declared before the cursor, fields, unused names |
 

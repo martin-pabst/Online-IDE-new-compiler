@@ -2,13 +2,18 @@ import * as monaco from 'monaco-editor';
 import { Token } from "../../lexer/Token";
 import { TokenType, TokenTypeReadable } from "../../TokenType";
 import { JavaArrayType } from "../../types/JavaArrayType";
-import { IJavaClass, JavaClass } from "../../types/JavaClass";
+import { TypeFactory } from "../../types/generics/TypeFactory";
+import { TypeRelations } from "../../types/generics/TypeRelations";
+import { IJavaClass, JavaClass, ParameterizedClassType } from "../../types/JavaClass";
 import { JavaEnum } from "../../types/JavaEnum";
 import { JavaField } from "../../types/JavaField";
-import { IJavaInterface } from "../../types/JavaInterface";
+import { IJavaInterface, JavaInterface, ParameterizedInterfaceType } from "../../types/JavaInterface";
 import { JavaMethod } from "../../types/JavaMethod";
 import { JavaParameter } from "../../types/JavaParameter";
+import { JavaType } from "../../types/JavaType";
 import { NonPrimitiveType } from "../../types/NonPrimitiveType";
+import { TypeVariable } from "../../types/TypeVariable";
+import { TypeArgument, WildcardType } from "../../types/WildcardType";
 import { MonacoProviderLanguage as MPL } from "../MonacoProviderLanguage";
 import { CompletionRequest, ContextOfKind } from "./CompletionRequest";
 import { createItem, methodLabel } from "./CompletionItemFactory";
@@ -44,9 +49,27 @@ function escapeSnippetText(text: string): string {
     return text.replace(/[\\$}]/g, "\\$&");
 }
 
-function parameterDeclaration(p: JavaParameter): string {
-    if (p.isEllipsis) return (<JavaArrayType>p.type).getElementType().toString() + "... " + p.identifier;
-    return p.type.toString() + " " + p.identifier;
+/**
+ * Converts a type (e.g. "List<T>") to snippet text
+ */
+type TypeText = (type: string) => string;
+
+function parameterDeclaration(p: JavaParameter, typeText: TypeText): string {
+    if (p.isEllipsis) return typeText((<JavaArrayType>p.type).getElementType().toString()) + "... " + escapeSnippetText(p.identifier);
+    return typeText(p.type.toString()) + " " + escapeSnippetText(p.identifier);
+}
+
+/**
+ * Head of a method declaration which overrides or implements m, as snippet text, e.g. "public int compare(String o1, String o2)"
+ * @param thisTypeIdentifier return type for methods returning "this" type
+ */
+function overridingMethodHead(m: JavaMethod, start: DeclarationStart, thisTypeIdentifier: string,
+    typeText: TypeText = escapeSnippetText): string {
+    let typeParameters = m.genericTypeParameters.length > 0 ? "<" + m.genericTypeParameters.map(tp => typeText(tp.getDeclaration())).join(", ") + "> " : "";
+    let returnType = m.returnParameterType == null ? "void" :
+        m.returnParameterType.kind == "this" ? thisTypeIdentifier : m.returnParameterType.toString();
+    return declarationHead(start, TokenTypeReadable[m.visibility] + " ", typeParameters + typeText(returnType),
+        escapeSnippetText(m.identifier) + "(" + m.parameters.map(p => parameterDeclaration(p, typeText)).join(", ") + ")");
 }
 
 /**
@@ -211,15 +234,34 @@ export class ClassBodyGenerators {
         let ownSignatures = new Set(klass.getOwnMethods().filter(m => !m.isConstructor && m.declaration === m)
             .map(m => m.getSignatureWithoutReturnParameter()));
 
-        let candidates: OverrideCandidate[] = [];
-        let implementedInBaseClasses: Set<string> = new Set();
-        let interfaces: IJavaInterface[] = [...klass.getImplements()];
+        return ClassBodyGenerators.overrideCandidates(klass.getExtends(), klass.getImplements())
+            .filter(c => !ownSignatures.has(c.method.getSignatureWithoutReturnParameter()))
+            .map(c => this.overrideItem(c.method, c.isAbstract));
+    }
 
-        for (let c: IJavaClass | undefined = klass.getExtends(); c; c = c.getExtends()) {
+    /**
+     * Methods which a subclass of baseClass that implements interfaces may override, each signature once (the
+     * declaration nearest to the subclass). isAbstract: the subclass has to implement the method.
+     */
+    static overrideCandidates(baseClass: IJavaClass | undefined, interfaces: IJavaInterface[]): OverrideCandidate[] {
+        let candidates: OverrideCandidate[] = [];
+        // A declaration hides all declarations with the same signature farther from the subclass, also if it is final
+        // (e.g. abstract method in a base class, implemented as final method in a subclass of it) and also those in
+        // interfaces (e.g. equals of Comparator is implemented by Object).
+        let declared: Set<string> = new Set();
+        let isHidden = (m: JavaMethod) => {
+            let signature = m.getSignatureWithoutReturnParameter();
+            if (declared.has(signature)) return true;
+            declared.add(signature);
+            return false;
+        }
+        interfaces = [...interfaces];
+
+        for (let c: IJavaClass | undefined = baseClass; c; c = c.getExtends()) {
             for (let m of c.getOwnMethods()) {
-                if (m.isConstructor || m.isStatic || m.visibility == TokenType.keywordPrivate) continue;
-                if (!m.isAbstract) implementedInBaseClasses.add(m.getSignatureWithoutReturnParameter());
-                if (m.isFinal || ClassBodyGenerators.isGenerated(m)) continue;
+                // generated methods include the compiler's copies of interface methods (e.g. in abstract classes)
+                if (m.isConstructor || m.isStatic || m.visibility == TokenType.keywordPrivate || ClassBodyGenerators.isGenerated(m)) continue;
+                if (isHidden(m) || m.isFinal) continue;
                 candidates.push({ method: m, isAbstract: m.isAbstract });
             }
             interfaces.push(...c.getImplements());
@@ -227,21 +269,12 @@ export class ClassBodyGenerators {
 
         for (let intf of interfaces) {
             for (let m of intf.getAllMethods()) {
-                if (m.isStatic) continue;
-                let signature = m.getSignatureWithoutReturnParameter();
-                candidates.push({ method: m, isAbstract: !m.isDefault && !implementedInBaseClasses.has(signature) });
+                if (m.isStatic || isHidden(m)) continue;
+                candidates.push({ method: m, isAbstract: !m.isDefault });
             }
         }
 
-        let items: monaco.languages.CompletionItem[] = [];
-        let seen: Set<string> = new Set();
-        for (let { method, isAbstract } of candidates) {
-            let signature = method.getSignatureWithoutReturnParameter();
-            if (seen.has(signature) || ownSignatures.has(signature)) continue;
-            seen.add(signature);
-            items.push(this.overrideItem(method, isAbstract));
-        }
-        return items;
+        return candidates;
     }
 
     /**
@@ -252,19 +285,168 @@ export class ClassBodyGenerators {
     }
 
     private overrideItem(m: JavaMethod, isAbstract: boolean): monaco.languages.CompletionItem {
-        let typeParameters = m.genericTypeParameters.length > 0 ? "<" + m.genericTypeParameters.map(tp => tp.getDeclaration()).join(", ") + "> " : "";
-        let returnType = m.returnParameterType == null ? "void" :
-            m.returnParameterType.kind == "this" ? this.klass.identifier : m.returnParameterType.toString();
-        let head = declarationHead(this.start, TokenTypeReadable[m.visibility] + " ", typeParameters + returnType,
-            m.identifier + "(" + m.parameters.map(parameterDeclaration).join(", ") + ")");
+        let head = overridingMethodHead(m, this.start, this.klass.identifier);
         let label = (isAbstract ? "implement " : "override ") + methodLabel(m, false);
 
         return createItem({
             label, filterText: m.identifier,
-            insertText: escapeSnippetText(head) + " {\n\t$0\n}",
+            insertText: head + " {\n\t$0\n}",
             isSnippet: true, kind: monaco.languages.CompletionItemKind.Snippet,
             detail: MPL.implementOverrideMethod(isAbstract),
             range: this.context.replaceRange, category: CompletionCategory.ClassBodyGenerator
         });
+    }
+}
+
+export type AnonymousClassCode = {
+    /** e.g. "Comparator<T>() {...}" or "Figur(int x, int y) {...}" */
+    label: string,
+    /** type with type arguments, e.g. "Comparator<${1:T}>" */
+    typeSnippet: string,
+    /** code after new: type, constructor arguments and class body */
+    snippet: string,
+    hasConstructorParameters: boolean,
+    hasMethodStubs: boolean
+}
+
+/**
+ * Code of an object of an anonymous class after new, e.g. new Comparator<String>() { ... } (implements an interface)
+ * or new Figur(x, y) { ... } (extends an abstract class). The class body contains a stub for each method the class
+ * has to implement. Snippet placeholders in this order: type arguments which can't be taken from the expected type
+ * (all occurrences of a type variable are one placeholder, so they change together), constructor arguments, the TODO
+ * comment in each method stub.
+ */
+export class AnonymousClassGenerator {
+
+    private placeholderIndex = 1;
+
+    /**
+     * type variable identifier -> index of its placeholder
+     */
+    private typeVariablePlaceholders: Map<string, number> = new Map();
+
+    private constructor() { }
+
+    /**
+     * @param type an interface or an abstract class (declaration, not parameterized)
+     * @param expectedType type of the variable the new object gets assigned to; gives type arguments if possible
+     */
+    static generate(type: JavaClass | JavaInterface, expectedType: JavaType | undefined, objectType: IJavaClass): AnonymousClassCode {
+        return new AnonymousClassGenerator().generate(type, expectedType, objectType);
+    }
+
+    private generate(declaration: JavaClass | JavaInterface, expectedType: JavaType | undefined, objectType: IJavaClass): AnonymousClassCode {
+        let typeParameters = declaration.genericTypeParameters ?? [];
+        let typeArguments = AnonymousClassGenerator.typeArgumentsFromExpectedType(declaration, expectedType);
+
+        let argumentSnippets: string[] = [];
+        let argumentLabels: string[] = [];
+        typeParameters.forEach((tp, i) => {
+            let argument = typeArguments[i];
+            if (argument) {
+                argumentSnippets.push(escapeSnippetText(argument.toString()));
+                argumentLabels.push(argument.toString());
+            } else {
+                let index = this.placeholderIndex++;
+                this.typeVariablePlaceholders.set(tp.identifier, index);
+                argumentSnippets.push("${" + index + ":" + escapeSnippetText(tp.identifier) + "}");
+                argumentLabels.push(tp.identifier);
+            }
+        });
+        let withTypeArguments = (identifier: string, args: string[]) => identifier + (args.length > 0 ? "<" + args.join(", ") + ">" : "");
+        let typeSnippet = withTypeArguments(escapeSnippetText(declaration.identifier), argumentSnippets);
+        let typeLabel = withTypeArguments(declaration.identifier, argumentLabels);
+
+        // type variables without type argument stay type variables
+        let type: IJavaClass | IJavaInterface = typeArguments.some(a => a) ?
+            TypeFactory.parameterize(declaration, typeParameters.map((tp, i) => typeArguments[i] ?? tp)) : declaration;
+        let isClass = type.kind == "class" || type.kind == "parameterizedClass";
+
+        let constructor = isClass ? AnonymousClassGenerator.superConstructor(<IJavaClass>type) : undefined;
+        let parameters = constructor?.parameters ?? [];
+        let constructorArguments = parameters.map(p => "${" + this.placeholderIndex++ + ":" + escapeSnippetText(p.identifier) + "}").join(", ");
+        let label = (constructor ? methodLabel(constructor).replace(constructor.identifier, typeLabel) : typeLabel + "()") + " {...}";
+
+        let methodsToImplement = ClassBodyGenerators.overrideCandidates(isClass ? <IJavaClass>type : objectType,
+            isClass ? [] : [<IJavaInterface>type]).filter(c => c.isAbstract).map(c => c.method);
+        let stubs = methodsToImplement.map(m => this.methodStub(m, declaration.identifier));
+        let body = stubs.length > 0 ? stubs.join("\n\n") + "\n}$0" : "\t$0\n}";
+
+        return {
+            label, typeSnippet,
+            snippet: typeSnippet + "(" + constructorArguments + ") {\n" + body,
+            hasConstructorParameters: parameters.length > 0,
+            hasMethodStubs: stubs.length > 0
+        };
+    }
+
+    /**
+     * Type arguments for the type parameters of declaration, so that it is a subtype of expectedType, e.g. String for
+     * Comparator<T> and expected type Comparator<String>. undefined for type parameters that the expected type doesn't
+     * determine.
+     */
+    private static typeArgumentsFromExpectedType(declaration: JavaClass | JavaInterface, expectedType: JavaType | undefined): (NonPrimitiveType | undefined)[] {
+        let typeParameters: TypeVariable[] = declaration.genericTypeParameters ?? [];
+        let result: (NonPrimitiveType | undefined)[] = typeParameters.map(() => undefined);
+        if (typeParameters.length == 0 || !expectedType) return result;
+        if (expectedType.kind != "parameterizedClass" && expectedType.kind != "parameterizedInterface") return result;
+        let expected = <ParameterizedClassType | ParameterizedInterfaceType>expectedType;
+        if (expected.isRaw) return result;
+
+        // e.g. Comparable<E> for class MyList<E> implements Comparable<E> and expected type Comparable<String>
+        let superType = TypeRelations.asSuper(declaration, expected.genericDeclaration);
+        if (!superType) return result;
+        let superTypeArguments: readonly TypeArgument[] = superType === declaration ? typeParameters :
+            (<ParameterizedClassType | ParameterizedInterfaceType>superType).typeArguments ?? [];
+
+        superTypeArguments.forEach((superTypeArgument, i) => {
+            let index = typeParameters.indexOf(<TypeVariable>superTypeArgument);
+            let argument = expected.typeArguments[i];
+            if (index < 0 || !argument || result[index]) return;
+            // Comparator<String> is a Comparator<? super String>
+            result[index] = argument.kind == "wildcard" ? (<WildcardType>argument).bound : argument;
+        });
+        return result;
+    }
+
+    /**
+     * Constructor of the abstract class which the anonymous class calls: the parameterless one if there is one
+     */
+    private static superConstructor(klass: IJavaClass): JavaMethod | undefined {
+        let constructors = klass.getOwnMethods().filter(m => m.isConstructor && m.visibility != TokenType.keywordPrivate);
+        return constructors.find(c => c.parameters.length == 0) ?? constructors[0];
+    }
+
+    private methodStub(m: JavaMethod, thisTypeIdentifier: string): string {
+        // a type parameter of the method hides a type parameter of the class with the same identifier
+        let ownTypeParameters = new Set(m.genericTypeParameters.map(tp => tp.identifier));
+        let typeText = (type: string) => escapeSnippetText(type).replace(/[A-Za-z_]\w*/g, identifier => {
+            let index = this.typeVariablePlaceholders.get(identifier);
+            return index == null || ownTypeParameters.has(identifier) ? identifier : "${" + index + ":" + identifier + "}";
+        });
+
+        let lines = [overridingMethodHead(m, "full", thisTypeIdentifier, typeText) + " {",
+        "\t${" + this.placeholderIndex++ + ":" + escapeSnippetText(MPL.todoImplementMethod()) + "}"];
+        let returnValue = AnonymousClassGenerator.defaultValue(m.returnParameterType);
+        if (returnValue) lines.push("\treturn " + returnValue + ";");
+        lines.push("}");
+        return lines.map(line => "\t" + line).join("\n");
+    }
+
+    /**
+     * Return value of a method stub, so that it compiles. undefined for void methods.
+     */
+    private static defaultValue(type: JavaType | undefined): string | undefined {
+        if (!type) return undefined;
+        if (type.kind != "primitive") return "null";
+        switch (type.identifier) {
+            case "boolean": return "false";
+            case "char": return "' '";
+            // the compiler doesn't narrow constants in return statements
+            case "byte": case "short": return "(" + type.identifier + ") 0";
+            case "int": case "long": case "float": return "0";
+            case "double": return "0.0";
+        }
+        return undefined;
     }
 }

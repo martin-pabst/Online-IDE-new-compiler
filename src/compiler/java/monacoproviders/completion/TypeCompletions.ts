@@ -5,10 +5,12 @@ import { JCM } from "../../language/JavaCompilerMessages";
 import { JavaCompiledModule } from "../../module/JavaCompiledModule";
 import { TokenType } from "../../TokenType";
 import { IJavaClass, JavaClass } from "../../types/JavaClass";
+import { JavaInterface } from "../../types/JavaInterface";
 import { JavaType } from "../../types/JavaType";
 import { NonPrimitiveType } from "../../types/NonPrimitiveType";
 import { StaticNonPrimitiveType } from "../../types/StaticNonPrimitiveType";
 import { MonacoProviderLanguage } from "../MonacoProviderLanguage";
+import { AnonymousClassGenerator } from "./ClassBodyGenerators";
 import { createItem } from "./CompletionItemFactory";
 import { CompletionCategory } from "./CompletionRanking";
 
@@ -23,9 +25,10 @@ export type TypeItemOptions = {
      */
     filter?: (type: NonPrimitiveType) => boolean,
     /**
-     * after new: only instantiable classes, insert "ArrayList<>($0)"
+     * after new: instantiable classes (insert "ArrayList<>($0)"), interfaces and abstract classes (insert an
+     * anonymous class with stubs of the methods to implement)
      */
-    afterNew?: { expectedType?: JavaType, leftBracketAlreadyThere: boolean }
+    afterNew?: { expectedType?: JavaType, leftBracketAlreadyThere: boolean, objectType: IJavaClass }
 }
 
 /**
@@ -38,16 +41,20 @@ export class TypeCompletions {
         let items: monaco.languages.CompletionItem[] = [];
         let expectedDeclaration = TypeCompletions.declarationOf(options.afterNew?.expectedType);
 
+        let expectedDeclarationHasItem = false;
         for (let typestore of [compiler.libraryModuleManager.typestore, compiler.moduleManager.typestore]) {
             for (let type of typestore.getAllTypes()) {
                 if (!TypeCompletions.isImported(type, imports)) continue;
                 let item = TypeCompletions.itemFor(type, options, expectedDeclaration);
-                if (item) items.push(item);
+                if (!item) continue;
+                items.push(item);
+                if (type === expectedDeclaration) expectedDeclarationHasItem = true;
             }
         }
 
-        if (expectedDeclaration && TypeCompletions.isAbstract(expectedDeclaration)) {
-            items.push(TypeCompletions.anonymousClassItem(options.afterNew!.expectedType!, options.range));
+        // e.g. an inner interface, which isn't in the type stores
+        if (expectedDeclaration && !expectedDeclarationHasItem && TypeCompletions.isExtensibleAbstractType(expectedDeclaration)) {
+            items.push(TypeCompletions.anonymousClassItem(<JavaClass | JavaInterface>expectedDeclaration, options, true));
         }
 
         return items;
@@ -119,6 +126,10 @@ export class TypeCompletions {
             });
         }
 
+        if (TypeCompletions.isExtensibleAbstractType(type)) {
+            return TypeCompletions.anonymousClassItem(<JavaClass | JavaInterface>type, options, type === expectedDeclaration);
+        }
+
         if (!TypeCompletions.isInstantiable(type)) return undefined;
         let typeArguments = isGeneric ? "<>" : "";
         let isExpected = expectedDeclaration != null &&
@@ -156,24 +167,41 @@ export class TypeCompletions {
         return undefined;
     }
 
-    private static isAbstract(type: NonPrimitiveType): boolean {
-        return type.kind == "interface" || (type.kind == "class" && (<IJavaClass>type).isAbstract());
+    /**
+     * Interfaces and abstract classes, of which new creates an object of an anonymous class (new Runnable() { ... }).
+     * Library classes need a constructor (e.g. Number has none).
+     */
+    private static isExtensibleAbstractType(type: NonPrimitiveType): boolean {
+        if (type.kind == "interface") return true;
+        // e.g. library class Object3d is abstract and final
+        if (type.isFinal) return false;
+        if (type.kind != "class" || !(<JavaClass>type).isAbstract()) return false;
+        let constructors = type.getOwnMethods().filter(m => m.isConstructor);
+        if (type.isLibraryType) return constructors.some(m => m.visibility != TokenType.keywordPrivate);
+        return constructors.length == 0 || constructors.some(m => m.visibility != TokenType.keywordPrivate);
     }
 
     /**
-     * Comparator<String> c = new Comparator<String>() { ... };
+     * Comparator<String> c = new Comparator<String>() { ... }; with stubs of the methods to implement. Ranked below
+     * all classes, except for the expected type itself.
      */
-    private static anonymousClassItem(expectedType: JavaType, range: IRange): monaco.languages.CompletionItem {
-        let typeIdentifier = expectedType.toString();
+    private static anonymousClassItem(type: JavaClass | JavaInterface, options: TypeItemOptions, isExpectedType: boolean): monaco.languages.CompletionItem {
+        let afterNew = options.afterNew!;
+        let code = AnonymousClassGenerator.generate(type, afterNew.expectedType, afterNew.objectType);
         return createItem({
-            label: typeIdentifier + "() {...}",
-            filterText: expectedType.identifier,
-            insertText: typeIdentifier + "() {\n\t$0\n}",
+            label: code.label,
+            filterText: type.identifier,
+            // new Comparator§(...): the user edits an existing expression, so only the type is replaced
+            insertText: afterNew.leftBracketAlreadyThere ? code.typeSnippet + "($0" : code.snippet,
             isSnippet: true,
-            kind: monaco.languages.CompletionItemKind.Snippet,
+            kind: type.kind == "interface" ? monaco.languages.CompletionItemKind.Interface : monaco.languages.CompletionItemKind.Class,
             detail: MonacoProviderLanguage.anonymousClass(),
-            retrigger: "suggest",
-            range, category: CompletionCategory.ExpectedType
+            documentation: () => type.getDocumentation(),
+            // empty class body: suggest methods to override
+            retrigger: afterNew.leftBracketAlreadyThere || code.hasConstructorParameters ? "parameterHints" :
+                code.hasMethodStubs ? undefined : "suggest",
+            range: options.range,
+            category: isExpectedType ? CompletionCategory.ExpectedType : CompletionCategory.AnonymousClass
         });
     }
 
