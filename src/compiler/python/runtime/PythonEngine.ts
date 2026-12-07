@@ -758,6 +758,7 @@ export class PythonEngine {
             this.#write("stderr", `${(err as Error)?.message ?? err}\n`);
         }
         this.flush();
+        this.#pygame.endRun();
     }
 
     #done(result: RunResult) {

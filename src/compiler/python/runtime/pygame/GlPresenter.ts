@@ -89,4 +89,12 @@ export class GlPresenter {
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         return this.canvas.transferToImageBitmap();
     }
+
+    /**
+     * Frees the WebGL context and its graphics memory right away (not only at the next garbage collection).
+     * ImageBitmaps drawn before stay valid. The presenter can't draw afterwards.
+     */
+    release() {
+        this.gl.getExtension("WEBGL_lose_context")?.loseContext();
+    }
 }

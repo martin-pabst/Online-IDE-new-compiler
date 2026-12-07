@@ -31,7 +31,7 @@ export class PygameEngineSupport {
     #receivedEvents: number[] = [];
 
     #canShowFrames: boolean = typeof OffscreenCanvas !== "undefined";
-    // undefined: not tried yet, null: WebGL 2 isn't available in this worker
+    // undefined: not tried yet (or released after the last run, see endRun), null: WebGL 2 isn't available in this worker
     #glPresenter?: GlPresenter | null;
     #canvas2d?: OffscreenCanvas;
     #context2d?: OffscreenCanvasRenderingContext2D | null;
@@ -149,6 +149,26 @@ export class PygameEngineSupport {
         if (userSpritesheet !== undefined) {
             this.#userSpritesheet = userSpritesheet;
             this.#userSpritesheetVersion++;
+        }
+    }
+
+    /**
+     * After each run: releases the canvas that turned the frames into ImageBitmaps (WebGL context: ~45 MB of
+     * graphics memory, which would otherwise stay allocated as long as the engine lives, one per IDE instance on a
+     * page with several embedded IDEs). The main thread keeps showing the last frame (its ImageBitmap doesn't depend
+     * on the context). The next run's first frame creates a new one.
+     */
+    endRun() {
+        if (this.#glPresenter) {
+            this.#glPresenter.release();
+            this.#glPresenter = undefined;
+        }
+        if (this.#canvas2d) {
+            // frees its memory right away
+            this.#canvas2d.width = 0;
+            this.#canvas2d.height = 0;
+            this.#canvas2d = undefined;
+            this.#context2d = undefined;
         }
     }
 

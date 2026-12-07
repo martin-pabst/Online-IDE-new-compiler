@@ -995,7 +995,10 @@ thread as `pygameFrame`. Without WebGL2 in workers the RGBA bytes of `pygame.ima
 `OffscreenCanvas` instead. Without `OffscreenCanvas` (tests) no frames are sent. A frame is skipped while the main
 thread hasn't shown the previous one (`CTL_FRAME_PENDING` in mode "sab"; in the other modes messages reach the engine
 only when python waits, so at most one frame per 15 ms is sent). `PygameScreen.showFrame` shows it with a
-`bitmaprenderer` context (no copy).
+`bitmaprenderer` context (no copy). After each run (`PythonEngine.#afterRun`) `PygameEngineSupport.endRun` releases
+the WebGL context (`WEBGL_lose_context`) and the 2D canvas, otherwise each engine would keep ~45 MB of graphics
+memory as long as it lives (12 embedded IDEs on one page: ~550 MB). The last frame stays visible (the main thread's
+`ImageBitmap` doesn't depend on the context); the next run's first frame creates a new `GlPresenter`.
 
 **Input.** `PygameScreen` registers key listeners at the IDE's `KeyboardManager` (which now passes the browser's
 `KeyboardEvent` along; they are removed when the program stops) and pointer/wheel listeners at its canvas.
