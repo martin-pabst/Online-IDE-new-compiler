@@ -430,7 +430,7 @@ export class Editor {
                 height: (fontSizePx * 1.1 + 4) + "px",
                 "line-height": (fontSizePx * 1.1 + 4) + "px"
             })
-            bottomDiv.console.editor.layout();
+            bottomDiv.console.centerEditorVertically();
         }
 
         jQuery('.jo_editorFontSize').css('font-size', fontSizePx + "px");

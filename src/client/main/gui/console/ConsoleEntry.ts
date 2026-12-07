@@ -56,6 +56,7 @@ export class ConsoleEntry {
 
         this.$consoleEntry = jQuery('<div></div>');
         this.$consoleEntry.addClass("jo_consoleEntry");
+        this.$consoleEntry.toggleClass("jo_command", this.isCommand);
         this.$consoleEntry.css('margin-left', '' + this.getIndent() + 'px');
 
         if(this.withBottomBorder){

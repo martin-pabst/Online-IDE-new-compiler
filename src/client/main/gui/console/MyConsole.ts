@@ -111,7 +111,7 @@ export class MyConsole {
         this.initConsoleClearButton();
 
         this.tab.onShow = () => {
-            this.editor.layout();
+            this.centerEditorVertically();
         }
 
         // provides the theme colors to the context menu, see comment in Editor.initGUI
@@ -151,6 +151,10 @@ export class MyConsole {
             minimap: {
                 enabled: false
             },
+            padding: {
+                top: 3.5,
+                bottom: 3.5
+            },
             scrollbar: {
                 vertical: 'hidden',
                 horizontal: 'hidden'
@@ -162,7 +166,7 @@ export class MyConsole {
         }
         );
 
-        this.editor.layout();
+        this.centerEditorVertically();
 
         let that = this;
 
@@ -279,6 +283,13 @@ export class MyConsole {
 
     }
 
+    centerEditorVertically() {
+        this.editor.layout();
+        let lineHeight = this.editor.getOptions().get(monaco.editor.EditorOption.lineHeight);
+        let padding = Math.max(0, (this.consoleCommandline.clientHeight - lineHeight) / 2);
+        this.editor.updateOptions({ padding: { top: padding, bottom: padding } });
+        this.editor.layout();
+    }
 
     /**
      * Called when the programming language changes: the console is only shown for languages with a repl,
