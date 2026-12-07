@@ -3,6 +3,7 @@ import { BaseMonacoProvider } from '../../common/monacoproviders/BaseMonacoProvi
 import { ByAssemblyLanguage } from '../byassembly/ByAssemblyLanguage';
 import { AssemblyLexer, AssemblyToken } from '../AssemblyLexer';
 import { AssemblyTokenType } from '../AssemblyTokenType';
+import type { IMain } from '../../common/IMain';
 
 type LineInfo = {
     lineNumber: number;
@@ -32,10 +33,49 @@ export class AssemblyFormatter extends BaseMonacoProvider
 
         monaco.languages.registerDocumentFormattingEditProvider(language.monacoLanguageSelector, this);
         monaco.languages.registerOnTypeFormattingEditProvider(language.monacoLanguageSelector, this);
+    }
 
+    configureEditor(main: IMain) {
+        let editor = main.getMainEditor();
+        editor.onKeyDown(event => {
+            if (event.keyCode != monaco.KeyCode.Tab || event.ctrlKey || event.shiftKey ||
+                event.altKey || event.metaKey) return;
+
+            let model = editor.getModel();
+            let selection = editor.getSelection();
+            if (!model || model.getLanguageId() != this.language.monacoLanguageSelector ||
+                !selection?.isEmpty() || selection.startColumn != 1) return;
+
+            let settings = main.getSettings();
+            if (settings.getValue("programmingLanguages.ByAssembly.autoIndentation") !== true) return;
+
+            event.preventDefault();
+            event.stopPropagation();
+
+            let lineNumber = selection.startLineNumber;
+            let line = model.getLineContent(lineNumber);
+            let leadingWhitespaceLength = line.match(/^[ \t]*/)?.[0].length ?? 0;
+            let indentLevel = this.getCommonIndentLevelFromText(
+                model.getValue(monaco.editor.EndOfLinePreference.LF),
+                settings.getValue("programmingLanguages.ByAssembly.maximumAutoIndentation")
+            );
+            let indentation = ' '.repeat(Math.max(0, indentLevel - 1));
+
+            editor.executeEdits("assembly-auto-indentation", [{
+                range: new monaco.Range(lineNumber, 1, lineNumber, leadingWhitespaceLength + 1),
+                text: indentation,
+                forceMoveMarkers: true
+            }]);
+            editor.setPosition({ lineNumber, column: indentLevel });
+        });
     }
 
     provideOnTypeFormattingEdits(model: monaco.editor.ITextModel, position: monaco.Position, ch: string, options: monaco.languages.FormattingOptions, token: monaco.CancellationToken): monaco.languages.ProviderResult<monaco.languages.TextEdit[]> {
+        let main = this.findMainForModel(model);
+        if (!main || main.getSettings().getValue("programmingLanguages.ByAssembly.autoIndentation") !== true) {
+            return [];
+        }
+
         let edits: monaco.languages.TextEdit[] = this.format(model);
 
         return Promise.resolve(
@@ -60,6 +100,13 @@ export class AssemblyFormatter extends BaseMonacoProvider
         let main = this.findMainForModel(model);
         if (!main) return [];
 
+        return this.getFormattingEdits(
+            model,
+            main.getSettings().getValue("programmingLanguages.ByAssembly.maximumAutoIndentation")
+        );
+    }
+
+    getFormattingEdits(model: monaco.editor.ITextModel, maximum?: string | number | boolean): monaco.languages.TextEdit[] {
         let edits: monaco.languages.TextEdit[] = [];
 
         let text = model.getValue(monaco.editor.EndOfLinePreference.LF);
@@ -67,37 +114,14 @@ export class AssemblyFormatter extends BaseMonacoProvider
 
         let lineInfos = this.generateLineInfos(tokenized.tokens);
 
-        let maxIndentLevelCode = -1;
-        let maxIndentLevelData = -1;
-        let leftMostInstructionColumn = Number.MAX_SAFE_INTEGER;
-
-        for (let lineInfo of lineInfos) {
-            if(lineInfo.maxIdentifierLengthInsideDirective) continue;
-            if (lineInfo.labelIdentifierAtLineBegin) {
-                let il = (lineInfo.labelIdentifierAtLineBegin.range.endColumn - lineInfo.labelIdentifierAtLineBegin.range.startColumn) + 2; // add colon and one space
-                if(lineInfo.hasWordInstruction) {
-                    if (il > maxIndentLevelData) maxIndentLevelData = il;
-                } else {
-                    if (il > maxIndentLevelCode) maxIndentLevelCode = il;
-                }
-            } else if (lineInfo.tokenAfterColon) {
-                let il = lineInfo.tokenAfterColon.range.startColumn;
-                if (il < leftMostInstructionColumn) leftMostInstructionColumn = il;
-            }
-        }
-
-        let codeIndentLevel = maxIndentLevelCode != -1 ? maxIndentLevelCode + 1 : leftMostInstructionColumn;
-        if (codeIndentLevel == Number.MAX_SAFE_INTEGER) codeIndentLevel = 3;
-        
-        let dataIndentLevel = maxIndentLevelData != -1 ? maxIndentLevelData + 1 : codeIndentLevel;
-        if (dataIndentLevel == Number.MAX_SAFE_INTEGER) dataIndentLevel = 3;
+        let commonIndentLevel = this.getCommonIndentLevel(lineInfos, maximum);
 
         for (let lineInfo of lineInfos) {
             let columnOffset = 0;
             if (lineInfo.labelIdentifierAtLineBegin) {
                 let labelStartColumn = lineInfo.labelIdentifierAtLineBegin.range.startColumn;
                 if(lineInfo.maxIdentifierLengthInsideDirective) {
-                    let expectedLabelStartColumn = codeIndentLevel + 3;
+                    let expectedLabelStartColumn = commonIndentLevel + 3;
                     let delta = expectedLabelStartColumn - labelStartColumn;
                     if (delta != 0) {
                         columnOffset += this.insertOrDeleteSpaces(model, edits, lineInfo.lineNumber, labelStartColumn, delta);
@@ -112,7 +136,7 @@ export class AssemblyFormatter extends BaseMonacoProvider
 
             if(lineInfo.maxIdentifierLengthInsideDirective && lineInfo.labelColon){
                 let expectedColonColumn = 
-                codeIndentLevel + 3 + lineInfo.maxIdentifierLengthInsideDirective;
+                commonIndentLevel + 3 + lineInfo.maxIdentifierLengthInsideDirective;
                 let delta = expectedColonColumn - (lineInfo.labelColon.range.startColumn + columnOffset);
                 if(delta != 0) {
                     columnOffset += this.insertOrDeleteSpaces(model, edits, lineInfo.lineNumber, lineInfo.labelColon.range.startColumn, delta);
@@ -122,13 +146,16 @@ export class AssemblyFormatter extends BaseMonacoProvider
             if (lineInfo.tokenAfterColon) {
                 let instructionStartColumn = lineInfo.tokenAfterColon.range.startColumn;
                 if(lineInfo.maxIdentifierLengthInsideDirective) {
-                    let expectedInstructionStartColumn = codeIndentLevel + 3 + lineInfo.maxIdentifierLengthInsideDirective + 3;
+                    let expectedInstructionStartColumn = commonIndentLevel + 3 + lineInfo.maxIdentifierLengthInsideDirective + 3;
                     let delta = expectedInstructionStartColumn - (instructionStartColumn + columnOffset);
                     if (delta != 0) {
                         columnOffset += this.insertOrDeleteSpaces(model, edits, lineInfo.lineNumber, instructionStartColumn, delta);
                     }
-                } else{
-                    let indentLevel = lineInfo.hasWordInstruction ? dataIndentLevel : codeIndentLevel;
+                } else {
+                    let minimumStartColumn = lineInfo.labelColon
+                        ? lineInfo.labelColon.range.endColumn + columnOffset + 1
+                        : 1;
+                    let indentLevel = Math.max(commonIndentLevel, minimumStartColumn);
                     let delta = indentLevel - (instructionStartColumn + columnOffset);
                     if (delta != 0) {
                         columnOffset += this.insertOrDeleteSpaces(model, edits, lineInfo.lineNumber,
@@ -140,6 +167,32 @@ export class AssemblyFormatter extends BaseMonacoProvider
 
         return edits;
 
+    }
+
+    getCommonIndentLevel(lineInfos: LineInfo[], maximum?: string | number | boolean): number {
+        let maxIndentLevel = -1;
+        let leftMostInstructionColumn = Number.MAX_SAFE_INTEGER;
+
+        for (let lineInfo of lineInfos) {
+            if(lineInfo.maxIdentifierLengthInsideDirective) continue;
+            if (lineInfo.labelIdentifierAtLineBegin) {
+                let il = (lineInfo.labelIdentifierAtLineBegin.range.endColumn - lineInfo.labelIdentifierAtLineBegin.range.startColumn) + 2; // add colon and one space
+                if (il > maxIndentLevel) maxIndentLevel = il;
+            } else if (lineInfo.tokenAfterColon) {
+                let il = lineInfo.tokenAfterColon.range.startColumn;
+                if (il < leftMostInstructionColumn) leftMostInstructionColumn = il;
+            }
+        }
+
+        let indentLevel = maxIndentLevel != -1 ? maxIndentLevel + 1 : leftMostInstructionColumn;
+        if (indentLevel == Number.MAX_SAFE_INTEGER) indentLevel = 3;
+        if (typeof maximum === "number") indentLevel = Math.min(indentLevel, maximum);
+        return indentLevel;
+    }
+
+    getCommonIndentLevelFromText(text: string, maximum?: string | number | boolean): number {
+        let tokens = new AssemblyLexer().tokenize(text, new Set(), false).tokens;
+        return this.getCommonIndentLevel(this.generateLineInfos(tokens), maximum);
     }
 
     insertOrDeleteSpaces(model: monaco.editor.ITextModel, edits: monaco.languages.TextEdit[],

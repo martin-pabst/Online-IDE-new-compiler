@@ -674,10 +674,40 @@ export class SettingsMessages {
         'fr': `Langage Machine`
     });
 
+    static JavaName = () => lm({
+        'de': `Java`,
+        'en': `Java`,
+        'fr': `Java`
+    });
+
     static AssemblyDescription = () => lm({
         'de': `Einstellungen zur Programmiersprache Maschinensprache.`,
         'en': `Settings for machine language.`,
         'fr': `Paramètres pour le langage de programmation Langage Machine.`
+    });
+
+    static AssemblyAutoIndentationName = () => lm({
+        'de': `Automatisch einrücken bei Assemblercode`,
+        'en': `Auto-indent for assembly code`,
+        'fr': `Indentation automatique pour le code d'assemblage`
+    });
+
+    static AssemblyAutoIndentationDescription = () => lm({
+        'de': `Rückt Maschinensprachcode beim Zeilenwechsel und bei Tab am Zeilenanfang automatisch ein.`,
+        'en': `Automatically indents machine language code after a line break and when Tab is pressed at the beginning of a line.`,
+        'fr': `Indente automatiquement le code en langage machine après un saut de ligne et lorsque la touche Tab est pressée en début de ligne.`
+    });
+
+    static AssemblyMaximumAutoIndentationName = () => lm({
+        'de': `Maximale automatische Einrückung bei Assemblercode`,
+        'en': `Maximum automatic indentation for assembly code`,
+        'fr': `Indentation automatique maximale pour le code d'assemblage`
+    });
+
+    static AssemblyMaximumAutoIndentationDescription = () => lm({
+        'de': `Begrenzt die automatische Einrückung auf die angegebene Spalte. „Keine“ verwendet die ungekürzte Einrückung.`,
+        'en': `Limits automatic indentation to the specified column. “None” uses the uncapped indentation.`,
+        'fr': `Limite l’indentation automatique à la colonne indiquée. « Aucune » utilise l’indentation sans limite.`
     });
 
     static PythonEnabledName = () => lm({

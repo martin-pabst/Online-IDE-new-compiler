@@ -27,6 +27,7 @@ import { ByAssemblyMessages } from "./ByAssemblyMessages.ts";
 export class ByAssemblyLanguage extends ProgrammingLanguage {
 
     private static instance: ByAssemblyLanguage;
+    private formatter: AssemblyFormatter;
 
     private libraryManager: LibraryManager = new AssemblyLibraryManager();  // not used
 
@@ -55,6 +56,7 @@ export class ByAssemblyLanguage extends ProgrammingLanguage {
         this.registerSettings(main, settings)
 
         new AssemblySymbolAndMethodMarker(main);
+        this.formatter.configureEditor(main);
 
         // JavaOnDidTypeProvider.configureEditor(main.getMainEditor());
 
@@ -74,7 +76,7 @@ export class ByAssemblyLanguage extends ProgrammingLanguage {
         // new JavaSignatureHelpProvider(this);
         // new JavaInlayHintsProvider(this);
 
-        new AssemblyFormatter(this);
+        this.formatter = new AssemblyFormatter(this);
 
         // monaco.languages.registerCodeActionProvider(this.monacoLanguageSelector, new JavaCodeActionProvider(this));
     }

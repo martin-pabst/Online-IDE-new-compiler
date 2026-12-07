@@ -144,7 +144,15 @@ export class SettingsGUI {
         this.$settingsMainDiv.append(jQuery(`<div class="jo_settingsGroupCaption">${this.currentSettingsGroup.name()}</div>`));
         if (this.currentSettingsGroup.description) this.$settingsMainDiv.append(jQuery(`<div class="jo_settingsGroupDescription">${this.currentSettingsGroup.description()}</div>`));
 
-        for (let setting of this.currentSettingsGroup.settings.filter(s => s.settingType == 'setting')) {
+        for (let setting of this.currentSettingsGroup.settings) {
+            if (setting.settingType === 'caption') {
+                this.$settingsMainDiv.append(
+                    jQuery('<div class="jo_settingsCaption"></div>').text(setting.identifier)
+                );
+                continue;
+            }
+            if (setting.settingType !== 'setting') continue;
+
             let $settingDiv = jQuery(`<div class="jo_settingDiv"></div>`);
             this.$settingsMainDiv.append($settingDiv);
             this.renderSetting(setting, $settingDiv);

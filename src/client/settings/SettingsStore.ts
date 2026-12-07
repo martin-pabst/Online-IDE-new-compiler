@@ -36,6 +36,8 @@ export type SettingsType = {
     "explorer.workspaceOrder": "user-defined" | "comparator",
     "programmingLanguages.java.enabled": "yes" | "no",
     "programmingLanguages.ByAssembly.enabled": "yes" | "no",
+    "programmingLanguages.ByAssembly.autoIndentation": true | false,
+    "programmingLanguages.ByAssembly.maximumAutoIndentation": "none" | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10,
     "programmingLanguages.Python.enabled": "yes" | "no",
 
     "compiler.shadowedSymbolErrorLevel": "ignore" | "info" | "warning" | "error",
@@ -83,6 +85,8 @@ export var SettingDefaultValues: SettingsType = {
 
     "programmingLanguages.java.enabled": "yes",
     "programmingLanguages.ByAssembly.enabled": "no",
+    "programmingLanguages.ByAssembly.autoIndentation": true,
+    "programmingLanguages.ByAssembly.maximumAutoIndentation": 8,
     "programmingLanguages.Python.enabled": "yes",
     "programmingLanguages.ByAssembly.defaultArchitecture": ByArchitecture.getArchitectures()[0].identifier,
     

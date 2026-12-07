@@ -19,7 +19,7 @@ import { ByArchitecture } from "../../compiler/assembly/byassembly/ByArchitectur
 
 export type SettingValues = Partial<Record<SettingKey, SettingValue>>;
 
-export type SettingsMetadataType = 'setting' | 'group';
+export type SettingsMetadataType = 'setting' | 'group' | 'caption';
 
 export type SettingsAction = (main: Main, value: SettingValue) => void;
 
@@ -37,12 +37,17 @@ export type SettingMetadata = {
     imageWidth?: string;
 }
 
+export type CaptionMetadata = {
+    settingType: 'caption';
+    identifier: TranslatedText;
+}
+
 export type GroupOfSettingMetadata = {
     settingType: 'group';
     scopes?: SettingsScope[]; // Optional scopes for the group
     name: TranslatedText;
     description: TranslatedText | undefined;
-    settings: (SettingMetadata | GroupOfSettingMetadata)[];
+    settings: (SettingMetadata | GroupOfSettingMetadata | CaptionMetadata)[];
     image?: string;
     isSchooladminOnly?: boolean; // Optional flag to indicate if the group is only for schooladmin users
 }
@@ -195,6 +200,10 @@ export var AllSettingsMetadata: GroupOfSettingMetadata[] = [
                 description: SettingsMessages.EditorFormatterSettingsDescription,
                 settings: [
                     {
+                        settingType: 'caption',
+                        identifier: SettingsMessages.JavaName
+                    },
+                    {
                         key: "formatter.forceSpacesAfterIfForWhileDo",
                         settingType: 'setting',
                         name: SettingsMessages.ForceSpacesAfterIfForWhileDoName,
@@ -205,6 +214,39 @@ export var AllSettingsMetadata: GroupOfSettingMetadata[] = [
                         action: (main, value) => {
                             main.editor.editor.getAction("editor.action.formatDocument").run();
                         }
+                    },
+                    {
+                        settingType: 'caption',
+                        identifier: SettingsMessages.AssemblyName
+                    },
+                    {
+                        key: "programmingLanguages.ByAssembly.autoIndentation",
+                        settingType: 'setting',
+                        name: SettingsMessages.AssemblyAutoIndentationName,
+                        description: SettingsMessages.AssemblyAutoIndentationDescription,
+                        type: 'boolean',
+                        optionTexts: [SettingsMessages.On, SettingsMessages.Off],
+                    },
+                    {
+                        key: "programmingLanguages.ByAssembly.maximumAutoIndentation",
+                        settingType: 'setting',
+                        name: SettingsMessages.AssemblyMaximumAutoIndentationName,
+                        description: SettingsMessages.AssemblyMaximumAutoIndentationDescription,
+                        type: 'enumeration',
+                        optionValues: ["none", 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+                        optionTexts: [
+                            SettingsMessages.None,
+                            () => "1",
+                            () => "2",
+                            () => "3",
+                            () => "4",
+                            () => "5",
+                            () => "6",
+                            () => "7",
+                            () => "8",
+                            () => "9",
+                            () => "10",
+                        ],
                     }
                 ]
             },
