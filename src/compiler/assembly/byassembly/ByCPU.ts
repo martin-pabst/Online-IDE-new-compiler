@@ -215,7 +215,7 @@ var instructions: Instruction[] = [
     },
     {
         tokenType: AssemblyTokenType.shl, jumpType: "nojump", adressMode: "Address", OpCode: OpCode.shl, description: ByAssemblyMessages.ShlAddress, parameterCount: 1,
-        exec: (cpu: ByCPU) => { cpu.shl(cpu.accumulator << cpu.memory.read(cpu.readAddressOperand())); return false; }
+        exec: (cpu: ByCPU) => { cpu.shl(cpu.memory.read(cpu.readAddressOperand())); return false; }
     },
     {
         tokenType: AssemblyTokenType.cmp, jumpType: "nojump", adressMode: "Address", OpCode: OpCode.cmp, description: ByAssemblyMessages.CmpAddress, parameterCount: 1,
