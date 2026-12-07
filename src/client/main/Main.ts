@@ -44,6 +44,7 @@ import { MainBase } from "./MainBase.js";
 import { PruefungManagerForStudents } from './pruefung/PruefungManagerForStudents.js';
 import { CompilerFile } from '../../compiler/common/module/CompilerFile.js';
 import { Disassembler } from '../../compiler/common/disassembler/Disassembler.js';
+import { TestRunner } from '../../compiler/common/testrunner/TestRunner.js';
 import { ExceptionMarker } from '../../compiler/common/interpreter/ExceptionMarker.js';
 import { IPosition } from '../../compiler/common/range/Position.js';
 import * as monaco from 'monaco-editor'
@@ -88,6 +89,7 @@ export class Main implements MainBase {
     debugger: Debugger;
 
     disassembler: Disassembler;
+    testRunner: TestRunner;
 
     bottomDiv: BottomDiv;
 
@@ -122,6 +124,10 @@ export class Main implements MainBase {
 
     getDisassembler(): Disassembler | undefined {
         return this.disassembler;
+    }
+
+    getTestRunner(): TestRunner | undefined {
+        return this.testRunner;
     }
 
     addWorkspace(ws: Workspace): void {
@@ -264,6 +270,8 @@ export class Main implements MainBase {
          * Compiler and Repl are fields of language!
         */
         ProgrammingLanguageManager.getInstance().registerMain(this, errorMarker);
+
+        this.testRunner = new TestRunner(this, this.bottomDiv.jUnitTab.bodyDiv);
 
         this.disassembler = new Disassembler(this.bottomDiv.disassemblerTab.bodyDiv, this);
 

@@ -7,6 +7,7 @@ import { BreakpointManager } from "../../compiler/common/BreakpointManager.js";
 import { Compiler } from "../../compiler/common/Compiler.js";
 import { Debugger } from "../../compiler/common/debugger/Debugger.js";
 import { Disassembler } from "../../compiler/common/disassembler/Disassembler.js";
+import { TestRunner } from "../../compiler/common/testrunner/TestRunner.js";
 import { Executable } from "../../compiler/common/Executable.js";
 import { ActionManager } from "../../compiler/common/interpreter/ActionManager.js";
 import { ExceptionMarker } from "../../compiler/common/interpreter/ExceptionMarker.js";
@@ -51,7 +52,6 @@ import { OnlineIDEAccessImpl, type OnRunExitListener } from "./EmbeddedInterface
 import { JOScript } from "./EmbeddedStarter.js";
 import { SecureJSON } from "../../tools/SecureJSON.js";
 import type { IThrowable } from "../../compiler/common/interpreter/ThrowableType.js";
-import { JavaLanguage } from "../../compiler/java/JavaLanguage.js";
 
 /**
  * Configuration options for the Java Online IDE in embedded mode.
@@ -111,6 +111,7 @@ export class MainEmbedded implements MainBase {
     $filesDiv: JQuery<HTMLDivElement>
     ListDiv: JQuery<HTMLElement>;
     disassembler?: Disassembler;
+    testRunner?: TestRunner;
 
     $hintDiv: JQuery<HTMLElement>;
     $monacoDiv: JQuery<HTMLElement>;
@@ -678,7 +679,7 @@ export class MainEmbedded implements MainBase {
                     exitCode: this.interpreter.exitStatus,
                     output: this.interpreter.printManager?.getLog() || "",
                     exception: this.interpreter.exception,
-                    testProgress: this.language instanceof JavaLanguage ? this.language.getTestRunner().getProgress() : undefined
+                    testProgress: this.getTestRunner()?.getProgress()
                 });
             });
         })
@@ -696,11 +697,12 @@ export class MainEmbedded implements MainBase {
         */
         let errorMarker = new ErrorMarker();
         ProgrammingLanguageManager.getInstance().registerMain(this, errorMarker);
-        this.switchProgrammingLanguage(this.config.programmingLanguage || "Java");
 
-        // if (this.config.withBottomPanel) {
-        //     new JUnitTestrunner(this, this.bottomDiv.jUnitTab.bodyDiv);
-        // }
+        if (this.bottomDiv?.jUnitTab?.bodyDiv) {
+            this.testRunner = new TestRunner(this, this.bottomDiv.jUnitTab.bodyDiv);
+        }
+
+        this.switchProgrammingLanguage(this.config.programmingLanguage || "Java");
 
         // this.getCompiler().triggerCompile();
 
@@ -989,6 +991,10 @@ export class MainEmbedded implements MainBase {
 
     getDisassembler(): Disassembler | undefined {
         return this.disassembler;
+    }
+
+    getTestRunner(): TestRunner | undefined {
+        return this.testRunner;
     }
 
     showJUnitDiv(): void {

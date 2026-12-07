@@ -1,18 +1,19 @@
-import { IAssertionObserver } from "../../java/runtime/unittests/IAssertionObserver";
-import { Step } from "../interpreter/Step";
-import { Thread } from "../interpreter/Thread";
-import { JUnitTestrunnerLanguage } from "./JUnitTestrunnerLanguage";
-import { DOM } from "../../../tools/DOM";
-import { IMain } from "../IMain";
+import { IAssertionObserver } from "../runtime/unittests/IAssertionObserver";
+import { Step } from "../../common/interpreter/Step";
+import { Thread } from "../../common/interpreter/Thread";
+import { IMain } from "../../common/IMain";
+import { IRange } from "../../common/range/Range";
+import { TestFailureHtml } from "../../common/testrunner/TestFailureHtml";
 
-export type AssertionResultState = "passed" | "failed" | "error";
-
-export type AssertionResult = {
-    state: AssertionResultState,
-    messageHtmlElement?: HTMLElement        // if state != "passed"
-}
-
+/**
+ * Collects the failed assertions of one test run (see JUnitTestFramework).
+ */
 export class AggregatingAssertionObserver implements IAssertionObserver {
+
+    /**
+     * one html element per failed assertion
+     */
+    public failures: HTMLElement[] = [];
 
     constructor(private main: IMain) {
 
@@ -23,8 +24,6 @@ export class AggregatingAssertionObserver implements IAssertionObserver {
             this.addFailedResult(thread, step, "notifyOnAssemblyAssertion", expectedMemoryState, actualMemoryState, message);
         }
     }
-
-    public assertionResults: AssertionResult[] = [];
 
     notifyOnAssertTrue(thread: Thread, step: Step, condition: boolean, message: string): void {
         if (condition !== true) {
@@ -72,47 +71,12 @@ export class AggregatingAssertionObserver implements IAssertionObserver {
 
     addFailedResult(thread: Thread, step: Step, notifyMethodIdentifier: string, expected: string, actual: string, message: string) {
 
-        let positionHtml: string | null = null;
-        let range = null;
+        let range: IRange | undefined = thread.hasCPU() ? thread.__cpu.getRangeOfCurrentInstruction() : step.getValidRangeOrUndefined();
 
-        if (thread.hasCPU()) {
-            range = thread.__cpu.getRangeOfCurrentInstruction();
-            if (range) {
-                positionHtml = ` <span class="jo_junitLink">(${JUnitTestrunnerLanguage.line(range.startLineNumber, range.startColumn)})</span>`;
-            }
-        } else {
-            range = step.getValidRangeOrUndefined();
-            if (range) {
-                positionHtml = ` <span class="jo_junitLink">(${JUnitTestrunnerLanguage.line(range.startLineNumber, range.startColumn)})</span>`;
-            }
-        }
+        // step is null for assembly assertions
+        let position = range ? { file: step?.module?.file, range: range } : undefined;
 
-        if (!positionHtml) {
-            positionHtml = ` <span>(no position available)</span>`;
-        }
-
-        let messageHtml =
-            `<div class="jo_junitFailBlock">` +
-            `<div><span class="jo_junitError">${notifyMethodIdentifier} ${JUnitTestrunnerLanguage.failed()}${positionHtml}: </span> </div>\n` +
-            `<div>Details: <span class="jo_junitDetails">${message}</span></div>` +
-            `<div>${JUnitTestrunnerLanguage.expectedValue()}<span class="jo_junitExpected">${expected}</span></div>\n` +
-            `<div>${JUnitTestrunnerLanguage.actualValue()}<span class="jo_junitActual">${actual}</span></div>\n` +
-            `</div>`;
-
-        let messageHtmlElement = DOM.makeDiv(undefined);
-        messageHtmlElement.innerHTML = messageHtml;
-
-        if (range) {
-            let linkSpan = <HTMLSpanElement>messageHtmlElement.getElementsByClassName("jo_junitLink")[0];
-            linkSpan.addEventListener("click", () => {
-                this.main.showProgramPosition(step.module.file, range);
-            })
-        }
-
-        this.assertionResults.push({
-            state: "failed",
-            messageHtmlElement: messageHtmlElement
-        })
+        this.failures.push(TestFailureHtml.assertionFailed(this.main, notifyMethodIdentifier, message, expected, actual, position));
 
         // TODO: stacktrace!
     }

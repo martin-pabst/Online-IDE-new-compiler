@@ -6,6 +6,7 @@ import { DebuggerType } from "../debugger/Debugger";
 import { IMain } from "../IMain";
 import { ErrorMarker } from "../monacoproviders/ErrorMarker";
 import { Repl } from "../repl/Repl";
+import type { TestFramework } from "../testrunner/TestFramework";
 import { LibraryManager } from "./LibraryManager";
 import { ProgrammingLanguageData } from "./ProgrammingLanguageData";
 
@@ -13,6 +14,7 @@ export abstract class ProgrammingLanguage {
 
     #compilers: Map<IMain, Compiler> = new Map();
     #repls: Map<IMain, Repl> = new Map();
+    #testFrameworks: Map<IMain, TestFramework> = new Map();
     #settings: Map<IMain, Settings> = new Map();
 
     mains: Set<IMain> = new Set();
@@ -36,6 +38,13 @@ export abstract class ProgrammingLanguage {
         return this.#repls.get(main);
     }
     
+    /**
+     * undefined if the language has no tests; the TestRunner uses the TestFramework of the current language
+     */
+    getTestFramework(main: IMain): TestFramework | undefined {
+        return this.#testFrameworks.get(main);
+    }
+
     getSettings(main: IMain): Settings {
         return this.#settings.get(main);
     }
@@ -51,6 +60,11 @@ export abstract class ProgrammingLanguage {
     
     protected registerRepl(main: IMain, repl: Repl){
         this.#repls.set(main, repl);
+        this.mains.add(main);
+    }
+
+    protected registerTestFramework(main: IMain, testFramework: TestFramework) {
+        this.#testFrameworks.set(main, testFramework);
         this.mains.add(main);
     }
 

@@ -3,7 +3,7 @@ import { DOM } from "../../../tools/DOM";
 // see https://vite.dev/guide/assets
 import compileGifUrl from '/assets/graphics/compile.gif'
 
-export class JUnitProgressbar {
+export class TestProgressbar {
 
     mainDiv: HTMLDivElement;
     textDiv: HTMLDivElement;

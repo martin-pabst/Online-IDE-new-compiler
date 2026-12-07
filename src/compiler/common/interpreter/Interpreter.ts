@@ -152,7 +152,7 @@ export class Interpreter {
         this.assertionObserverList.push(observer);
     }
 
-    #detachAssertionObserver(observer: IAssertionObserver) {
+    detachAssertionObserver(observer: IAssertionObserver) {
         let index = this.assertionObserverList.indexOf(observer);
         if (index >= 0) this.assertionObserverList.splice(index, 1);
     }

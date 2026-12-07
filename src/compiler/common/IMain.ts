@@ -14,6 +14,7 @@ import type * as monaco from 'monaco-editor'
 import { RightDiv } from "../../client/main/gui/RightDiv.ts";
 import { Repl } from "./repl/Repl.ts";
 import type { Debugger } from "./debugger/Debugger.ts";
+import type { TestRunner } from "./testrunner/TestRunner.ts";
 
 
 export interface IMain {
@@ -53,6 +54,11 @@ export interface IMain {
     getActionManager(): ActionManager;
 
     showJUnitDiv(): void;
+
+    /**
+     * undefined if the IDE has no test runner tab
+     */
+    getTestRunner(): TestRunner | undefined;
 
     getBottomDiv(): BottomDiv;
     getRightDiv(): RightDiv;

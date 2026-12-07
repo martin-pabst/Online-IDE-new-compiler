@@ -5,7 +5,6 @@ import { Main } from "../Main.js";
 import jQuery from "jquery";
 import { PruefungManagerForStudentsMessages } from "./PruefungManagerForStudentsMessages.js";
 import { Workspace } from "../../workspace/Workspace.js";
-import { JUnitTestrunner } from "../../../compiler/common/testrunner/JUnitTestrunner.js";
 import { Constants } from "../../Constants.js";
 
 type MessagePruefungStart = { pruefung: Pruefung }
@@ -92,6 +91,7 @@ export class PruefungManagerForStudents {
         this.main.bottomDiv.console.clear();
 
         this.main.getCurrentProgrammingLanguage()?.beforeWorkspaceChange(this.main);
+        this.main.getTestRunner()?.clear();
         this.main.disassembler.clear();
 
         projectExplorer.setWorkspaceActive(pruefungWorkspace);

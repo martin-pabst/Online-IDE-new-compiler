@@ -1,24 +1,21 @@
 import { Slider } from "../../../tools/components/Slider";
 import { Treeview } from "../../../tools/components/treeview/Treeview";
-import { DOM } from "../../../tools/DOM";
-import { JavaClass } from "../../java/types/JavaClass";
-import { JavaMethod } from "../../java/types/JavaMethod";
-import { IMain } from "../IMain";
-import { Module } from "../module/Module";
-import { AssertionResult } from "./AggregatingAssertionObserver";
-import { JUnitTestrunnerLanguage } from "./JUnitTestrunnerLanguage";
-import { JUnitTreeviewEntry } from "./JUnitTreeviewEntry";
-import '/assets/css/junit.css';
-import { JUnitProgressbar } from './JUnitProgressbar';
 import { TreeviewNode } from '../../../tools/components/treeview/TreeviewNode';
+import { DOM } from "../../../tools/DOM";
+import { GUIFile } from "../../../client/workspace/File";
+import { Executable } from "../Executable";
+import { IMain } from "../IMain";
+import { TestRunnerMessages } from "../language/TestRunnerMessages";
+import { Module } from "../module/Module";
+import { TestFramework, TestNode } from "./TestFramework";
+import { TestProgress } from "./TestProgress";
+import { TestProgressbar } from './TestProgressbar';
+import { TestTreeviewEntry } from "./TestTreeviewEntry";
+import '/assets/css/junit.css';
 import * as monaco from 'monaco-editor';
 
 // see https://vite.dev/guide/assets
 import compileGifUrl from '/assets/graphics/compile.gif'
-import { GUIFile } from "../../../client/workspace/File";
-import { JavaExecutable } from "../../java/JavaExecutable";
-import { ProgrammingLanguageData } from "../programminglanguage/ProgrammingLanguageData";
-
 
 
 type MouseDownHandler = () => void;
@@ -29,21 +26,34 @@ type DecorationInfo = {
 }
 
 
-export class JUnitTestrunner {
-    decorationInfoList: DecorationInfo[] = [];
+/**
+ * Language-agnostic part of the test runner, shown in the bottom panel's test runner tab: tree of the tests,
+ * output and progress bar of the last test run, buttons in the editor's margin which start tests and the action
+ * "interpreter.startTests". There is one per IDE instance (IMain.getTestRunner).
+ *
+ * Finding and running tests is the job of the current programming language's TestFramework
+ * (ProgrammingLanguage.getTestFramework). Languages without TestFramework have no tests.
+ */
+export class TestRunner {
+    #decorationInfoList: DecorationInfo[] = [];
 
-    mouseDownHandler: Map<Module, Map<number, MouseDownHandler>> = new Map();
+    #mouseDownHandler: Map<Module, Map<number, MouseDownHandler>> = new Map();
+
+    /**
+     * incremented whenever the tests shown get outdated, so that tests found too late are discarded
+     */
+    #testSearchCounter: number = 0;
 
     mainDiv?: HTMLDivElement;
     outputDiv!: HTMLDivElement;
     rightDiv!: HTMLDivElement;
 
-    testTreeview!: Treeview<JUnitTreeviewEntry, JUnitTreeviewEntry>;
+    testTreeview!: Treeview<TestTreeviewEntry, TestTreeviewEntry>;
 
     executingTestDiv?: HTMLDivElement;
 
-    progressbar!: JUnitProgressbar;
-    private rootEntry: JUnitTreeviewEntry;
+    progressbar!: TestProgressbar;
+    private rootEntry?: TestTreeviewEntry;
 
     constructor(public main: IMain, parentElement: HTMLElement) {
         this.registerHandler();
@@ -59,7 +69,7 @@ export class JUnitTestrunner {
         let leftDiv = DOM.makeDiv(this.mainDiv, "jo_junitTestrunnerLeft");
         this.rightDiv = DOM.makeDiv(this.mainDiv, "jo_junitTestrunnerRight");
 
-        this.progressbar = new JUnitProgressbar(this.rightDiv);
+        this.progressbar = new TestProgressbar(this.rightDiv);
         this.outputDiv = DOM.makeDiv(this.rightDiv, "jo_junitTestrunnerOutput", "jo_scrollable");
 
         this.testTreeview = new Treeview(leftDiv, {
@@ -78,12 +88,12 @@ export class JUnitTestrunner {
             orderBy: "comparator"
         })
 
-        this.testTreeview.contextMenuProvider = (element: JUnitTreeviewEntry, node: TreeviewNode<JUnitTreeviewEntry, JUnitTreeviewEntry>) => {
+        this.testTreeview.contextMenuProvider = (element: TestTreeviewEntry, node: TreeviewNode<TestTreeviewEntry, TestTreeviewEntry>) => {
             return [
                 {
-                    caption: element.children.length > 0 ? "Tests starten" : "Test starten",
+                    caption: element.children.length > 0 ? TestRunnerMessages.startTests() : TestRunnerMessages.startTest(),
                     callback: (element, node) => {
-                        element.runTests();
+                        this.executeTests(element);
                     }
                 }
             ]
@@ -94,7 +104,7 @@ export class JUnitTestrunner {
     }
 
     registerHandler() {
-        this.main.getActionManager().registerAction("interpreter.startTests", [], JUnitTestrunnerLanguage.ExecuteAllTestsInWorkspace(), (name) => {
+        this.main.getActionManager().registerAction("interpreter.startTests", [], TestRunnerMessages.ExecuteAllTestsInWorkspace(), (name) => {
             this.executeAllTests();
         });
 
@@ -117,7 +127,7 @@ export class JUnitTestrunner {
     }
 
     onMarginMouseDown(module: Module, lineNumber: number) {
-        let map = this.mouseDownHandler.get(module);
+        let map = this.#mouseDownHandler.get(module);
         if (map) {
             let handler = map.get(lineNumber);
             if (handler) {
@@ -126,84 +136,91 @@ export class JUnitTestrunner {
         }
     }
 
-    onAfterExecutableInitialized(executable: JavaExecutable) {
-        if (!(executable instanceof JavaExecutable)) return;
-        this.markTestsInEditor(executable);
-        this.testTreeview.clear();
-        this.rootEntry = new JUnitTreeviewEntry(this, undefined, executable.getModuleManager(), undefined, undefined);
+    async onAfterExecutableInitialized(executable: Executable) {
+        let testSearch = ++this.#testSearchCounter;
+
+        let testFramework = this.main.getCurrentProgrammingLanguage()?.getTestFramework(this.main);
+        let tests: TestNode[] = testFramework ? await testFramework.findTests(executable) : [];
+
+        if (testSearch != this.#testSearchCounter) return;  // outdated meanwhile
+
+        this.#showTests(tests, testFramework);
     }
 
-    markTestsInEditor(executable: JavaExecutable) {
+    #showTests(tests: TestNode[], testFramework: TestFramework | undefined) {
+        this.#removeStartButtons();
+        this.testTreeview.clear();
+        this.rootEntry = undefined;
 
-        this.decorationInfoList.forEach(decorationInfo => {
-            if (!decorationInfo.model.isDisposed()) decorationInfo.model.deltaDecorations(decorationInfo.decorations, []);
-        });
-        this.decorationInfoList = [];
-
-        this.mouseDownHandler.clear();
-
-        if (executable) {
-
-            let testClassToTestMethodMap = executable.getTestMethods();
-
-            let size = 0;
-            testClassToTestMethodMap.forEach((methodList, klass) => size += methodList.length);
-
-            if (size == 0) {
-                let example = JUnitTestrunnerLanguage.noTestsAvailableExampleProgram();
-                monaco.editor.colorize(example, ProgrammingLanguageData.Java.monacoLanguageSelector, {}).then(
-                    (html) => {
-                        this.outputDiv.setHTMLUnsafe(JUnitTestrunnerLanguage.noTestsAvailableHtml(html));
-                    }
-                );
-
-            } else {
-                this.outputDiv.setHTMLUnsafe(JUnitTestrunnerLanguage.testsFound(size));
-            }
-
-            testClassToTestMethodMap.forEach((methods, klass) => {
-
-                let decorations: monaco.editor.IModelDeltaDecoration[] = [];
-                let file = klass.module.file;
-                if (!(file instanceof GUIFile)) return;
-                let model = file.getMonacoModel();
-                if (!model) return;
-
-                let annotation = klass.getAnnotation("Test");
-                if (annotation) {
-                    decorations.push(this.getDecoration(false, klass.module, annotation.range.startLineNumber, "Alle JUnit-Tests der Klasse ausführen", () => {
-                        this.executeAllTestsOfClass(klass);
-                    }));
-                }
-
-                // decorations.push(this.getDecoration(true, klass.module, klass.identifierRange.startLineNumber, "Alle JUnit-Tests dieser Klasse ausführen", () => {
-                //     this.executeAllTestsOfClass(klass);
-                // }));
-
-                for (let method of methods) {
-                    let annotation = method.getAnnotation("Test");
-                    if (!annotation) continue;
-                    decorations.push(this.getDecoration(false, klass.module, annotation?.range.startLineNumber, "Diesen JUnit-Test ausführen", () => {
-                        this.executeTestMethod(method);
-                    }));
-
-                }
-
-                this.decorationInfoList.push({
-                    model: model,
-                    decorations: model.deltaDecorations([], decorations)
-                });
-            })
-
+        if (!testFramework) {
+            this.clearOutput();
+            return;
         }
 
+        let testCount = TestRunner.#countTests(tests);
+        if (testCount == 0) {
+            testFramework.getNoTestsAvailableHtml().then((html) => {
+                this.outputDiv.setHTMLUnsafe(html);
+            });
+        } else {
+            this.outputDiv.setHTMLUnsafe(TestRunnerMessages.testsFound(testCount));
+        }
+
+        this.#addStartButtons(tests);
+
+        this.rootEntry = new TestTreeviewEntry(this, undefined, undefined, tests);
     }
 
-    getDecoration(isClass: boolean, module: Module, lineNumber: number, tooltip: string, mouseDownHandler: MouseDownHandler): monaco.editor.IModelDeltaDecoration {
-        let map = this.mouseDownHandler.get(module);
+    static #countTests(nodes: TestNode[]): number {
+        return nodes.reduce((sum, node) => sum + (node.kind == "test" ? 1 : TestRunner.#countTests(node.children)), 0);
+    }
+
+    #removeStartButtons() {
+        this.#decorationInfoList.forEach(decorationInfo => {
+            if (!decorationInfo.model.isDisposed()) decorationInfo.model.deltaDecorations(decorationInfo.decorations, []);
+        });
+        this.#decorationInfoList = [];
+
+        this.#mouseDownHandler.clear();
+    }
+
+    #addStartButtons(tests: TestNode[]) {
+        let decorationsByModel: Map<monaco.editor.ITextModel, monaco.editor.IModelDeltaDecoration[]> = new Map();
+
+        let addStartButtons = (node: TestNode) => {
+            if (node.position && node.startButtonLine !== undefined) {
+                let module = node.position.module;
+                let model = module.file instanceof GUIFile ? module.file.getMonacoModel() : undefined;
+                if (model) {
+                    let decorations = decorationsByModel.get(model);
+                    if (!decorations) {
+                        decorations = [];
+                        decorationsByModel.set(model, decorations);
+                    }
+                    decorations.push(this.#getDecoration(module, node.startButtonLine, () => {
+                        this.executeTests(this.#findTreeviewEntry(node));
+                    }));
+                }
+            }
+
+            if (node.kind == "group") node.children.forEach(addStartButtons);
+        }
+
+        tests.forEach(addStartButtons);
+
+        decorationsByModel.forEach((decorations, model) => {
+            this.#decorationInfoList.push({
+                model: model,
+                decorations: model.deltaDecorations([], decorations)
+            });
+        });
+    }
+
+    #getDecoration(module: Module, lineNumber: number, mouseDownHandler: MouseDownHandler): monaco.editor.IModelDeltaDecoration {
+        let map = this.#mouseDownHandler.get(module);
         if (!map) {
             map = new Map<number, MouseDownHandler>();
-            this.mouseDownHandler.set(module, map);
+            this.#mouseDownHandler.set(module, map);
         }
 
         map.set(lineNumber, mouseDownHandler);
@@ -224,14 +241,14 @@ export class JUnitTestrunner {
         return captionLine;
     }
 
-    printResult(result: AssertionResult) {
-        if (result.messageHtmlElement) this.outputDiv.appendChild(result.messageHtmlElement);
+    printFailure(failure: HTMLElement) {
+        this.outputDiv.appendChild(failure);
     }
 
-    printExecutingTestCaption(method: JavaMethod) {
+    printExecutingTestCaption(testHtml: string) {
         this.executingTestDiv = DOM.makeDiv(this.outputDiv);
         this.executingTestDiv.style.marginTop = '5px';
-        this.executingTestDiv.innerHTML = JUnitTestrunnerLanguage.executingTestMethod(method.classEnumInterface.identifier, method.identifier) +
+        this.executingTestDiv.innerHTML = TestRunnerMessages.executingTest(testHtml) +
             `<img src="${compileGifUrl}" />`;
         // this.executingTestDiv.scrollIntoView();
     }
@@ -240,60 +257,45 @@ export class JUnitTestrunner {
         this.executingTestDiv?.remove();
     }
 
-    printError(error: string) {
-        let div = DOM.makeDiv(this.outputDiv);
-        div.innerHTML = JUnitTestrunnerLanguage.couldntGetMainThread();
-    }
-
     clearOutput() {
         this.outputDiv.innerHTML = '';
     }
 
-    findTreeviewEntry(klass: JavaClass | undefined, method: JavaMethod | undefined) {
-        if (method) {
-            return this.testTreeview.nodes.find(entry => entry.externalObject?.method == method)?.externalObject;
-        }
-        if (klass) {
-            return this.testTreeview.nodes.find(entry => entry.externalObject?.klass == klass)?.externalObject;
-        }
-        return this.testTreeview.nodes.find(entry => !entry.externalObject?.klass && !entry.externalObject?.method)?.externalObject;
+    /**
+     * Removes the tests (tree, buttons in the editor's margin) and the output, e.g. before the workspace changes.
+     */
+    clear() {
+        this.#testSearchCounter++;
+        this.#removeStartButtons();
+        this.testTreeview?.clear();
+        this.rootEntry = undefined;
+        this.clearOutput();
+    }
 
+    #findTreeviewEntry(node: TestNode): TestTreeviewEntry | undefined {
+        return this.testTreeview.nodes.find(entry => entry.externalObject?.node == node)?.externalObject ?? undefined;
     }
 
     async executeAllTests() {
-        let treeviewEntry = this.testTreeview.nodes.find(entry => entry.getParent()?.isRootNode())?.externalObject;
-        await this.executeTests(treeviewEntry);
+        await this.executeTests(this.rootEntry);
     }
 
-
-    async executeAllTestsOfClass(klass: JavaClass) {
-        let treeviewEntry = this.findTreeviewEntry(klass, undefined) || undefined;
-        await this.executeTests(treeviewEntry);
-    }
-
-    async executeTestMethod(method: JavaMethod) {
-        let treeviewEntry = this.findTreeviewEntry(undefined, method) || undefined;
-        await this.executeTests(treeviewEntry);
-    }
-
-    async executeTests(treeviewEntry: JUnitTreeviewEntry | undefined) {
+    async executeTests(treeviewEntry: TestTreeviewEntry | undefined) {
         this.main.getInterpreter().printManager.clear();
         this.main.showJUnitDiv();
         if (treeviewEntry) {
             treeviewEntry.treeviewNode.setSelected(true);
             this.clearOutput();
-            await treeviewEntry?.runTests();
+            await treeviewEntry.runTests();
         }
         this.main.getInterpreter().eventManager.fire("done");
     }
 
-    clearTree() {
-        this.testTreeview?.clear();
-    }
-
+    /**
+     * Results of the last test run, undefined if the current language has no tests
+     */
     getProgress(): TestProgress | undefined {
         return this.rootEntry?.testProgress;
     }
-
 
 }

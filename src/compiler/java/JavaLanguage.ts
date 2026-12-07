@@ -17,7 +17,7 @@ import { JavaSymbolAndMethodMarker } from "./monacoproviders/JavaSymbolAndMethod
 import { JavaCodeActionProvider } from "./monacoproviders/quickfix/JavaCodeActionProvider.ts";
 import { JavaRepl as JavaRepl } from "./parser/repl/JavaRepl";
 import * as monaco from 'monaco-editor'
-import { JUnitTestrunner } from "../common/testrunner/JUnitTestrunner.ts";
+import { JUnitTestFramework } from "./testrunner/JUnitTestFramework.ts";
 import { JavaLibraryManager } from "./runtime/JavaLibraryManager.ts";
 import { LibraryManager } from "../common/programminglanguage/LibraryManager.ts";
 import { DebuggerType } from "../common/debugger/Debugger.ts";
@@ -30,8 +30,6 @@ import type { Dialog } from "../../client/main/gui/Dialog.ts";
 export class JavaLanguage extends ProgrammingLanguage {
 
     private static instance: JavaLanguage;
-
-    private jUnitTestrunner: JUnitTestrunner;
 
     private libraryManager: LibraryManager = new JavaLibraryManager();
 
@@ -57,13 +55,10 @@ export class JavaLanguage extends ProgrammingLanguage {
         this.registerCompiler(main, compiler);
         this.registerRepl(main, repl);
         this.registerSettings(main, settings)
+        this.registerTestFramework(main, new JUnitTestFramework(main));
 
         JavaOnDidTypeProvider.configureEditor(main.getMainEditor());
         new JavaSymbolAndMethodMarker(main);
-
-        if (main.getBottomDiv()?.jUnitTab.bodyDiv) {
-            this.jUnitTestrunner = new JUnitTestrunner(main, main.getBottomDiv().jUnitTab.bodyDiv);
-        }
 
     }
 
@@ -335,8 +330,6 @@ export class JavaLanguage extends ProgrammingLanguage {
     }
 
     public beforeWorkspaceChange(main: IMain) {
-        this.jUnitTestrunner.clearOutput();
-        this.jUnitTestrunner.clearTree();
     }
 
     getLibraryManager(): LibraryManager {
@@ -385,10 +378,6 @@ export class JavaLanguage extends ProgrammingLanguage {
         }
 
         return librariesChanged;
-    }
-
-    getTestRunner(): JUnitTestrunner {
-        return this.jUnitTestrunner;
     }
 
 }
