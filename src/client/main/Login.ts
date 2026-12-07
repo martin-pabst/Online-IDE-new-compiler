@@ -27,6 +27,10 @@ export class Login {
         new AutoLogout(this);
     }
 
+    isPruefungRunningForStudent(): boolean {
+        return this.main.pruefungManagerForStudents?.pruefung != null;
+    }
+
     initGUI() {
 
         let that = this;
