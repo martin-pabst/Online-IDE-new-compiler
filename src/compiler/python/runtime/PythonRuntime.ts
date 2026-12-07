@@ -48,6 +48,12 @@ export type ConsoleStatement = { statement: string, newSession: boolean };
 const STDERR_COLOR = 0xff6060;
 const INFO_COLOR = 0x808080;
 
+/** after a stop request: time until the engine is terminated if the program doesn't stop (see #armStopTimer) */
+const STOP_TIMEOUT_MS = 2000;
+const STOP_TIMEOUT_BASIC_MODE_MS = 300;
+/** time the engine may spend loading libraries after a stop request (not counted against STOP_TIMEOUT_MS) */
+const LIBRARY_LOADING_WAIT_LIMIT_MS = 60000;
+
 /**
  * Executes one python program for the interpreter: the program's only step (PythonStep) calls executeStep
  * which drives the python engine (PythonWorkerHost/PythonEngine). Pausing, single steps and the program
@@ -58,11 +64,17 @@ const INFO_COLOR = 0x808080;
  *
  * Instead of a program it can execute a console statement (see PythonRepl): it runs like a program (output, input,
  * stop, breakpoints in the project's files), but ends with Thread.returnFromREPLProgram.
+ *
+ * All IDE instances of a page share the engine (see PythonHosts), which runs one program at a time: a runtime that
+ * starts stops the runtimes of the other IDE instances first.
  */
 export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
 
     static #nextRunId = 1;
     readonly runId: number = PythonRuntime.#nextRunId++;
+
+    /** runtimes of all IDE instances which have started and aren't done yet */
+    static #activeRuntimes: Set<PythonRuntime> = new Set();
 
     #state: RuntimeState = "notStarted";
     #thread?: Thread;
@@ -78,6 +90,7 @@ export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
     #permitsToSend: number = 0;
     #done?: DoneInfo;
     #stopRequested: boolean = false;
+    #stopRequestedAt: number = 0;
     #stopTimer?: any;
     #lastAttention: number = 0;
     #basicModeHintShown: boolean = false;
@@ -321,6 +334,8 @@ export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
 
     #start() {
         this.#state = "starting";
+        this.#stopRunsOfOtherIdeInstances();
+        PythonRuntime.#activeRuntimes.add(this);
         this.host.addListener(this.#listener);
         for (const runFile of this.files) runFile.module?.breakpointListeners.add(this.#breakpointListener);
 
@@ -332,6 +347,8 @@ export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
         const wasReady = this.host.status == "ready";
         const startTime = performance.now();
         if (!wasReady) this.#printInfo(PythonMessages.loadingPython());
+        // a stopped program's download continues (see #armStopTimer), this run starts afterwards
+        if (this.host.loadingPackages) this.#printInfo(PythonMessages.waitingForLibraries());
 
         this.host.ensureReady().then(() => {
             if (!wasReady) {
@@ -351,6 +368,25 @@ export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
             this.#printError(PythonMessages.pythonCouldNotBeLoaded(String(err?.message ?? err)));
             this.#setDone({ status: "error", error: null, statementCount: null });
         });
+    }
+
+    /**
+     * The engine is shared by all IDE instances of the page and runs one program at a time: programs and console
+     * statements of the other IDE instances are stopped (this runtime waits until the engine is idle, see #start).
+     */
+    #stopRunsOfOtherIdeInstances() {
+        for (const runtime of Array.from(PythonRuntime.#activeRuntimes)) {
+            if (runtime.host == this.host && runtime.interpreter != this.interpreter) runtime.#stopForOtherIdeInstance();
+        }
+    }
+
+    #stopForOtherIdeInstance() {
+        if (this.#state == "done" || this.#stopRequested) return;
+        this.#printInfo(PythonMessages.stoppedForOtherEditor());
+        // as the stop button does: the interpreter terminates the program's thread, which requests the stop
+        // (see attach). Without IDE (tests) the runtime is stopped directly.
+        if (this.main) this.interpreter.stop(false);
+        this.#requestStop();
     }
 
     #sendRun() {
@@ -382,6 +418,8 @@ export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
         const systemState = this.#system.start();
 
         this.host.setBusy(this.runId);
+        // a program run replaces the console's namespace, a console statement continues it or starts a new one
+        this.host.namespaceOwner = this.interpreter;
         this.#state = "running";
         this.host.send({
             type: "run",
@@ -543,6 +581,11 @@ export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
     // ----------------- messages from engine ----------------------------------------------
 
     #onMessage(message: FromEngine) {
+        if (message.type == "packageLoading") {
+            // also packages of an earlier run (loaded after its end, see "deferred") delay this run's stop
+            if (this.#stopTimer) this.#armStopTimer();
+            return;
+        }
         if (!("runId" in message) || message.runId != this.runId) return;
         if (this.#system?.handleMessage(message)) return;
         switch (message.type) {
@@ -679,12 +722,34 @@ export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
             for (const index of [CTL_WAKE, CTL_CMD_READY, CTL_PERMITS, CTL_STDIN_STATE]) {
                 Atomics.notify(shared.ctl, index);
             }
-        } else {
-            this.host.send({ type: "stop", runId: this.runId });
+        }
+        // mode "sab" as well: while the engine loads libraries it receives messages, so it doesn't start the program
+        // afterwards (and a library imported while the program runs raises KeyboardInterrupt)
+        this.host.send({ type: "stop", runId: this.runId });
+
+        this.#stopRequestedAt = performance.now();
+        this.#armStopTimer();
+    }
+
+    /**
+     * Terminates the engine if it doesn't stop in time. Time the engine spends loading libraries doesn't count
+     * (message "packageLoading", see #onMessage): the stop can't take effect before the download has finished, and
+     * terminating the engine would throw the download away (and load pyodide anew). This wait is limited to
+     * LIBRARY_LOADING_WAIT_LIMIT_MS, though.
+     */
+    #armStopTimer() {
+        if (this.#stopTimer) clearTimeout(this.#stopTimer);
+        this.#stopTimer = undefined;
+        if (this.#state == "done") return;
+
+        const waitedMs = performance.now() - this.#stopRequestedAt;
+        if (this.host.loadingPackages && waitedMs < LIBRARY_LOADING_WAIT_LIMIT_MS) {
+            this.#stopTimer = setTimeout(() => this.#armStopTimer(), LIBRARY_LOADING_WAIT_LIMIT_MS - waitedMs);
+            return;
         }
 
         // a program in mode "basic" can't receive the stop message while running
-        const timeout = this.host.mode == "basic" ? 300 : 2000;
+        const timeout = this.host.mode == "basic" ? STOP_TIMEOUT_BASIC_MODE_MS : STOP_TIMEOUT_MS;
         this.#stopTimer = setTimeout(() => {
             if (this.#state == "done") return;
             this.host.terminate();
@@ -697,6 +762,7 @@ export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
         if (this.#state == "done") return;
         this.#done = done;
         this.#state = "done";
+        PythonRuntime.#activeRuntimes.delete(this);
         this.#position = undefined;
         this.#cancelDebugRequests();
         this.#system?.stop();

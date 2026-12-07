@@ -310,6 +310,12 @@ export type FromEngine =
      * program has ended.
      */
     | { type: "packages", runId: number, event: "loading" | "loaded" | "failed" | "deferred", names: string, details?: string }
+    /**
+     * pyodide starts (loading: true) or has finished loading packages (also after the program, see "deferred").
+     * A stop request takes effect only afterwards, so the host doesn't count this time against its stop timeout
+     * (see PythonRuntime.#armStopTimer).
+     */
+    | { type: "packageLoading", runId: number, loading: boolean }
     | { type: "started", runId: number }
     | { type: "input", runId: number, prompt: string }
     | { type: "image", runId: number, png: Uint8Array }

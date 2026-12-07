@@ -41,7 +41,7 @@ Editor support (errors, completion, hover, rename, ...) doesn't come from an own
         ▲                    │ externalRuntime
         │ pauseAtExternal-   ▼
         │ RuntimePosition  PythonRuntime ── PythonWorkerHost ═══> PythonWorker.ts
-        └──────────────────(one per run)    (one per IDE)         └─ PythonEngine
+        └──────────────────(one per run)    (one per page)        └─ PythonEngine
                                 │                                     ├─ Pyodide
                                 │  messages + SharedArrayBuffer       ├─ module ide_ctl (JS)
                                 └─────────────────────────────────────┘  └─ ide_runner.py,
@@ -96,10 +96,11 @@ public enable(main: IMain) {
     ...
     (<PythonCompiler>this.getCompiler(main)).enableLanguageServer();
 
-    // load pyodide in the background so that the first program starts quickly
+    // load pyodide in the background so that the first program starts quickly (only once per page: all IDE
+    // instances share the engine)
     setTimeout(() => {
         if (main.getCurrentProgrammingLanguage() == this) {
-            PythonHosts.getHost(main)?.ensureReady().catch(() => { });
+            PythonHosts.getHost()?.ensureReady().catch(() => { });
         }
     }, 1500);
 }
@@ -232,7 +233,14 @@ programs, speed changes and (in mode "sab") triggers the engine to flush its out
 
 ### 4.1 Worker and engine
 
-`PythonWorkerHost` (main thread, one per IDE instance) creates the worker and sends it the configuration.
+`PythonWorkerHost` (main thread) creates the worker and sends it the configuration. All IDE instances of a page
+share one worker (`PythonHosts.getHost()`): pages with many embedded IDEs would otherwise load Pyodide once per IDE
+(~80 MB each, plus its libraries). The engine runs one program at a time, so when a program or console statement
+starts, `PythonRuntime.#stopRunsOfOtherIdeInstances` stops the runs of the other IDE instances first (like their
+stop button, with a hint in their output), and the new run waits until the engine is idle (`whenIdle`). Java
+programs of other IDE instances keep running. The console's namespace and the project folder belong to the IDE
+instance that ran last (`PythonHost.namespaceOwner`, set when a run is sent): another instance's console starts
+with an empty namespace then, and doesn't request values of a namespace it doesn't own (see 6.9).
 Pyodide's runtime files are imported with `?url`, so Vite delivers them in dev mode and copies them into the
 build (`assets/pyodide/`, without hashes because Pyodide expects fixed names in one folder):
 
@@ -691,17 +699,12 @@ if (this.host.mode == "sab" && shared) {
     for (const index of [CTL_WAKE, CTL_CMD_READY, CTL_PERMITS, CTL_STDIN_STATE]) {
         Atomics.notify(shared.ctl, index);
     }
-} else {
-    this.host.send({ type: "stop", runId: this.runId });
 }
+// mode "sab" as well: while the engine loads libraries it receives messages
+this.host.send({ type: "stop", runId: this.runId });
 
-// a program in mode "basic" can't receive the stop message while running
-const timeout = this.host.mode == "basic" ? 300 : 2000;
-this.#stopTimer = setTimeout(() => {
-    if (this.#state == "done") return;
-    this.host.terminate();
-    ...
-}, timeout);
+this.#stopRequestedAt = performance.now();
+this.#armStopTimer();     // terminates the engine after 2 s (mode "basic": 0.3 s), see "Fallback"
 ```
 
 - **Mode "sab":** `SIGINT` in the interrupt buffer raises `KeyboardInterrupt` wherever the program is. If it
@@ -713,7 +716,19 @@ this.#stopTimer = setTimeout(() => {
 - **Fallback:** a program that ignores the interrupt (e.g. catches `KeyboardInterrupt` inside `time.sleep()`) or
   hangs in C code is killed after 2 s with `worker.terminate()`; the message "Das Python-Programm reagierte
   nicht und wurde abgebrochen." is printed and the next run loads a fresh engine (`ensureReady()` after
-  `whenIdle()` in `#start`).
+  `whenIdle()` in `#start`). CPython's Emscripten build polls the interrupt buffer only periodically (measured:
+  a loop whose body is one numpy call needs up to ~50 iterations to stop), so loops of long C calls often reach
+  the fallback.
+- **Libraries:** a stop can't take effect before a library download has finished, and terminating the engine
+  would throw the download away. `PythonEngine.#loadPackages` posts `packageLoading` (true/false) around
+  `pyodide.loadPackage`; the host keeps the state (`PythonHost.loadingPackages`) and `#armStopTimer` doesn't run
+  the 2 s timeout while it is true (at most `LIBRARY_LOADING_WAIT_LIMIT_MS` = 60 s), it starts anew when loading
+  ends. Pyodide installs the packages with python code, so the engine switches the interrupt buffer off meanwhile
+  (`setInterruptBuffer(undefined)`): a pending `SIGINT` takes effect afterwards instead of interrupting the
+  installation. The engine has got the `stop` message meanwhile (`#stopped`), so it doesn't start the program
+  (`#stoppedBeforeStart`, which also clears the pending `SIGINT`), and an import while the program runs raises
+  `KeyboardInterrupt` after loading. A program started meanwhile waits for the download (hint
+  "Warte, bis die Bibliotheken des vorherigen Programms fertig geladen sind ...").
 
 ### 6.3 Pause
 
@@ -1142,7 +1157,9 @@ described like a variable of the debugger view (`DebugVariable`: short repr, `re
 stack frames. Each program run replaces it by the namespace of the program's main module (as in IDLE), even if
 the program fails or is stopped, so the user can inspect the program's variables afterwards. `PythonRepl` asks
 for a new, empty namespace (`RunRequest.newSession`) after the stop button was pressed in state "standalone"
-(`Repl.init`) and after switching workspaces; modules of the project are imported anew then. Otherwise
+(`Repl.init`), after switching workspaces and when another IDE instance of the page has used the shared engine
+meanwhile (`PythonHost.namespaceOwner`, see 4.1; the consoles then also stop requesting values of the old
+namespace); modules of the project are imported anew then. Otherwise
 modules imported in the console stay imported, and the project folder keeps the files the program has written:
 the engine writes only files changed in the IDE meanwhile (`PythonEngine.#writeProject`).
 

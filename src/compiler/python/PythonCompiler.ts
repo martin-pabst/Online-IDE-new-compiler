@@ -212,7 +212,7 @@ export class PythonCompiler implements Compiler {
     // ----------------- running -------------------------------------------------------------
 
     createRuntime(module: PythonModule, thread: Thread): PythonRuntime | undefined {
-        const host = PythonHosts.getHost(this.main);
+        const host = PythonHosts.getHost();
         if (!host) {
             console.error("No python host available.");
             return undefined;
@@ -231,7 +231,7 @@ export class PythonCompiler implements Compiler {
      * Runtime for a console statement (see PythonRepl): the statement can use all files of the workspace.
      */
     createConsoleRuntime(thread: Thread, consoleStatement: ConsoleStatement): PythonRuntime | undefined {
-        const host = PythonHosts.getHost(this.main);
+        const host = PythonHosts.getHost();
         if (!host) {
             console.error("No python host available.");
             return undefined;

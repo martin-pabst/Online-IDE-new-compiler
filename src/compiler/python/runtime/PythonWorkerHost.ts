@@ -38,8 +38,9 @@ function graphics2dFontUrls(): Record<string, string> {
 }
 
 /**
- * Main thread side of the python web worker. Each IDE instance (IMain) gets its own worker (created when the first
- * python program starts or when a python workspace is opened). The worker is reused for all runs.
+ * Main thread side of the python web worker. All IDE instances (IMain) of a page share one worker (see PythonHosts),
+ * created when the first python program starts or when a python workspace is opened. The worker is reused for all
+ * runs.
  */
 export class PythonWorkerHost implements PythonHost {
 
@@ -56,6 +57,8 @@ export class PythonWorkerHost implements PythonHost {
     failureMessage?: string;
     pythonVersion?: string;
     sentUserSpritesheet?: Uint8Array | null;
+    namespaceOwner?: object;
+    loadingPackages: boolean = false;
 
     readonly runsSynchronously = false;
 
@@ -107,6 +110,9 @@ export class PythonWorkerHost implements PythonHost {
                     case "done":
                         if (message.runId == this.#busyRunId) this.#setIdle();
                         break;
+                    case "packageLoading":
+                        this.loadingPackages = message.loading;
+                        break;
                 }
                 for (const listener of Array.from(this.#listeners)) listener(message);
             };
@@ -149,6 +155,8 @@ export class PythonWorkerHost implements PythonHost {
         this.#worker = undefined;
         // next attempt starts from scratch
         this.#readyPromise = undefined;
+        this.namespaceOwner = undefined;
+        this.loadingPackages = false;
         this.#setIdle();
     }
 
@@ -187,6 +195,8 @@ export class PythonWorkerHost implements PythonHost {
         this.#status = "notStarted";
         this.shared = undefined;
         this.#buffers = undefined;
+        this.namespaceOwner = undefined;
+        this.loadingPackages = false;
         this.#setIdle();
     }
 }

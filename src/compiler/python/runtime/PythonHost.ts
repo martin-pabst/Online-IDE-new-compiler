@@ -16,7 +16,7 @@ export type HostStatus = "notStarted" | "loading" | "ready" | "failed";
 
 /**
  * Main thread side of a python engine: PythonWorkerHost (engine runs in a web worker) or, in tests,
- * PythonInProcessHost.
+ * PythonInProcessHost. All IDE instances of a page share one engine (see PythonHosts).
  */
 export interface PythonHost {
 
@@ -44,6 +44,9 @@ export interface PythonHost {
     /** a run has been sent; host is busy until "done" for this run is received */
     setBusy(runId: number): void;
 
+    /** the engine loads python packages (message "packageLoading"); a stop request takes effect afterwards */
+    readonly loadingPackages: boolean;
+
     /**
      * Kills the engine (if it doesn't react to stop requests). The next run creates a new one.
      */
@@ -62,4 +65,11 @@ export interface PythonHost {
      * not known (e.g. engine has been started anew).
      */
     sentUserSpritesheet?: Uint8Array | null;
+
+    /**
+     * Interpreter of the IDE instance whose program or console statement the engine has executed last (set by
+     * PythonRuntime): the console's namespace and the project folder belong to it. undefined: none (yet), e.g.
+     * after the engine has been terminated.
+     */
+    namespaceOwner?: object;
 }

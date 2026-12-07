@@ -48,6 +48,9 @@ type PendingSessionRequest = {
  *
  * If a statement ends with an expression whose value isn't None, the console shows this value; lists, dicts, objects
  * etc. can be expanded (see PythonReplValuePresenter).
+ *
+ * All IDE instances of a page share the engine and so its (only) console namespace: after a program or statement of
+ * another IDE instance has run (PythonHost.namespaceOwner), the next statement starts with an empty namespace.
  */
 export class PythonRepl extends Repl implements DebugInfoSource {
 
@@ -65,7 +68,8 @@ export class PythonRepl extends Repl implements DebugInfoSource {
     #consoleProgram: Program;
 
     #sessionRequests: Map<number, PendingSessionRequest> = new Map();
-    #nextSessionRequestId: number = 1;
+    /** unique on the page: the consoles of all IDE instances get the responses of the shared engine */
+    static #nextSessionRequestId: number = 1;
     #listeningTo?: PythonHost;
     #sessionListener = (message: FromEngine) => {
         if (message.type == "sessionResponse") this.#onSessionResponse(message.response);
@@ -173,7 +177,7 @@ export class PythonRepl extends Repl implements DebugInfoSource {
         const interpreter = this.getInterpreter();
         const scheduler = interpreter.scheduler;
         const workspace = this.main.getCurrentWorkspace();
-        const newSession = this.#newSessionRequested || workspace != this.#sessionWorkspace;
+        const newSession = this.#newSessionRequested || workspace != this.#sessionWorkspace || !this.#ownsNamespace();
 
         const thread = scheduler.createThread("Python console");
         const runtime = this.compiler.createConsoleRuntime(thread, { statement: statement, newSession: newSession });
@@ -248,8 +252,15 @@ export class PythonRepl extends Repl implements DebugInfoSource {
                 return PythonRepl.#errorResult(PythonMessages.consoleStatementStopped());
             default:
                 // children of the value can be requested as long as the namespace stays
-                return PythonRepl.#result(done.value, this, () => this.#session == session);
+                return PythonRepl.#result(done.value, this, () => this.#session == session && this.#ownsNamespace());
         }
+    }
+
+    /**
+     * false: the engine's console namespace belongs to another IDE instance of the page (or to none)
+     */
+    #ownsNamespace(): boolean {
+        return PythonHosts.getHost()?.namespaceOwner === this.getInterpreter();
     }
 
     // ----------------- results ------------------------------------------------------------
@@ -276,18 +287,21 @@ export class PythonRepl extends Repl implements DebugInfoSource {
     /**
      * Values of the console's namespace (DebugInfoSource): children of values shown in the console and, after
      * console statements, the debugger view (variables, watch expressions, changing values). The engine answers
-     * only while no program (or console statement) runs.
+     * only while no program (or console statement) runs. Not answered if the namespace belongs to another IDE
+     * instance: its program may run (the request would wait for its end, and the timeout would stop it).
      */
     requestDebugInfo(request: DebugRequestWithoutId): Promise<DebugResponse | undefined> {
-        const host = PythonHosts.getHost(this.main);
-        if (!host || host.status != "ready" || this.getInterpreter().isRunningOrPaused()) return Promise.resolve(undefined);
+        const host = PythonHosts.getHost();
+        if (!host || host.status != "ready" || this.getInterpreter().isRunningOrPaused() || !this.#ownsNamespace()) {
+            return Promise.resolve(undefined);
+        }
         if (this.#listeningTo != host) {
             this.#listeningTo?.removeListener(this.#sessionListener);
             host.addListener(this.#sessionListener);
             this.#listeningTo = host;
         }
 
-        const id = this.#nextSessionRequestId++;
+        const id = PythonRepl.#nextSessionRequestId++;
         return new Promise(resolve => {
             // registered before the request is sent: a host running in process answers at once
             this.#sessionRequests.set(id, {
@@ -320,6 +334,13 @@ export class PythonRepl extends Repl implements DebugInfoSource {
             return;
         }
 
+        if (!this.#ownsNamespace()) {
+            // another IDE instance runs a program meanwhile (after the request): terminating the engine would end it,
+            // its stop button does if the engine doesn't react
+            this.#sessionRequests.delete(id);
+            pending.resolve(undefined);
+            return;
+        }
         host.terminate();
         const requests = Array.from(this.#sessionRequests.values());
         this.#sessionRequests.clear();

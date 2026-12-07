@@ -85,10 +85,11 @@ export class PythonLanguage extends ProgrammingLanguage {
 
         (<PythonCompiler>this.getCompiler(main)).enableLanguageServer();
 
-        // load pyodide in the background so that the first program starts quickly
+        // load pyodide in the background so that the first program starts quickly (only once per page: all IDE
+        // instances share the engine)
         setTimeout(() => {
             if (main.getCurrentProgrammingLanguage() == this) {
-                PythonHosts.getHost(main)?.ensureReady().catch(() => { });
+                PythonHosts.getHost()?.ensureReady().catch(() => { });
             }
         }, 1500);
     }

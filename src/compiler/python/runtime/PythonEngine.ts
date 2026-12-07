@@ -84,6 +84,9 @@ export class PythonEngine {
     #stopped: boolean = false;
     #pending?: { kind: PendingKind, resolve: (value: any) => void, timer?: any };
 
+    // mode "sab": pyodide's interrupt buffer (SIGINT: stop, see PythonRuntime.#requestStop)
+    #interrupt?: Int32Array;
+
     // packages imported while the program ran which couldn't be loaded then (see ide_imports.py)
     #deferredPackages: string[] = [];
 
@@ -120,7 +123,8 @@ export class PythonEngine {
             this.#stdinBytes = new Uint8Array(buffers.stdin);
             this.#breakpoints = new Uint8Array(buffers.breakpoints);
             this.#requestBytes = new Uint8Array(buffers.request);
-            pyodide.setInterruptBuffer(new Int32Array(buffers.interrupt));
+            this.#interrupt = new Int32Array(buffers.interrupt);
+            pyodide.setInterruptBuffer(this.#interrupt);
         }
         this.#setupStreams();
         this.#registerIdeModule();
@@ -683,6 +687,7 @@ export class PythonEngine {
     }
 
     #executeSync(request: RunRequest): RunResult {
+        if (this.#stopped) return this.#stoppedBeforeStart();
         try {
             this.#beforeRun(request);
             const runner = this.pyodide.pyimport("ide_runner");
@@ -703,9 +708,9 @@ export class PythonEngine {
      * functions in mode "jspi", loading libraries while the program runs in all modes (see ide_imports.py).
      */
     async #executeAsync(request: RunRequest): Promise<RunResult> {
+        if (this.#stopped) return this.#stoppedBeforeStart();
         try {
             this.#beforeRun(request);
-            if (this.#stopped) return { status: "stopped", error: null, statementCount: null };
             const runner = this.pyodide.pyimport("ide_runner");
             try {
                 return this.#convertResult(await runner.run.callPromising(this.#requestJson(request)));
@@ -717,6 +722,16 @@ export class PythonEngine {
         } finally {
             this.#afterRun();
         }
+    }
+
+    /**
+     * The stop request arrived before the program started (e.g. while libraries were loaded): nothing is prepared
+     * (#beforeRun may take long, e.g. importing matplotlib for ide_plot). Mode "sab": its SIGINT is still pending; it
+     * mustn't interrupt the next python code (e.g. a request of the console).
+     */
+    #stoppedBeforeStart(): RunResult {
+        if (this.#interrupt) Atomics.store(this.#interrupt, 0, 0);
+        return { status: "stopped", error: null, statementCount: null };
     }
 
     #beforeRun(request: RunRequest) {
@@ -806,18 +821,29 @@ export class PythonEngine {
         const loadStart = performance.now();
         const failed: string[] = [];
         let failure = "";
-        await this.pyodide.loadPackage(missing, {
-            checkIntegrity: false,
-            messageCallback: (text: string) => {
-                const loading = text.match(/^Loading (.+)$/);
-                if (loading) this.post({ type: "packages", runId: this.#runId, event: "loading", names: loading[1] });
-            },
-            errorCallback: (text: string) => {
-                const name = text.match(/while loading (\S+?):/)?.[1];
-                if (name) failed.push(name);
-                else if (!failure && text.trim()) failure = text.trim();
-            }
-        });
+        // A stop request can't take effect before the download has finished: the host doesn't count this time
+        // against its stop timeout (terminating the engine would throw the download away). Pyodide installs the
+        // packages with python code, which a stop request (SIGINT, mode "sab") mustn't interrupt: the interrupt
+        // buffer is switched off meanwhile, a pending SIGINT takes effect afterwards.
+        this.post({ type: "packageLoading", runId: this.#runId, loading: true });
+        if (this.#interrupt) this.pyodide.setInterruptBuffer(undefined);
+        try {
+            await this.pyodide.loadPackage(missing, {
+                checkIntegrity: false,
+                messageCallback: (text: string) => {
+                    const loading = text.match(/^Loading (.+)$/);
+                    if (loading) this.post({ type: "packages", runId: this.#runId, event: "loading", names: loading[1] });
+                },
+                errorCallback: (text: string) => {
+                    const name = text.match(/while loading (\S+?):/)?.[1];
+                    if (name) failed.push(name);
+                    else if (!failure && text.trim()) failure = text.trim();
+                }
+            });
+        } finally {
+            if (this.#interrupt) this.pyodide.setInterruptBuffer(this.#interrupt);
+            this.post({ type: "packageLoading", runId: this.#runId, loading: false });
+        }
         if (failed.length > 0 || failure) {
             this.post({ type: "packages", runId: this.#runId, event: "failed", names: failed.join(", "), details: failure });
         } else {

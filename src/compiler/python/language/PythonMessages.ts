@@ -72,6 +72,16 @@ export class PythonMessages {
         "en": "The python program didn't react and has been terminated."
     });
 
+    static waitingForLibraries = () => lm({
+        "de": "Warte, bis die Bibliotheken des vorherigen Programms fertig geladen sind ...",
+        "en": "Waiting until the libraries of the previous program have been loaded ..."
+    });
+
+    static stoppedForOtherEditor = () => lm({
+        "de": "Das Programm wurde beendet, weil in einem anderen Editor auf dieser Seite Python-Code gestartet wurde. Alle Editoren auf dieser Seite teilen sich einen Python-Interpreter.",
+        "en": "The program has been stopped because Python code has been started in another editor on this page. All editors on this page share one Python interpreter."
+    });
+
     static internalError = (details: string) => lm({
         "de": `Interner Fehler des Python-Laufzeitsystems: ${details}`,
         "en": `Internal error of python runtime: ${details}`

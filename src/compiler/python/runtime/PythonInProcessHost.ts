@@ -16,9 +16,12 @@ export class PythonInProcessHost implements PythonHost {
     engine?: PythonEngine;
     readonly mode = "basic";
     readonly runsSynchronously = true;
+    // runs (and their packages, see PythonEngine.loadImportedPackages) are executed synchronously
+    readonly loadingPackages = false;
     pythonVersion?: string;
     failureMessage?: string;
     sentUserSpritesheet?: Uint8Array | null;
+    namespaceOwner?: object;
 
     get status() { return this.#status; }
 
