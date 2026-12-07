@@ -191,7 +191,7 @@ var instructions: Instruction[] = [
     },
     {
         tokenType: AssemblyTokenType.div, jumpType: "nojump", adressMode: "Address", OpCode: OpCode.div, description: ByAssemblyMessages.DivAddress, parameterCount: 1,
-        exec: (cpu: ByCPU) => { cpu.setAccu(cpu.accumulator / cpu.memory.read(cpu.readAddressOperand())); return false; }
+        exec: (cpu: ByCPU) => { cpu.div(cpu.memory.read(cpu.readAddressOperand())); return false; }
     },
     {
         tokenType: AssemblyTokenType.mod, jumpType: "nojump", adressMode: "Address", OpCode: OpCode.mod, description: ByAssemblyMessages.ModAddress, parameterCount: 1,
@@ -243,7 +243,7 @@ var instructions: Instruction[] = [
     },
     {
         tokenType: AssemblyTokenType.div, jumpType: "nojump", adressMode: "Indirect", OpCode: OpCode.divIndirect, description: ByAssemblyMessages.DivIndirect, parameterCount: 1,
-        exec: (cpu: ByCPU) => { cpu.setAccu(cpu.accumulator / cpu.memory.readIndirect(cpu.readAddressOperand())); return false; }
+        exec: (cpu: ByCPU) => { cpu.div(cpu.memory.readIndirect(cpu.readAddressOperand())); return false; }
     },
     {
         tokenType: AssemblyTokenType.mod, jumpType: "nojump", adressMode: "Indirect", OpCode: OpCode.modIndirect, description: ByAssemblyMessages.ModIndirect, parameterCount: 1,
@@ -353,7 +353,7 @@ var instructions: Instruction[] = [
     },
     {
         tokenType: AssemblyTokenType.divi, jumpType: "nojump", adressMode: "Immediate", OpCode: OpCode.divi, description: ByAssemblyMessages.DivImmediate, parameterCount: 1,
-        exec: (cpu: ByCPU) => { cpu.setAccu(Math.floor(cpu.accumulator / cpu.readDataOperand())); return false; }
+        exec: (cpu: ByCPU) => { cpu.div(cpu.readDataOperand()); return false; }
     },
     {
         tokenType: AssemblyTokenType.modi, jumpType: "nojump", adressMode: "Immediate", OpCode: OpCode.modi, description: ByAssemblyMessages.ModImmediate, parameterCount: 1,
@@ -528,9 +528,9 @@ export class ByCPU extends CPU {
             .map(instr => ({
                 tokenIdentifier: AssemblyTokenType[instr.tokenType],
                 description: () => instr.description(...getPlaceholderOperands(instr)),
-                insertText: AssemblyTokenType[instr.tokenType] + (instr.parameterCount > 0 ? ' ' : '\n') 
+                insertText: AssemblyTokenType[instr.tokenType] + (instr.parameterCount > 0 ? ' ' : '\n')
             }))
-            .concat(specialCompletionComments.map(item => ({ tokenIdentifier: AssemblyTokenType[item.tokenType], description: item.description, insertText: undefined})));
+            .concat(specialCompletionComments.map(item => ({ tokenIdentifier: AssemblyTokenType[item.tokenType], description: item.description, insertText: undefined })));
     }
 
     getDescriptionForCurrentInstruction(): string | undefined {
@@ -602,7 +602,7 @@ export class ByCPU extends CPU {
         let mem = this.memory.dump();
         let operandAddress = mem[this.programCounter + 1];
 
-        if(opcode === OpCode.loadSPRel || opcode === OpCode.storeSPRel) {
+        if (opcode === OpCode.loadSPRel || opcode === OpCode.storeSPRel) {
             return { location: this.stackPointer + operandAddress, indirectLocation: undefined };
         }
 
@@ -820,7 +820,7 @@ export class ByCPU extends CPU {
         let returnAddress = this.programCounter + this.architecture.cellsPerAddressOperand; // Address of the next instruction after the call
         let addressValues = this.architecture.addressOperandToMemoryCellValues(returnAddress);
 
-        for(let i = 0; i < addressValues.length; i++) {
+        for (let i = 0; i < addressValues.length; i++) {
             this.memory.write(--this.stackPointer, addressValues[addressValues.length - 1 - i]);
         }
         this.setProgramCounter(address);
@@ -853,6 +853,13 @@ export class ByCPU extends CPU {
         } else {
             this.setAccu(~this.accumulator);
         }
+    }
+
+    div(value: number): void {
+        if (value === 0) {
+            throw new Error(ByAssemblyMessages.DivisionByZero());
+        }
+        this.setAccu(Math.floor(this.accumulator / value));
     }
 
     shr(shiftAmount: number): void {
@@ -1016,7 +1023,7 @@ export class ByParser extends AssemblyParser {
         let numberToken = this.currentToken();
         this.next();
         let instruction = instructionsForToken.find(instr => instr.adressMode === "Immediate" || instr.adressMode === "Address");
-        if(this.isToken(AssemblyTokenType.leftBracket)) {
+        if (this.isToken(AssemblyTokenType.leftBracket)) {
             this.parseInstructionWithStackRelativeArgument(token, numberToken.value as number, instructionsForToken);
             return;
         }
@@ -1047,30 +1054,30 @@ export class ByParser extends AssemblyParser {
     parseInstructionWithStackRelativeArgument(token: AssemblyToken, operand: number, instructionsForToken: Instruction[]) {
         this.next(); // skip left bracket
         let spToken = this.currentToken();
-        if(!this.isToken(AssemblyTokenType.identifier) || spToken.text.toLowerCase() !== "sp") {
+        if (!this.isToken(AssemblyTokenType.identifier) || spToken.text.toLowerCase() !== "sp") {
             this.pushError(ByAssemblyMessages.SpExpectedInStackRelativeAddress(), "error", spToken.range);
             this.readTillBeginOfNextLine();
             return;
         }
         this.next(); // skip sp identifier
-        if(this.expect(AssemblyTokenType.rightBracket)) this.next();
+        if (this.expect(AssemblyTokenType.rightBracket)) this.next();
 
         let instruction: Instruction | undefined;
-        if(token.type === AssemblyTokenType.load) {
-            instruction = instructionsForToken.find(instr => instr.OpCode === OpCode.loadSPRel);            
-        } else if(token.type === AssemblyTokenType.store) {
+        if (token.type === AssemblyTokenType.load) {
+            instruction = instructionsForToken.find(instr => instr.OpCode === OpCode.loadSPRel);
+        } else if (token.type === AssemblyTokenType.store) {
             instruction = instructionsForToken.find(instr => instr.OpCode === OpCode.storeSPRel);
         } else {
             this.pushError(ByAssemblyMessages.StackRelativeAddressingOnlySupportedForLoadAndStore(token.text), "error", token.range);
         }
 
-        if(instruction) {
+        if (instruction) {
             this.registerInstruction(instruction, token.range, [operand]);
             this.addSourceMapEntry(token.range, this.getProgramCounterAbsolute());
             this.writeToMemory(instruction.OpCode, false);
             this.writeToMemory(operand, false);
         }
-        
+
         this.readTillBeginOfNextLine();
 
     }
