@@ -10,6 +10,7 @@ import { IJavaClass, JavaClass } from '../../../../../compiler/java/types/JavaCl
 import { IJavaInterface, JavaInterface } from '../../../../../compiler/java/types/JavaInterface.js';
 import { JavaCompiledModule } from '../../../../../compiler/java/module/JavaCompiledModule.js';
 import { ClassDiagramHelper } from './ClassDiagramHelper.js';
+import { LayoutEdge, LayoutNode, placeBoxes } from './ClassDiagramLayout.js';
 import type { Main } from '../../../Main.js';
 import RouterWorker from './RouterWorker?worker';
 
@@ -17,6 +18,9 @@ import "/assets/css/diagram.css";
 import { ajaxAsync, csrfToken } from '../../../../communication/AjaxHelper.js';
 import { ClassDiagramMessages } from './ClassDiagramMessages.js';
 
+
+/** Arrow from source to dest: subclass to superclass or interface, part to whole. */
+type ClassRelation = { source: ClassBox, dest: ClassBox, arrowType: string };
 
 type ClassBoxes = {
     active: ClassBox[],
@@ -47,6 +51,9 @@ export class ClassDiagram extends Diagram {
     straightArrowSectionAfterRectangle = 2;
     distanceFromRectangles = 2;
     slotDistance = 2;
+
+    /** distance between automatically placed class boxes */
+    boxGapCm = 1.6;
 
     dirty: boolean = false;
     routingWorker: Worker;
@@ -346,24 +353,11 @@ export class ClassDiagram extends Diagram {
             }
         }
 
-        this.dirty = this.dirty || newClassesToDraw.length > 0;
-
-        for (let klass of newClassesToDraw) {
-            if(!(klass instanceof IJavaClass) && !(klass instanceof IJavaInterface)) continue;
-
-            let cb = new ClassBox(this, Math.random() * 10 * DiagramUnitCm, Math.random() * 10 * DiagramUnitCm, klass);
-
-            cb.renderLines();
-
-            let freePos = this.findFreeSpace(newClassBoxes, cb.widthCm, cb.heightCm, this.minDistance);
-
-            cb.moveTo(freePos.x, freePos.y, true);
-
-            newClassBoxes.push(cb);
-
-        }
-
-        if (newClassesToDraw.length > 0) {
+        // The size of a class box can't be measured while the diagram is hidden (getBBox() returns 0), so new
+        // classes get their boxes when it is shown (RightDiv: classDiagramTab.onShow redraws it).
+        if (newClassesToDraw.length > 0 && this.$htmlElement.is(':visible')) {
+            this.dirty = true;
+            this.placeNewClassBoxes(newClassBoxes, newClassesToDraw);
             this.adjustSizeAndElements(newClassBoxes);
         }
 
@@ -426,7 +420,9 @@ export class ClassDiagram extends Diagram {
                                 colorIndex++;
                                 if (colorIndex > that.colors.length - 1) colorIndex = 0;
                             } else {
+                                // color of the arrow it ends on (known in a later pass if that one ends on another arrow)
                                 arrow.color = arrowIdentifierToColorMap[arrow.endsOnArrowWithIdentifier];
+                                if (arrow.color != null) arrowIdentifierToColorMap[arrow.identifier] = arrow.color;
                             }
                         }
                     });
@@ -471,57 +467,75 @@ export class ClassDiagram extends Diagram {
             routingInput.rectangles.push(cb.getRoutingRectangle());
         });
 
-        let classDiagramHelper = new ClassDiagramHelper();
-        classBoxes.active.forEach((cb) => {
-
-            if (cb.klass instanceof JavaClass) {
-                if (cb.klass.getExtends() != null) {
-                    let cb1 = this.findClassbox(classDiagramHelper.getTypeWithoutGenerics(cb.klass.getExtends()), classBoxes.active);
-                    if (cb1 != null) {
-                        this.drawArrwow(cb, cb1, "inheritance", routingInput);
-                    }
-                }
-                for (let intf of cb.klass.getImplements()) {
-                    let cb1 = this.findClassbox(classDiagramHelper.getTypeWithoutGenerics(intf), classBoxes.active);
-                    if (cb1 != null) {
-                        this.drawArrwow(cb, cb1, "realization", routingInput);
-                    }
-                }
-                for (let cd of classDiagramHelper.getCompositeData(cb.klass)) {
-                    let cb1 = this.findClassbox(cd.klass, classBoxes.active);
-                    if (cb1 != null) {
-                        this.drawArrwow(cb1, cb, "composition", routingInput);
-                    }
-                }
-
-            }
-
-        });
-
+        for (let relation of this.getRelations(classBoxes.active)) {
+            routingInput.arrows.push({
+                arrowType: relation.arrowType,
+                sourceRectangleIndex: classBoxes.active.indexOf(relation.source),
+                destRectangleIndex: classBoxes.active.indexOf(relation.dest),
+                destinationIdentifier: relation.dest.className,
+                identifier: relation.source.className + "(" + relation.arrowType + ")" + relation.dest.className
+            });
+        }
 
         return routingInput;
 
     }
 
-    drawArrwow(cb1: ClassBox, cb2: ClassBox, arrowType: string, routingInput: RoutingInput) {
+    /**
+     * Arrows between the given class boxes: from subclass to superclass or interface, from part to whole
+     * (composition). Each one only once (fields of types B and B[] lead to the same composition arrow).
+     */
+    getRelations(classBoxes: ClassBox[]): ClassRelation[] {
+        let relations: ClassRelation[] = [];
+        let add = (source: ClassBox, dest: ClassBox, arrowType: string) => {
+            if (source == null || dest == null) return;
+            if (relations.some(r => r.source == source && r.dest == dest && r.arrowType == arrowType)) return;
+            relations.push({ source, dest, arrowType });
+        };
 
-        let classBoxes = this.classBoxesRepository[this.currentWorkspaceId];
+        let classDiagramHelper = new ClassDiagramHelper();
+        for (let cb of classBoxes) {
+            if (!(cb.klass instanceof JavaClass)) continue;
+            if (cb.klass.getExtends() != null) {
+                add(cb, this.findClassbox(classDiagramHelper.getTypeWithoutGenerics(cb.klass.getExtends()), classBoxes), "inheritance");
+            }
+            for (let intf of cb.klass.getImplements()) {
+                add(cb, this.findClassbox(classDiagramHelper.getTypeWithoutGenerics(intf), classBoxes), "realization");
+            }
+            for (let cd of classDiagramHelper.getCompositeData(cb.klass)) {
+                add(this.findClassbox(cd.klass, classBoxes), cb, "composition");
+            }
+        }
+        return relations;
+    }
 
-        let identifier = cb1.className + "(" + arrowType + ")" + cb2.className;
-        // e.g. fields of types B and B[] lead to the same composition arrow
-        if (routingInput.arrows.some(arrow => arrow.identifier == identifier)) return;
+    /**
+     * Creates the boxes of new classes and places them (see ClassDiagramLayout). Existing boxes keep their
+     * position.
+     */
+    placeNewClassBoxes(classBoxes: ClassBox[], newClasses: (JavaClass | JavaInterface)[]) {
+        let newBoxes: ClassBox[] = [];
+        for (let klass of newClasses) {
+            if (!(klass instanceof IJavaClass) && !(klass instanceof IJavaInterface)) continue;
+            let cb = new ClassBox(this, 0, 0, klass);
+            cb.renderLines();
+            newBoxes.push(cb);
+        }
 
-        routingInput.arrows.push({
-            arrowType: arrowType,
+        let allBoxes = classBoxes.concat(newBoxes);
+        let nodes: LayoutNode[] = allBoxes.map(cb => ({
+            left: cb.leftCm, top: cb.topCm, width: cb.widthCm, height: cb.heightCm, placed: !newBoxes.includes(cb)
+        }));
+        let edges: LayoutEdge[] = this.getRelations(allBoxes).map(r => ({
+            source: allBoxes.indexOf(r.source), dest: allBoxes.indexOf(r.dest), type: r.arrowType
+        }));
+        placeBoxes(nodes, edges, { margin: this.marginCm, gapX: this.boxGapCm, gapY: this.boxGapCm, raster: DiagramUnitCm });
 
-            destRectangleIndex: classBoxes.active.indexOf(cb2),
-
-            sourceRectangleIndex: classBoxes.active.indexOf(cb1),
-
-            destinationIdentifier: cb2.className,
-            identifier: identifier
+        newBoxes.forEach((cb, i) => {
+            let node = nodes[allBoxes.indexOf(cb)];
+            cb.moveTo(node.left, node.top, true);
         });
-
+        classBoxes.push(...newBoxes);
     }
 
     findClassbox(klass: IJavaClass | IJavaInterface, classBoxes: ClassBox[]): ClassBox {
