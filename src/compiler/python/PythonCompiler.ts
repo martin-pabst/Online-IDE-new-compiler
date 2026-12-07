@@ -17,7 +17,7 @@ import { PythonExecutable } from "./PythonExecutable";
 import { PythonModule } from "./PythonModule";
 import { PythonModuleManager } from "./PythonModuleManager";
 import { PythonHosts } from "./runtime/PythonHosts";
-import { ConsoleStatement, PythonRuntime, RunFile } from "./runtime/PythonRuntime";
+import { ConsoleStatement, PythonRuntime, PythonTestRun, RunFile } from "./runtime/PythonRuntime";
 
 const compileTimeout = 300;
 
@@ -209,6 +209,14 @@ export class PythonCompiler implements Compiler {
         return this.#collectRunFiles().filter(f => f.module).map(f => ({ file: f.file, path: f.path }));
     }
 
+    /**
+     * The python files of the program with their paths in the project folder (pytest's node ids of tests start with
+     * them, see PytestTestFramework)
+     */
+    getPythonRunFiles(): RunFile[] {
+        return this.#collectRunFiles().filter(f => f.module);
+    }
+
     // ----------------- running -------------------------------------------------------------
 
     createRuntime(module: PythonModule, thread: Thread): PythonRuntime | undefined {
@@ -238,6 +246,21 @@ export class PythonCompiler implements Compiler {
         }
         const runtime = new PythonRuntime(host, thread.scheduler.interpreter, this.#collectRunFiles(), -1,
             PythonLibraryManager.getLibraryModules(), this.main, consoleStatement);
+        runtime.attach(thread);
+        return runtime;
+    }
+
+    /**
+     * Runtime which runs tests with pytest instead of a program (see PytestTestFramework)
+     */
+    createTestRuntime(thread: Thread, testRun: PythonTestRun): PythonRuntime | undefined {
+        const host = PythonHosts.getHost();
+        if (!host) {
+            console.error("No python host available.");
+            return undefined;
+        }
+        const runtime = new PythonRuntime(host, thread.scheduler.interpreter, this.#collectRunFiles(), -1,
+            PythonLibraryManager.getLibraryModules(), this.main, undefined, testRun);
         runtime.attach(thread);
         return runtime;
     }

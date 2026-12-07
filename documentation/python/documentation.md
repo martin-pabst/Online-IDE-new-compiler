@@ -1193,14 +1193,89 @@ worker's event loop every 128 lines (`ide_debugger._on_line_intern`), so the sto
 line (`while True: pass`) don't report a line event per iteration, they are stopped by terminating the worker
 after 2 s (as in programs).
 
+### 6.10 Test runner
+
+`PythonLanguage` registers a `PytestTestFramework` (`testrunner/`), the Python part of the language-agnostic
+test runner (`common/testrunner/TestRunner`: tree, output, progress bar, start buttons in the editor's margin).
+Tests are run by **pytest** (library `pytest`, Pyodide package with its dependencies, ~2 MB), which also runs
+**unittest** tests.
+
+**Finding tests without running code.** The test runner needs the tests right after each edit (tree and start
+buttons). pytest would have to import the files, i.e. execute their top level code (`input()`, game loops,
+`pygame.display.set_mode`), and it would need the engine, which may be busy with a program of this or another IDE
+instance. So the IDE finds the tests statically: `PythonTestScanner` is a small tokenizer (strings including
+f-strings with nested replacement fields, comments, brackets, line continuations, indentation) that finds the
+functions and classes at module level, the bases, methods and nested classes of classes and the aliases of
+imports. Definitions inside functions and inside `if __name__ == "__main__":` are ignored. `PythonModule.getTestScan`
+caches the result per text. `PythonTestFinder` then applies pytest's default rules to the scans of all files:
+
+- functions at module level whose name starts with `test`,
+- classes whose name starts with `Test` without constructor (`__init__`/`__new__`, also inherited) and without
+  `__test__ = False`, with their `test*` methods (also inherited ones) and nested test classes,
+- subclasses of `unittest.TestCase` (any name, also indirect ones via base classes in other files, also via
+  aliases: `import unittest as ut`, `from unittest import TestCase as TC`) with their `test*` methods.
+
+Base classes are resolved by name across all files of the workspace. `conftest.py` contains no tests. The tree
+has one group per file (identifier: module name, `sub/test_x.py` → `sub.test_x`), groups for test classes and a
+`PythonTestCase` per test function or method, which carries its pytest node id (`test_x.py::TestKlasse::test_a`,
+based on `RunFile.path`, so files without suffix are `<name>.py`). The start button is on the `def`/`class`
+line (not for inherited methods). These lines are foldable in Python and the button lies where Monaco shows its
+folding icon, so `TestRunner` keeps Monaco's folding controller from toggling the region when a start button is
+clicked. A test function with parameters (`pytest.mark.parametrize`) is one test: its result combines its
+parameter sets. `PythonExecutable.hasTests` uses the finder as well (action "run all tests").
+
+The finder can disagree with pytest (e.g. a test function defined conditionally); pytest has the last word:
+tests it doesn't find are reported as failed with a hint (`TestFailure.kind` "notFound").
+
+**One run for all tests.** `TestFramework.runTests` (optional, language-agnostic) runs a selection of tests at
+once and reports each test to a `TestRunListener`; without it the `TestRunner` calls `TestCase.run` per test (Java).
+pytest needs ~100 ms per session even for a single test, so `PytestTestFramework.runTests` runs all selected tests
+in one session: like a program, in a thread of the interpreter (`Scheduler.initTestAndReturnMainThread`, as Java's
+tests) whose `PythonRuntime` gets the node ids (`PythonCompiler.createTestRuntime`, `RunRequest.tests`). So output
+(`print` goes to the output area, pytest's capturing is off), `input()`, the stop button and breakpoints work in
+tests. A running program is stopped first (the engine runs one program at a time).
+
+The engine loads the library pytest for every test run (`PythonEngine.#implicitImports`), so unittest-only
+workspaces need no `import pytest`. `ide_runner.run` hands the test run to `ide_pytest.run_tests` (pytest is
+imported before the debugger is activated: line events would slow its import down), which calls `pytest.main`
+with the files of the tests and the plugin `_TestRun`:
+
+- `-c os.devnull --rootdir <project>`: configuration files of the workspace are ignored (e.g. `-x` or
+  `--capture=fd` in `addopts` would keep results from the IDE); `-p no:cacheprovider`; `-s` (no capturing);
+  `--continue-on-collection-errors` (a file that can't be imported mustn't stop the other files' tests).
+- The plugin selects the requested tests (`pytest_collection_modifyitems`): requesting node ids directly would
+  abort the whole session if pytest doesn't know one of them.
+- It sends `{"kind": "started"}` when a test's first item starts and `{"kind": "finished", "report"}` when its
+  last item has finished (`ide_ctl.testEvent` → message `testEvent` → `PythonTestRun.onEvent`). Output is flushed
+  before each event, so it appears in the right order.
+- Failures (`TestFailure`) come from `pytest_exception_interact`, which gets the real exception, also for files
+  that couldn't be collected (`CollectError.__cause__`): `describe_error` reduces it to frames of project files.
+  Assertions: `pytest_assertrepr_compare` records the operands of a failed `==` in an `assert` (actual = left,
+  expected = right, pytest's convention); for unittest the arguments of the `assert*Equal` method the test called
+  are read from its frame (first = actual, as in Python's documentation: `assertEqual('foo'.upper(), 'FOO')`).
+  pytest's hints for the command line ("Use -v to get more diff") are removed.
+- Skipped tests, xfail and xpass are notes (`TestReport.notes`), shown below the test without failing it.
+- pytest's terminal reporter writes into a `StringIO`: `sys.stdout` is replaced until the plugin's
+  `pytest_configure` (`trylast`), after pytest created its reporter. (`-p no:terminal` isn't possible: the
+  explanation of failed assertions needs the reporter's terminal writer.)
+- A stop request (`KeyboardInterrupt`) ends `pytest.main` with exit code `INTERRUPTED`: the run's status is
+  "stopped", the test running then is reported as stopped, the others stay unexecuted.
+
+`PytestTestFramework` turns the reports into the html of `TestFailureHtml` (assertion with expected/actual value
+and a link to the line; exception with the frames' links, built by `pythonErrorHtml`, which `PythonRuntime` uses
+for program errors too). Each test run gets a new, empty console namespace.
+
+`documentation/claude-tasks/build_python_testrunner.md` explains why tests are found statically and why pytest
+is loaded only when needed.
+
 ---
 
 ## 7. Libraries
 
 `libraries/PythonLibraries.ts` lists the libraries the IDE provides (numpy, matplotlib, pandas, scipy, sympy,
-networkx, Pillow, scikit-learn, pygame, and the IDE's own libraries spritelibrary, graphics2d, system and Graphics
-and Games). They don't have to be activated: the engine loads a library when a program
-imports it. The workspace settings dialog only lists them; `workspace.settings.libraries` and `libraries` in the
+networkx, Pillow, scikit-learn, pytest, pygame, and the IDE's own libraries spritelibrary, graphics2d, system and
+Graphics and Games). They don't have to be activated: the engine loads a library when a program
+imports it (pytest also for every test run, see 6.10). The workspace settings dialog only lists them; `workspace.settings.libraries` and `libraries` in the
 configuration of an embedded IDE are ignored for Python (`PythonCompiler.setLibraries` does nothing).
 
 `PythonLibraryManager.getLibraryModules()` maps the top level module names of the libraries (`importNames`) to
@@ -1245,7 +1320,7 @@ await this.pyodide.loadPackage(missing, { checkIntegrity: false, messageCallback
 ```
 
 The npm package `pyodide` contains only the interpreter and the standard library. The wheels of the libraries
-and of their dependencies (22 files, ~40 MB) lie in `src/compiler/python/pyodide-packages/`; the IDE never loads
+and of their dependencies (32 files, ~44 MB) lie in `src/compiler/python/pyodide-packages/`; the IDE never loads
 anything from Pyodide's CDN. `node src/development/DownloadPyodidePackages.js` fills this folder: it takes the
 package names from `PythonLibraries.ts`, adds their dependencies according to `node_modules/pyodide/pyodide-lock.json`,
 downloads missing wheels from the CDN of the installed Pyodide version, checks their sha256 hashes and deletes
@@ -1389,3 +1464,8 @@ frame, the console's namespace), `src/test/PythonRepl.test.ts` executes console 
 after program runs (namespace, values and their children, errors, files, requests for the namespace). The
 interpreter's timer drives the statements there, so these tests are asynchronous. Statements in a paused program
 need a browser (mode "basic" can't pause).
+
+The test runner (6.10): `src/test/PythonTestFinder.test.ts` tests which tests are found (node ids, start buttons;
+no Pyodide needed), `src/test/PytestTestFramework.test.ts` runs tests with pytest through the whole stack and
+checks what the test runner gets (events, results, texts of failures). Breakpoints in tests and stopping a test
+were tested with Playwright in modes "sab" and "jspi".

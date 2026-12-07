@@ -44,6 +44,16 @@ export class TestRunner {
      */
     #testSearchCounter: number = 0;
 
+    /**
+     * incremented whenever a test run starts or the tests shown get outdated: results of older runs are ignored
+     */
+    #testRunCounter: number = 0;
+
+    /**
+     * framework which found the tests shown
+     */
+    #testFramework?: TestFramework;
+
     mainDiv?: HTMLDivElement;
     outputDiv!: HTMLDivElement;
     rightDiv!: HTMLDivElement;
@@ -119,21 +129,31 @@ export class TestRunner {
             let module = this.main.getCurrentWorkspace()?.getModuleForMonacoModel(model);
             if (!module) return;
 
-            this.onMarginMouseDown(module, e.target.position.lineNumber);
+            if (this.onMarginMouseDown(module, e.target.position.lineNumber)) {
+                // The start button lies where monaco shows its folding icon. In python the button's line (def, class)
+                // starts a folding region, which monaco would toggle on mouse up, so its folding controller forgets
+                // the mouse down. Its mouse listeners are registered anew whenever the editor gets another model, i.e.
+                // after this one: the microtask runs after all of them. Not public API: if monaco renames the field,
+                // the region is toggled again, nothing else happens.
+                let foldingController = <any>editor.getContribution("editor.contrib.folding");
+                queueMicrotask(() => {
+                    if (foldingController && "mouseDownInfo" in foldingController) foldingController.mouseDownInfo = null;
+                });
+            }
             return;
         });
 
         this.main.getInterpreter().eventManager.on("afterExcecutableInitialized", this.onAfterExecutableInitialized, this);
     }
 
-    onMarginMouseDown(module: Module, lineNumber: number) {
-        let map = this.#mouseDownHandler.get(module);
-        if (map) {
-            let handler = map.get(lineNumber);
-            if (handler) {
-                handler();
-            }
-        }
+    /**
+     * @returns true if the line has a start button (whose tests have been started)
+     */
+    onMarginMouseDown(module: Module, lineNumber: number): boolean {
+        let handler = this.#mouseDownHandler.get(module)?.get(lineNumber);
+        if (!handler) return false;
+        handler();
+        return true;
     }
 
     async onAfterExecutableInitialized(executable: Executable) {
@@ -151,6 +171,8 @@ export class TestRunner {
         this.#removeStartButtons();
         this.testTreeview.clear();
         this.rootEntry = undefined;
+        this.#testFramework = testFramework;
+        this.#testRunCounter++;
 
         if (!testFramework) {
             this.clearOutput();
@@ -266,6 +288,8 @@ export class TestRunner {
      */
     clear() {
         this.#testSearchCounter++;
+        this.#testRunCounter++;
+        this.#testFramework = undefined;
         this.#removeStartButtons();
         this.testTreeview?.clear();
         this.rootEntry = undefined;
@@ -281,13 +305,18 @@ export class TestRunner {
     }
 
     async executeTests(treeviewEntry: TestTreeviewEntry | undefined) {
+        let testRun = ++this.#testRunCounter;
         this.main.getInterpreter().printManager.clear();
         this.main.showJUnitDiv();
         if (treeviewEntry) {
             treeviewEntry.treeviewNode.setSelected(true);
             this.clearOutput();
-            await treeviewEntry.runTests();
+            await treeviewEntry.runTests(this.#testFramework, () => testRun == this.#testRunCounter);
         }
+        // a newer run reports its own end
+        if (testRun != this.#testRunCounter) return;
+        // e.g. the run has been stopped while a test was running
+        this.eraseExecutingTestCaption();
         this.main.getInterpreter().eventManager.fire("done");
     }
 

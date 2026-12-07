@@ -1,7 +1,7 @@
 import { TreeviewNode } from "../../../tools/components/treeview/TreeviewNode";
 import { TestRunnerMessages } from "../language/TestRunnerMessages";
 import { TestFailureHtml } from "./TestFailureHtml";
-import { TestCase, TestNode, TestResult } from "./TestFramework";
+import type { TestCase, TestFramework, TestNode, TestResult, TestRunListener } from "./TestFramework";
 import { TestProgress } from "./TestProgress";
 import type { TestRunner } from "./TestRunner";
 
@@ -16,6 +16,7 @@ export class TestTreeviewEntry {
     readonly testProgress: TestProgress = { overall: 0, passed: 0, failed: 0, classIdentifier: "", methodIdentifier: "", children: [] };
 
     failures: HTMLElement[] = [];   // failures of last run (only of a TestCase)
+    notes: HTMLElement[] = [];      // notes of last run (only of a TestCase)
 
     /**
      * @param node undefined for the root entry
@@ -79,60 +80,76 @@ export class TestTreeviewEntry {
         this.treeviewNode.setRightPartOfCaptionHtml(rightSideHtml);
     }
 
-    public async runTests(notifyProgressChange?: (passed: boolean) => void) {
-        let thisIsGlobalTestScope: boolean = !notifyProgressChange;
-        if (thisIsGlobalTestScope) {
-            this.reset();
-            this.calculateTestProgress();
-            this.testrunner.progressbar.showProgress(this.testProgress.overall, this.testProgress.passed, this.testProgress.failed);
-        }
+    /**
+     * Runs all tests of this entry, one after the other: with TestFramework.runTests if the framework has it,
+     * otherwise with TestCase.run.
+     * @param isCurrentRun false as soon as a newer run has started: results of this run are ignored then
+     */
+    public async runTests(testFramework: TestFramework | undefined, isCurrentRun: () => boolean = () => true) {
+        this.reset();
+        this.calculateTestProgress();
+        this.#showProgressOfScope();
 
-        if (this.node?.kind == "test") {
-            this.treeviewNode.setSelected(true);
-            this.treeviewNode.scrollIntoView();
-
-            await this.runSingleTest(this.node);
-            if (notifyProgressChange) notifyProgressChange(this.testProgress.passed > 0);
-            this.setCaption();
-            if (thisIsGlobalTestScope) {
-                this.testrunner.progressbar.showProgress(this.testProgress.overall, this.testProgress.passed, this.testProgress.failed);
+        let entries = this.#collectTestEntries();
+        let entryOfTest: Map<TestCase, TestTreeviewEntry> = new Map(entries.map(entry => [<TestCase>entry.node, entry]));
+        let listener: TestRunListener = {
+            testStarted: (test) => {
+                let entry = entryOfTest.get(test);
+                if (entry && isCurrentRun()) entry.#onTestStarted();
+            },
+            testFinished: (test, result) => {
+                let entry = entryOfTest.get(test);
+                if (entry && isCurrentRun()) entry.#onTestFinished(result, this);
             }
-        } else {
-            for (let child of this.children) {
-                await child.runTests((passed: boolean) => {
-                    this.setCaption();
-                    if (thisIsGlobalTestScope) {
-                        this.testrunner.progressbar.showProgress(this.testProgress.overall, this.testProgress.passed, this.testProgress.failed);
-                    } else {
-                        if (notifyProgressChange) notifyProgressChange(passed);
-                    }
-                });
+        }
+
+        if (testFramework?.runTests) {
+            if (entries.length > 0) await testFramework.runTests(entries.map(entry => <TestCase>entry.node), listener);
+            return;
+        }
+
+        for (let entry of entries) {
+            let test = <TestCase>entry.node;
+            listener.testStarted(test);
+            let result: TestResult;
+            try {
+                result = await test.run();
+            } catch (e) {
+                console.error(e);
+                result = { failures: [TestFailureHtml.error("" + e)] };
             }
-
-
+            listener.testFinished(test, result);
         }
-
-        let parent = this.parent;
-        while(parent != null){
-            parent.setCaption();
-            parent = parent.parent;
-        }
-
     }
 
-    private async runSingleTest(test: TestCase): Promise<void> {
+    /**
+     * Entries of the TestCases of this entry (this one if it is a TestCase) in the order of the tree
+     */
+    #collectTestEntries(): TestTreeviewEntry[] {
+        if (this.node?.kind == "test") return [this];
+        return this.children.flatMap(child => child.#collectTestEntries());
+    }
+
+    #onTestStarted() {
+        this.treeviewNode.setSelected(true);
+        this.treeviewNode.scrollIntoView();
         this.testrunner.printExecutingTestCaption(this.getTestHtml());
+    }
 
-        let result: TestResult;
-        try {
-            result = await test.run();
-        } catch (e) {
-            console.error(e);
-            result = { failures: [TestFailureHtml.error("" + e)] };
-        }
-
+    /**
+     * @param scope entry whose tests are running (its progress is shown by the progress bar)
+     */
+    #onTestFinished(result: TestResult, scope: TestTreeviewEntry) {
         this.testrunner.eraseExecutingTestCaption();
         this.evaluateTestResult(result);
+        for (let parent = this.parent; parent; parent = parent.parent) {
+            parent.setCaption();
+        }
+        scope.#showProgressOfScope();
+    }
+
+    #showProgressOfScope() {
+        this.testrunner.progressbar.showProgress(this.testProgress.overall, this.testProgress.passed, this.testProgress.failed);
     }
 
     /**
@@ -149,6 +166,7 @@ export class TestTreeviewEntry {
 
     evaluateTestResult(result: TestResult) {
         this.failures = result.failures;
+        this.notes = result.notes ?? [];
         if (this.failures.length == 0) {
             this.testProgress.passed++;
         } else {
@@ -174,6 +192,9 @@ export class TestTreeviewEntry {
 
         for (let failure of this.failures) {
             this.testrunner.printFailure(failure);
+        }
+        for (let note of this.notes) {
+            this.testrunner.printFailure(note);
         }
     }
 

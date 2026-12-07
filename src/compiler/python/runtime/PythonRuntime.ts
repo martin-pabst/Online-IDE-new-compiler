@@ -1,4 +1,3 @@
-import { DOM } from "../../../tools/DOM";
 import type { IMain } from "../../common/IMain";
 import type { ExternalRuntime } from "../../common/interpreter/ExternalRuntime";
 import type { Interpreter } from "../../common/interpreter/Interpreter";
@@ -6,7 +5,6 @@ import { Thread } from "../../common/interpreter/Thread";
 import { ThreadState } from "../../common/interpreter/ThreadState";
 import type { CompilerFile } from "../../common/module/CompilerFile";
 import type { ProgramPointerPositionInfo } from "../../common/monacoproviders/ProgramPointerManager";
-import type { IRange } from "../../common/range/Range";
 import type { DebugInfoSource } from "../debugger/DebugInfoSource";
 import { PythonMessages } from "../language/PythonMessages";
 import type { PythonModule } from "../PythonModule";
@@ -15,8 +13,9 @@ import {
     BreakpointInfo, breakpointIndex, ControlState, CTL_CMD, CTL_CMD_READY, CTL_FRAME_PENDING, CTL_PACED, CTL_PAUSE_REQUEST,
     CTL_PERMITS, CTL_POS_FILE, CTL_POS_LINE, CTL_REQUEST_LENGTH, CTL_SPEED, CTL_STDIN_LENGTH, CTL_STDIN_STATE, CTL_VERSION, CTL_WAKE,
     DebugCommand, DebugRequest, DebugRequestWithoutId, DebugResponse, DebugVariable, FromEngine, MAX_FILES, MAX_LINES,
-    PauseSnapshot, ProgramError, RunStatus, SIGATTENTION, SIGINT, STDIN_EOF, STDIN_READY, UserSpritesheet
+    PauseSnapshot, ProgramError, RunStatus, SIGATTENTION, SIGINT, STDIN_EOF, STDIN_READY, TestEvent, UserSpritesheet
 } from "./PythonProtocol";
+import { pythonErrorHtml, pythonErrorRange } from "./PythonErrorHtml";
 import { PygameEventQueue } from "./pygame/PygameEventQueue";
 import { PygameScreen } from "./pygame/PygameScreen";
 import { SystemLibrarySupport } from "./system/SystemLibrarySupport";
@@ -45,6 +44,13 @@ export type DoneInfo = { status: RunStatus, error: ProgramError | null, statemen
  */
 export type ConsoleStatement = { statement: string, newSession: boolean };
 
+/**
+ * Tests the runtime runs with pytest instead of a program (see PytestTestFramework, ide_pytest.py)
+ * @param tests pytest node ids
+ * @param onEvent called whenever a test starts or has finished
+ */
+export type PythonTestRun = { tests: string[], onEvent: (event: TestEvent) => void };
+
 const STDERR_COLOR = 0xff6060;
 const INFO_COLOR = 0x808080;
 
@@ -63,7 +69,8 @@ const LIBRARY_LOADING_WAIT_LIMIT_MS = 60000;
  * ("paced mode") the engine needs a permit for each line: each interpreter step grants one.
  *
  * Instead of a program it can execute a console statement (see PythonRepl): it runs like a program (output, input,
- * stop, breakpoints in the project's files), but ends with Thread.returnFromREPLProgram.
+ * stop, breakpoints in the project's files), but ends with Thread.returnFromREPLProgram. Or it runs tests (see
+ * PythonTestRun): like a program, but the results are reported to the test runner.
  *
  * All IDE instances of a page share the engine (see PythonHosts), which runs one program at a time: a runtime that
  * starts stops the runtimes of the other IDE instances first.
@@ -122,10 +129,11 @@ export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
      * @param libraryModules libraries the IDE provides: top level module name -> pyodide packages
      * (see PythonLibraryManager.getLibraryModules)
      * @param consoleStatement executed instead of the program starting with files[entry]
+     * @param testRun tests executed instead of the program
      */
     constructor(private host: PythonHost, private interpreter: Interpreter, private files: RunFile[],
         private entry: number, private libraryModules: Record<string, string[]>, private main?: IMain,
-        private consoleStatement?: ConsoleStatement) {
+        private consoleStatement?: ConsoleStatement, private testRun?: PythonTestRun) {
     }
 
     attach(thread: Thread) {
@@ -434,6 +442,7 @@ export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
                 pauseAtStart: this.#pauseAtStart,
                 statement: this.consoleStatement?.statement,
                 newSession: this.consoleStatement?.newSession,
+                tests: this.testRun?.tests,
                 control: control,
                 userSpritesheet: this.#userSpritesheetForRun(),
                 systemState: systemState
@@ -635,6 +644,11 @@ export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
             case "download":
                 PythonRuntime.#download(message.filename, message.data);
                 break;
+            case "testEvent":
+                // output of the test has been printed already (the engine flushes it before the event)
+                this.interpreter.printManager.flush();
+                this.testRun?.onEvent(message.event);
+                break;
             case "paused":
                 this.#onPaused(message.snapshot);
                 break;
@@ -778,7 +792,8 @@ export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
         const done = this.#done!;
         if (this.consoleStatement) {
             if (done.status == "error" && done.error) this.printConsoleError(done.error);
-        } else if (done.status == "error" && done.error) {
+        } else if (done.status == "error" && done.error && !this.testRun) {
+            // test runs: the test runner shows errors (e.g. pytest couldn't be loaded) with the tests
             this.#reportError(done.error);
         }
         if (this.#deferredLibraries.length > 0) {
@@ -789,7 +804,7 @@ export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
             thread.returnFromREPLProgram();
             return;
         }
-        if (done.status == "error") {
+        if (done.status == "error" && !this.testRun) {
             thread.state = ThreadState.terminatedWithException;
             return;
         }
@@ -868,43 +883,16 @@ export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
         }
     }
 
-    #rangeOf(line: number | null, column: number | null): IRange | undefined {
-        if (line == null) return undefined;
-        const c = column ?? 1;
-        return { startLineNumber: line, startColumn: c, endLineNumber: line, endColumn: c + 1 };
-    }
-
     #reportError(error: ProgramError) {
         const printManager = this.interpreter.printManager;
-        const heading = error.message ? `${error.type}: ${error.message}` : error.type;
         const errorFile = error.file != null ? this.files[error.file]?.file : undefined;
-        const errorRange = this.#rangeOf(error.line, error.column);
+        const errorRange = pythonErrorRange(error.line, error.column);
 
         if (printManager.isTestPrintManager() || !this.main) {
-            printManager.print(error.traceback || heading, true, STDERR_COLOR);
+            printManager.print(error.traceback || (error.message ? `${error.type}: ${error.message}` : error.type), true, STDERR_COLOR);
         } else {
-            const outerDiv = DOM.makeDiv(undefined, 'jo_exceptionPrinter_outer');
+            const outerDiv = pythonErrorHtml(error, index => this.files[index], this.main);
             outerDiv.style.marginTop = '10px';
-            DOM.makeDiv(outerDiv, 'jo_exceptionPrinter_heading').textContent = heading;
-
-            // innermost frame first (as in java stack traces)
-            let frames = error.frames.slice().reverse();
-            if (frames.length == 0 && error.file != null && error.line != null) {
-                frames = [{ file: error.file, line: error.line, function: "<module>" }];
-            }
-            frames.forEach((frame, index) => {
-                const runFile = this.files[frame.file];
-                if (!runFile) return;
-                const range = index == 0 && errorRange ? errorRange : this.#rangeOf(frame.line, 1)!;
-                const div = DOM.makeDiv(outerDiv, 'jo_exceptionPrinter_stacktrace');
-                const where = frame.function == "<module>" ? PythonMessages.inMainProgram() : PythonMessages.inFunction(frame.function);
-                DOM.makeSpan(div).textContent = where + " (";
-                const link = DOM.makeSpan(div, "jo_stacktraceLink");
-                link.textContent = PythonMessages.fileAndLine(runFile.displayPath, frame.line);
-                DOM.makeSpan(div).textContent = ")";
-                link.addEventListener("click", () => this.main?.showProgramPosition(runFile.file, range));
-            });
-
             printManager.printHtmlElement(outerDiv);
 
             if (errorFile && errorRange) {

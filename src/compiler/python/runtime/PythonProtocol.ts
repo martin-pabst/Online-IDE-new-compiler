@@ -193,6 +193,57 @@ export interface ProgramError {
 
 export type RunStatus = "finished" | "stopped" | "exited" | "error";
 
+/**
+ * Test run (see ide_pytest.py, PytestTestFramework): one test is a test function or method, given by its pytest node
+ * id ("tests.py::TestKlasse::test_add"). Its result combines the results of its parameter sets
+ * (pytest.mark.parametrize).
+ */
+export type TestEvent =
+    /** the test's first parameter set starts */
+    | { kind: "started", test: string }
+    | { kind: "finished", test: string, report: TestReport };
+
+export interface TestReport {
+    /** "skipped": all parameter sets have been skipped (pytest.skip, unittest.skip, xfail) */
+    outcome: "passed" | "failed" | "skipped";
+    /** empty unless outcome == "failed" */
+    failures: TestFailure[];
+    /** remarks which don't make the test fail, e.g. why a parameter set has been skipped */
+    notes: TestNote[];
+}
+
+export interface TestNote {
+    /** xfailed: failed as expected (pytest.mark.xfail), xpassed: passed although it was expected to fail */
+    kind: "skipped" | "xfailed" | "xpassed";
+    reason: string;
+    /** parameter set of a parametrized test */
+    parameters?: string;
+}
+
+export interface TestFailure {
+    /**
+     * assertion: failed assert statement, unittest assertion, pytest.fail or pytest.raises
+     * error: any other exception (phase tells whether it happened in the test, its setup or teardown)
+     * collection: the test's file couldn't be imported (error: its exception)
+     * notFound: pytest didn't find the test (although the IDE did, see PythonTestFinder)
+     * other: anything else (message only)
+     */
+    kind: "assertion" | "error" | "collection" | "notFound" | "other";
+    /** setup: fixtures, setUp, setUpClass; call: the test itself; teardown: fixtures, tearDown */
+    phase?: "setup" | "call" | "teardown";
+    /** parameter set of a parametrized test, e.g. "1-2" */
+    parameters?: string;
+    /** kind "assertion": e.g. "assert", "assertEqual", "pytest.fail" */
+    assertion?: string;
+    message: string;
+    /** kind "assertion" with comparison ==: right side resp. second argument of assertEqual (repr) */
+    expected?: string;
+    /** kind "assertion" with comparison ==: left side resp. first argument of assertEqual (repr) */
+    actual?: string;
+    /** exception with frames of project files (kinds "assertion", "error", "collection") */
+    error?: ProgramError;
+}
+
 export interface ProjectFile {
     /** path relative to the project folder, e.g. "main.py" or "utils/helper.py" */
     path: string;
@@ -218,6 +269,11 @@ export interface RunRequest {
     statement?: string;
     /** console statement: execute it in a new namespace (otherwise the namespace of the previous run or statement) */
     newSession?: boolean;
+    /**
+     * Test run: pytest node ids of the tests to run instead of the program (see ide_pytest.py). The engine reports
+     * them with messages "testEvent". Runs in a new console namespace.
+     */
+    tests?: string[];
     /**
      * Libraries the IDE provides: top level module name -> pyodide packages to load if the program imports this
      * module (see PythonLibraryManager.getLibraryModules and ide_imports.py)
@@ -346,6 +402,8 @@ export type FromEngine =
      * sending their state
      */
     | { type: "systemInput", runId: number, input: "gamepads" | "volume" }
+    /** test run: a test starts or has finished (see RunRequest.tests) */
+    | { type: "testEvent", runId: number, event: TestEvent }
     | { type: "paused", runId: number, snapshot: PauseSnapshot }
     | { type: "debugResponse", runId: number, response: DebugResponse }
     /** mode "jspi": engine waits for permits (paced mode) at given position */

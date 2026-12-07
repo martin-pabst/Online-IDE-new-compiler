@@ -56,6 +56,11 @@ export const PythonLibraries: PythonLibrary[] = [
         description: () => lm({ "de": "Maschinelles Lernen", "en": "Machine learning" })
     },
     {
+        // also loaded for every test run (see PytestTestFramework), so unittest tests need no import
+        id: "pytest", kind: "pyodide", identifier: "pytest", packages: ["pytest"], importNames: ["pytest"],
+        description: () => lm({ "de": "Tests schreiben (pytest und unittest), ausführen im Reiter \"Testrunner\"", "en": "Writing tests (pytest and unittest), run them in tab \"Test runner\"" })
+    },
+    {
         // pygame-ce ("community edition") is the pygame fork pyodide provides; it's imported as pygame
         id: "pygame", kind: "pyodide", identifier: "pygame", packages: ["pygame-ce"], importNames: ["pygame"],
         description: () => lm({ "de": "2D-Spiele und Grafik (Ausgabe im Grafikbereich)", "en": "2D games and graphics (shown in the graphics area)" })

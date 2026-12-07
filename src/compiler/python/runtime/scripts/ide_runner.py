@@ -129,12 +129,13 @@ def _new_console(namespace: dict = None) -> Inspector:
 
 
 def run(request_json: str):
-    """Runs the program or a console statement (request["statement"]). Returns [status, error as json or None,
-    number of executed statements or None, value of the console statement as json or None]."""
+    """Runs the program, a console statement (request["statement"]) or tests (request["tests"]). Returns [status,
+    error as json or None, number of executed statements or None, value of the console statement as json or None]."""
     request = json.loads(request_json)
     file_paths = [f"{PROJECT}/{path}" for path in request["files"]]
     ide_base.RUN_FILES = [(request.get("aliases", {}).get(p, p), p) for p in request["files"]]
     statement = request.get("statement")
+    tests = request.get("tests")
     # console statements continue in the console's namespace: modules imported there stay
     new_console = statement is None or bool(request.get("newSession")) or _console is None
 
@@ -150,6 +151,8 @@ def run(request_json: str):
 
     _libraries("begin_run")
     try:
+        if tests is not None:
+            return _run_tests([str(test) for test in tests], file_paths)
         return _run(file_paths[request["entry"]], file_paths, bool(request["pauseAtStart"]))
     finally:
         _libraries("end_run")
@@ -190,6 +193,26 @@ def _run(path: str, file_paths: list, pause_at_start: bool):
     except KeyboardInterrupt:
         return ["stopped", None, None, None]
     except BaseException as error:  # everything else is an error in the user's program
+        return ["error", json.dumps(describe_error(error)), None, None]
+
+
+def _run_tests(tests: list, file_paths: list):
+    """Runs tests with pytest (see ide_pytest.py), which reports them while they run. Breakpoints work as in programs.
+    The console gets an empty namespace."""
+    _new_console()
+    try:
+        # pytest is imported here (and not while the debugger is active: line events would slow its import down)
+        import ide_pytest
+        ide_debugger.start(file_paths, False)
+        try:
+            completed = ide_pytest.run_tests(tests)
+        finally:
+            ide_debugger.stop()
+            flush_output()
+        return ["finished" if completed else "stopped", None, None, None]
+    except KeyboardInterrupt:
+        return ["stopped", None, None, None]
+    except BaseException as error:  # e.g. pytest couldn't be loaded
         return ["error", json.dumps(describe_error(error)), None, None]
 
 

@@ -6,6 +6,7 @@ import { CompilerFile } from "../common/module/CompilerFile";
 import { Module } from "../common/module/Module";
 import type { PythonCompiler } from "./PythonCompiler";
 import type { PythonRuntime } from "./runtime/PythonRuntime";
+import { scanPythonSource, type ScannedModule } from "./testrunner/PythonTestScanner";
 
 /**
  * The only step of a python program. It doesn't contain generated code: each time the interpreter executes it,
@@ -54,9 +55,24 @@ export class PythonModule extends Module {
 
     readonly breakpointListeners: Set<() => void> = new Set();
 
+    /** result of the last test scan and the text it belongs to (see getTestScan) */
+    #testScan?: { text: string, result: ScannedModule };
+
     constructor(file: CompilerFile, private compiler: PythonCompiler) {
         super(file, false);
         this.step = new PythonStep(this);
+    }
+
+    /**
+     * Functions and classes of the file for the test runner (see PythonTestFinder), scanned anew only if the text
+     * has changed
+     */
+    getTestScan(): ScannedModule {
+        const text = this.file.getText();
+        if (this.#testScan?.text !== text) {
+            this.#testScan = { text: text, result: scanPythonSource(text) };
+        }
+        return this.#testScan.result;
     }
 
     hasMainProgram(): boolean {

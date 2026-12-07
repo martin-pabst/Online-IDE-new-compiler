@@ -17,6 +17,7 @@ import { PythonCompiler } from "./PythonCompiler";
 import { PythonRepl } from "./repl/PythonRepl";
 import { PythonHosts } from "./runtime/PythonHosts";
 import { PythonWorkerHost } from "./runtime/PythonWorkerHost";
+import { PytestTestFramework } from "./testrunner/PytestTestFramework";
 
 /**
  * Python: programs are executed by pyodide in a web worker (see PythonRuntime), editor support comes from the
@@ -46,6 +47,7 @@ export class PythonLanguage extends ProgrammingLanguage {
         const compiler = new PythonCompiler(main, errorMarker);
         this.registerCompiler(main, compiler);
         this.registerRepl(main, new PythonRepl(main, compiler));
+        this.registerTestFramework(main, new PytestTestFramework(main, compiler));
         this.registerSettings(main, main.getSettings());
     }
 
@@ -63,7 +65,8 @@ export class PythonLanguage extends ProgrammingLanguage {
     public enable(main: IMain) {
         const bottomDiv = main.getBottomDiv();
         if (bottomDiv) {
-            bottomDiv.jUnitTab?.setVisible(false);
+            // tests: see PytestTestFramework
+            bottomDiv.jUnitTab?.setVisible(true);
             bottomDiv.disassemblerTab?.setVisible(false);
         }
 
@@ -80,7 +83,7 @@ export class PythonLanguage extends ProgrammingLanguage {
             main.getActionManager().setVisible("interpreter.stepInto", true);
             main.getActionManager().setVisible("interpreter.stepOut", true);
             main.getActionManager().setVisible("interpreter.restart", true);
-            main.getActionManager().setVisible("interpreter.startTests", false);
+            main.getActionManager().setVisible("interpreter.startTests", true);
         }, 800);
 
         (<PythonCompiler>this.getCompiler(main)).enableLanguageServer();

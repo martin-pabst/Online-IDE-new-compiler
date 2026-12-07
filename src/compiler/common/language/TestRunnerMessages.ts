@@ -74,11 +74,11 @@ export class TestRunnerMessages {
     })
 
     static testsFound = (count: number) => lm({
-    "de": `In diesem Workspace wurden ${count} Testmethoden gefunden.
+    "de": `In diesem Workspace wurden ${count} Tests gefunden.
     <br />Klicke auf die Test-Buttons
     <span class="img_test-start jo_junit_imagesInline"></span>, um sie zu starten!`,
 
-    "en": `${count} test methods found in this workspace.
+    "en": `${count} tests found in this workspace.
     <br />Click the test-buttons <span class="img_test-start jo_junit_imagesInline"></span> to start them!`,
     })
 }

@@ -50,6 +50,8 @@ export class Scheduler {
     #isTestRun: boolean = false;
 
     #externalRuntimeOfMainThread?: ExternalRuntime;
+    /** main thread of a test run (see initTestAndReturnMainThread) */
+    #testMainThread?: Thread;
 
 
     constructor(public interpreter: Interpreter) {
@@ -251,9 +253,11 @@ export class Scheduler {
                     if (!printManager.isTestPrintManager()) {
                         let dt = performance.now() - this.#timeStampProgramStarted;
                         let stepCount: number | undefined = this.stepCountSinceStartOfProgram;
-                        if (this.#externalRuntimeOfMainThread) {
+                        // a test's thread gets its runtime after initTestAndReturnMainThread
+                        let externalRuntime = this.#externalRuntimeOfMainThread ?? this.#testMainThread?.externalRuntime;
+                        if (externalRuntime) {
                             // the interpreter's own steps only drive the external runtime
-                            stepCount = this.#externalRuntimeOfMainThread.getExecutedStatementCount?.();
+                            stepCount = externalRuntime.getExecutedStatementCount?.();
                         }
                         this.interpreter.printManager.stopLogging();
                         this.interpreter.printManager.print("", true, undefined);
@@ -440,6 +444,7 @@ export class Scheduler {
         this.#suspendedThreads = [];
         this.#currentThreadIndex = 0;
         this.#externalRuntimeOfMainThread = undefined;
+        this.#testMainThread = undefined;
 
         // a test that was stopped (or interrupted by a new executable) must neither suppress the event "done"
         // of the next program run nor get its callback called when that run ends
@@ -498,6 +503,7 @@ export class Scheduler {
         this.#isTestRun = true;
 
         let mainThread = this.createThread("main thread");
+        this.#testMainThread = mainThread;
 
         mainThread.pushProgram(program);
         this.#callbackAfterProgramFinished = callback;

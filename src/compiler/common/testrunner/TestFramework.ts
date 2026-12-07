@@ -54,7 +54,20 @@ export type TestResult = {
     /**
      * One html element per failed assertion or uncaught exception (see TestFailureHtml). Empty if the test passed.
      */
-    failures: HTMLElement[]
+    failures: HTMLElement[],
+
+    /**
+     * Remarks which don't make the test fail, e.g. why it has been skipped (see TestFailureHtml.note)
+     */
+    notes?: HTMLElement[]
+}
+
+/**
+ * Gets the progress of TestFramework.runTests
+ */
+export interface TestRunListener {
+    testStarted(test: TestCase): void;
+    testFinished(test: TestCase, result: TestResult): void;
 }
 
 /**
@@ -78,5 +91,15 @@ export abstract class TestFramework {
      * Html shown in the test runner's output if the workspace has no tests, e.g. how to write one.
      */
     abstract getNoTestsAvailableHtml(): Promise<string>;
+
+    /**
+     * Optional: runs the given tests one after the other in a single run (Python: one pytest session, which is
+     * much faster than one per test) and reports each test to the listener: testStarted, then testFinished.
+     * Tests which aren't reported (e.g. because the run has been stopped) count as not executed. The returned
+     * promise resolves after the run has ended.
+     *
+     * Without this method the TestRunner calls TestCase.run for each test.
+     */
+    runTests?(tests: TestCase[], listener: TestRunListener): Promise<void>;
 
 }

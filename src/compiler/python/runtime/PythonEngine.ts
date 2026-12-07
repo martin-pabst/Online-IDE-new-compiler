@@ -10,6 +10,7 @@ import ideBasePy from "./scripts/ide_base.py?raw";
 import ideDebuggerPy from "./scripts/ide_debugger.py?raw";
 import ideImportsPy from "./scripts/ide_imports.py?raw";
 import ideInspectPy from "./scripts/ide_inspect.py?raw";
+import idePytestPy from "./scripts/ide_pytest.py?raw";
 import ideRunnerPy from "./scripts/ide_runner.py?raw";
 import idePlotPy from "./scripts/ide_plot.py?raw";
 import idePygamePy from "./scripts/ide_pygame.py?raw";
@@ -215,6 +216,7 @@ export class PythonEngine {
         FS.mkdirTree(PROJECT);
         for (const [module, source] of [["ide_base", ideBasePy], ["ide_inspect", ideInspectPy], ["ide_debugger", ideDebuggerPy],
         ["ide_imports", ideImportsPy], ["ide_runner", ideRunnerPy], ["ide_plot", idePlotPy], ["ide_pygame", idePygamePy],
+        ["ide_pytest", idePytestPy],
         // modules for the programs (see PythonLibraries.ts, kind "ide")
         ["spritelibrary", spritelibraryPy], ["system", systemPy]]) {
             FS.writeFile(`${IDE_MODULES}/${module}.py`, source);
@@ -258,6 +260,11 @@ export class PythonEngine {
                 const png: Uint8Array = data.toJs();
                 data.destroy();
                 this.post({ type: "image", runId: this.#runId, png: png }, [png.buffer]);
+            },
+            // test run: a test starts or has finished (TestEvent as json, see ide_pytest.py); its output comes first
+            testEvent: (eventJson: string) => {
+                this.flush();
+                this.post({ type: "testEvent", runId: this.#runId, event: JSON.parse(eventJson) });
             }
         });
     }
@@ -585,7 +592,8 @@ export class PythonEngine {
     async run(request: RunRequest): Promise<void> {
         this.#prepare(request);
         try {
-            await this.#loadPackages(this.#importedPackages(request.files, request.entry, request.libraryModules, request.statement));
+            await this.#loadPackages(this.#importedPackages(request.files, request.entry, request.libraryModules, request.statement,
+                PythonEngine.#implicitImports(request)));
         } catch (err) {
             this.#done(this.#errorToResult(err));
             return;
@@ -616,17 +624,26 @@ export class PythonEngine {
 
     /**
      * Loads the libraries imported by the given files (for tests: runSynchronously can't load them).
+     * @param testRun the files' tests are going to be run (pytest is needed then)
      */
-    async loadImportedPackages(files: ProjectFile[], libraryModules: Record<string, string[]>) {
-        await this.#loadPackages(this.#importedPackages(files, undefined, libraryModules));
+    async loadImportedPackages(files: ProjectFile[], libraryModules: Record<string, string[]>, testRun: boolean = false) {
+        await this.#loadPackages(this.#importedPackages(files, undefined, libraryModules, undefined, testRun ? ["pytest"] : []));
+    }
+
+    /**
+     * Modules a run needs although its files don't import them: a test run is executed by pytest (see ide_pytest.py)
+     */
+    static #implicitImports(request: RunRequest): string[] {
+        return request.tests ? ["pytest"] : [];
     }
 
     /**
      * pyodide packages of the libraries imported by the python files of the project and by the console statement
      * (see ide_imports.py)
+     * @param implicitImports top level module names the run needs in addition
      */
     #importedPackages(files: ProjectFile[], entry: number | undefined, libraryModules: Record<string, string[]>,
-        statement?: string): string[] {
+        statement?: string, implicitImports: string[] = []): string[] {
         const sources = files.filter((file, index) => index == entry || file.path.endsWith(".py")).map(file => file.text);
         if (statement !== undefined) sources.push(statement);
         const ideImports = this.pyodide.pyimport("ide_imports");
@@ -637,7 +654,7 @@ export class PythonEngine {
             ideImports.destroy();
         }
         const packages = new Set<string>();
-        for (const name of moduleNames) {
+        for (const name of moduleNames.concat(implicitImports)) {
             if (Object.hasOwn(libraryModules, name)) libraryModules[name].forEach(p => packages.add(p));
         }
         return Array.from(packages);
@@ -682,7 +699,7 @@ export class PythonEngine {
             files: this.#files, entry: request.entry, pauseAtStart: request.pauseAtStart,
             libraryModules: request.libraryModules,
             aliases: Object.fromEntries(request.files.filter(f => f.alias).map(f => [f.path, f.alias])),
-            statement: request.statement, newSession: request.newSession
+            statement: request.statement, newSession: request.newSession, tests: request.tests
         });
     }
 

@@ -89,6 +89,11 @@
         color: var(--junit-actual-color);
     }
 
+    /* messages may have several lines (e.g. pytest's explanation of a failed assert) */
+    .jo_junitDetails, .jo_junitExpected, .jo_junitActual {
+        white-space: pre-wrap;
+    }
+
     .jo_junitCaption {
         font-size: 120%;
         margin-top: 5px;
