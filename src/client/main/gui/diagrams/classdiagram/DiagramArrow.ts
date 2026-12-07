@@ -96,7 +96,7 @@ export class DiagramArrow {
             $group.empty();
         }
 
-        let points = this.routingArrow.minimalPoints;
+        let points = this.routingArrow.points;
         if (points == null || points.length < 2) {
             return;
         }

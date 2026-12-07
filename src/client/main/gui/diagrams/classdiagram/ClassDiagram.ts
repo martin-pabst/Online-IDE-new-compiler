@@ -11,7 +11,7 @@ import { IJavaInterface, JavaInterface } from '../../../../../compiler/java/type
 import { JavaCompiledModule } from '../../../../../compiler/java/module/JavaCompiledModule.js';
 import { ClassDiagramHelper } from './ClassDiagramHelper.js';
 import type { Main } from '../../../Main.js';
-import RouterWorker from './Router?worker';
+import RouterWorker from './RouterWorker?worker';
 
 import "/assets/css/diagram.css";
 import { ajaxAsync, csrfToken } from '../../../../communication/AjaxHelper.js';
@@ -505,10 +505,11 @@ export class ClassDiagram extends Diagram {
 
     drawArrwow(cb1: ClassBox, cb2: ClassBox, arrowType: string, routingInput: RoutingInput) {
 
-        let rect1 = cb1.getRoutingRectangle();
-        let rect2 = cb2.getRoutingRectangle();
-
         let classBoxes = this.classBoxesRepository[this.currentWorkspaceId];
+
+        let identifier = cb1.className + "(" + arrowType + ")" + cb2.className;
+        // e.g. fields of types B and B[] lead to the same composition arrow
+        if (routingInput.arrows.some(arrow => arrow.identifier == identifier)) return;
 
         routingInput.arrows.push({
             arrowType: arrowType,
@@ -518,7 +519,7 @@ export class ClassDiagram extends Diagram {
             sourceRectangleIndex: classBoxes.active.indexOf(cb1),
 
             destinationIdentifier: cb2.className,
-            identifier: cb1.className + "(extends)" + cb2.className
+            identifier: identifier
         });
 
     }
