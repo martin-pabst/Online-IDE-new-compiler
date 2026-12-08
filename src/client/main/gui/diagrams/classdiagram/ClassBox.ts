@@ -1,16 +1,9 @@
 import jQuery from 'jquery';
 import { hash } from "../../../../../tools/StringTools.js";
 import { Diagram } from "../Diagram.js";
-import { Alignment, DiagramElement } from "../DiagramElement.js";
-import { ClassDiagram } from "./ClassDiagram.js";
-import { IJavaClass, JavaClass } from '../../../../../compiler/java/types/JavaClass.js';
-import { IJavaInterface, JavaInterface } from '../../../../../compiler/java/types/JavaInterface.js';
-import { SystemModule } from '../../../../../compiler/java/runtime/system/SystemModule.js';
-import { JavaMethod } from '../../../../../compiler/java/types/JavaMethod.js';
-import { JavaField } from '../../../../../compiler/java/types/JavaField.js';
-import { Visibility } from '../../../../../compiler/java/types/Visibility.js';
-import { TokenType } from '../../../../../compiler/java/TokenType.js';
-import { ClassClass } from '../../../../../compiler/java/runtime/system/ClassClass.js';
+import { Alignment, DiagramElement, HorizontalLine, TextLine } from "../DiagramElement.js";
+import type { ClassDiagram } from "./ClassDiagram.js";
+import type { ClassDiagramClass, ClassDiagramMethod, ClassDiagramParameter, ClassDiagramSourcePosition, ClassDiagramVisibility } from '../../../../../compiler/common/classdiagram/ClassDiagramProvider.js';
 
 export type SerializedClassBox = {
     className: string,
@@ -24,16 +17,24 @@ export type SerializedClassBox = {
     workspaceId?: number
 }
 
+/**
+ * Box of a class in the class diagram (UML notation). It shows a ClassDiagramClass, which comes from the
+ * ClassDiagramProvider of the current programming language, so it's independent of the language.
+ */
 export class ClassBox extends DiagramElement {
 
     className: string;
-    klass: JavaClass | JavaInterface;
+    diagramClass: ClassDiagramClass;
     filename: string;
     hashedSignature: number;
-    documentation: string;
     active: boolean = true;
     withMethods: boolean = true;
     withFields: boolean = true;
+
+    /**
+     * Content of the lines when the box has been rendered last (see getContentKey)
+     */
+    renderedContent: string;
 
     inDebounce: any;
 
@@ -41,16 +42,14 @@ export class ClassBox extends DiagramElement {
 
     $dropdownTriangle: JQuery<Element>;
 
-    constructor(public diagram: Diagram, leftCm: number, topCm: number, klass: JavaClass | JavaInterface) {
+    constructor(public diagram: Diagram, leftCm: number, topCm: number, diagramClass: ClassDiagramClass) {
         super(diagram.svgElement);
 
-        this.klass = klass;
-
-        if (klass != null) {
-            this.attachToClass(this.klass);
-            this.isSystemClass = klass.module instanceof SystemModule;
-            this.withFields = false; //!this.isSystemClass;
-            this.withMethods = false; // !this.isSystemClass;
+        if (diagramClass != null) {
+            this.isSystemClass = diagramClass.isSystemClass;
+            this.withFields = false;
+            this.withMethods = false;
+            this.attachToClass(diagramClass);
         }
 
         this.moveTo(leftCm, topCm, true);
@@ -62,7 +61,6 @@ export class ClassBox extends DiagramElement {
         cb1.className = this.className;
         cb1.filename = this.filename;
         cb1.hashedSignature = this.hashedSignature;
-        cb1.documentation = this.documentation;
         cb1.active = false;
         cb1.withMethods = this.withMethods;
         cb1.withFields = this.withFields;
@@ -98,127 +96,151 @@ export class ClassBox extends DiagramElement {
 
     }
 
-    documentationToString(documentation: string | (() => string)) {
-        if (!documentation) return "";
-        if (typeof documentation == "string") return documentation;
-        return documentation();
-    }
+    /**
+     * Shows the given class (usually a newer version of the class shown so far) in this box. The box is only
+     * rendered anew if its content changes.
+     */
+    attachToClass(diagramClass: ClassDiagramClass) {
 
-    attachToClass(klass: JavaClass | JavaInterface) {
+        this.diagramClass = diagramClass;
+        this.isSystemClass = diagramClass.isSystemClass;
 
-        this.klass = klass;
-        let klassSignature: number = this.getSignature(klass);
-
-        if (this.className != klass.identifier || this.hashedSignature != klassSignature || this.widthCm < 0.7 || this.documentation != klass.documentation) {
-            this.isSystemClass = klass.module instanceof SystemModule;
-            this.renderLines();
+        let lines = this.buildLines();
+        if (this.getContentKey(lines) != this.renderedContent || this.widthCm < 0.7) {
+            this.renderLines(lines);
         } else {
             this.addMouseEvents();
         }
 
-        this.className = klass.identifier;
-        this.filename = klass.module.file.name;
-        this.hashedSignature = klassSignature;
-        this.documentation = this.documentationToString(klass.documentation);
+        this.className = diagramClass.identifier;
+        this.filename = diagramClass.fileName;
+        this.hashedSignature = hash(ClassBox.getSignatureText(diagramClass));
     }
 
-    jumpToDeclaration(element: JavaClass | JavaInterface | JavaMethod | JavaField) {
-        this.diagram.main.showProgramPosition(this.klass.module.file, element.identifierRange);
+    showPosition(position: ClassDiagramSourcePosition | undefined) {
+        if (position == null) return;
+        this.diagram.main.showProgramPosition(position.file, position.range);
     }
 
+    /**
+     * Lines of the box: heading, then fields and methods if they are shown (withFields, withMethods)
+     */
+    private buildLines(): (TextLine | HorizontalLine)[] {
 
-    renderLines() {
+        let c = this.diagramClass;
+        let settings = this.diagram.main.getSettings();
+        let pascalConvention = settings.getValue("classDiagram.typeConvention") == "pascal";
 
-        if(!(this.klass instanceof IJavaClass) && !(this.klass instanceof IJavaInterface)) return;
+        let lines: (TextLine | HorizontalLine)[] = [];
 
-        this.clear();
-
-        let parametersWithTypes = (<ClassDiagram>this.diagram).currentClassBoxes.parametersWithTypes;
-
-        this.addTextLine({
+        // Click handlers look up the position when they are called: a box isn't rendered anew if only the
+        // positions have changed (then its lines belong to the fields and methods with the same index).
+        lines.push({
             type: "text",
-            text: (this.klass instanceof JavaInterface ? "<<interface>> " : (this.klass.isAbstract() ? "<<abstract>> " : "")) + this.klass.identifier,
-            tooltip: this.klass.getDeclaration(),
+            text: (c.stereotype ? "<<" + c.stereotype + ">> " : "") + c.identifier,
+            tooltip: c.tooltip,
             alignment: Alignment.center,
             bold: true,
-            italics: this.klass instanceof JavaInterface || this.klass.isAbstract(),
-            onClick: this.isSystemClass ? undefined : () => { this.jumpToDeclaration(this.klass) }
+            italics: c.isAbstract,
+            onClick: c.position == null ? undefined : () => { this.showPosition(this.diagramClass.position) }
         });
 
-        if (this.klass instanceof JavaClass && this.withFields) {
-            this.addTextLine({
+        if (c.fields != null && this.withFields) {
+            lines.push({
                 type: "line",
                 thicknessCm: 0.05
             });
-            for (let field of this.klass.getFields().filter(field => field.type?.identifier != 'Class')) {
 
-                let text: string = this.getVisibilityText(field.visibility);
-
-                switch (this.diagram.main.getSettings().getValue("classDiagram.typeConvention")) {
-                    default:
-                        // Default to Java-like convention
-                        text += field.type?.toString() + " " + field.identifier;
-                        break;
-                    case "pascal":
-                        text += field.identifier + ": " + field.type?.toString();
-                        break;
-                }
-
-                this.addTextLine({
+            c.fields.forEach((field, index) => {
+                lines.push({
                     type: "text",
-                    text: text,
-                    tooltip: field.getDeclaration(),
+                    text: ClassBox.getVisibilitySymbol(field.visibility) +
+                        ClassBox.withType(field.identifier, field.type, pascalConvention),
+                    tooltip: field.tooltip,
                     alignment: Alignment.left,
-                    onClick: this.isSystemClass ? undefined : () => { this.jumpToDeclaration(field) }
+                    onClick: field.position == null ? undefined : () => { this.showPosition(this.diagramClass.fields?.[index]?.position) }
                 });
-            }
+            });
         }
 
         if (this.withMethods) {
-            this.addTextLine({
+            lines.push({
                 type: "line",
                 thicknessCm: 0.05
             });
-            let hiddenSignatures: string[] = ["string toJson()", this.klass.identifier + " fromJson(string)"];
-            this.klass.getOwnMethods().filter(m => hiddenSignatures.indexOf(m.getSignature()) < 0)
-                .filter(m => !m.isConstructor || m.identifier == this.klass.identifier)
-                .forEach(m => {
-                    let text: string = this.getVisibilityText(m.visibility) + m.identifier + "()";
 
-                    let returnType: string = m.isConstructor ? "" :
-                        (m.returnParameterType == null ? "" : m.returnParameterType.toString());
-
-                    if(this.diagram.main.getSettings().getValue("classDiagram.omitVoidReturnType") == "omit" && returnType === "void") {
-                        returnType = "";
-                    }
-
-                    if (parametersWithTypes) {
-                        switch (this.diagram.main.getSettings().getValue("classDiagram.typeConvention")) {
-                            default:
-                                // Default to Java-like convention
-                                if (returnType !== "") returnType += " ";
-                                text = this.getVisibilityText(m.visibility) + returnType + m.identifier + "(" +
-                                m.parameters.map((p) => { return p.type.toString() + " " + p.identifier }).join(", ") + ")";
-                                break;
-                                case "pascal":
-                                if (returnType !== "") returnType = " : " + returnType;
-                                text = this.getVisibilityText(m.visibility) + m.identifier + "(" +
-                                    m.parameters.map((p) => { return p.identifier + ": " + p.type.toString() }).join(", ") + ")" +
-                                    returnType;
-                                break;
-                        }
-                    }
-
-                    this.addTextLine({
-                        type: "text",
-                        text: text,
-                        tooltip: m.getDeclaration(),
-                        alignment: Alignment.left,
-                        italics: this.klass instanceof JavaInterface || m.isAbstract,
-                        onClick: this.isSystemClass ? undefined : () => { this.jumpToDeclaration(m) }
-                    });
-
+            c.methods.forEach((m, index) => {
+                lines.push({
+                    type: "text",
+                    text: this.getMethodText(m, pascalConvention),
+                    tooltip: m.tooltip,
+                    alignment: Alignment.left,
+                    italics: m.isAbstract,
+                    onClick: m.position == null ? undefined : () => { this.showPosition(this.diagramClass.methods[index]?.position) }
                 });
+            });
+        }
+
+        return lines;
+    }
+
+    private getMethodText(m: ClassDiagramMethod, pascalConvention: boolean): string {
+        let visibility = ClassBox.getVisibilitySymbol(m.visibility);
+
+        let parametersWithTypes = (<ClassDiagram>this.diagram).currentClassBoxes.parametersWithTypes;
+        if (!parametersWithTypes) return visibility + m.identifier + "()";
+
+        let returnType: string = m.returnType ?? "";
+        if (m.returnsNothing && this.diagram.main.getSettings().getValue("classDiagram.omitVoidReturnType") == "omit") {
+            returnType = "";
+        }
+
+        let parameters = "(" + m.parameters.map(p => ClassBox.withType(p.identifier, p.type, pascalConvention)).join(", ") + ")";
+
+        if (pascalConvention) {
+            return visibility + m.identifier + parameters + (returnType == "" ? "" : " : " + returnType);
+        }
+
+        return visibility + (returnType == "" ? "" : returnType + " ") + m.identifier + parameters;
+    }
+
+    /**
+     * Java convention: "type identifier", pascal convention: "identifier: type"
+     */
+    private static withType(identifier: string, type: string | undefined, pascalConvention: boolean): string {
+        if (type == null) return identifier;
+        return pascalConvention ? identifier + ": " + type : type + " " + identifier;
+    }
+
+    static getVisibilitySymbol(visibility: ClassDiagramVisibility | undefined): string {
+        switch (visibility) {
+            case "private": return "-";
+            case "protected": return "#";
+            case "public": return "+";
+            case "package": return "~";
+        }
+        return "";
+    }
+
+    /**
+     * Everything the rendered box shows, so that attachToClass can tell if it has to be rendered anew
+     */
+    private getContentKey(lines: (TextLine | HorizontalLine)[]): string {
+        return JSON.stringify([this.isSystemClass, lines.map(line => line.type == "text" ?
+            [line.text, line.tooltip ?? "", line.alignment ?? Alignment.left, !!line.bold, !!line.italics, line.onClick != null] :
+            [line.thicknessCm])]);
+    }
+
+    renderLines(lines?: (TextLine | HorizontalLine)[]) {
+
+        if (this.diagramClass == null) return;
+        lines ??= this.buildLines();
+
+        this.clear();
+
+        this.renderedContent = this.getContentKey(lines);
+        for (let line of lines) {
+            this.addTextLine(line);
         }
 
         this.backgroundColor = this.isSystemClass ? "#aaaaaa" : "#ffffff";
@@ -322,44 +344,38 @@ export class ClassBox extends DiagramElement {
         })
     }
 
-    getVisibilityText(visibility: Visibility) {
-        switch (visibility) {
-            case TokenType.keywordPrivate: return "-";
-            case TokenType.keywordProtected: return "#";
-            case TokenType.keywordPublic: return "+";
-        }
-    }
-
-    getSignature(klass: IJavaClass | IJavaInterface): number {
-
-        if(!(klass instanceof IJavaClass) && !(klass instanceof IJavaInterface)) return -1;
-
+    /**
+     * Fields and methods (without constructors) of the class, independent of what the box shows. A box whose
+     * class can't be found by name any more stays with a class in the same file that has the same signature
+     * (the class has been renamed). Empty if the class has no fields and methods.
+     */
+    static getSignatureText(diagramClass: ClassDiagramClass): string {
 
         let s: string = "";
+        let withType = (identifier: string, type: string | undefined) => (type ?? "") + " " + identifier;
 
-        if (klass instanceof JavaClass && this.withFields && klass.fields.length > 0) {
-            for (let f of klass.fields) s += this.getVisibilityText(f.visibility) + f.type?.toString() + " " + f.identifier;
+        for (let f of diagramClass.fields ?? []) {
+            s += ClassBox.getVisibilitySymbol(f.visibility) + withType(f.identifier, f.type) + ";";
         }
 
-        let methods = klass.getOwnMethods();
-        if (this.withMethods && methods.length > 0) {
-            for (let m of methods) {
-                if (m.isConstructor) continue;
-                let rt: string = m.returnParameterType == null ? "void" : m.returnParameterType.toString();
-                s += this.getVisibilityText(m.visibility) + rt + " " + m.identifier + "(" +
-                    m.parameters.map((p) => { return p.type.toString() + " " + p.identifier }).join(", ") + ")";
-            }
+        for (let m of diagramClass.methods) {
+            if (m.isConstructor) continue;
+            s += ClassBox.getVisibilitySymbol(m.visibility) + withType(m.identifier, m.returnType) + "(" +
+                m.parameters.map((p: ClassDiagramParameter) => withType(p.identifier, p.type)).join(", ") + ");";
         }
 
-        return hash(s);
+        return s;
 
     }
 
-    hasSignatureAndFileOf(klass: JavaClass | JavaInterface) {
-        return klass.module.file.name == this.filename &&
-            this.getSignature(klass) == this.hashedSignature;
+    /**
+     * True if the class is in the same file as the class shown last and has the same, non-empty signature. Classes
+     * without fields and methods can't be told apart, so they never match.
+     */
+    hasSignatureAndFileOf(diagramClass: ClassDiagramClass) {
+        let signature = ClassBox.getSignatureText(diagramClass);
+        return signature != "" && diagramClass.fileName == this.filename &&
+            hash(signature) == this.hashedSignature;
     }
-
-
 
 }

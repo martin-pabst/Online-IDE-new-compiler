@@ -299,8 +299,6 @@ export class ByAssemblyLanguage extends ProgrammingLanguage {
         }
 
         let rightDiv = main.getRightDiv();
-        rightDiv.classDiagramTab?.setVisible(false);
-
         rightDiv.memoryTab?.setVisible(true);
         (<MemoryTab>rightDiv.memoryTab)?.listenToCompiler(this.getCompiler(main) as ByAssemblyCompiler);
 
@@ -329,7 +327,6 @@ export class ByAssemblyLanguage extends ProgrammingLanguage {
         // bottomDiv.disassemblerTab?.setVisible(false);
         // bottomDiv.console?.tab?.setVisible(false);
         let rightDiv = main.getRightDiv();
-        // rightDiv.classDiagramTab?.setVisible(false);
 
     }
 

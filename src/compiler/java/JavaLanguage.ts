@@ -4,6 +4,7 @@ import { ProgrammingLanguage } from "../common/programminglanguage/ProgrammingLa
 import { ColorProvider as JavaColorProvider } from "../common/monacoproviders/ColorProvider";
 import { ErrorMarker } from "../common/monacoproviders/ErrorMarker";
 import { JavaCompiler } from "./JavaCompiler";
+import { JavaClassDiagramProvider } from "./classdiagram/JavaClassDiagramProvider.ts";
 import { JavaCompletionItemProvider } from "./monacoproviders/JavaCompletionItemProvider";
 import { JavaDefinitionProvider } from "./monacoproviders/JavaDefinitionProvider";
 import { JavaFormatter } from "./monacoproviders/JavaFormatter";
@@ -56,6 +57,7 @@ export class JavaLanguage extends ProgrammingLanguage {
         this.registerRepl(main, repl);
         this.registerSettings(main, settings)
         this.registerTestFramework(main, new JUnitTestFramework(main));
+        this.registerClassDiagramProvider(main, new JavaClassDiagramProvider(compiler));
 
         JavaOnDidTypeProvider.configureEditor(main.getMainEditor());
         new JavaSymbolAndMethodMarker(main);
@@ -302,7 +304,6 @@ export class JavaLanguage extends ProgrammingLanguage {
         }
         let rightDiv = main.getRightDiv();
         if (rightDiv) {
-            rightDiv.classDiagramTab?.setVisible(true);
             rightDiv.memoryTab?.setVisible(false);
         }
         main.getInterpreter().showTriangleAtProgramPointer = true;
@@ -322,10 +323,6 @@ export class JavaLanguage extends ProgrammingLanguage {
         if (bottomDiv) {
             bottomDiv.jUnitTab?.setVisible(false);
             bottomDiv.disassemblerTab?.setVisible(false);
-        }
-        let rightDiv = main.getRightDiv();
-        if (rightDiv) {
-            rightDiv.classDiagramTab?.setVisible(false);
         }
     }
 

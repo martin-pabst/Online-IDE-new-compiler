@@ -1028,6 +1028,7 @@ export class MainEmbedded implements MainBase {
         this.language = language;
         this.language.enable(this);
         this.bottomDiv?.console?.adaptToRepl(this.getRepl());
+        this.rightDiv?.adaptClassDiagramToLanguage(this.language);
 
         this.getCompiler().eventManager.on("compilationFinishedWithNewExecutable", this.onCompilationFinished, this);
 

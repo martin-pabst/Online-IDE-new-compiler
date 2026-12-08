@@ -12,6 +12,7 @@ import '/assets/css/wholewindow.css';
 import { transferElements } from '../../../tools/HtmlTools.js';
 import { MainEmbedded } from '../../embedded/MainEmbedded.js';
 import { MemoryTab } from '../../../compiler/assembly/debugger/MemoryTab.js';
+import type { ProgrammingLanguage } from '../../../compiler/common/programminglanguage/ProgrammingLanguage.js';
 
 
 export class RightDiv {
@@ -198,6 +199,14 @@ export class RightDiv {
         if (this.classDiagramTab) {
             this.classDiagramTab.setVisible(visible);
         }
+    }
+
+    /**
+     * The class diagram tab is only shown for languages with class diagrams (see
+     * ProgrammingLanguage.getClassDiagramProvider).
+     */
+    adaptClassDiagramToLanguage(language: ProgrammingLanguage) {
+        this.setClassDiagramTabVisible(language.getClassDiagramProvider(this.main) != null);
     }
 
 

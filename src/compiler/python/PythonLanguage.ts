@@ -72,7 +72,6 @@ export class PythonLanguage extends ProgrammingLanguage {
 
         const rightDiv = main.getRightDiv();
         if (rightDiv) {
-            rightDiv.classDiagramTab?.setVisible(false);
             rightDiv.memoryTab?.setVisible(false);
         }
 
