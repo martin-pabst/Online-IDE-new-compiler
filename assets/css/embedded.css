@@ -18,6 +18,26 @@
     outline: none;
 }
 
+.joe_embeddedLoading {
+    position: absolute;
+    inset: 0;
+    z-index: 10000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    background-color: var(--backgroundDark);
+    color: var(--fontColorNormal);
+    font-family: 'Roboto', sans-serif;
+    font-size: 40pt;
+}
+
+.joe_embeddedLoading img {
+    width: 105px;
+    height: 105px;
+}
+
 
 .joeCssFence {
     /* prevent chrome from setting border-color: white when div has focus */

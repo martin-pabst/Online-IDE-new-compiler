@@ -8,7 +8,8 @@ import jsonWorker from 'monaco-editor/languages/features/json/json.worker?worker
 import cssWorker from 'monaco-editor/languages/features/css/css.worker?worker'
 import htmlWorker from 'monaco-editor/languages/features/html/html.worker?worker'
 import tsWorker from 'monaco-editor/languages/features/typescript/ts.worker?worker'
-
+import gridSVG from '/assets/graphics/grid.svg';
+import { EmbeddedMessages } from './EmbeddedMessages.js';
 
 // All css files for embedded online-ide:
 import "/assets/fonts/fonts.css";
@@ -95,6 +96,20 @@ export class EmbeddedStarter {
 
     startupComplete = 2;
 
+    initLoadingOverlays() {
+        jQuery('.java-online').each((_index: number, element: HTMLElement) => {
+            let $div = jQuery(element);
+            if ($div.find('.joe_embeddedLoading').length == 0) {
+                let $loading = jQuery(
+                    `<div class="joe_embeddedLoading" role="status" aria-live="polite">
+                        <img src="${gridSVG}" alt="" draggable="false">
+                        <span>${EmbeddedMessages.loading()}</span>
+                    </div>`
+                );
+                $div.append($loading);
+            }
+        });
+    }
 
     initGUI() {
 
@@ -180,16 +195,20 @@ export class EmbeddedStarter {
     async initDiv($div: JQuery<HTMLElement>, scriptList: JOScript[]) {
 
         $div.addClass('joeCssFence');
-        for (let script of scriptList) {
-            if (script.url != null) {
-                const response = await fetch(script.url)
-                script.text = await response.text()
+        try {
+            for (let script of scriptList) {
+                if (script.url != null) {
+                    const response = await fetch(script.url)
+                    script.text = await response.text()
+                }
             }
-        }
 
-        // Here execution is continued...
-        let mainEmbedded =new MainEmbedded($div);
-        await mainEmbedded.init(scriptList);
+            // Here execution is continued...
+            let mainEmbedded =new MainEmbedded($div);
+            await mainEmbedded.init(scriptList);
+        } finally {
+            $div.find('.joe_embeddedLoading').remove();
+        }
 
     }
 
@@ -198,6 +217,9 @@ export class EmbeddedStarter {
 jQuery(function () {
 
     let embeddedStarter = new EmbeddedStarter();
+
+    embeddedStarter.initLoadingOverlays();
+    setTimeout(() => {
 
     initMonacoEditor()
 
@@ -208,5 +230,6 @@ jQuery(function () {
 
     //@ts-ignore
     console.log("Online-IDE embedded Version " + APP_VERSION + " vom " + BUILD_DATE);
+    }, 10);
 
 });

@@ -7,4 +7,9 @@ export class EmbeddedMessages {
     "en": "new file",
     })
 
+    static loading = () => lm({
+    "de": "Loading...",
+    "en": "Loading...",
+    })
+
 }
