@@ -33,7 +33,7 @@ export default {
     build: {
         sourcemap: true,
         emptyOutDir: true,
-        chunkSizeWarningLimit: 4912,
+        chunkSizeWarningLimit: 6000,
         assetsInlineLimit: 10 * 1024,
         rolldownOptions: {
             // strips code under the label DEBUG: in builds
