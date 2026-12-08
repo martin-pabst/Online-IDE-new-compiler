@@ -97,6 +97,12 @@ export class ClassDiagram extends Diagram {
             let allArrowsBlack = that.currentClassBoxes.allArrowsBlack || false;
             openContextMenu([
                 {
+                    caption: ClassDiagramMessages.arrangeAutomatically(),
+                    callback: () => {
+                        that.arrangeAutomatically();
+                    }
+                },
+                {
                     caption: displaysSystemClasses ? ClassDiagramMessages.hideSystemClasses() : ClassDiagramMessages.showSystemClasses(),
                     callback: () => {
                         that.currentClassBoxes.displaySystemClasses = !displaysSystemClasses;
@@ -521,21 +527,41 @@ export class ClassDiagram extends Diagram {
      */
     placeNewClassBoxes(classBoxes: ClassBox[], newClasses: ClassDiagramClass[]) {
         let newBoxes: ClassBox[] = newClasses.map(diagramClass => new ClassBox(this, 0, 0, diagramClass));
+        this.layoutBoxes(classBoxes.concat(newBoxes), newBoxes);
+        classBoxes.push(...newBoxes);
+    }
 
-        let allBoxes = classBoxes.concat(newBoxes);
+    /**
+     * Places all boxes of the current workspace's classes anew (menu item "Automatisch anordnen"), as if they
+     * were new boxes (see ClassDiagramLayout).
+     */
+    arrangeAutomatically() {
+        let classBoxes = this.currentClassBoxes;
+        if (classBoxes == null || classBoxes.active.length == 0) return;
+
+        this.layoutBoxes(classBoxes.active, classBoxes.active);
+        this.dirty = true;
+        this.adjustClassDiagramSize();
+        this.updateArrows();
+    }
+
+    /**
+     * Moves the boxesToPlace (a subset of allBoxes) to positions computed by ClassDiagramLayout; the other boxes
+     * keep their position.
+     */
+    private layoutBoxes(allBoxes: ClassBox[], boxesToPlace: ClassBox[]) {
         let nodes: LayoutNode[] = allBoxes.map(cb => ({
-            left: cb.leftCm, top: cb.topCm, width: cb.widthCm, height: cb.heightCm, placed: !newBoxes.includes(cb)
+            left: cb.leftCm, top: cb.topCm, width: cb.widthCm, height: cb.heightCm, placed: !boxesToPlace.includes(cb)
         }));
         let edges: LayoutEdge[] = this.getRelations(allBoxes).map(r => ({
             source: allBoxes.indexOf(r.source), dest: allBoxes.indexOf(r.dest), type: r.arrowType
         }));
         placeBoxes(nodes, edges, { margin: this.marginCm, gapX: this.boxGapCm, gapY: this.boxGapCm, raster: DiagramUnitCm });
 
-        newBoxes.forEach((cb, i) => {
+        boxesToPlace.forEach(cb => {
             let node = nodes[allBoxes.indexOf(cb)];
             cb.moveTo(node.left, node.top, true);
         });
-        classBoxes.push(...newBoxes);
     }
 
     findClassbox(diagramClass: ClassDiagramClass, classBoxes: ClassBox[]): ClassBox {

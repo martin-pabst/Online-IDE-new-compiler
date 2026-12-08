@@ -2,6 +2,12 @@ import { lm } from "../../../../../tools/language/LanguageManager";
 
 export class ClassDiagramMessages {
 
+static arrangeAutomatically = () => lm({
+    'de': `Automatisch anordnen`,
+    'en': `Arrange automatically`,
+    'fr': `Disposer automatiquement`
+});
+
 static showSystemClasses = () => lm({
     'de': `Systemklassen einblenden`,
     'en': `Show system classes`,
