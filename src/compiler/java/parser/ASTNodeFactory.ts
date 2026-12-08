@@ -2,8 +2,13 @@ import { EmptyRange, IRange, Range } from "../../common/range/Range";
 import { TokenType } from "../TokenType";
 import { Token } from "../lexer/Token.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
-import { ASTAnnotationNode, ASTFieldDeclarationNode, ASTAttributeDereferencingNode, ASTBlockNode, ASTBreakNode, ASTCaseNode, ASTCastNode, ASTCatchNode, ASTClassDefinitionNode, ASTLiteralNode, ASTContinueNode, ASTDoWhileNode, ASTEnumDefinitionNode, ASTEnumValueNode, ASTForLoopNode, ASTIfNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTLocalVariableDeclaration, ASTMethodCallNode, ASTMethodDeclarationNode, ASTNewObjectNode, ASTNodeWithModifiers, ASTParameterNode, ASTPlusPlusMinusMinusSuffixNode, ASTPrintStatementNode, ASTProgramNode, ASTReturnNode, ASTSelectArrayElementNode, ASTEnhancedForLoopNode, ASTStatementNode, ASTSuperNode, ASTSwitchCaseNode, ASTTermNode, ASTThisNode, ASTTryCatchNode, ASTTypeNode, ASTUnaryPrefixNode, ASTSymbolNode, ASTWhileNode, TypeScope as ASTTypeScope, ASTNewArrayNode, ASTInstanceInitializerNode, ASTStaticInitializerNode, ASTAnonymousClassNode, ASTWildcardTypeNode, ASTVoidTypeNode, ASTArrayTypeNode, ASTGenericTypeInstantiationNode, ASTBaseTypeNode, ASTArrayLiteralNode, TypeScope, ASTVarTypeNode, ASTSynchronizedBlockNode, ASTBracketNode, ASTNodeWithIdentifier, ASTMethodReferenceNode } from "./AST";
+import { ASTAnnotationNode, ASTFieldDeclarationNode, ASTAttributeDereferencingNode, ASTBlockNode, ASTBreakNode, ASTCaseNode, ASTCastNode, ASTCatchNode, ASTClassDefinitionNode, ASTLiteralNode, ASTContinueNode, ASTDoWhileNode, ASTEnumDefinitionNode, ASTEnumValueNode, ASTForLoopNode, ASTIfNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTLocalVariableDeclaration, ASTMethodCallNode, ASTMethodDeclarationNode, ASTNewObjectNode, ASTNodeWithModifiers, ASTParameterNode, ASTPlusPlusMinusMinusSuffixNode, ASTPrintStatementNode, ASTProgramNode, ASTReturnNode, ASTSelectArrayElementNode, ASTEnhancedForLoopNode, ASTStatementNode, ASTSuperNode, ASTSwitchCaseNode, ASTTermNode, ASTThisNode, ASTTryCatchNode, ASTTypeNode, ASTUnaryPrefixNode, ASTSymbolNode, ASTWhileNode, TypeScope as ASTTypeScope, ASTNewArrayNode, ASTInstanceInitializerNode, ASTStaticInitializerNode, ASTAnonymousClassNode, ASTWildcardTypeNode, ASTVoidTypeNode, ASTArrayTypeNode, ASTGenericTypeInstantiationNode, ASTBaseTypeNode, ASTArrayLiteralNode, TypeScope, ASTVarTypeNode, ASTSynchronizedBlockNode, ASTBracketNode, ASTNodeWithIdentifier, ASTMethodReferenceNode, ASTBinaryNode, ASTTernaryNode, BinaryOperator } from "./AST";
 import { TermParser } from "./TermParser.ts";
+
+/** Range from the start of first to the end of last */
+function spanRange(first: IRange, last: IRange): IRange {
+    return { startLineNumber: first.startLineNumber, startColumn: first.startColumn, endLineNumber: last.endLineNumber, endColumn: last.endColumn };
+}
 
 export class ASTNodeFactory {
 
@@ -379,6 +384,32 @@ export class ASTNodeFactory {
             range: { startLineNumber: childNode.range.startLineNumber, startColumn: childNode.range.startColumn, endLineNumber: operator.range.endLineNumber, endColumn: operator.range.endColumn },
             operator: <any>operator.tt,
             term: childNode
+        }
+    }
+
+    buildBinaryNode(operator: BinaryOperator, operatorRange: IRange, leftSide: ASTTermNode, rightSide: ASTTermNode,
+        instanceofPatternIdentifier?: Token): ASTBinaryNode {
+        return {
+            kind: TokenType.binaryOp,
+            range: spanRange(leftSide.range, rightSide.range),
+            operator: operator,
+            operatorRange: operatorRange,
+            leftSide: leftSide,
+            rightSide: rightSide,
+            instanceofPatternIdentifier: <string | undefined>instanceofPatternIdentifier?.value,
+            instanceofPatternIdentifierRange: instanceofPatternIdentifier?.range
+        }
+    }
+
+    buildTernaryNode(condition: ASTTermNode, termIfTrue: ASTTermNode | undefined, termIfFalse: ASTTermNode | undefined,
+        questionMarkRange: IRange): ASTTernaryNode {
+        return {
+            kind: TokenType.ternaryOperator,
+            range: spanRange(condition.range, (termIfFalse ?? termIfTrue ?? condition).range),
+            condition: condition,
+            termIfTrue: termIfTrue,
+            termIfFalse: termIfFalse,
+            questionMarkRange: questionMarkRange
         }
     }
 

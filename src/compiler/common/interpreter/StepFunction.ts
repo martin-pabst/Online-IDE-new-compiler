@@ -50,6 +50,8 @@ export class Helpers {
     static assertionObservers = StepParams.thread + ".assertionObservers";
     static registerCodeReached = StepParams.thread + "." + Thread.prototype.registerCodeReached.name;
     static nullstringIfNull = StepParams.thread + "." + Thread.prototype.NullstringIfNull.name;
+    static doubleToString = StepParams.thread + "." + Thread.prototype.DoubleToString.name;
+    static floatToString = StepParams.thread + "." + Thread.prototype.FloatToString.name;
     static primitiveArrayToString = StepParams.thread + "." + Thread.prototype._primitiveElementOrArrayToString.name;
     static objectArrayToString = StepParams.thread + "." + Thread.prototype._arrayOfObjectsToString.name;
     static startReplProgram = StepParams.thread + "." + Thread.prototype.startREPLProgram.name;
@@ -62,8 +64,13 @@ export class Helpers {
         return StepParams.stack + "[" + StepParams.stackBase + (index != 0 ? " + " + index : "") + "]";
     }
 
+    /** Arguments for the position in the source code of runtime functions which throw exceptions, e.g. NPE(...) */
+    static rangeArgs(range: IRange): string {
+        return `${range.startLineNumber}, ${range.startColumn}, ${range.endLineNumber}, ${range.endColumn}`;
+    }
+
     static checkNPE(object: string, range: IRange) {
-        return `(${object} ?? ${Helpers.throwNPE}(${range.startLineNumber}, ${range.startColumn}, ${range.endLineNumber}, ${range.endColumn}))`;
+        return `(${object} ?? ${Helpers.throwNPE}(${Helpers.rangeArgs(range)}))`;
     }
 
     static outerClassAttributeIdentifier = "__outerClass";

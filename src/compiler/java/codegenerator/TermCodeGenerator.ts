@@ -1,4 +1,3 @@
-import { isBoxedPrimitive } from "util/types";
 import { BaseSymbol, SymbolOnStackframe } from "../../common/BaseSymbolTable";
 import { CodeReachedAssertion } from "../../common/interpreter/CodeReachedAssertions.ts";
 import { Helpers, StepParams } from "../../common/interpreter/StepFunction";
@@ -7,8 +6,7 @@ import { TokenType, TokenTypeReadable } from "../TokenType";
 import { JCM } from "../language/JavaCompilerMessages.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { JavaTypeStore } from "../module/JavaTypeStore";
-import { JavaLibraryModule } from "../module/libraries/JavaLibraryModule.ts";
-import { ASTAnonymousClassNode, ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBaseTypeNode, ASTBinaryNode, ASTBracketNode, ASTCastNode, ASTEnumValueNode, ASTGenericTypeInstantiationNode, ASTLambdaFunctionDeclarationNode, ASTLiteralNode, ASTMethodCallNode, ASTMethodReferenceNode, ASTNode, ASTNewArrayNode, ASTNewObjectNode, ASTPlusPlusMinusMinusSuffixNode, ASTSelectArrayElementNode, ASTSuperNode, ASTSymbolNode, ASTTermNode, ASTThisNode, ASTTypeNode, ASTUnaryPrefixNode } from "../parser/AST";
+import { ASTAnonymousClassNode, ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBaseTypeNode, ASTBinaryNode, ASTBracketNode, ASTCastNode, ASTEnumValueNode, ASTGenericTypeInstantiationNode, ASTLambdaFunctionDeclarationNode, ASTLiteralNode, ASTMethodCallNode, ASTMethodReferenceNode, ASTNode, ASTNewArrayNode, ASTNewObjectNode, ASTPlusPlusMinusMinusSuffixNode, ASTSelectArrayElementNode, ASTSuperNode, ASTSymbolNode, ASTTermNode, ASTTernaryNode, ASTThisNode, ASTTypeNode, ASTUnaryPrefixNode } from "../parser/AST";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType";
 import { JavaArrayType } from "../types/JavaArrayType";
 import { ParameterizedClassType, IJavaClass, JavaClass } from "../types/JavaClass.ts";
@@ -38,7 +36,6 @@ import { Substitution } from "../types/generics/Substitution.ts";
 import type { ErrormessageWithId } from "../../../tools/language/LanguageManager.ts";
 import type { TypeArgument, WildcardType } from "../types/WildcardType.ts";
 import { SettingsStore } from "../../../client/settings/SettingsStore.ts";
-import { param } from "jquery";
 import { JavaPackage } from "../types/JavaPackage.ts";
 
 /**
@@ -52,6 +49,32 @@ import { JavaPackage } from "../types/JavaPackage.ts";
 type PendingArgument = (targetType: JavaType | undefined) => Expr | undefined;
 
 /**
+ * What the context of a method call or new-expression tells it (see compileTermWithTargetType and
+ * getParameterValueSnippets). Other terms ignore it.
+ */
+type CallContext = {
+    /**
+     * Type expected by the context, e.g. Optional<String> in Optional<String> o = Optional.empty(); or
+     * PriorityQueue<Integer> in PriorityQueue<Integer> pq = new PriorityQueue<>((a, b) -> b - a);
+     * Type arguments of generic methods and diamonds which the arguments don't determine are inferred from it.
+     */
+    targetType?: JavaType;
+    /**
+     * The term is an argument of another call: if its type depends on its target type, it may stop before compiling
+     * the parts which need it and return a ProvisionalArgument (see deferArgument).
+     */
+    mayDefer?: boolean;
+};
+
+/**
+ * Snippet with a provisional type of an argument whose compilation has been deferred: pending completes it
+ * (see deferArgument)
+ */
+type ProvisionalArgument = Expr & { pending: PendingArgument };
+
+const argumentContext: CallContext = { mayDefer: true };
+
+/**
  * Compiled arguments of a method call or constructor call (see getParameterValueSnippets)
  */
 type ArgumentSnippets = {
@@ -61,6 +84,25 @@ type ArgumentSnippets = {
     pending: (PendingArgument | undefined)[],
     withErrors: boolean
 };
+
+/**
+ * Placeholders for templates (see Expr.template), e.g. "§2, §3, §4" for first = 2, count = 3
+ */
+function placeholders(first: number, count: number): string {
+    return Array.from({ length: count }, (_, i) => "§" + (first + i)).join(", ");
+}
+
+/**
+ * Methods found by searchMethod: best is the one to call (if any fits)
+ */
+type MethodCandidates = { best: JavaMethod | undefined, possible: JavaMethod[], inference?: InferenceContext };
+
+/**
+ * Method found for a method call and the receiver to call it on
+ */
+type MethodSearch = { methods: MethodCandidates, receiver: Receiver };
+
+const noCheck = (object: string) => object;
 
 /**
  * Object on which compileMethodCall calls a method
@@ -98,32 +140,6 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
     nextArrayLiteralTypeExpected: JavaType[] = [];
 
-    /**
-     * Type expected by the context of a new-expression with diamond operator, e.g. PriorityQueue<Integer> in
-     * PriorityQueue<Integer> pq = new PriorityQueue<>((a, b) -> b - a);
-     * Is set by compileTermWithTargetType and consumed by compileNewObjectNode.
-     */
-    private targetTypeOfNewObject?: JavaType;
-
-    /**
-     * Type expected by the context of a method call, e.g. Optional<String> in Optional<String> o = Optional.empty();
-     * Type parameters of generic methods which can't be inferred from the arguments are inferred from it.
-     * Is set by compileTermWithTargetType and consumed by compileMethodCall.
-     */
-    private targetTypeOfMethodCall?: JavaType;
-
-    /**
-     * Set by getParameterValueSnippets while it compiles an argument which is a method call or a new-expression,
-     * consumed by compileMethodCall and compileNewObjectNode: if the type of the term depends on its target type,
-     * they may stop before compiling the parts which need it (see PendingArgument and deferArgument).
-     */
-    private mayDeferArgument: boolean = false;
-
-    /**
-     * Rest of the compilation of the argument which was compiled last, if it has been deferred (see deferArgument)
-     */
-    private deferredArgument?: PendingArgument;
-
     isRepl: boolean = false;
 
     private cachedInferenceEnvironment?: InferenceEnvironment;
@@ -147,7 +163,16 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         this.initConstantTypeToTypeMap();
     }
 
-    compileTerm(ast: ASTTermNode | undefined, isWriteAccess: boolean = false): Expr | undefined {
+    /**
+     * Terms whose type is shown when the mouse hovers over their end (see addTypePosition)
+     */
+    static kindsWithTypePosition: Set<TokenType> = new Set([TokenType.literal, TokenType.symbol, TokenType.methodCall,
+        TokenType.newObject, TokenType.selectArrayElement, TokenType.dereferenceAttribute, TokenType.keywordThis, TokenType.keywordSuper]);
+
+    /**
+     * @param context only for method calls and new-expressions
+     */
+    compileTerm(ast: ASTTermNode | undefined, isWriteAccess: boolean = false, context?: CallContext): Expr | undefined {
 
         if (!ast) return undefined;
 
@@ -156,48 +181,34 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         switch (ast.kind) {
             case TokenType.binaryOp:
                 snippet = this.compileBinaryOperator(<ASTBinaryNode>ast); break;
+            case TokenType.ternaryOperator:
+                snippet = this.compileTernaryOperator(<ASTTernaryNode>ast); break;
             case TokenType.unaryPrefixOp:
                 snippet = this.compileUnaryPrefixOperator(<ASTUnaryPrefixNode>ast); break;
             case TokenType.plusPlusMinusMinusSuffix:
                 snippet = this.compilePlusPlusMinusMinusSuffixOperator(<ASTPlusPlusMinusMinusSuffixNode>ast); break;
             case TokenType.literal:
-                snippet = this.compileLiteralNode(<ASTLiteralNode>ast);
-                this.addTypePosition(snippet);
-                break;
+                snippet = this.compileLiteralNode(<ASTLiteralNode>ast); break;
             case TokenType.symbol:
-                snippet = this.compileSymbolNode(<ASTSymbolNode>ast, isWriteAccess);
-                this.addTypePosition(snippet);
-                break;
+                snippet = this.compileSymbolNode(<ASTSymbolNode>ast, isWriteAccess); break;
             case TokenType.methodCall:
-                snippet = this.compileMethodCall(<ASTMethodCallNode>ast);
-                this.addTypePosition(snippet);
-                break;
+                snippet = this.compileMethodCall(<ASTMethodCallNode>ast, context); break;
             case TokenType.newArray:
                 snippet = this.compileNewArrayNode(<ASTNewArrayNode>ast); break;
             case TokenType.newObject:
-                snippet = this.compileNewObjectNode(<ASTNewObjectNode>ast);
-                this.addTypePosition(snippet);
-                break;
+                snippet = this.compileNewObjectNode(<ASTNewObjectNode>ast, context); break;
             case TokenType.selectArrayElement:
-                snippet = this.compileSelectArrayElement(<ASTSelectArrayElementNode>ast, isWriteAccess);
-                this.addTypePosition(snippet);
-                break;
+                snippet = this.compileSelectArrayElement(<ASTSelectArrayElementNode>ast, isWriteAccess); break;
             case TokenType.dereferenceAttribute:
-                snippet = this.compileDereferenceAttribute(<ASTAttributeDereferencingNode>ast);
-                this.addTypePosition(snippet);
-                break;
+                snippet = this.compileDereferenceAttribute(<ASTAttributeDereferencingNode>ast); break;
             case TokenType.anonymousClass:
                 snippet = this.compileAnonymousInnerClass(<ASTAnonymousClassNode>ast); break;
             case TokenType.castValue:
                 snippet = this.compileExplicitCast(<ASTCastNode>ast); break;
             case TokenType.keywordThis:
-                snippet = this.compileKeywordThis(<ASTThisNode>ast);
-                this.addTypePosition(snippet);
-                break;
+                snippet = this.compileKeywordThis(<ASTThisNode>ast); break;
             case TokenType.keywordSuper:
-                snippet = this.compileKeywordSuper(<ASTSuperNode>ast);
-                this.addTypePosition(snippet);
-                break;
+                snippet = this.compileKeywordSuper(<ASTSuperNode>ast); break;
             case TokenType.arrayLiteral:
                 if (this.nextArrayLiteralTypeExpected.length > 0) {
                     snippet = this.compileArrayLiteral(this.nextArrayLiteralTypeExpected.pop()!, <ASTArrayLiteralNode>ast);
@@ -206,8 +217,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                 }
                 break;
             case TokenType.leftBracket:
-                snippet = this.compileBrackets(<ASTBracketNode>ast);
-                break;
+                snippet = this.compileBrackets(<ASTBracketNode>ast); break;
             case TokenType.lambdaOperator:
                 // Lambda functions are compiled by compileLambdaFunction in places where a functional interface
                 // is expected (see compileTermWithTargetType). Everywhere else they are not possible.
@@ -216,8 +226,9 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             case TokenType.methodReference:
                 this.pushError(JCM.methodReferenceHereNotPossible(), "error", ast.range);
                 break;
-
         }
+
+        if (TermCodeGenerator.kindsWithTypePosition.has(ast.kind)) this.addTypePosition(snippet);
 
         if (snippet && ast.parenthesisNeeded) {
             snippet = parenthesize(snippet);
@@ -236,7 +247,8 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
     /**
      * Compiles term in a context that expects targetType (variable initialization, assignment, return statement).
-     * If term is a new-expression with diamond operator (new X<>(...)) its type arguments are inferred from targetType.
+     * If term is a new-expression with diamond operator (new X<>(...)) or a call of a generic method, type arguments
+     * which the arguments don't determine are inferred from targetType (see CallContext).
      */
     compileTermWithTargetType(ast: ASTTermNode | undefined, targetType: JavaType | undefined): Expr | undefined {
         if (this.isLambdaOrMethodReference(ast)) {
@@ -246,19 +258,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             }
             return this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode>ast, targetType);
         }
-        if (ast?.kind == TokenType.methodCall) {
-            this.targetTypeOfMethodCall = targetType;
-            let snippet = this.compileTerm(ast);
-            this.targetTypeOfMethodCall = undefined;
-            return snippet;
-        }
-
-        if (ast?.kind != TokenType.newObject) return this.compileTerm(ast);
-
-        this.targetTypeOfNewObject = targetType;
-        let snippet = this.compileTerm(ast);
-        this.targetTypeOfNewObject = undefined;
-        return snippet;
+        return this.compileTerm(ast, false, { targetType: targetType });
     }
 
     /**
@@ -428,12 +428,13 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         if (sourceType.identifier == 'Object' && destType instanceof JavaArrayType) {
             let range = node.range;
-            return frame(objectSnippet, `${Helpers.checkCastToArray}(§1, ${range.startLineNumber}, ${range.startColumn}, ${range.endLineNumber}, ${range.endColumn})`
+            return frame(objectSnippet, `${Helpers.checkCastToArray}(§1, ${Helpers.rangeArgs(range)})`
                 , destType);
 
         }
 
         if (this.canCastTo(sourceType, destType, "explicit")) {
+            if (sourceType == destType) this.pushError(JCM.unneccessaryCast(), "info", node);
             let castSnippet = this.compileCast(objectSnippet, destType, "explicit");
             // e.g. (Object)"Test": boxing gives type String, but static type of cast expression is Object (relevant for choosing overloaded methods)
             if (castSnippet?.type && destType instanceof NonPrimitiveType && castSnippet.type != destType) {
@@ -477,20 +478,17 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         }
 
         let range = node.range;
-        return frame(objectSnippet, `${Helpers.checkCast}(§1, "${destType.pathAndIdentifierAsDotSeparatedString}", ${range.startLineNumber}, ${range.startColumn}, ${range.endLineNumber}, ${range.endColumn})`
+        return frame(objectSnippet, `${Helpers.checkCast}(§1, "${destType.pathAndIdentifierAsDotSeparatedString}", ${Helpers.rangeArgs(range)})`
             , destType)
     }
 
 
-    compileNewObjectNode(node: ASTNewObjectNode, newObjectSnippet?: Expr): Expr | undefined {
+    /**
+     * @param newObjectSnippet instantiates the object of an anonymous class (see compileAnonymousInnerClass)
+     */
+    compileNewObjectNode(node: ASTNewObjectNode, context?: CallContext, newObjectSnippet?: Expr): Expr | undefined {
         // new t.classes[<identifier>]().<constructorIdentifier>(param1, ..., paramN)
         // constructor has to return this or push it to stack!
-
-        // consume target type before parameter values (which may contain new-expressions, too) get compiled
-        let targetType = this.targetTypeOfNewObject;
-        this.targetTypeOfNewObject = undefined;
-        let mayDefer = this.mayDeferArgument;
-        this.mayDeferArgument = false;
 
         // a.new B(): a is the enclosing object of the new object. It's compiled even if B has no outer type, to get
         // proper code completion if the cursor is located just after the dot in situations like
@@ -540,11 +538,11 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         // diamond as argument of a method call: its type arguments are inferred from the parameter type
         let isDiamond = node.type.kind == TokenType.genericTypeInstantiation && (<ASTGenericTypeInstantiationNode>node.type).isDiamond;
-        if (mayDefer && isDiamond && !newObjectSnippet && !pv.withErrors) {
+        if (context?.mayDefer && isDiamond && !newObjectSnippet && !pv.withErrors) {
             return this.deferArgument(klassType, (targetType) => this.compileConstructorCall(node, klassType, objectSnippet, pv, parameterTypes, targetType, newObjectSnippet));
         }
 
-        return this.compileConstructorCall(node, klassType, objectSnippet, pv, parameterTypes, targetType, newObjectSnippet);
+        return this.compileConstructorCall(node, klassType, objectSnippet, pv, parameterTypes, context?.targetType, newObjectSnippet);
     }
 
     /**
@@ -622,13 +620,13 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         let parameterValues = pv.snippets;
 
-        let methods = this.searchMethod(klassType.identifier, klassType, parameterTypes, true, false, true, node.range);
+        let methods = this.searchMethod(klassType.identifier, klassType, parameterTypes, true, false, true, node.range, undefined, parameterValues);
 
         // diamond operator (new X<>(...)): infer type arguments from target type. Falls back to the
         // uninferred type if the inferred type has no fitting constructor.
         let inferredKlassType = this.inferTypeArgumentsOfDiamond(node.type, klassType, targetType);
         if (inferredKlassType) {
-            let methodsOfInferredType = this.searchMethod(inferredKlassType.identifier, inferredKlassType, parameterTypes, true, false, true, node.range);
+            let methodsOfInferredType = this.searchMethod(inferredKlassType.identifier, inferredKlassType, parameterTypes, true, false, true, node.range, undefined, parameterValues);
             if (methodsOfInferredType.best) {
                 klassType = inferredKlassType;
                 methods = methodsOfInferredType;
@@ -694,8 +692,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                 }
             }
 
-            castParameters.
-            push(this.compileCast(parameterValues[i]!, destinationType, "implicit"));
+            castParameters.push(this.compileArgumentCast(parameterValues[i]!, destinationType));
         }
 
         if (!ellipsisType) return castParameters;
@@ -773,8 +770,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             template += `${StepParams.thread}, ${callRegisterListeners}` + (parameterValues.length > 0 ? ", " : "");
         }
 
-        let i = 2;
-        template += parameterValues.map(_p => "§" + (i++)).join(", ") + ")";
+        template += placeholders(2, parameterValues.length) + ")";
 
         let snippet = apply(klassType, node.range, template, newObjectSnippet, ...parameterValues);
 
@@ -856,26 +852,12 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
          *  java: a[3][4][5] = 17 -> javascript: __t.Array2(a, 3, 4)[__t.CheckLastIndex(5)] = 17 (__t stores result of __t.Array2(a, 3, 4))
          */
         let n = indexSnippets.length;
-        let location: Build;
-        if (n == 1) {
-            location = (a, i) => `${Helpers.array0}(${a})[${Helpers.checkLastIndex}(${i}, 1)]`;
-        } else {
-            let checkAndReturnArrayMethod = "";
-            switch (n - 1) {
-                case 1: checkAndReturnArrayMethod = Helpers.array1; break;
-                case 2: checkAndReturnArrayMethod = Helpers.array2; break;
-                default: checkAndReturnArrayMethod = Helpers.arrayN; break;
-            }
-            location = (a, ...indices) => `${checkAndReturnArrayMethod}(${a}, ${indices.slice(0, -1).join(", ")})[${Helpers.checkLastIndex}(${indices[n - 1]}, ${n})]`;
-        }
+        // checks the indices but the last one and returns the array which contains the element
+        let checkAndReturnArrayMethod = [Helpers.array0, Helpers.array1, Helpers.array2][n - 1] ?? Helpers.arrayN;
+        let location: Build = (a, ...indices) =>
+            `${checkAndReturnArrayMethod}(${[a, ...indices.slice(0, -1)].join(", ")})[${Helpers.checkLastIndex}(${indices[n - 1]}, ${n})]`;
 
-        let checkerMethod = "";
-        switch (n) {
-            case 1: checkerMethod = Helpers.arrayValue1; break;
-            case 2: checkerMethod = Helpers.arrayValue2; break;
-            case 3: checkerMethod = Helpers.arrayValue3; break;
-            default: checkerMethod = Helpers.arrayValueN; break;
-        }
+        let checkerMethod = [Helpers.arrayValue1, Helpers.arrayValue2, Helpers.arrayValue3][n - 1] ?? Helpers.arrayValueN;
         let value: Build = isLeftSideOfAssignment ? location : (a, ...indices) => `${checkerMethod}(${a}, ${indices.join(", ")})`;
 
         return this.arrayElement(node, remainingType, [arraySnippet, ...indexSnippets], value, location, !isLeftSideOfAssignment);
@@ -911,7 +893,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             let t = "§1";
             for (let i = 0; i < dimensions; i++) {
                 let range = indexSnippets[i].range || EmptyRange.instance;
-                t = `(${t}[§${i + 2}]??${Helpers.IOBE}(${range.startLineNumber}, ${range.startColumn}, ${range.endLineNumber}, ${range.endColumn}))`;
+                t = `(${t}[§${i + 2}]??${Helpers.IOBE}(${Helpers.rangeArgs(range)}))`;
             }
             return t;
         }
@@ -1091,17 +1073,6 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         }
 
-        // // does method in inner class access field of outer class?
-        // let outerType:  NonPrimitiveType | StaticNonPrimitiveType | undefined =  this.currentSymbolTable.classContext?.outerType;
-        // let outerClassLevel: number = 1;
-        // while(outerType && outerType instanceof NonPrimitiveType) {
-        //     let field = outerType.getField(node.identifier, TokenType.keywordPrivate);
-        //     if(field){
-        //         return this.compileFieldAccess(field, node.range, outerClassLevel);
-        //     }
-        //     outerType = outerType.outerType;
-        //     outerClassLevel++;
-        // }
 
 
         // couldn't find symbol => error message
@@ -1140,6 +1111,18 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         return { ...term(Helpers.elementRelativeToStackbase(symbol.stackframePosition!), type, range), lefty: !symbol.isFinal, variableRead: true };
     }
 
+    /**
+     * May field be assigned here? A final field only in the constructors of its class, if it is no static field
+     * (static final fields are only assigned by their initializer). Unlike java, it isn't checked that the field is
+     * assigned exactly once.
+     */
+    isAssignable(field: JavaField): boolean {
+        if (!field._isFinal) return true;
+        let classContext = this.currentSymbolTable.classContext;
+        return !field._isStatic && !!this.currentSymbolTable.methodContext?.isConstructor
+            && !!classContext && TypeRelations.declarationOf(<NonPrimitiveType>classContext) === field.classEnum;
+    }
+
     compileFieldAccess(symbol: BaseSymbol, range: IRange, outerClassLevel: number = 0): Expr | undefined {
         let field = <JavaField>symbol;
 
@@ -1156,7 +1139,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             if (outerClassLevel == 0) {   // outerClassLevel > 0 could be inside run-Method or runnable which runs on other thread and has other stack than main program
                 const snippet = term(`${StepParams.stack}[0].${field.getInternalName()}`, field.type, range);
                 snippet.variableRead = true;
-                snippet.lefty = !field._isFinal || this.currentSymbolTable.methodContext?.isConstructor && this.isSubclassOf(this.currentSymbolTable.classContext, field.classEnum);
+                snippet.lefty = this.isAssignable(field);
                 this.registerUsagePosition(field, range);
                 return snippet;
             }
@@ -1166,14 +1149,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         let type = (field).type;
 
 
-        // This code is bullshit, because final fields can be assigned in constructors.
-        // So we always have to access the field, because constructor could have run in the meantime.
-
-        // if (field._isFinal && field.initialValueIsConstant && !(this.currentSymbolTable.methodContext?.isConstructor && this.currentSymbolTable.classContext == field.classEnum)) {
-        //     let constantValue = field.initialValue!;
-        //     let constantValueAsString = typeof constantValue == "string" ? `"${constantValue}"` : "" + constantValue;
-        //     return term(constantValueAsString, type, range, constantValue);
-        // }
+        // Final fields are always read, never replaced by their constant initial value: constructors may assign them.
 
         let fieldName = (field).getInternalName();
 
@@ -1199,7 +1175,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             }
 
         }
-        snippet.lefty = !field._isFinal || this.currentSymbolTable.methodContext?.isConstructor && this.isSubclassOf(this.currentSymbolTable.classContext, field.classEnum);
+        snippet.lefty = this.isAssignable(field);
 
         snippet.isFinalField = field._isFinal;
 
@@ -1230,8 +1206,6 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
     }
 
     compileBinaryOperator(ast: ASTBinaryNode): Expr | undefined {
-
-        if (ast.operator == TokenType.ternaryOperator) return this.compileTernaryOperator(ast);
 
         let leftOperand = this.compileTerm(ast.leftSide, this.isAssignmentOperator(ast.operator));
         if (ast.operator == TokenType.and) {
@@ -1274,23 +1248,21 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
     /**
      * a ? b : c
      */
-    compileTernaryOperator(ast: ASTBinaryNode): Expr | undefined {
-        let leftOperand = this.compileTerm(ast.leftSide, false); // a
-        if (!ast.rightSide) return;
-        if (ast.rightSide.kind != TokenType.binaryOp || (<ASTBinaryNode>ast.rightSide).operator != TokenType.colon) {
-            this.pushError(JCM.colonExpectedAfterTernaryOperator(), "error", ast);
-            return undefined;
-        }
+    compileTernaryOperator(ast: ASTTernaryNode): Expr | undefined {
+        // missing parts: the parser has reported an error
+        if (!ast.termIfTrue || !ast.termIfFalse) return undefined;
 
-        let firstAlternative = this.compileTerm((<ASTBinaryNode>ast.rightSide).leftSide);  // b
-        let secondAlternative = this.compileTerm((<ASTBinaryNode>ast.rightSide).rightSide);  // c
+        let leftOperand = this.compileTerm(ast.condition, false); // a
+        let firstAlternative = this.compileTerm(ast.termIfTrue);  // b
+        let secondAlternative = this.compileTerm(ast.termIfFalse);  // c
 
         if (!this.canCastTo(leftOperand?.type, this.booleanType, "implicit")) {
-            this.pushError(JCM.booleanOperandOnTernaryOperatorLefthand(), "error", ast.leftSide);
+            this.pushError(JCM.booleanOperandOnTernaryOperatorLefthand(), "error", ast.condition);
             return undefined;
         }
 
         if (!leftOperand || !firstAlternative || !secondAlternative) return undefined;
+        leftOperand = this.compileCast(leftOperand, this.booleanType, "implicit");    // Boolean -> boolean
         let firstType = firstAlternative.type;
         let secondType = secondAlternative.type;
 
@@ -1306,7 +1278,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         }
 
         if (!destType) {
-            this.pushError(JCM.ternaryOperatorTypesNotCompatible(), "error", ast.rightSide);
+            this.pushError(JCM.ternaryOperatorTypesNotCompatible(), "error", Range.plusRange(ast.termIfTrue.range, ast.termIfFalse.range));
             return undefined;
         }
 
@@ -1352,35 +1324,8 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
     compilePlusPlusMinusMinusSuffixOperator(ast: ASTPlusPlusMinusMinusSuffixNode): Expr | undefined {
         let operand = this.compileTerm(ast.term, true);
-
-        if (operand && operand.type) {
-
-            if (!operand.lefty) {
-                this.pushError(JCM.plusPlusMinusMinusOnlyForVariables(), "error", ast);
-                return undefined;
-            }
-
-            let operator = ast.operator == TokenType.plusPlus ? "++" : "--";
-
-            if (this.hasBoxedType(operand)) {
-                let snippet = this.compileBoxedIncrementOrDecrement(operand, ast.operator, false, ast.range);
-                if (snippet) return snippet;
-
-                if (["Double", "Float", "Integer", "Byte"].indexOf(operand.type.identifier) >= 0) {
-                    let operandRange = operand.range;
-                    return this.updateVariable(operand, this.getUnboxedType(operand.type), ast.range, location => `${Helpers.checkNPE(location, operandRange)}.value${operator}`);
-                }
-            }
-
-            if (!this.isNumberPrimitiveType(operand.type)) {
-                this.pushError(JCM.plusPlusMinusMinusOnlyForTypes(), "error", ast);
-            }
-
-            return this.updateVariable(operand, operand.type, ast.range, location => location + operator);
-        }
-
-        return undefined;
-
+        if (!operand?.type) return undefined;
+        return this.compileIncrementOrDecrement(operand, ast.operator, false, ast.range);
     }
 
     initConstantTypeToTypeMap() {
@@ -1409,7 +1354,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                 this.pushError(JCM.arraysOnlyHaveLengthField(node.attributeIdentifier), "error", node);
                 return undefined;
             }
-            return apply(this.intType, range, `(§1 || ${Helpers.throwNPE}(${range.startLineNumber}, ${range.startColumn}, ${range.endLineNumber}, ${range.endColumn})).length`, objectSnippet);
+            return apply(this.intType, range, `(§1 || ${Helpers.throwNPE}(${Helpers.rangeArgs(range)})).length`, objectSnippet);
         }
 
         let objectType = objectSnippet.type;
@@ -1465,12 +1410,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             }
         }
 
-        // this is bullshit as final fields can be assigned in constructors
-        // if (field._isFinal && field.initialValueIsConstant && !isEnum) {
-        //     let constantValue = field.initialValue!;
-        //     let constantValueAsString = typeof constantValue == "string" ? `"${constantValue}"` : "" + constantValue;
-        //     return term(constantValueAsString, field.type, range, constantValue);
-        // }
+        // Final fields are always read, never replaced by their constant initial value: constructors may assign them.
 
 
         if (field._isStatic) {
@@ -1479,22 +1419,21 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                 let code = field.template.replace("§1", `${Helpers.classes}["${classIdentifier}"]`);
                 return { ...term(code, field.type, range), isFinalField: field._isFinal };
             } else {
-                return { ...term(`${Helpers.classes}["${classIdentifier}"].${field.getInternalName()}`, field.type, range), lefty: !field._isFinal, isFinalField: field._isFinal, variableRead: true };
+                return { ...term(`${Helpers.classes}["${classIdentifier}"].${field.getInternalName()}`, field.type, range), lefty: this.isAssignable(field), isFinalField: field._isFinal, variableRead: true };
             }
         } else {
-            let objectTemplate: string = objectSnippet.type instanceof JavaEnum ? `§1` : `(§1 || ${Helpers.throwNPE}(${range.startLineNumber}, ${range.startColumn}, ${range.endLineNumber}, ${range.endColumn}))`;
+            let objectTemplate: string = objectSnippet.type instanceof JavaEnum ? `§1` : `(§1 || ${Helpers.throwNPE}(${Helpers.rangeArgs(range)}))`;
 
             if (field.template) {
                 let fieldTemplate = field.template;
                 let snippet = apply(field.type, range, fieldTemplate, apply(objectSnippet.type, objectSnippet.range!, objectTemplate, objectSnippet));
                 let location = (object: string) => template(fieldTemplate)(template(objectTemplate)(object));
-                return { ...snippet, lefty: !field._isFinal, isFinalField: field._isFinal, place: { parts: [objectSnippet], build: location } };
+                return { ...snippet, lefty: this.isAssignable(field), isFinalField: field._isFinal, place: { parts: [objectSnippet], build: location } };
             } else {
                 let fieldTemplate = `${objectTemplate}.${field.getInternalName()}`;
                 let snippet = apply(field.type, range, fieldTemplate, objectSnippet);
-                let lefty = !field._isFinal || this.currentSymbolTable.methodContext?.isConstructor && this.isSubclassOf(this.currentSymbolTable.classContext, field.classEnum);
                 return {
-                    ...snippet, lefty: lefty, isFinalField: field._isFinal, place: { parts: [objectSnippet], build: template(fieldTemplate) },
+                    ...snippet, lefty: this.isAssignable(field), isFinalField: field._isFinal, place: { parts: [objectSnippet], build: template(fieldTemplate) },
                     variableRead: isVariableReadOrStable(objectSnippet)
                 };
             }
@@ -1518,11 +1457,8 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                 snippets.push(undefined);
                 pending.push(undefined);
             } else {
-                this.mayDeferArgument = parameterValueNode.kind == TokenType.methodCall || parameterValueNode.kind == TokenType.newObject;
-                let snippet = this.compileTerm(parameterValueNode);
-                this.mayDeferArgument = false;
-                pending.push(this.deferredArgument);
-                this.deferredArgument = undefined;
+                let snippet = this.compileTerm(parameterValueNode, false, argumentContext);
+                pending.push((<Partial<ProvisionalArgument> | undefined>snippet)?.pending);
                 if (!snippet || !snippet.type) {
                     snippets.push(undefined);
                     withErrors = true;
@@ -1544,9 +1480,8 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
      * @param complete rest of the compilation, gets the parameter type as target type
      * @returns snippet with the provisional type. It has no range, so its type isn't shown (see addTypePosition).
      */
-    private deferArgument(provisionalType: JavaType, complete: PendingArgument): Expr {
-        this.deferredArgument = complete;
-        return { pre: [], value: "", type: provisionalType };
+    private deferArgument(provisionalType: JavaType, complete: PendingArgument): ProvisionalArgument {
+        return { pre: [], value: "", type: provisionalType, pending: complete };
     }
 
     /**
@@ -1563,13 +1498,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
      * Method call. Generic methods get the type arguments inferred for this call, see searchMethod and
      * completeArgumentsAndInferTypes.
      */
-    compileMethodCall(node: ASTMethodCallNode): Expr | undefined {
-
-        // consume target type before parameter values (which may contain method calls, too) get compiled
-        let targetType = this.targetTypeOfMethodCall;
-        this.targetTypeOfMethodCall = undefined;
-        let mayDefer = this.mayDeferArgument;
-        this.mayDeferArgument = false;
+    compileMethodCall(node: ASTMethodCallNode, context?: CallContext): Expr | undefined {
 
         let pv = this.getParameterValueSnippets(node);
         let parameterValueSnippets = pv.snippets;
@@ -1581,181 +1510,193 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         let typeArguments = this.typeArgumentsOfMethodCall(node);
         if (typeArguments === null) return undefined;
 
-        let methodIsConstructor = false;
-        if (node.nodeToGetObject && [TokenType.keywordThis, TokenType.keywordSuper].indexOf(node.nodeToGetObject?.kind) >= 0) {
-            if (node.identifier == "") {
-                methodIsConstructor = true;
-            }
-        }
-
-        let objectSnippet: Expr | undefined;
-        // object is checked for null after the parameter values have been evaluated, as in java
-        let checkObject = (object: string) => object;
-        let objectNeedsNullCheck: boolean = false;
-        if (node.nodeToGetObject) {
-            objectSnippet = this.compileTerm(node.nodeToGetObject);
-            if (!objectSnippet) return undefined;
-            let range = node.nodeToGetObject.range;
-            if (
-                // !(objectSnippet.type instanceof JavaEnum) &&
-                // objectSnippet.type != this.stringType &&
-                !(objectSnippet.type instanceof StaticNonPrimitiveType) && !objectSnippet.superLevel) {
-                checkObject = (object: string) => Helpers.checkNPE(object, range);
-                objectNeedsNullCheck = true;
-            }
-        } else {
-            let classContext = this.currentSymbolTable.classContext;
-            if (!classContext) {
-
-                if (node.identifier.startsWith("assert") || node.identifier.startsWith("fail")) {
-                    classContext = this.assertionsType;
-                    if (node.identifier == "assertCodeReached" && parameterValueSnippets) {
-                        return this.registerCodeReachedAssertion(node, parameterValueSnippets);
-                    }
-                } else {
-                    this.pushError(JCM.methodCallOutsideClassNeedsDotSyntax(), "error", node);
-                    return undefined;
-                }
-
-            }
-            objectSnippet = { ...term(Helpers.elementRelativeToStackbase(0), classContext, EmptyRange.instance), stable: true };
-        }
-
-        if (!objectSnippet || !objectSnippet.type) {
-            return undefined;
-        }
-
-        let methods = this.searchMethod(node.identifier, objectSnippet.type, parameterTypes, methodIsConstructor,
-            objectSnippet.type instanceof StaticNonPrimitiveType, true, node.identifierRange, typeArguments);
-        if ((<NonPrimitiveType>objectSnippet.type).isMainClass && !methods.best) {
-            let globalMethod = this.searchGlobalMethod(node.identifier, parameterTypes, node.identifierRange, typeArguments);
-            if (globalMethod) {
-                methods.best = globalMethod.method;
-                methods.inference = globalMethod.inference;
-                objectSnippet = { ...term(`${Helpers.classes}["${globalMethod.staticMainClass.identifier}"]`, globalMethod.staticMainClass, node.identifierRange), stable: true };
-                checkObject = (object: string) => object;
-                objectNeedsNullCheck = false;
-            }
-        }
-
-        // Methods of class String which are not declared for primitive strings (e.g. step-aware methods
-        // like formatted(Object... args)) are called on the boxed value:
-        if (!methods.best && objectSnippet.type == this.stringType) {
-            let stringMethods = this.searchMethod(node.identifier, this.stringNonPrimitiveType, parameterTypes, false, false, true, node.identifierRange, typeArguments);
-            if (stringMethods.best) {
-                methods = stringMethods;
-                objectSnippet = this.box(map(objectSnippet, checkObject));
-                checkObject = (object: string) => object;
-                objectNeedsNullCheck = false;
-            }
-        }
-
-        let method = methods?.best;
-
-        if (pv.withErrors) {
-            if (node.rightBracketPosition) {
-                this.module.pushMethodCallPosition(node.identifierRange,
-                    node.commaPositions, methods.possible, node.rightBracketPosition,
-                    method);
-            }
-            if (methods.possible.length > 0) {
-                this.registerUsagePosition(method || methods.possible[0], node.identifierRange);
-            }
-            return undefined;
-        }
-
-        if (node.identifier == "assertCodeReached" && (!method || objectSnippet.type.identifier == "Assertions")) {
+        if (!node.nodeToGetObject && !this.currentSymbolTable.classContext && node.identifier == "assertCodeReached") {
             return this.registerCodeReachedAssertion(node, parameterValueSnippets);
         }
 
-        if (!method && node.identifier.startsWith("assert") || node.identifier.startsWith("fail")) {
+        let receiver = this.resolveReceiver(node);
+        if (!receiver) return undefined;
 
-            methods = this.searchMethod(node.identifier, this.assertionsType, parameterTypes, false, objectSnippet instanceof StaticNonPrimitiveType, true, node.identifierRange, typeArguments);
-            method = methods?.best;
-        }
+        let search = this.searchMethodOfReceiver(node, receiver, parameterTypes, typeArguments, parameterValueSnippets);
 
-        let outerTypeTemplate: string = "";
-        let methodOfOuterType: boolean = false;
-        // access method of outer type from inner-class method?
-        if (!method && !node.nodeToGetObject && this.currentSymbolTable.classContext?.outerType) {
-            let klass: NonPrimitiveType | StaticNonPrimitiveType = this.currentSymbolTable.classContext;
-            let outerType: NonPrimitiveType | StaticNonPrimitiveType | undefined = klass.outerType;
-            // Objects of static nested classes and of anonymous classes or lambda functions declared in a static
-            // context don't reference an object of their enclosing class, so only its static methods are callable.
-            let outerObjectAvailable: boolean = true;
-            while (outerType) {
-                if (!(klass instanceof JavaClass) || klass.isStatic || outerType instanceof StaticNonPrimitiveType) outerObjectAvailable = false;
-                let outerNonPrimitiveType = outerType instanceof StaticNonPrimitiveType ? outerType.nonPrimitiveType : outerType;
-                outerTypeTemplate += "." + Helpers.outerClassAttributeIdentifier;
-
-                methods = this.searchMethod(node.identifier, outerNonPrimitiveType, parameterTypes, false, !outerObjectAvailable, true, node.identifierRange, typeArguments);
-                method = methods.best;
-                if (method) {
-                    methodOfOuterType = true;
-                    if (!method.isStatic) this.outerClassFieldAccessTracker.onAccessHappened();
-                    break;
-                }
-                klass = outerNonPrimitiveType;
-                outerType = outerNonPrimitiveType.outerType;
+        if (pv.withErrors) {
+            let methods = search.methods;
+            if (node.rightBracketPosition) {
+                this.module.pushMethodCallPosition(node.identifierRange, node.commaPositions, methods.possible, node.rightBracketPosition, methods.best);
             }
+            if (methods.possible.length > 0) {
+                this.registerUsagePosition(methods.best || methods.possible[0], node.identifierRange);
+            }
+            return undefined;
         }
+
+        if (node.identifier == "assertCodeReached" && (!search.methods.best || search.receiver.snippet.type.identifier == "Assertions")) {
+            return this.registerCodeReachedAssertion(node, parameterValueSnippets);
+        }
+
+        if (!search.methods.best) search = this.searchMethodOutsideReceiver(node, search.receiver, parameterTypes, typeArguments, parameterValueSnippets, search.methods);
+        let { methods, receiver: methodReceiver } = search;
+        let method = methods.best;
 
         if (node.rightBracketPosition) {
-            this.module.pushMethodCallPosition(node.identifierRange,
-                node.commaPositions, methods.possible, node.rightBracketPosition,
-                method);
+            this.module.pushMethodCallPosition(node.identifierRange, node.commaPositions, methods.possible, node.rightBracketPosition, method);
         }
 
         if (!method) {
-
-            let invisibleMethod = this.searchMethod(node.identifier, objectSnippet.type, parameterTypes, false, objectSnippet.type instanceof StaticNonPrimitiveType, false, node.identifierRange, typeArguments).best;
-
-            // e.g. add(E e) of Collection<? extends Number>: parameter accepts only null (see Substitution)
-            let methodWithParameterForNullOnly = methods.possible.find(m => m.parameters.some(p => p.type === TypeFactory.nullType));
-
-            // e.g. Util.<String, Integer>id(x) for <T> T id(T t)
-            let methodWithOtherNumberOfTypeParameters = typeArguments
-                && methods.possible.find(m => m.isGeneric() && m.genericTypeParameters.length != typeArguments.length);
-
-            if (methodWithOtherNumberOfTypeParameters) {
-                this.pushError(JCM.wrongNumberOfTypeArgumentsOfMethod(node.identifier, methodWithOtherNumberOfTypeParameters.genericTypeParameters.length, typeArguments.length), "error", node.range);
-            } else if (invisibleMethod) {
-                this.pushError(JCM.methodHasWrongVisibility(node.identifier, TokenTypeReadable[invisibleMethod.visibility]), "error", node);
-            } else if (methodWithParameterForNullOnly) {
-                this.pushError(JCM.wildcardParameterOnlyAcceptsNull(objectSnippet.type.toString(), node.identifier), "error", node.range);
-            } else {
-                this.pushError(JCM.cantFindMethod(), "error", node.range);
-            }
+            this.reportMethodNotFound(node, methodReceiver.snippet.type, methods, parameterTypes, typeArguments);
             return undefined;
         }
 
         this.registerUsagePosition(method, node.identifierRange);
 
-        if(method.isAbstract && objectSnippet.superLevel > 0){
+        if (method.isAbstract && methodReceiver.snippet.superLevel > 0) {
             this.pushError(JCM.cantCallAbstractMethodOfBaseClass(method.identifier), "error", node);
         }
 
-        let receiver: Receiver = {
-            snippet: objectSnippet, checkObject: checkObject, needsNullCheck: objectNeedsNullCheck,
-            isMethodOfOuterType: methodOfOuterType, outerTypeTemplate: outerTypeTemplate
-        };
         let inference = methods.inference;
-        let chosenMethod = method;
 
         let compileCall = (targetType: JavaType | undefined): Expr | undefined => {
             let instantiatedMethod = this.completeArgumentsAndInferTypes(node.parameterValues, parameterValueSnippets,
-                chosenMethod, inference, node.range, targetType, pv.pending);
+                method, inference, node.range, targetType, pv.pending);
             if (!instantiatedMethod) return undefined;
-            return this.invokeMethod(node, instantiatedMethod, receiver, parameterValueSnippets);
+            return this.invokeMethod(node, instantiatedMethod, methodReceiver, parameterValueSnippets);
         }
 
         // call of a generic method as argument of another call, e.g. Optional.empty() in f(Optional.empty()):
         // the type arguments which the arguments don't determine are inferred from the parameter type (see PendingArgument)
-        if (mayDefer && inference?.dependsOnTargetType(method.returnParameterType)) {
+        if (context?.mayDefer && inference?.dependsOnTargetType(method.returnParameterType)) {
             return this.deferArgument(this.provisionalTypeOfCall(method, inference), compileCall);
         }
 
-        return compileCall(targetType);
+        return compileCall(context?.targetType);
+    }
+
+    /**
+     * Object on which the method is called: the term in front of the dot, otherwise this (class Assertions for
+     * assertEquals, fail, ... in the main program)
+     */
+    private resolveReceiver(node: ASTMethodCallNode): Receiver | undefined {
+        let receiver: Receiver = { snippet: undefined, checkObject: noCheck, needsNullCheck: false, isMethodOfOuterType: false, outerTypeTemplate: "" };
+
+        if (node.nodeToGetObject) {
+            let snippet = this.compileTerm(node.nodeToGetObject);
+            if (!snippet?.type) return undefined;
+            if (snippet.type instanceof StaticNonPrimitiveType || snippet.superLevel) return { ...receiver, snippet };
+            // the object is checked for null after the arguments have been evaluated, as in java
+            let range = node.nodeToGetObject.range;
+            return { ...receiver, snippet, checkObject: object => Helpers.checkNPE(object, range), needsNullCheck: true };
+        }
+
+        let classContext = this.currentSymbolTable.classContext;
+        if (!classContext) {
+            if (!node.identifier.startsWith("assert") && !node.identifier.startsWith("fail")) {
+                this.pushError(JCM.methodCallOutsideClassNeedsDotSyntax(), "error", node);
+                return undefined;
+            }
+            classContext = this.assertionsType;
+        }
+        return { ...receiver, snippet: { ...term(Helpers.elementRelativeToStackbase(0), classContext, EmptyRange.instance), stable: true } };
+    }
+
+    /**
+     * Searches the method in the type of the receiver; if there is none, among the methods declared in the main
+     * program and the methods of String objects. Returns the receiver on which the method found has to be called.
+     */
+    private searchMethodOfReceiver(node: ASTMethodCallNode, receiver: Receiver, parameterTypes: JavaType[],
+        typeArguments: NonPrimitiveType[] | undefined, argumentSnippets: (Expr | undefined)[]): MethodSearch {
+        let type = receiver.snippet.type;
+        let isConstructorCall = node.identifier == "" && (node.nodeToGetObject?.kind == TokenType.keywordThis || node.nodeToGetObject?.kind == TokenType.keywordSuper);
+
+        let methods = this.searchMethod(node.identifier, type, parameterTypes, isConstructorCall,
+            type instanceof StaticNonPrimitiveType, true, node.identifierRange, typeArguments, argumentSnippets);
+        if (methods.best) return { methods, receiver };
+
+        if ((<NonPrimitiveType>type).isMainClass) {
+            let globalMethod = this.searchGlobalMethod(node.identifier, parameterTypes, node.identifierRange, typeArguments, argumentSnippets);
+            if (globalMethod) {
+                let snippet: Expr = { ...term(`${Helpers.classes}["${globalMethod.staticMainClass.identifier}"]`, globalMethod.staticMainClass, node.identifierRange), stable: true };
+                return {
+                    methods: { ...methods, best: globalMethod.method, inference: globalMethod.inference },
+                    receiver: { ...receiver, snippet, checkObject: noCheck, needsNullCheck: false }
+                };
+            }
+        }
+
+        // Methods of class String which are not declared for primitive strings (e.g. step-aware methods
+        // like formatted(Object... args)) are called on the boxed value:
+        if (type == this.stringType) {
+            let stringMethods = this.searchMethod(node.identifier, this.stringNonPrimitiveType, parameterTypes, false, false, true, node.identifierRange, typeArguments, argumentSnippets);
+            if (stringMethods.best) {
+                let snippet = this.box(map(receiver.snippet, receiver.checkObject));
+                return { methods: stringMethods, receiver: { ...receiver, snippet, checkObject: noCheck, needsNullCheck: false } };
+            }
+        }
+
+        return { methods, receiver };
+    }
+
+    /**
+     * Methods which aren't methods of the receiver: assertion methods (assertEquals, fail, ...) and, for calls
+     * without object, methods of enclosing classes.
+     * @param methods result of searchMethodOfReceiver
+     */
+    private searchMethodOutsideReceiver(node: ASTMethodCallNode, receiver: Receiver, parameterTypes: JavaType[],
+        typeArguments: NonPrimitiveType[] | undefined, argumentSnippets: (Expr | undefined)[], methods: MethodCandidates): MethodSearch {
+
+        if (node.identifier.startsWith("assert") || node.identifier.startsWith("fail")) {
+            methods = this.searchMethod(node.identifier, this.assertionsType, parameterTypes, false, receiver.snippet.type instanceof StaticNonPrimitiveType, true, node.identifierRange, typeArguments, argumentSnippets);
+            if (methods.best) return { methods, receiver };
+        }
+
+        let klass: NonPrimitiveType | StaticNonPrimitiveType | undefined = this.currentSymbolTable.classContext;
+        if (node.nodeToGetObject || !klass) return { methods, receiver };
+
+        let outerType: NonPrimitiveType | StaticNonPrimitiveType | undefined = klass.outerType;
+        let outerTypeTemplate: string = "";
+        // Objects of static nested classes and of anonymous classes or lambda functions declared in a static
+        // context don't reference an object of their enclosing class, so only its static methods are callable.
+        let outerObjectAvailable: boolean = true;
+        while (outerType) {
+            if (!(klass instanceof JavaClass) || klass.isStatic || outerType instanceof StaticNonPrimitiveType) outerObjectAvailable = false;
+            let outerNonPrimitiveType = outerType instanceof StaticNonPrimitiveType ? outerType.nonPrimitiveType : outerType;
+            outerTypeTemplate += "." + Helpers.outerClassAttributeIdentifier;
+
+            methods = this.searchMethod(node.identifier, outerNonPrimitiveType, parameterTypes, false, !outerObjectAvailable, true, node.identifierRange, typeArguments, argumentSnippets);
+            if (methods.best) {
+                if (!methods.best.isStatic) this.outerClassFieldAccessTracker.onAccessHappened();
+                return { methods, receiver: { ...receiver, isMethodOfOuterType: true, outerTypeTemplate: outerTypeTemplate } };
+            }
+            klass = outerNonPrimitiveType;
+            outerType = outerNonPrimitiveType.outerType;
+        }
+
+        return { methods, receiver };
+    }
+
+    /**
+     * Tells why no method fits: wrong number of type arguments, wrong visibility, ... or none at all
+     */
+    private reportMethodNotFound(node: ASTMethodCallNode, objectType: JavaType, methods: MethodCandidates, parameterTypes: JavaType[],
+        typeArguments: NonPrimitiveType[] | undefined) {
+
+        let invisibleMethod = this.searchMethod(node.identifier, objectType, parameterTypes, false, objectType instanceof StaticNonPrimitiveType, false, node.identifierRange, typeArguments).best;
+
+        // e.g. add(E e) of Collection<? extends Number>: parameter accepts only null (see Substitution)
+        let methodWithParameterForNullOnly = methods.possible.find(m => m.parameters.some(p => p.type === TypeFactory.nullType));
+
+        // e.g. Util.<String, Integer>id(x) for <T> T id(T t)
+        let methodWithOtherNumberOfTypeParameters = typeArguments
+            && methods.possible.find(m => m.isGeneric() && m.genericTypeParameters.length != typeArguments.length);
+
+        if (methodWithOtherNumberOfTypeParameters) {
+            this.pushError(JCM.wrongNumberOfTypeArgumentsOfMethod(node.identifier, methodWithOtherNumberOfTypeParameters.genericTypeParameters.length, typeArguments.length), "error", node.range);
+        } else if (invisibleMethod) {
+            this.pushError(JCM.methodHasWrongVisibility(node.identifier, TokenTypeReadable[invisibleMethod.visibility]), "error", node);
+        } else if (methodWithParameterForNullOnly) {
+            this.pushError(JCM.wildcardParameterOnlyAcceptsNull(objectType.toString(), node.identifier), "error", node.range);
+        } else {
+            this.pushError(JCM.cantFindMethod(), "error", node.range);
+        }
     }
 
     /**
@@ -1871,8 +1812,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             }
         } else {
             if (method.isStatic) {
-                //objectTemplate = `§1.constructor.${method.getRuntimeName(callingConvention)}(`
-                objectTemplate = `§1.${objectSnippet instanceof StaticNonPrimitiveType ? "" : "constructor."}${method.getRuntimeName(callingConvention)}(`
+                objectTemplate = `§1.constructor.${method.getRuntimeName(callingConvention)}(`
             } else {
                 objectTemplate = `§1${outerTypeTemplate}.${method.getRuntimeName(callingConvention)}(`
             }
@@ -1884,8 +1824,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                 (parameterValueSnippets.length > 0 ? ", " : "");
         }
 
-        let i = 2;
-        objectTemplate += parameterValueSnippets.map(_p => "§" + (i++)).join(", ") + ")";
+        objectTemplate += placeholders(2, parameterValueSnippets.length) + ")";
 
         let callTemplate = template(objectTemplate);
         let snippet = combine(returnParameterType, node.range, [objectSnippet, ...(<Expr[]>parameterValueSnippets)],
@@ -1903,10 +1842,10 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
      * @param typeArguments explicit type arguments of the call (see searchMethod)
      */
     searchGlobalMethod(identifier: string, parameterTypes: (JavaType | undefined)[], methodCallRange: IRange,
-        typeArguments?: NonPrimitiveType[]): { method: JavaMethod, inference?: InferenceContext, staticMainClass: StaticNonPrimitiveType } | undefined {
+        typeArguments?: NonPrimitiveType[], argumentSnippets?: (Expr | undefined)[]): { method: JavaMethod, inference?: InferenceContext, staticMainClass: StaticNonPrimitiveType } | undefined {
         for (let mainClass of this.compiledTypesTypestore.getMainClasses()) {
             let methods = this.searchMethod(identifier, mainClass.staticType,
-                parameterTypes, false, true, false, methodCallRange, typeArguments
+                parameterTypes, false, true, false, methodCallRange, typeArguments, argumentSnippets
             )
             if (methods.best) {
                 return {
@@ -1958,11 +1897,13 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
      * @param typeArguments explicit type arguments of the call, e.g. String in Util.<String>id(x). Generic methods
      *          get them instead of inferred ones (and have to have as many type parameters), other methods ignore them
      *          (as in java).
+     * @param argumentSnippets compiled arguments (if known): a double constant fits to a float parameter
+     *          (see isDoubleConstantForFloat)
      * @returns best: the chosen method, inference: its inference context if it's generic
      */
     searchMethod(identifier: string, objectType: JavaType, parameterTypes: (JavaType | undefined)[],
         isConstructor: boolean, hasToBeStatic: boolean, takingVisibilityIntoAccount: boolean,
-        methodCallPosition: IRange, typeArguments?: NonPrimitiveType[]): { best: JavaMethod | undefined, possible: JavaMethod[], inference?: InferenceContext } {
+        methodCallPosition: IRange, typeArguments?: NonPrimitiveType[], argumentSnippets?: (Expr | undefined)[]): MethodCandidates {
 
         if (objectType == this.stringType) objectType = this.primitiveStringClass.type;
 
@@ -2061,6 +2002,8 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                             } else {
                                 castsNeeded++;
                             }
+                        } else if (this.isDoubleConstantForFloat(argumentSnippets?.[i], toType)) {
+                            castsNeeded++;
                         } else {
                             suitable = false;
                             break;
@@ -2103,7 +2046,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
      * inferred (see InferenceContext): first from the other arguments and from targetType, then these arguments get
      * the types inferred so far, and their types (for lambda functions: the types of their return values) give further
      * bounds.
-     * @param targetType type expected by the context of the call (see targetTypeOfMethodCall)
+     * @param targetType type expected by the context of the call (see CallContext)
      * @param pending rest of the compilation of the arguments which depend on their parameter type
      * @returns method with the inferred types (method itself if it isn't generic), undefined if an argument couldn't
      *          be compiled

@@ -225,12 +225,13 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
                 if (termExpression.type.isPrimitive) termExpression = this.box(termExpression);
                 if (termExpression.type != this.voidType) method.lambdaReturnTypes.push(termExpression.type);
             } else {
-                if (!this.canCastTo(termExpression.type, method.returnParameterType, "implicit")) {
+                let lenient = this.isDoubleConstantForFloat(termExpression, method.returnParameterType);   // float f() { return 1.5; }
+                if (!lenient && !this.canCastTo(termExpression.type, method.returnParameterType, "implicit")) {
                     this.pushError(JCM.wrongReturnValueType(method.returnParameterType.toString(), termExpression.type?.toString() || "(---)"), "error", node.keywordReturnRange);
                     return undefined;
                 }
 
-                termExpression = this.compileCast(termExpression, method.returnParameterType, "implicit");
+                termExpression = this.compileCast(termExpression, method.returnParameterType, lenient ? "explicit" : "implicit");
 
             }
 
@@ -956,7 +957,7 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
             if (firstParameter.type.isPrimitive) {
                 firstParameter = this.compileCast(firstParameter, this.stringType, "implicit", true);
             } else {
-                firstParameter = this.wrapWithToStringCall(firstParameter, "string");
+                firstParameter = this.wrapWithToStringCall(firstParameter);
             }
 
             if (secondParameter) {

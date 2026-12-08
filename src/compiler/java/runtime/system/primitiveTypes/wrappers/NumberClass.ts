@@ -33,7 +33,7 @@ export class NumberClass extends ObjectClass implements IPrimitiveTypeWrapper {
     }
 
     debugOutput(): string {
-        return "" + this.value;
+        return this.valueToString();
     }
 
     /**
@@ -65,20 +65,30 @@ export class NumberClass extends ObjectClass implements IPrimitiveTypeWrapper {
         return this.value;
     }
 
+    /** overridden by the subclasses */
+    intValue(): number {
+        return this.value | 0;
+    }
+
     byteValue(){
-        return (Math.trunc(this.value) + 0x80) % 0x100 - 0x80;
+        return (this.intValue() << 24) >> 24;
     }
 
     shortValue(){
-        return (Math.trunc(this.value) + 0x8000) % 0x10000 - 0x8000;
+        return (this.intValue() << 16) >> 16;
+    }
+
+    /** value as java converts it to a string (Double and Float format it like java, e.g. "1.0") */
+    valueToString(): string {
+        return "" + this.value;
     }
 
     toString(): StringClass {
-        return new StringClass("" + this.value);
+        return new StringClass(this.valueToString());
     }
 
     _mj$toString$String$(t: Thread, callback: CallbackFunction) {
-        t.s.push(new StringClass("" + this.value));
+        t.s.push(new StringClass(this.valueToString()));
         if(callback) callback();
     }
 

@@ -302,3 +302,54 @@ class Util {
  */
 Comparable<String> c = 3;
 Runnable r = 4;
+
+/**::
+ * Boxed values as operands: condition of ternary operator, string concatenation, comparison
+ */
+Boolean condition = false;
+assertEquals(2, condition ? 1 : 2, "Boolean condition of ternary operator is unboxed");
+Integer nothing = null;
+assertEquals("value: null", "value: " + nothing, "null Integer in string concatenation");
+Integer five = 5;
+assertEquals("value: 5", "value: " + five, "Integer in string concatenation");
+Double d = 5.5;
+assertTrue(d > five, "Double > Integer");
+Character c = 'x';
+assertTrue(c == 'x', "Character == char");
+Long l = 5L;
+assertEquals(10L, l + five, "Long + Integer");
+
+/**::
+ * intValue, byteValue, shortValue of wrapper classes; constants of Double, Float and Long have their types
+ */
+Double d = 5.7;
+assertEquals(5, d.intValue(), "Double.intValue()");
+Double big = 1e20;
+assertEquals(2147483647, big.intValue(), "Double.intValue() of a large value");
+Number n = d;
+assertEquals(5, n.intValue(), "Number.intValue()");
+Double negative = -200.0;
+assertEquals(56, negative.byteValue(), "Double.byteValue()");
+assertEquals(-200, negative.shortValue(), "Double.shortValue()");
+Float f = 2.5f;
+assertEquals(2, f.intValue(), "Float.intValue()");
+Long l = 4294967301L;
+assertEquals(5, l.intValue(), "Long.intValue() gives the lower 32 bits");
+Integer i = -1;
+assertEquals(-1, i.byteValue(), "Integer.byteValue()");
+
+double half = Double.MAX_VALUE / 2;
+assertTrue(half > 1e307, "Double.MAX_VALUE is a double");
+assertTrue(Double.POSITIVE_INFINITY > half, "Double.POSITIVE_INFINITY");
+assertTrue(Float.MAX_VALUE > 3e38 && Float.MAX_VALUE < 3.5e38, "Float.MAX_VALUE");
+assertTrue(Long.MAX_VALUE - 1 > 2147483647L, "Long.MAX_VALUE is a long");
+
+/**::
+ * A boxed value can't be assigned to a variable of another boxed type
+ * { "expectedCompilationErrors": [{"id": "cantAssignValueToLocalVariable", "line": 6}, {"id": "cantAssignValueToLocalVariable", "line": 7}] }
+ */
+Integer i = 5;
+Long l = i;
+Double d = i;
+long ok = i;
+double ok2 = i;

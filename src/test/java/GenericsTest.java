@@ -699,7 +699,7 @@ class ListBox<T> extends Box<List<T>> {
 
 /**::
  * Enhanced for loop over List<? extends MyShape> and over user class implementing Iterable<String>
- * { "expectedOutput": "3\n12\nab\n" }
+ * { "expectedOutput": "3.0\n12.0\nab\n" }
  */
 
 List<Square> squares = new ArrayList<>();

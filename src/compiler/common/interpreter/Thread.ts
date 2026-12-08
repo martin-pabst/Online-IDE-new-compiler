@@ -6,6 +6,7 @@ import { NullPointerExceptionClass } from "../../java/runtime/system/javalang/Nu
 import { ObjectClass, StringClass } from "../../java/runtime/system/javalang/ObjectClassStringClass.ts";
 import { RuntimeExceptionClass } from "../../java/runtime/system/javalang/RuntimeException.ts";
 import { ThrowableClass } from "../../java/runtime/system/javalang/ThrowableClass.ts";
+import { doubleToString, floatToString } from "../../java/runtime/system/primitiveTypes/JavaNumberToString.ts";
 import { NonPrimitiveType } from "../../java/types/NonPrimitiveType.ts";
 import { InterpreterMessages } from "../language/InterpreterMessages.ts";
 import { IRange } from "../range/Range.ts";
@@ -696,6 +697,16 @@ export class Thread {
 
     NullstringIfNull(s: StringClass): string {
         return s == null ? "null" : s.value;
+    }
+
+    /** double value (or null) as java converts it to a string */
+    DoubleToString(d: number | null | undefined): string {
+        return doubleToString(d);
+    }
+
+    /** float value (or null) as java converts it to a string */
+    FloatToString(f: number | null | undefined): string {
+        return floatToString(f);
     }
 
     EnterFullspeedMode() {

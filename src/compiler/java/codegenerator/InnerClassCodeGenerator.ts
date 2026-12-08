@@ -105,7 +105,7 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
             range: node.range
         };
 
-        let snippet = this.compileNewObjectNode(node.newObjectNode, newClassSnippet);
+        let snippet = this.compileNewObjectNode(node.newObjectNode, undefined, newClassSnippet);
 
         return snippet;
     }

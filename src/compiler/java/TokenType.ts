@@ -197,6 +197,7 @@ export var TokenTypeReadable: { [tt: number]: string } = {
     // constants
     [TokenType.integerLiteral]: JCM.identifier(),
     [TokenType.floatLiteral]: JCM.floatingPointLiteral(),
+    [TokenType.doubleConstant]: JCM.floatingPointLiteral(),
     [TokenType.booleanLiteral]: JCM.booleanLiteral(),
     [TokenType.stringLiteral]: JCM.stringLiteral(),
     [TokenType.charLiteral]: JCM.charLiteral(),

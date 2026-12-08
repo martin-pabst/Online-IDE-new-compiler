@@ -10,6 +10,7 @@ import { IPrimitiveTypeWrapper } from "../primitiveTypes/wrappers/IPrimitiveType
 import type { ClassClass } from "../ClassClass.ts";
 import { JavaTypeWithInstanceInitializer } from "../../../types/JavaTypeWithInstanceInitializer.ts";
 import { compareTo, compareToIgnoreCase } from "../../../../../tools/StringTools.ts";
+import { doubleToString, floatToString } from "../primitiveTypes/JavaNumberToString.ts";
 
 export type ObjectClassOrNull = ObjectClass | null;
 
@@ -287,8 +288,8 @@ export class StringClass extends ObjectClass implements IPrimitiveTypeWrapper {
         { type: "method", signature: `public static string valueOf(char c)`, native: StringClass.prototype._valueOf, template: `("" + §1)`, comment: JRC.stringValueOfComment },
         { type: "method", signature: `public static string valueOf(int i)`, native: StringClass.prototype._valueOf, template: `("" + §1)`, comment: JRC.stringValueOfComment },
         { type: "method", signature: `public static string valueOf(long l)`, native: StringClass.prototype._valueOf, template: `("" + §1)`, comment: JRC.stringValueOfComment },
-        { type: "method", signature: `public static string valueOf(float f)`, native: StringClass.prototype._valueOf, template: `("" + §1)`, comment: JRC.stringValueOfComment },
-        { type: "method", signature: `public static string valueOf(double d)`, native: StringClass.prototype._valueOf, template: `("" + §1)`, comment: JRC.stringValueOfComment },
+        { type: "method", signature: `public static string valueOf(float f)`, native: StringClass.prototype._valueOfFloat, comment: JRC.stringValueOfComment },
+        { type: "method", signature: `public static string valueOf(double d)`, native: StringClass.prototype._valueOfDouble, comment: JRC.stringValueOfComment },
         { type: "method", signature: `public static string valueOf(char[] data)`, native: StringClass.prototype._valueOfCharArray, comment: JRC.stringValueOfComment },
         { type: "method", signature: `public static String valueOf(Object o)`, java: StringClass.prototype._mj$valueOfObject$String$Object, comment: JRC.stringValueOfComment },
         { type: "method", signature: `public static String format(String format, Object... args)`, java: StringClass._mj$format$String$String$Object_I, comment: JRC.stringFormatComment },
@@ -495,6 +496,14 @@ export class StringClass extends ObjectClass implements IPrimitiveTypeWrapper {
 
     _valueOf(v: any) {
         return "" + v;
+    }
+
+    _valueOfFloat(f: number) {
+        return floatToString(f);
+    }
+
+    _valueOfDouble(d: number) {
+        return doubleToString(d);
     }
 
     _valueOfCharArray(v: string[]) {

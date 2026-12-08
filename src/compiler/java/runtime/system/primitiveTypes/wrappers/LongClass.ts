@@ -13,15 +13,15 @@ export class LongClass extends NumberClass {
 
     static __javaDeclarations: LibraryDeclarations = [
         {type: "declaration", signature: "class Long extends Number implements Comparable<Long>"},
-        {type: "field", signature: "static final int MAX_VALUE", constantValue: Number.MAX_SAFE_INTEGER},
-        {type: "field", signature: "static final int MIN_VALUE", constantValue: Number.MIN_SAFE_INTEGER},
+        {type: "field", signature: "static final long MAX_VALUE", constantValue: Number.MAX_SAFE_INTEGER},
+        {type: "field", signature: "static final long MIN_VALUE", constantValue: Number.MIN_SAFE_INTEGER},
         // for doubleValue(), floatValue(), intValue() and longValue() there are methods (if called for a Number variable containing a Long value) and templates
         // (if called fo Long variable). Offering templates to the compiler is only possible because the methods are final.
 
         {type: "method", signature: "public Long(long d)", native: LongClass.prototype._constructorLong},
         {type: "method", signature: "public final double doubleValue()", native: LongClass.prototype.doubleValue, template: "§1.value"},
         {type: "method", signature: "public final float floatValue()", native: LongClass.prototype.floatValue, template: "§1.value"},
-        {type: "method", signature: "public final int intValue()", native: LongClass.prototype.intValue, template: "(§1.value % 0x100000000 - 0x80000000)"},
+        {type: "method", signature: "public final int intValue()", native: LongClass.prototype.intValue, template: "(§1.value | 0)"},
         {type: "method", signature: "public final long longValue()", native: LongClass.prototype.longValue, template: "§1.value"},
         {type: "method", signature: "public int compareTo(Long anotherLong)", java: LongClass.prototype._mj$compareTo$int$T},
         {type: "method", signature: "public long parseLong(String s)", native: LongClass.parseLong},
@@ -53,7 +53,7 @@ export class LongClass extends NumberClass {
     }
 
     intValue(){
-        return (this.value + 0x80000000) % 0x100000000 - 0x80000000;
+        return this.value | 0;      // low 32 bits
     }
 
     longValue(){

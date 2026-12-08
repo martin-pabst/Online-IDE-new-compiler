@@ -4,7 +4,7 @@ import { JCM } from "../language/JavaCompilerMessages.ts";
 import { Token } from "../lexer/Token.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
 import { ReplaceTokenQuickfix } from "../monacoproviders/quickfix/ReplaceTokenQuickfix.ts";
-import { ASTBinaryNode, ASTCastNode, ASTClassDefinitionNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTNewObjectNode, ASTSelectArrayElementNode, ASTStatementNode, ASTTermNode, ASTTypeNode, ASTSymbolNode, BinaryOperator, ASTAnonymousClassNode, ASTReturnNode, ASTMethodDeclarationNode, ASTWildcardTypeNode, ASTGenericTypeInstantiationNode, ASTArrayTypeNode, ASTArrayLiteralNode, ASTMethodCallNode, ASTBaseTypeNode, ASTThisNode, ASTNodeWithIdentifier, ASTAttributeDereferencingNode, ASTMethodReferenceNode } from "./AST.ts";
+import { ASTCastNode, ASTClassDefinitionNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTNewObjectNode, ASTSelectArrayElementNode, ASTStatementNode, ASTTermNode, ASTTypeNode, ASTSymbolNode, BinaryOperator, ASTAnonymousClassNode, ASTReturnNode, ASTMethodDeclarationNode, ASTGenericTypeInstantiationNode, ASTArrayTypeNode, ASTArrayLiteralNode, ASTMethodCallNode, ASTBaseTypeNode, ASTThisNode, ASTNodeWithIdentifier, ASTAttributeDereferencingNode, ASTMethodReferenceNode } from "./AST.ts";
 import { ASTNodeFactory } from "./ASTNodeFactory.ts";
 import { TokenIterator } from "./TokenIterator.ts";
 
@@ -18,31 +18,28 @@ export abstract class TermParser extends TokenIterator {
         TokenType.plus, TokenType.minus, TokenType.not, TokenType.tilde, TokenType.plusPlus, TokenType.minusMinus
     ];
 
-    static ternaryOperatorArray = [TokenType.ternaryOperator, TokenType.colon];
+    static assignmentPrecedence = 0;
+    static ternaryPrecedence = 1;
 
+    /**
+     * Binary operators, lowest precedence first. Assignment operators and the ternary operator ? : are
+     * right-associative, all others left-associative. Unary operators, casts, array access and member access bind
+     * tighter than all of them (see parsePraefixSuffix).
+     */
     static operatorPrecedence: TokenType[][] = [
-        // Lambda-Operator: -1
         TermParser.assignmentOperators, // 0
-        TermParser.ternaryOperatorArray,    // 1
-        [TokenType.or],                 // 3
-        [TokenType.and],                // 4
-        [TokenType.OR],                 // 5
-        [TokenType.XOR],                // 6
-        [TokenType.ampersand],          // 7
-        [TokenType.equal, TokenType.notEqual],      // 8
-        [TokenType.keywordInstanceof, TokenType.lower, TokenType.lowerOrEqual, TokenType.greater, TokenType.greaterOrEqual],    // 9
-        [TokenType.shiftLeft, TokenType.shiftRight, TokenType.shiftRightUnsigned],  // 10
-        [TokenType.plus, TokenType.minus],                                          // 11
-        [TokenType.multiplication, TokenType.division, TokenType.modulo]           // 12
-
-        // cast: 20
-        // unary (pre): 21
-        // unary (post): 22
-        // array access: 23
-        // member access: 24
+        [],                             // 1: ternary operator, see parseBinary
+        [TokenType.or],                 // 2
+        [TokenType.and],                // 3
+        [TokenType.OR],                 // 4
+        [TokenType.XOR],                // 5
+        [TokenType.ampersand],          // 6
+        [TokenType.equal, TokenType.notEqual],      // 7
+        [TokenType.keywordInstanceof, TokenType.lower, TokenType.lowerOrEqual, TokenType.greater, TokenType.greaterOrEqual],    // 8
+        [TokenType.shiftLeft, TokenType.shiftRight, TokenType.shiftRightUnsigned],  // 9
+        [TokenType.plus, TokenType.minus],                                          // 10
+        [TokenType.multiplication, TokenType.division, TokenType.modulo]           // 11
     ];
-
-    static ternaryOperatorPrecedence = this.operatorPrecedence.indexOf(TermParser.ternaryOperatorArray);
 
     operatorToPrecedenceMap: { [op: number]: number } = {};
 
@@ -85,124 +82,81 @@ export abstract class TermParser extends TokenIterator {
 
 
     parseTerm(): ASTTermNode | undefined {
-
-        return this.parseTermBinary();
-
+        return this.parseBinary(0);
     }
 
-    parseTermBinary(): ASTTermNode | undefined {
+    /**
+     * Precedence climbing: parses an operand followed by all binary operators with precedence >= minPrecedence
+     * (and their right operands). Left-associative operators parse their right operand with precedence + 1, so
+     * a - b - c becomes (a - b) - c. Right-associative operators (assignment, ? :) parse it with their own
+     * precedence, so a = b = c becomes a = (b = c) and a ? b : c ? d : e becomes a ? b : (c ? d : e).
+     * A colon isn't an operator, so it ends the term (e.g. case 3 + 4:) unless it belongs to a ?.
+     */
+    parseBinary(minPrecedence: number): ASTTermNode | undefined {
+        let left = this.parsePraefixSuffix();
+        if (!left) return undefined;
 
-        let node: ASTTermNode | undefined = this.parsePraefixSuffix();
-        if (!node) return node;
-
-        let precedence: number | undefined;
-        let rightRidgeHeight = 1;
-        let ternaryOperatorsWithoutColon = 0;
-
-        while ((precedence = this.operatorToPrecedenceMap[this.tt]) != null) {
-
-            // A colon which doesn't belong to a ? of this term ends the term, e.g. case 3 + 4:
-            if (this.tt == TokenType.colon) {
-                if (ternaryOperatorsWithoutColon == 0) break;
-                ternaryOperatorsWithoutColon--;
-            } else if (this.tt == TokenType.ternaryOperator) {
-                ternaryOperatorsWithoutColon++;
-            }
-
+        while (true) {
             let operator = this.tt;
+            let precedence = operator == TokenType.ternaryOperator ? TermParser.ternaryPrecedence : this.operatorToPrecedenceMap[operator];
+            if (precedence === undefined || precedence < minPrecedence) return left;
             let operatorRange = this.cct.range;
             this.nextToken();
-            let newRightNode: ASTTermNode | undefined = this.parsePraefixSuffix();
-            if (newRightNode == null) {
-                this.pushError(JCM.secondOperandExpected(TokenTypeReadable[operator]), "error")
-                return node;
-            }
 
-            let instanceofPatternIdentifier: Token;
-            if(operator == TokenType.keywordInstanceof && this.comesToken(TokenType.identifier, false)){
-                instanceofPatternIdentifier = this.cct;
+            if (operator == TokenType.ternaryOperator) {
+                // JLS 15.25: condition ? Expression : ConditionalExpression
+                // (the code generator ignores ternary nodes with missing parts, their errors are reported here)
+                let termIfTrue = this.parseBinary(0);
+                if (!termIfTrue) this.pushError(JCM.secondOperandExpected("?"), "error");
+                if (this.tt != TokenType.colon) {
+                    this.pushError(JCM.colonExpectedAfterTernaryOperator(), "error", Range.plusRange(left.range, termIfTrue?.range ?? operatorRange));
+                    return this.nodeFactory.buildTernaryNode(left, termIfTrue, undefined, operatorRange);
+                }
                 this.nextToken();
+                let termIfFalse = this.parseBinary(TermParser.ternaryPrecedence);
+                if (!termIfFalse) this.pushError(JCM.secondOperandExpected(":"), "error");
+                left = this.nodeFactory.buildTernaryNode(left, termIfTrue, termIfFalse, operatorRange);
+                continue;
             }
 
-            let h: number = 1;
-            let newLeftNodesParent: ASTBinaryNode | null = null;
-            let newLeftNode: ASTTermNode = node;
-
-            if (precedence == TermParser.ternaryOperatorPrecedence) {
-                // ternary operator is evaluated right to left: a ? b ? c : d : e -> a ? (b ? c : d) : e
-                // The conditional operator is syntactically right-associative (it groups right-to-left). Thus, a?b:c?d:e?f:g means the same as a?b:(c?d:(e?f:g)).
-                // See: https://docs.oracle.com/javase/specs/jls/se17/html/jls-15.html#jls-15.25
-
-                while (h < rightRidgeHeight && (<ASTBinaryNode>newLeftNode).precedence! <= precedence &&
-                    !(operator == TokenType.colon && (<ASTBinaryNode>(<ASTBinaryNode>newLeftNode).rightSide)?.operator == TokenType.colon)
-                ) {
-                    newLeftNodesParent = <ASTBinaryNode>newLeftNode;
-                    newLeftNode = (<ASTBinaryNode>newLeftNode).rightSide;
-                    h++;
-                }
-            } else {
-                while (h < rightRidgeHeight && (<ASTBinaryNode>newLeftNode).precedence! < precedence) {
-                    newLeftNodesParent = <ASTBinaryNode>newLeftNode;
-                    newLeftNode = (<ASTBinaryNode>newLeftNode).rightSide;
-                    h++;
-                }
+            // right operand of instanceof is a type, optionally followed by an identifier: o instanceof String s
+            let right = operator == TokenType.keywordInstanceof ? this.parsePraefixSuffix()
+                : this.parseBinary(precedence == TermParser.assignmentPrecedence ? precedence : precedence + 1);
+            if (!right) {
+                this.pushError(JCM.secondOperandExpected(TokenTypeReadable[operator]), "error");
+                return left;
             }
 
-            let newNode: ASTBinaryNode =
-            {
-                kind: TokenType.binaryOp,
-                range: {
-                    startLineNumber: newLeftNode.range.startLineNumber, startColumn: newLeftNode.range.startColumn,
-                    endLineNumber: newRightNode.range.endLineNumber, endColumn: newRightNode.range.endColumn
-                },
-                precedence: precedence,
-                operator: <BinaryOperator>operator,
-                operatorRange: operatorRange,
-                leftSide: newLeftNode,
-                rightSide: newRightNode,
-                instanceofPatternIdentifier: <string>instanceofPatternIdentifier?.value,
-                instanceofPatternIdentifierRange: instanceofPatternIdentifier?.range
+            let patternIdentifier: Token | undefined;
+            if (operator == TokenType.keywordInstanceof && this.comesToken(TokenType.identifier, false)) {
+                patternIdentifier = this.getAndSkipToken();
             }
 
-            if (newLeftNodesParent) {
-                newLeftNodesParent.rightSide = newNode;
-                // e.g. a + b * c: a + b becomes a + (b * c), so a + ... has to end where b * c ends
-                for (let ridgeNode = <ASTBinaryNode>node; ridgeNode != newNode; ridgeNode = <ASTBinaryNode>ridgeNode.rightSide) {
-                    ridgeNode.range = {
-                        startLineNumber: ridgeNode.range.startLineNumber, startColumn: ridgeNode.range.startColumn,
-                        endLineNumber: newNode.range.endLineNumber, endColumn: newNode.range.endColumn
-                    };
-                }
-            } else {
-                node = newNode;
-            }
-
-            rightRidgeHeight = h + 1;
-
+            left = this.nodeFactory.buildBinaryNode(<BinaryOperator>operator, operatorRange, left, right, patternIdentifier);
         }
-
-        return node;
-
     }
 
+    /**
+     * Operand with any number of unary prefix operators: - -x, !!b, -~x
+     */
     parsePraefixSuffix(): ASTTermNode | undefined {
-        let prefix = TermParser.unaryPrefixOperators.indexOf(this.tt) >= 0 ? this.cct : undefined;
-        if (prefix) this.nextToken();
-
-        let term: ASTTermNode | undefined = this.parseTermUnary();
-
-        if (term && prefix) {
-            term = this.nodeFactory.buildUnaryPrefixNode(prefix, term);
+        if (TermParser.unaryPrefixOperators.includes(this.tt)) {
+            let prefix = this.getAndSkipToken();
+            let operand = this.parsePraefixSuffix();
+            return operand && this.nodeFactory.buildUnaryPrefixNode(prefix, operand);
         }
+        return this.parsePostfix();
+    }
 
-        let plusPlusMinusMinusSuffix = (this.tt == TokenType.plusPlus || this.tt == TokenType.minusMinus) ? this.cct : undefined;
-        if (plusPlusMinusMinusSuffix) {
-            this.nextToken();
-            if (term) {
-                term = this.nodeFactory.buildPlusPlusMinusMinusSuffixNode(plusPlusMinusMinusSuffix, term);
-            }
+    /**
+     * Operand with optional suffix operator ++ or --, which binds tighter than prefix operators: -x++ == -(x++)
+     */
+    parsePostfix(): ASTTermNode | undefined {
+        let term = this.parseTermUnary();
+        if (this.tt == TokenType.plusPlus || this.tt == TokenType.minusMinus) {
+            let suffix = this.getAndSkipToken();
+            if (term) term = this.nodeFactory.buildPlusPlusMinusMinusSuffixNode(suffix, term);
         }
-
         return term;
     }
 
@@ -699,8 +653,8 @@ export abstract class TermParser extends TokenIterator {
         this.nextToken(); // skip (
         let type = this.parseType(false);
         this.expect(TokenType.rightBracket);
-        // unary prefix operators like in (int) -x bind stronger than the cast operator
-        let term = TermParser.unaryPrefixOperators.indexOf(this.tt) >= 0 ? this.parsePraefixSuffix() : this.parseTermUnary();
+        // unary prefix and suffix operators bind stronger than the cast operator: (int) -x, (int) x++
+        let term = this.parsePraefixSuffix();
 
         if (type && term) {
             let castNode = this.nodeFactory.buildCastNode(startToken, type, term);

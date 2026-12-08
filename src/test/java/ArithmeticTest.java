@@ -71,3 +71,336 @@ assertEquals(0.0025, 2.5e-3, "2.5e-3");
 assertEquals(100.0, 1e+2, "1e+2");
 assertEquals(2.5, 5e0 / 2, "5e0 is a double literal: no integer division");
 assertEquals(0.1, 1e-1, "1e-1");
+
+/**::
+ * Chained assignments are right-associative
+ */
+int a = 0;
+int b = 0;
+int c = 3;
+a = b = c;
+assertEquals(3, a, "a = b = c: a");
+assertEquals(3, b, "a = b = c: b");
+
+a += b += 10;
+assertEquals(13, b, "a += b += 10: b");
+assertEquals(16, a, "a += b += 10: a");
+
+int[] arr = new int[3];
+arr[0] = arr[1] = arr[2] = 7;
+assertEquals(21, arr[0] + arr[1] + arr[2], "arr[0] = arr[1] = arr[2] = 7");
+
+int[] q = new int[3];
+int k = 0;
+q[k++] = q[k++] = 9;
+assertEquals(9, q[0], "q[k++] = q[k++] = 9: q[0]");
+assertEquals(9, q[1], "q[k++] = q[k++] = 9: q[1]");
+assertEquals(0, q[2], "q[k++] = q[k++] = 9: q[2]");
+assertEquals(2, k, "q[k++] = q[k++] = 9: k");
+
+P p = new P();
+p.x = p.y = 4;
+assertEquals(8, p.x + p.y, "p.x = p.y = 4");
+
+double d;
+int i;
+d = i = 5;
+assertEquals(5.0, d, "d = i = 5");
+
+String s = "x";
+String t = s = "y";
+assertEquals("y", t, "String t = s = \"y\"");
+
+int e = 10;
+int f;
+e /= f = 5;
+assertEquals(2, e, "e /= f = 5: e");
+assertEquals(5, f, "e /= f = 5: f");
+
+class P {
+   int x;
+   int y;
+}
+
+/**::
+ * Repeated unary prefix operators; suffix operators bind tighter than prefix operators
+ */
+int x = 5;
+int y = - -x;
+assertEquals(5, y, "- -x");
+assertEquals(-5, -(-(-x)), "-(-(-x))");
+assertEquals(5, - - 5, "- - 5");
+boolean t = !!true;
+assertTrue(t, "!!true");
+boolean f = !!!true;
+assertFalse(f, "!!!true");
+assertTrue(!!(x > 3), "!!(x > 3)");
+assertEquals(6, -~x, "-~x");
+assertEquals(4, ~-x, "~-x");
+
+int z = -x++;
+assertEquals(-5, z, "-x++");
+assertEquals(6, x, "x after -x++");
+int w = - --x;
+assertEquals(-5, w, "- --x");
+assertEquals(5, x, "x after - --x");
+
+char c = 'a';
+assertEquals(-97, -c, "-c is an int");
+
+/**::
+ * Bitwise operators &, | and ^ on integral and boolean operands
+ */
+int a = 5;
+assertEquals(6, a ^ 3, "5 ^ 3");
+assertEquals(1, a & 3, "5 & 3");
+assertEquals(7, a | 3, "5 | 3");
+int x = a ^ 3;
+assertEquals(6, x, "int x = a ^ 3");
+
+long big = 1L << 40;
+assertEquals(1099511627776L, big, "1L << 40");
+assertEquals(1099511627776L + 5, big | a, "long | int");
+assertEquals(0L, big & a, "long & int");
+assertEquals(1099511627776L, (big | 3L) ^ 3L, "long ^ long");
+assertEquals(-1099511627777L, ~big, "~ on long");
+
+boolean t = true;
+boolean f = false;
+assertTrue(t & t, "true & true");
+assertFalse(t & f, "true & false");
+assertTrue(t | f, "true | false");
+assertFalse(f | f, "false | false");
+assertTrue(t ^ f, "true ^ false");
+assertFalse(t ^ t, "true ^ true");
+assertEquals("true false true", (t & t) + " " + (t & f) + " " + (f | t), "& and | on booleans give booleans");
+
+// & and | evaluate both operands
+int count = 0;
+boolean r = f & (count++ > 0);
+assertEquals(1, count, "& evaluates its right operand");
+r = t | (count++ > 0);
+assertEquals(2, count, "| evaluates its right operand");
+
+/**::
+ * Compound assignment operators: all operators, result is converted to the type of the variable
+ */
+int i = 12;
+i &= 10;
+assertEquals(8, i, "&=");
+i |= 1;
+assertEquals(9, i, "|=");
+i ^= 3;
+assertEquals(10, i, "^=");
+i <<= 2;
+assertEquals(40, i, "<<=");
+i >>= 1;
+assertEquals(20, i, ">>=");
+i = -16;
+i >>>= 28;
+assertEquals(15, i, ">>>=");
+i = 7;
+i /= 2;
+assertEquals(3, i, "/= on int is an integer division");
+i += 1.7;
+assertEquals(4, i, "+= with double operand");
+i *= 2.5;
+assertEquals(10, i, "*= with double operand");
+i %= 4;
+assertEquals(2, i, "%=");
+i -= 5;
+assertEquals(-3, i, "-=");
+
+boolean flag = true;
+flag &= false;
+assertFalse(flag, "&= on boolean");
+flag |= true;
+assertTrue(flag, "|= on boolean");
+flag ^= true;
+assertFalse(flag, "^= on boolean");
+
+byte b = 10;
+b += 120;
+assertEquals(-126, b, "byte += wraps around");
+b = 1;
+b <<= 7;
+assertEquals(-128, b, "byte <<= wraps around");
+short s = 1;
+s *= 40000;
+assertEquals(-25536, s, "short *= wraps around");
+char c = 'a';
+c += 1;
+assertEquals('b', c, "char += 1");
+
+long l = 1;
+l <<= 40;
+assertEquals(1099511627776L, l, "long <<= 40");
+
+Integer boxed = 5;
+boxed += 3;
+int unboxed = boxed;
+assertEquals(8, unboxed, "Integer += 3");
+boxed <<= 1;
+unboxed = boxed;
+assertEquals(16, unboxed, "Integer <<= 1");
+
+int[] arr = {1, 2, 3};
+int k = 0;
+arr[k++] |= 4;
+assertEquals(5, arr[0], "arr[k++] |= 4");
+assertEquals(1, k, "index is evaluated once");
+
+String str = "a";
+str += 1;
+str += 'b';
+assertEquals("a1b", str, "String +=");
+
+/**::
+ * Division by zero: floating point division gives Infinity or NaN, integral division throws an ArithmeticException
+ */
+double d = 0;
+assertTrue(1.0 / d > 1e308, "1.0 / 0.0 is Infinity");
+double nan = 1.0 % d;
+assertTrue(nan != nan, "1.0 % 0.0 is NaN");
+float fl = 1.0f / 0;
+assertTrue(fl > 1e38, "1.0f / 0 is Infinity");
+
+int zero = 0;
+int caught = 0;
+try {
+    int x = 5 / zero;
+} catch (ArithmeticException e) {
+    caught++;
+}
+try {
+    int x = 5 / 0;
+} catch (ArithmeticException e) {
+    caught++;
+}
+try {
+    int x = 5 % 0;
+} catch (ArithmeticException e) {
+    caught++;
+}
+try {
+    long y = 5L / 0L;
+} catch (ArithmeticException e) {
+    caught++;
+}
+assertEquals(4, caught, "integral division by zero");
+
+/**::
+ * Shift operators: unary numeric promotion of the left operand, 64 bit shifts of long values
+ */
+char c = 'a';
+int x = c << 1;
+assertEquals(194, x, "char << 1");
+assertEquals(48, c >> 1, "char >> 1");
+byte b = 64;
+int y = b << 2;
+assertEquals(256, y, "byte << 2 is an int");
+assertEquals(-1, -1 >>> 0, ">>> on int constants gives an int");
+int m = -1;
+assertEquals(2147483647, m >>> 1, "-1 >>> 1");
+assertEquals(-1, m >>> 32, "shift distance is taken modulo 32");
+long l = 1;
+assertEquals(1099511627776L, l << 40, "long << 40");
+assertEquals(1L, (l << 40) >> 40, "long >> 40");
+long minusOne = -1;
+assertEquals(-1L, minusOne >> 63, "long >> 63");
+assertEquals(1L, minusOne >>> 63, "long >>> 63");
+assertEquals(1L, l << 64, "shift distance of long is taken modulo 64");
+assertEquals(4L, 1L << 2L, "long shift distance");
+
+/**::
+ * int arithmetic wraps around on overflow
+ */
+int max = Integer.MAX_VALUE;
+int min = Integer.MIN_VALUE;
+assertEquals(min, max + 1, "MAX_VALUE + 1");
+assertEquals(max, min - 1, "MIN_VALUE - 1");
+assertEquals(-2, max * 2, "MAX_VALUE * 2");
+assertEquals(1, max * max, "MAX_VALUE * MAX_VALUE");
+assertEquals(min, min / -1, "MIN_VALUE / -1");
+assertEquals(min, -min, "-MIN_VALUE");
+assertEquals(min, 2147483647 + 1, "constant folding");
+int i = max;
+i++;
+assertEquals(min, i, "i++");
+i = max;
+i += 1;
+assertEquals(min, i, "i += 1");
+i = min;
+--i;
+assertEquals(max, i, "--i");
+
+int hash = 0;
+String text = "hello world";
+for (int k = 0; k < text.length(); k++) hash = 31 * hash + text.charAt(k);
+assertEquals(text.hashCode(), hash, "hash code computation overflows");
+
+long l = max;
+assertEquals(2147483648L, l + 1, "long doesn't wrap at 32 bits");
+assertEquals(2147483648L, max + 1L, "int + long is a long");
+
+/**::
+ * ++ and -- on char, byte, short, float, long, double and boxed values
+ */
+char c = 'a';
+c++;
+assertEquals('b', c, "c++");
+char d = c--;
+assertEquals('b', d, "value of c--");
+assertEquals('a', c, "c after c--");
+assertEquals('b', ++c, "++c");
+String abc = "";
+for (char x = 'a'; x <= 'e'; x++) abc += x;
+assertEquals("abcde", abc, "for loop with char variable");
+
+byte b = 127;
+b++;
+assertEquals(-128, b, "byte 127 + 1");
+byte b2 = -128;
+byte old = b2--;
+assertEquals(-128, old, "value of b2--");
+assertEquals(127, b2, "b2 after b2--");
+short s = 32767;
+++s;
+assertEquals(-32768, s, "short 32767 + 1");
+
+float f = 0.1f;
+float oldF = f++;
+assertEquals("0.1", "" + oldF, "value of f++");
+assertEquals("1.1", "" + f, "f after f++");
+
+long l = 5;
+l++;
+assertEquals(6L, l, "long ++");
+double dd = 1.5;
+dd--;
+assertEquals(0.5, dd, "double --");
+
+Character ch = 'x';
+ch++;
+assertEquals("y", "" + ch, "Character ++");
+Integer boxed = 1;
+Integer oldBoxed = boxed++;
+assertEquals("1 2", oldBoxed + " " + boxed, "Integer ++");
+
+int[] arr = {1, 2};
+int k = 0;
+arr[k++]++;
+assertEquals(2, arr[0], "arr[k++]++");
+assertEquals(1, k, "index is evaluated once");
+
+/**::
+ * Binary numeric promotion: the result of operators on byte and short operands is an int
+ * { "expectedCompilationErrors": [{"id": "cantAssignValueToLocalVariable", "line": 6}, {"id": "cantAssignValueToLocalVariable", "line": 8}, {"id": "cantAssignValueToLocalVariable", "line": 9}, {"id": "cantAssignValueToLocalVariable", "line": 10}] }
+ */
+byte b = 100;
+byte c = b + b;
+short s = 1;
+short t = s * s;
+byte d = -b;
+byte e = b << 1;
+int ok = b + b;

@@ -28,7 +28,7 @@ export abstract class NonPrimitiveType extends JavaType implements BaseObjectTyp
 
     /**
      * Is a cast to otherType possible, e.g. (Integer)number? See TypeRelations.isCastable. Conversions of primitive
-     * types are in BinopCastCodeGenerator.canCastTo.
+     * types are in BinopCastCodeGenerator.conversion.
      */
     canExplicitlyCastTo(otherType: JavaType): boolean {
         return TypeRelations.isCastable(this, otherType);

@@ -3,6 +3,7 @@ import { LibraryDeclarations } from "../../../../module/libraries/DeclareType";
 import { NonPrimitiveType } from "../../../../types/NonPrimitiveType";
 import { StringClass } from "../../javalang/ObjectClassStringClass";
 import { NumberClass } from "./NumberClass";
+import { floatToString } from "../JavaNumberToString";
 
 /**
  * @link https://docs.oracle.com/en/java/javase/20/docs/api/java.base/java/lang/Float.html
@@ -13,17 +14,17 @@ export class FloatClass extends NumberClass {
 
     static __javaDeclarations: LibraryDeclarations = [
         {type: "declaration", signature: "class Float extends Number implements Comparable<Float>"},
-        {type: "field", signature: "static final int MAX_VALUE", constantValue: Number.MAX_VALUE},
-        {type: "field", signature: "static final int MIN_VALUE", constantValue: Number.MIN_VALUE},
-        {type: "field", signature: "static final int POSITIVE_INFINITY", constantValue: Number.POSITIVE_INFINITY},
-        {type: "field", signature: "static final int NEGATIVE_INFINITY", constantValue: Number.NEGATIVE_INFINITY},
+        {type: "field", signature: "static final float MAX_VALUE", constantValue: 3.4028234663852886e38},
+        {type: "field", signature: "static final float MIN_VALUE", constantValue: 1.401298464324817e-45},
+        {type: "field", signature: "static final float POSITIVE_INFINITY", constantValue: Number.POSITIVE_INFINITY},
+        {type: "field", signature: "static final float NEGATIVE_INFINITY", constantValue: Number.NEGATIVE_INFINITY},
         // for doubleValue(), floatValue(), intValue() and longValue() there are methods (if called for a Number variable containing a Long value) and templates
         // (if called fo Long variable). Offering templates to the compiler is only possible because the methods are final.
 
         {type: "method", signature: "public Float(float d)", native: FloatClass.prototype._constructorFloat},
         {type: "method", signature: "public final double doubleValue()", native: FloatClass.prototype.doubleValue, template: "§1.value"},
         {type: "method", signature: "public final float floatValue()", native: FloatClass.prototype.floatValue, template: "§1.value"},
-        {type: "method", signature: "public final int intValue()", native: FloatClass.prototype.intValue, template: "(Math.trunc(§1.value) % 0x100000000 - 0x80000000)"},
+        {type: "method", signature: "public final int intValue()", native: FloatClass.prototype.intValue, template: "(Math.max(-2147483648, Math.min(2147483647, §1.value)) | 0)"},
         {type: "method", signature: "public final long longValue()", native: FloatClass.prototype.longValue, template: "Math.trunc(§1.value)"},
         {type: "method", signature: "public int compareTo(Float otherValue)", java: FloatClass.prototype._mj$compareTo$int$T},
         {type: "method", signature: "public static float parseFloat(String s)", native: FloatClass.parseFloat},
@@ -53,7 +54,11 @@ export class FloatClass extends NumberClass {
     }
 
     intValue(){
-        return Math.trunc(this.value) % 0x100000000 - 0x80000000;
+        return Math.max(-2147483648, Math.min(2147483647, this.value)) | 0;
+    }
+
+    valueToString(): string {
+        return floatToString(this.value);
     }
 
     longValue(){

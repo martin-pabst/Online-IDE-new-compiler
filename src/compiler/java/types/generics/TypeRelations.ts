@@ -14,7 +14,7 @@ type ParameterizedType = ParameterizedClassType | ParameterizedInterfaceType;
  * Relations between reference types: identity, subtyping (JLS §4.10), containment of type arguments (JLS §4.5.1)
  * and castability. Every rule about these relations exists exactly once, here.
  *
- * Conversions between primitive types, boxing and unboxing are in BinopCastCodeGenerator.canCastTo, which uses this
+ * Conversions between primitive types, boxing and unboxing are in BinopCastCodeGenerator.conversion, which uses this
  * class for reference types.
  */
 export class TypeRelations {

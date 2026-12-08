@@ -1,8 +1,95 @@
 # Refactoring BinopCastCodeGenerator / TermCodeGenerator / TermParser
 
-Findings of a review (2026-12-08). Nothing has been changed yet. Every bug listed under "verified" was reproduced
-with a temporary test block (`src/test/java/Tmp*.java`, deleted afterwards). Each of them should become a regression
-test in the matching test file in `src/test/java/` when it gets fixed.
+Findings of a review (2026-12-08). Every bug listed under "verified" was reproduced with a temporary test block
+(`src/test/java/Tmp*.java`, deleted afterwards).
+
+## 0. Status: implemented (2026-12-08)
+
+Everything in sections 3–5 is implemented, plus fixes for the older problems found along the way (0.6). Type check
+(`npx tsc`) is clean, the full suite passes (631 tests). Every verified bug and every behavior change has a regression
+test in `src/test/java/` (`ArithmeticTest`, `PrimitiveTypesTests`, `IfElseTernaryTest`, `ClassBasicsTest`,
+`BoxedTypesTest`).
+
+### 0.1 Parser
+
+`TermParser.parseBinary` uses precedence climbing as sketched in 3.1.
+* Chained `?:` and chained assignments work, including `a += b += 10`.
+* `- -x`, `!!b` and `-x++` parse correctly (any number of prefix operators; `parsePostfix` binds tighter).
+* `?:` has its own `ASTTernaryNode` (missing parts are reported by the parser); `ASTBinaryNode.precedence` is gone.
+* A cast followed by `++` applies to the operand: `(int) x++` means `(int)(x++)`.
+
+### 0.2 BinopCastCodeGenerator (rewritten)
+
+* `PrimitiveType.numericRank`; boxed ↔ primitive types are matched by the library's type objects, so a user class
+  named `Integer` is no wrapper class any more.
+* `conversion(from, to, castType)` is the only place that decides about conversions: `canCastTo` asks it,
+  `compileCast` applies what it returns. Its doc comment lists the leniencies that were kept on purpose
+  (`Double d = 5`, `int i = object` for the Niedersachsen library, `(String) 5`, `char` → String, unboxing followed by
+  narrowing in casts), plus `isDoubleConstantForFloat` (0.6).
+* Operators are handled by category (`operatorCategories`), with Java's binary and unary numeric promotion. Fixed:
+  `^`, `&`, `|` on booleans (non-short-circuit); division by zero (floating point gives Infinity/NaN, only integral
+  division throws, constant `5 / 0` isn't folded); `char` casts; `byte + byte` is an `int`; 64-bit shifts and bitwise
+  operators on `long` (BigInt); `>>>` on `int` stays signed.
+* All 11 compound operators go through the binary path as `a = (T)(a op b)` (placeholders, see
+  `compileCompoundAssignment`), so `&=` on booleans and wrap-around of `byte b; b += 120` work.
+
+### 0.3 TermCodeGenerator
+
+* 5.1: the `assert`/`fail` precedence bug and the `instanceof` test on the wrong object are fixed.
+* Bogus imports (`util/types`, `jquery`) and commented-out code removed.
+* `CallContext` parameter (target type, may be deferred as argument) instead of the four side-channel fields; the
+  deferred rest comes back on the provisional snippet (`ProvisionalArgument`).
+* `compileMethodCall` split into `resolveReceiver`, `searchMethodOfReceiver`, `searchMethodOutsideReceiver` and
+  `reportMethodNotFound`.
+* `isAssignable(field)`, `kindsWithTypePosition`, `placeholders()`, lookup arrays in `compileSelectArrayElement`,
+  `Helpers.rangeArgs` instead of the spelled-out range arguments.
+
+### 0.4 Behavior changes beyond the listed bugs (all as in Java)
+
+* `Long l = integerObj;` and `Double d = integerObj;` are errors. Before, the Integer object was stored unchanged.
+* Final fields follow one rule (`isAssignable`): instance fields only in constructors of their own class (before: also
+  in subclass constructors), static final fields only by their initializer (before: also in constructors).
+* `(int) someString` reports one error (`cantCastFromTo`) instead of two (an existing `ClassCastTest` block was
+  adjusted).
+* A `Boolean` condition of `?:` is unboxed (a `false` object counted as true before).
+* `"x" + nullInteger` gives `"xnull"` instead of a NullPointerException.
+* `-c` for `char c` is an `int` instead of an error; `c == 97` compares the char code.
+
+### 0.5 Documentation
+
+CLAUDE.md describes `conversion()` and the operator design; the comments in `TypeRelations` and `NonPrimitiveType`
+point to `conversion()`.
+
+### 0.6 Older problems, fixed in a second step
+
+* `++`/`--` on `char` (and `Character`) work, e.g. `for (char c = 'a'; c <= 'z'; c++)`. All increments and decrements
+  are compiled by `compileIncrementOrDecrement`: `byte`, `short`, `char` and `int` wrap around, `float` is rounded,
+  boxed values get a new object.
+* `int` arithmetic wraps around on overflow like in Java: `+`, `-` → `(l + r | 0)`, `*` → `Math.imul`, `/` →
+  `(l / r | 0)` (also `Integer.MIN_VALUE / -1`), unary `-`; constant folding does the same. Hash code computations
+  (`31 * h + c`) now give Java's results.
+* `double`/`float` values are converted to strings like Java does (`JavaNumberToString`: `"1.0"`, `"1.0E10"`,
+  `"1.0E-4"`, shortest digits, for `float` the shortest decimal identifying the float): string concatenation, `print`,
+  `String.valueOf`, `Double`/`Float.toString()` and their debugger output. One existing test expected `3` for a double
+  and was corrected to `3.0`.
+* Decimal literals without suffix (`1.5`, `1e10`) are `double`, as in Java (before: `float`); `1.5f`/`1.5F` are
+  `float` and rounded to float; suffixes `D`, `F`, `l` are recognized. Decision with the user: lenient — a `double`
+  constant in the range of float converts implicitly to `float` in assignments, return statements and method arguments
+  (`float f = 1.5;`, `setOpacity(0.5)`; an exact `double` overload still wins). Non-constant `double` → `float` needs a
+  cast, as in javac. `float` arithmetic results and `int`/`long` → `float` are rounded to float
+  (`0.1f + 0.2f == 0.3f` is true). The lexer's `-` lookahead now also knows `long` and `double` literals (`5L -1`).
+* `int i = (int) (Object) null;` throws a NullPointerException instead of a JavaScript TypeError.
+* Wrapper classes: `Double.MAX_VALUE`, `POSITIVE_INFINITY`, … had type `int`, `Long.MAX_VALUE`/`MIN_VALUE` too (now
+  `double`, `float`, `long`; `Float.MAX_VALUE`/`MIN_VALUE` have float's values). `Double/Float/Long.intValue()` gave
+  wrong results (`5.0` → `-2147483643`); `byteValue()`/`shortValue()` were wrong for negative values. All fixed.
+
+Not fixed:
+* `long` overflow isn't emulated. `long` values are JavaScript numbers, which are exact only up to 2^53, so
+  `Long.MAX_VALUE` is 2^53 − 1 and a product like `123456789L * 987654321L` loses its last digits. Java semantics would
+  need `BigInt` as the representation of `long` everywhere (variables, arrays, library methods, `Long` objects); that
+  is a separate, larger project.
+* The console and the debugger show primitive `double` values with JavaScript formatting (`1` instead of `1.0`): they
+  render raw JavaScript values without their static type, so they can't tell `1.0` from `1`.
 
 ## 1. Short answers
 
@@ -276,3 +363,39 @@ Also not verified: binary numeric promotion for shifts of byte/short (`byte << 1
 4. BinopCastCodeGenerator: type ranks → `conversion()` → operator categories, each step with a full test run
    (`npx vitest run --config vitest.config.ts`, about 15 s).
 5. TermCodeGenerator side channels (5.2.4), if wanted.
+
+## 7. Summary of the second step (older problems, 2026-12-08)
+
+Done except `long` overflow (see the end). Type check clean, full suite passes (631 tests). Nothing committed yet.
+
+**Older problems, fixed** (each with regression tests):
+- **`++`/`--` on `char`**, e.g. `for (char c = 'a'; c <= 'z'; c++)`, now works, also on `Character`. `byte`, `short`,
+  `char` and `int` wrap around (`byte` 127 + 1 is −128).
+- **`int` overflow:** `+`, `-`, `*`, `/` and unary `-` wrap around like in Java, including constant folding. Hash
+  computations like `31 * h + c` now give Java's results.
+- **`"" + 1.0` gives `"1.0"`:** `double` and `float` values are formatted like Java (`1.0E10`, `1.0E-4`, shortest
+  digits) in concatenation, `println`, `String.valueOf` and `Double.toString()`. One existing test expected `3` for a
+  double; it was changed to `3.0`.
+- **`int i = (int) (Object) null`** now throws a NullPointerException instead of a JavaScript TypeError.
+
+**New problems found while fixing these, also fixed:**
+- **Decimal literals:** the lexer typed `1.5` as `float`, which made `println(3.14159265358979)` print `3.1415927`.
+  `1.5` is now a `double` and `1.5f` a `float` (lenient variant, decided by the user):
+  - `float f = 1.5;`, `setOpacity(0.5)` and `return 0.333;` in a `float` method still compile. An exact `double`
+    overload still wins.
+  - A non-constant `double` assigned to a `float` needs a cast, as in javac.
+  - `float` arithmetic is rounded to float, so `0.1f + 0.2f == 0.3f` is true.
+- **`5L -1` and `0.5 -1.5`:** after a `long` or `double` literal, the lexer read `-1` as a negative number instead of
+  a subtraction.
+- **Wrapper classes:**
+  - Constants were declared with the wrong type: `Double.MAX_VALUE`, `Double.POSITIVE_INFINITY` and `Long.MAX_VALUE`
+    were all typed `int`.
+  - `Double/Float/Long.intValue()` gave wrong values (`5.0` became −2147483643).
+  - `byteValue()`/`shortValue()` were wrong for negative values.
+
+**Not fixed:**
+- **`long` overflow:** `long` values are JavaScript numbers, which are exact only up to 2^53. So `Long.MAX_VALUE` is
+  2^53 − 1, and `123456789L * 987654321L` loses its last digits. Fixing this means storing every `long` as `BigInt`:
+  variables, arrays, library methods and `Long` objects. That's a separate, larger project.
+- **Console and debugger:** they still show a primitive `double` 1.0 as `1`. They display raw JavaScript values
+  without their type, so they can't tell `1.0` from `1`. Boxed `Double` objects do show `1.0`.

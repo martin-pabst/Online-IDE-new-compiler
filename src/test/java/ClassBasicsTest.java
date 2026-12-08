@@ -1204,3 +1204,53 @@ class OvWrong implements Runnable {
    public void run() { }
    @Override public void runn() { }
 }
+
+/**::
+ * Own methods whose identifiers start with fail or assert
+ */
+int failCount() {
+    return 3;
+}
+assertEquals(3, failCount(), "failCount()");
+Counter counter = new Counter();
+assertEquals(4, counter.failures(), "counter.failures()");
+assertEquals(5, counter.assertSomething(), "counter.assertSomething()");
+assertEquals(9, counter.sum(), "counter.sum()");
+
+class Counter {
+    int failures() {
+        return 4;
+    }
+    int assertSomething() {
+        return 5;
+    }
+    int sum() {
+        assertTrue(true, "assertion inside class");
+        return failures() + assertSomething();
+    }
+}
+
+/**::
+ * Final fields can only be assigned in the constructors of their class, static final fields only by their initializer
+ * { "expectedCompilationErrors": [{"id": "cantAssignValueToTerm", "line": 6}, {"id": "cantAssignValueToTerm", "line": 13}, {"id": "cantAssignValueToTerm", "line": 16}, {"id": "cantAssignValueToTerm", "line": 22}] }
+ */
+FinalA a = new FinalA(3);
+a.x = 5;
+
+class FinalA {
+    final int x;
+    static final int Y = 5;
+    FinalA(int x) {
+        this.x = x;
+        Y = 6;
+    }
+    void set() {
+        this.x = 4;
+    }
+}
+class FinalB extends FinalA {
+    FinalB() {
+        super(1);
+        x = 2;
+    }
+}

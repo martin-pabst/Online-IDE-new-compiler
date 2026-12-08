@@ -52,25 +52,11 @@ export class JCM {
         "fr": "Impossible d'affecter une valeur à l'expression à gauche de l'opérateur d'affectation.",
     });
 
-    static cantCastRightSideToString = () => le({
-        "id": "cantCastRightSideToString",
-        "de": "Der Term auf der rechten Seite des Zuweisungsoperators kann nicht in den Typ String umgewandelt werden.",
-        "en": "Can't cast expression on right side of assignment operator to type String.",
-        "fr": "Impossible de convertir l'expression à droite de l'opérateur d'affectation en type String.",
-    })
-
     static leftOperatorNotFitForAttribute = (operator: string) => le({
         "id": "leftOperatorNotFitForAttribute",
         "de": "Mit dem Attribut/der Variablen auf der linken Seite des Zuweisungsoperators kann die Berechnung " + operator + " nicht durchgeführt werden.",
         "en": "Field/variable on left side of operator " + operator + " is not usable for this operation.",
         "fr": `Le champ/la variable à gauche de l'opérateur ${operator} ne peut pas être utilisé(e) pour cette opération.`,
-    })
-
-    static rightOperatorNotFitForAttribute = (operator: string) => le({
-        "id": "rightOperatorNotFitForAttribute",
-        "de": "Mit dem Attribut/der Variablen auf der rechten Seite des Zuweisungsoperators kann die Berechnung " + operator + " nicht durchgeführt werden.",
-        "en": "Field/variable on right side of operator " + operator + " is not usable for this operation.",
-        "fr": `Le champ/la variable à droite de l'opérateur ${operator} ne peut pas être utilisé(e) pour cette opération.`,
     })
 
     static cantUseOperatorForLeftRightTypes = (operator: string) => le({
@@ -127,13 +113,6 @@ export class JCM {
         "de": "Der Operator ! (not) ist nur für boolesche Operanden geeignet, nicht für Operanden des Typs " + type + ".",
         "en": `Operator ! (not) needs boolean operands, but given operands are of type ${type}.`,
         "fr": `L'opérateur ! (not) nécessite des opérandes booléens, mais les opérandes donnés sont de type ${type}.`,
-    })
-
-    static plusPlusMinusMinusOnlyForLeftyOperands = (operatorAsString: string) => le({
-        "id": "plusPlusMinusMinusOnlyForLeftyOperands",
-        "de": "Der Operator " + operatorAsString + " ist nur für Variablen/Attribute geeignet, deren Wert verändert werden kann.",
-        "en": `Operator ${operatorAsString} can only be used for fields/variables which are writable.`,
-        "fr": `L'opérateur ${operatorAsString} ne peut être utilisé que pour les champs/variables qui sont modifiables.`,
     })
 
     static badOperandTypesForBinaryOperator = (operatorAsString: string, firstType: string, secondType: string) => le({

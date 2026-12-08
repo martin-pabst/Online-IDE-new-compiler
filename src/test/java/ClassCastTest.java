@@ -274,7 +274,7 @@ int j = l;
 
 /**::
  * Error: cast of String to int
- * { "expectedCompilationErrors": [{"id": "cantCastType", "line": 7}, {"id": "cantAssignValueToLocalVariable", "line": 7}]}
+ * { "expectedCompilationErrors": [{"id": "cantCastFromTo", "line": 7}]}
  */
 
 String s = "5";

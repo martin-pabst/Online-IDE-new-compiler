@@ -1,6 +1,5 @@
 import { CompilerFile } from "../../../../common/module/CompilerFile";
 import { EmptyRange, IRange } from "../../../../common/range/Range";
-import { TokenType } from "../../../TokenType";
 import { JCM } from "../../../language/JavaCompilerMessages";
 import { JavaBaseModule } from "../../../module/JavaBaseModule";
 import { JavaType } from "../../../types/JavaType";
@@ -8,20 +7,21 @@ import { JavaType } from "../../../types/JavaType";
 export abstract class PrimitiveType extends JavaType {
 
     readonly kind = "primitive";
-    myIndex: number;
+
+    /**
+     * Numeric types in the order of widening primitive conversions (JLS 5.1.2):
+     * byte < short < char < int < long < float < double. char is no exception to the order of binary numeric
+     * promotion (char + char is int), but it can't be widened from or to byte and short
+     * (see BinopCastCodeGenerator.isWidening). undefined for boolean, string and void.
+     */
+    readonly numericRank: number | undefined;
+
+    static readonly numericRanks: { [identifier: string]: number } = { byte: 1, short: 2, char: 3, int: 4, long: 5, float: 6, double: 7 };
+    static readonly intRank = 4;
+    static readonly longRank = 5;
 
     defaultValueAsString: string = "0";
     defaultValue: any = 0;
-
-    static boxedTypeIdentifiers: string[] = ["Boolean", "Character", "Byte", "Short", "Integer", "Long", "Float", "Double"];
-    static typeIdentifiers: string[] = ['boolean', 'char', 'byte', 'short', 'int', 'long', 'float', 'double'];
-
-    static plusMinusMultDivOperators: TokenType[] = [TokenType.plus, TokenType.minus, TokenType.multiplication, TokenType.division, TokenType.modulo];
-    static shiftOperators: TokenType[] = [TokenType.shiftLeft, TokenType.shiftRight, TokenType.shiftRightUnsigned];
-    static logicOperators: TokenType[] = [TokenType.and, TokenType.or, TokenType.XOR];
-    static plusMinusMultDivAssignmentOperators: TokenType[] = [TokenType.plusAssignment, TokenType.minusAssignment, TokenType.multiplicationAssignment, TokenType.divisionAssignment, TokenType.moduloAssignment, TokenType.assignment];
-    static comparisonOperators: TokenType[] = [TokenType.lower, TokenType.greater, TokenType.lowerOrEqual, TokenType.greaterOrEqual, TokenType.notEqual, TokenType.equal];
-
 
 
     public identifierRange: IRange = { startLineNumber: 0, startColumn: 0, endLineNumber: 0, endColumn: 0 };
@@ -29,7 +29,16 @@ export abstract class PrimitiveType extends JavaType {
     constructor(identifier: string, module: JavaBaseModule) {
         super(identifier, EmptyRange.instance, module)
         this.isPrimitive = true;
-        this.myIndex = PrimitiveType.typeIdentifiers.indexOf(this.identifier);
+        this.numericRank = PrimitiveType.numericRanks[identifier];
+    }
+
+    isNumeric(): boolean {
+        return this.numericRank !== undefined;
+    }
+
+    /** byte, short, char, int, long */
+    isIntegral(): boolean {
+        return this.numericRank !== undefined && this.numericRank <= PrimitiveType.longRank;
     }
 
     abstract isUsableAsIndex(): boolean;
@@ -45,27 +54,12 @@ export abstract class PrimitiveType extends JavaType {
 
     abstract getDefaultValue(): any;
 
-    static getUnboxedTypeIndex(type: JavaType): number {
-        return PrimitiveType.boxedTypeIdentifiers.indexOf(type.identifier);
-    }
-
-    static getTypeIndex(type: JavaType): number | undefined {
-        if (!type) return undefined;
-        let index = PrimitiveType.boxedTypeIdentifiers.indexOf(type.identifier);
-        if (index >= 0) return index;
-        return this.typeIdentifiers.indexOf(type.identifier);
-    }
-
    toString(): string {
         return this.identifier;
     }
 
     getDeclaration(): string {
         return this.identifier;
-    }
-
-    isByteShortIntLong(){
-        return false;
     }
 
 }

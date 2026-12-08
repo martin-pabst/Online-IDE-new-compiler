@@ -18,7 +18,8 @@ import { JavaField } from "../types/JavaField.ts";
 
 export type ASTNodes = ASTNode[];
 
-export type AssignmentOperator = TokenType.assignment | TokenType.minusAssignment | TokenType.plusAssignment | TokenType.multiplicationAssignment | TokenType.divisionAssignment | TokenType.moduloAssignment;
+export type AssignmentOperator = TokenType.assignment | TokenType.minusAssignment | TokenType.plusAssignment | TokenType.multiplicationAssignment | TokenType.divisionAssignment | TokenType.moduloAssignment
+    | TokenType.ANDAssigment | TokenType.XORAssigment | TokenType.ORAssigment | TokenType.shiftLeftAssigment | TokenType.shiftRightAssigment | TokenType.shiftRightUnsignedAssigment;
 
 export type LogicOperator = TokenType.and | TokenType.or | TokenType.XOR;
 
@@ -28,7 +29,7 @@ export type ComparisonOperator = TokenType.lower | TokenType.greater | TokenType
 
 export type BinaryOperator = AssignmentOperator |
     TokenType.plus | TokenType.minus | TokenType.multiplication | TokenType.division | TokenType.modulo |
-    ShiftOperator | LogicOperator | ComparisonOperator | TokenType.keywordInstanceof | TokenType.ternaryOperator | TokenType.colon;
+    ShiftOperator | LogicOperator | ComparisonOperator | TokenType.keywordInstanceof | TokenType.ampersand | TokenType.OR;
 
 export type UnaryPrefixOperator = TokenType.minus | TokenType.not | TokenType.tilde | TokenType.plus | TokenType.plusPlus | TokenType.minusMinus;
 
@@ -352,11 +353,16 @@ export interface ASTFirstMainMethodStatementNode extends ASTStatementNode {
     kind: TokenType.firstMainProgramStatement
 }
 
+/**
+ * condition ? termIfTrue : termIfFalse. termIfTrue or termIfFalse is undefined if the parser has reported a syntax
+ * error.
+ */
 export interface ASTTernaryNode extends ASTTermNode {
     kind: TokenType.ternaryOperator;
     condition: ASTTermNode;
-    termIfTrue: ASTTermNode;
-    termIfFalse: ASTTermNode;
+    termIfTrue: ASTTermNode | undefined;
+    termIfFalse: ASTTermNode | undefined;
+    questionMarkRange: IRange;
 }
 
 export interface ASTInitialFieldAssignmentInMainProgramNodes extends ASTTermNode {
@@ -372,7 +378,6 @@ export type ASTInitialFieldAssignmentInMain = {
 
 export interface ASTBinaryNode extends ASTTermNode {
     kind: TokenType.binaryOp;
-    precedence?: number;
     operator: BinaryOperator;
     operatorRange: IRange,
     leftSide: ASTTermNode;

@@ -1,82 +1,127 @@
 import { DefaultValueSettingsStore, SettingsStore } from "../../../client/settings/SettingsStore.ts";
 import { ErrormessageWithId } from "../../../tools/language/LanguageManager";
 import { BaseSymbol } from "../../common/BaseSymbolTable.ts";
-import { Error, ErrorLevel, QuickFix } from "../../common/Error";
+import { Error, ErrorLevel } from "../../common/Error";
 import { Helpers, StepParams } from "../../common/interpreter/StepFunction";
-import { EmptyRange, IRange } from "../../common/range/Range";
+import { IRange } from "../../common/range/Range";
 import { CompilingProgressManager } from "../CompilingProgressManager";
 import { TokenType, TokenTypeReadable } from "../TokenType";
 import { JCM } from "../language/JavaCompilerMessages";
 import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { JavaTypeStore } from "../module/JavaTypeStore";
 import { JavaLibraryModule } from "../module/libraries/JavaLibraryModule.ts";
-import { ASTAnonymousClassNode, ASTBinaryNode, ASTBracketNode, ASTLambdaFunctionDeclarationNode, ASTMethodReferenceNode, ASTNode, ASTTermNode, ASTUnaryPrefixNode, AssignmentOperator, BinaryOperator, ConstantType, LogicOperator } from "../parser/AST";
+import { ASTAnonymousClassNode, ASTBinaryNode, ASTLambdaFunctionDeclarationNode, ASTMethodReferenceNode, ASTNode, AssignmentOperator, BinaryOperator } from "../parser/AST";
 import { PrimitiveStringClass } from "../runtime/system/javalang/PrimitiveStringClass";
-import { StringPrimitiveType } from "../runtime/system/primitiveTypes/StringPrimitiveType";
-import { TypeVariable } from "../types/TypeVariable.ts";
+import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType";
+import { doubleToString, floatToString } from "../runtime/system/primitiveTypes/JavaNumberToString.ts";
 import { JavaArrayType } from "../types/JavaArrayType";
 import { JavaClass } from "../types/JavaClass";
 import { JavaInterface } from "../types/JavaInterface";
 import { JavaType } from "../types/JavaType";
 import { NonPrimitiveType } from "../types/NonPrimitiveType";
 import { StaticNonPrimitiveType } from "../types/StaticNonPrimitiveType";
-import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType";
-import { jump, Label, STEP } from "./Code";
-import { apply, Build, combine, compoundAssignment, ConstantValue, Expr, frame, isConstant, isPure, javaCall, term, toStack } from "./Expr";
-import { JavaLocalVariable } from "./JavaLocalVariable.ts";
-import { JavaSymbolTable } from "./JavaSymbolTable.ts";
 import { TypeRelations } from "../types/generics/TypeRelations.ts";
 import type { InferenceContext } from "../types/generics/InferenceContext.ts";
+import { jump, Label, STEP } from "./Code";
+import { apply, Build, combine, compoundAssignment, ConstantValue, Expr, frame, isConstant, isPure, javaCall, template, term, toStack } from "./Expr";
+import { JavaLocalVariable } from "./JavaLocalVariable.ts";
+import { JavaSymbolTable } from "./JavaSymbolTable.ts";
 
-var nOtherClass = 0, nVoid = 1, nBoolean = 2, nChar = 3, nByte = 4, nShort = 5, nInteger = 6, nLong = 7, nFloat = 8, nDouble = 9, nString = 10;
+/**
+ * Applies a conversion (JLS chapter 5) to a term, see BinopCastCodeGenerator.conversion
+ */
+type Conversion = (snippet: Expr) => Expr;
 
-var canCastImplicit: boolean[][] = [
-    /*otherClass to ...*/[false, false, false /* boolean */, false, false /* byte */, false, false, false, false, false, false],
-    /*void to ...      */[false, true, false /* boolean */, false, false /* byte */, false, false, false, false, false, false],
-    /*boolean to ...   */[false, false, true /* boolean */, false, false /* byte */, false, false, false, false, false, false],
-    /*char to ...      */[false, false, false /* boolean */, true, true /* byte */, true, true, true, true, true, true],
-    /*byte to ...      */[false, false, false /* boolean */, false, true /* byte */, true, true, true, true, true, false],
-    /*short to ...     */[false, false, false /* boolean */, false, false /* byte */, true, true, true, true, true, false],
-    /*int to ...       */[false, false, false /* boolean */, false, false /* byte */, false, true, true, true, true, false],
-    /*long to ...      */[false, false, false /* boolean */, false, false /* byte */, false, false, true, true, true, false],
-    /*float to ...     */[false, false, false /* boolean */, false, false /* byte */, false, false, false, true, true, false],
-    /*double to ...     */[false, false, false /* boolean */, false, false /* byte */, false, false, false, false, true, false],
-    /*string to ...     */[false, false, false /* boolean */, false, false /* byte */, false, false, false, false, false, true]
-];
+const identity: Conversion = snippet => snippet;
 
-var primitiveTypeIdentifiers: string[] = ["", "void", "boolean", "char", "byte", "short", "int", "long", "float", "double", "string"];
-var boxedTypeIdentifiers: string[] = ["", "", "Boolean", "Character", "Byte", "Short", "Integer", "Long", "Float", "Double", "String"];
+type Fold = (left: any, right: any) => ConstantValue;
 
-var boxedTypesMap: { [identifier: string]: number | undefined } = {
-    "Boolean": nBoolean,
-    "Character": nChar,
-    "Byte": nByte,
-    "Short": nShort,
-    "Integer": nInteger,
-    "Long": nLong,
-    "Float": nFloat,
-    "Double": nDouble,
-    "String": nString,
+type OperatorCategory = "assignment" | "compound" | "equality" | "relational" | "arithmetic" | "shift" | "bitwise" | "conditional" | "instanceof";
+
+/**
+ * a op= b means a = (T)((a) op (b)), where T is the type of a and a is evaluated only once (JLS 15.26.2)
+ */
+const operatorOfCompoundAssignment: { [operator: number]: BinaryOperator } = {
+    [TokenType.plusAssignment]: TokenType.plus,
+    [TokenType.minusAssignment]: TokenType.minus,
+    [TokenType.multiplicationAssignment]: TokenType.multiplication,
+    [TokenType.divisionAssignment]: TokenType.division,
+    [TokenType.moduloAssignment]: TokenType.modulo,
+    [TokenType.ANDAssigment]: TokenType.ampersand,
+    [TokenType.ORAssigment]: TokenType.OR,
+    [TokenType.XORAssigment]: TokenType.XOR,
+    [TokenType.shiftLeftAssigment]: TokenType.shiftLeft,
+    [TokenType.shiftRightAssigment]: TokenType.shiftRight,
+    [TokenType.shiftRightUnsignedAssigment]: TokenType.shiftRightUnsigned,
+};
+
+const operatorCategories: { [operator: number]: OperatorCategory } = {};
+
+function setCategory(category: OperatorCategory, ...operators: TokenType[]) {
+    for (let operator of operators) operatorCategories[operator] = category;
 }
 
-var primitiveTypeMap: { [identifier: string]: number | undefined } = {
-    "void": nVoid,
-    "boolean": nBoolean,
-    "char": nChar,
-    "byte": nByte,
-    "short": nShort,
-    "int": nInteger,
-    "long": nLong,
-    "float": nFloat,
-    "double": nDouble,
-    "string": nString
-}
+setCategory("assignment", TokenType.assignment);
+setCategory("compound", ...Object.keys(operatorOfCompoundAssignment).map(Number));
+setCategory("equality", TokenType.equal, TokenType.notEqual);
+setCategory("relational", TokenType.lower, TokenType.lowerOrEqual, TokenType.greater, TokenType.greaterOrEqual);
+setCategory("arithmetic", TokenType.plus, TokenType.minus, TokenType.multiplication, TokenType.division, TokenType.modulo);
+setCategory("shift", TokenType.shiftLeft, TokenType.shiftRight, TokenType.shiftRightUnsigned);
+setCategory("bitwise", TokenType.ampersand, TokenType.OR, TokenType.XOR);
+setCategory("conditional", TokenType.and, TokenType.or);
+setCategory("instanceof", TokenType.keywordInstanceof);
 
-var assignmentOperators: TokenType[] = [TokenType.assignment, TokenType.plusAssignment, TokenType.minusAssignment, TokenType.multiplicationAssignment, TokenType.divisionAssignment, TokenType.moduloAssignment];
-var logicOperators: TokenType[] = [TokenType.and, TokenType.or, TokenType.XOR];
-var shiftOperators: TokenType[] = [TokenType.shiftLeft, TokenType.shiftRight, TokenType.shiftRightUnsigned];
-var plusMinusMultDivAssignmentOperators: TokenType[] = [TokenType.plusAssignment, TokenType.minusAssignment, TokenType.multiplicationAssignment, TokenType.divisionAssignment, TokenType.moduloAssignment, TokenType.assignment];
-var comparisonOperators: TokenType[] = [TokenType.lower, TokenType.greater, TokenType.lowerOrEqual, TokenType.greaterOrEqual, TokenType.notEqual, TokenType.equal];
+/**
+ * Constant folding of operators whose javascript counterpart has java semantics for int, float and double values
+ * and for booleans (comparison operators)
+ */
+const folds: { [operator: string]: Fold } = {
+    "+": (a, b) => a + b, "-": (a, b) => a - b, "*": (a, b) => a * b, "/": (a, b) => a / b, "%": (a, b) => a % b,
+    "<": (a, b) => a < b, "<=": (a, b) => a <= b, ">": (a, b) => a > b, ">=": (a, b) => a >= b,
+    "==": (a, b) => a == b, "!=": (a, b) => a != b, "===": (a, b) => a === b, "!==": (a, b) => a !== b,
+    "&": (a, b) => a & b, "|": (a, b) => a | b, "^": (a, b) => a ^ b,
+    "<<": (a, b) => a << b, ">>": (a, b) => a >> b, ">>>": (a, b) => (a >>> b) | 0,
+};
+
+/**
+ * long values are javascript numbers. Bitwise operators and shifts on them need 64 bits, so they compute with BigInt.
+ */
+const longTemplates: { [operator: string]: string } = {
+    "&": "Number(BigInt.asIntN(64, BigInt(§1) & BigInt(§2)))",
+    "|": "Number(BigInt.asIntN(64, BigInt(§1) | BigInt(§2)))",
+    "^": "Number(BigInt.asIntN(64, BigInt(§1) ^ BigInt(§2)))",
+    "<<": "Number(BigInt.asIntN(64, BigInt(§1) << BigInt((§2) & 63)))",
+    ">>": "Number(BigInt.asIntN(64, BigInt(§1)) >> BigInt((§2) & 63))",
+    ">>>": "Number(BigInt.asIntN(64, BigInt.asUintN(64, BigInt(§1)) >> BigInt((§2) & 63)))",
+};
+
+const longFolds: { [operator: string]: Fold } = {
+    "&": (a, b) => Number(BigInt.asIntN(64, BigInt(a) & BigInt(b))),
+    "|": (a, b) => Number(BigInt.asIntN(64, BigInt(a) | BigInt(b))),
+    "^": (a, b) => Number(BigInt.asIntN(64, BigInt(a) ^ BigInt(b))),
+    "<<": (a, b) => Number(BigInt.asIntN(64, BigInt(a) << BigInt(b & 63))),
+    ">>": (a, b) => Number(BigInt.asIntN(64, BigInt(a)) >> BigInt(b & 63)),
+    ">>>": (a, b) => Number(BigInt.asIntN(64, BigInt.asUintN(64, BigInt(a)) >> BigInt(b & 63))),
+};
+
+/**
+ * int values are javascript numbers: results of +, -, * and / are wrapped around to 32 bits, as in java
+ */
+const intTemplates: { [operator: string]: Build } = {
+    "+": (l, r) => `(${l} + ${r} | 0)`,
+    "-": (l, r) => `(${l} - ${r} | 0)`,
+    "*": (l, r) => `Math.imul(${l}, ${r})`,
+};
+
+const intFolds: { [operator: string]: Fold } = {
+    "+": (a, b) => (a + b) | 0,
+    "-": (a, b) => (a - b) | 0,
+    "*": (a, b) => Math.imul(a, b),
+};
+
+/** Placeholders for the old value of the variable and the right side of a compound assignment, see compileCompoundAssignment */
+const OLD_VALUE = "\u0001old\u0001";
+const RIGHT_VALUE = "\u0001right\u0001";
 
 
 export abstract class BinopCastCodeGenerator {
@@ -84,23 +129,33 @@ export abstract class BinopCastCodeGenerator {
     progressManager!: CompilingProgressManager;
 
     voidType: JavaType;
+    booleanType: JavaType;
     charType: JavaType;
+    byteType: JavaType;
+    shortType: JavaType;
     intType: JavaType;
+    longType: JavaType;
     floatType: JavaType;
     doubleType: JavaType;
-    booleanType: JavaType;
+    /** type of String values which are javascript strings (literals, fields, array elements), see stringNonPrimitiveType */
     stringType: JavaType;
     nullType: JavaType;
     throwableType: JavaType;
     objectType: JavaClass;
     assertionsType: JavaClass;
+    /** type of String values which are objects of class StringClass (e.g. local variables) */
     stringNonPrimitiveType: JavaClass;
     iterableType: JavaInterface;
     iteratorType: JavaInterface;
 
     primitiveStringClass = PrimitiveStringClass;
 
-    primitiveTypes: JavaType[] = [];
+    /** int -> Integer, ..., string -> String */
+    private boxedTypes: Map<JavaType, NonPrimitiveType> = new Map();
+    /** Integer -> int, ..., String -> string */
+    private unboxedTypes: Map<JavaType, PrimitiveType> = new Map();
+    /** int, long, float, double by PrimitiveType.numericRank */
+    private promotedTypes: PrimitiveType[] = [];
 
     currentSymbolTable!: JavaSymbolTable;
 
@@ -116,25 +171,40 @@ export abstract class BinopCastCodeGenerator {
 
         this.settingStore = settingsStore || new DefaultValueSettingsStore();
 
-        this.voidType = this.libraryTypestore.getType("void")!;
-        this.charType = this.libraryTypestore.getType("char")!;
-        this.intType = this.libraryTypestore.getType("int")!;
-        this.floatType = this.libraryTypestore.getType("float")!;
-        this.doubleType = this.libraryTypestore.getType("double")!;
-        this.booleanType = this.libraryTypestore.getType("boolean")!;
-        this.stringType = this.libraryTypestore.getType("string")!;
-        this.nullType = this.libraryTypestore.getType("null")!;
-        this.throwableType = this.libraryTypestore.getType("Throwable")!;
-        this.objectType = <JavaClass>this.libraryTypestore.getType("Object")!;
-        this.stringNonPrimitiveType = <JavaClass>this.libraryTypestore.getType("String")!;
-        this.assertionsType = <JavaClass>this.libraryTypestore.getType("Assertions")!;
-        this.iterableType = <JavaInterface>this.libraryTypestore.getType("Iterable")!;
-        this.iteratorType = <JavaInterface>this.libraryTypestore.getType("Iterator")!;
+        let type = (identifier: string) => this.libraryTypestore.getType(identifier)!;
 
-        this.primitiveTypes.push(this.voidType);  // dummy for "otherClass"
-        for (let i = 1; i < primitiveTypeIdentifiers.length; i++) this.primitiveTypes.push(this.libraryTypestore.getType(primitiveTypeIdentifiers[i])!);
+        this.voidType = type("void");
+        this.booleanType = type("boolean");
+        this.charType = type("char");
+        this.byteType = type("byte");
+        this.shortType = type("short");
+        this.intType = type("int");
+        this.longType = type("long");
+        this.floatType = type("float");
+        this.doubleType = type("double");
+        this.stringType = type("string");
+        this.nullType = type("null");
+        this.throwableType = type("Throwable");
+        this.objectType = <JavaClass>type("Object");
+        this.stringNonPrimitiveType = <JavaClass>type("String");
+        this.assertionsType = <JavaClass>type("Assertions");
+        this.iterableType = <JavaInterface>type("Iterable");
+        this.iteratorType = <JavaInterface>type("Iterator");
 
+        for (let [primitive, boxed] of [["boolean", "Boolean"], ["char", "Character"], ["byte", "Byte"], ["short", "Short"],
+        ["int", "Integer"], ["long", "Long"], ["float", "Float"], ["double", "Double"], ["string", "String"]]) {
+            this.boxedTypes.set(type(primitive), <NonPrimitiveType>type(boxed));
+            this.unboxedTypes.set(type(boxed), <PrimitiveType>type(primitive));
+        }
+
+        for (let promotedType of [this.intType, this.longType, this.floatType, this.doubleType]) {
+            this.promotedTypes[(<PrimitiveType>promotedType).numericRank!] = <PrimitiveType>promotedType;
+        }
     }
+
+    /*
+     * Binary operators
+     */
 
     compileBinaryOperation(leftSnippet: Expr, rightSnippet: Expr, ast: ASTBinaryNode): Expr | undefined {
         if (!leftSnippet || !rightSnippet) return leftSnippet; // there had been an error before...
@@ -149,103 +219,200 @@ export abstract class BinopCastCodeGenerator {
             return undefined;
         }
 
-        let operator: BinaryOperator | AssignmentOperator = ast.operator;
-        let operatorRange: IRange = ast.operatorRange;
-        let wholeRange: IRange = ast.range;
+        let operator = ast.operator;
+        if (operator == TokenType.keywordInstanceof) return this.compileInstanceOf(leftSnippet, rightSnippet, ast);
 
-        if (operator == TokenType.keywordInstanceof) {
-            return this.compileInstanceOf(leftSnippet, rightSnippet, ast);
+        if (this.anyOperandHasVoidType(leftSnippet.type, rightSnippet.type, operator, ast.operatorRange)) return undefined;
+
+        switch (operatorCategories[operator]) {
+            case "assignment": return this.compileAssignment(leftSnippet, rightSnippet, ast.operatorRange, ast.range);
+            case "compound": return this.compileCompoundAssignment(leftSnippet, rightSnippet, <AssignmentOperator>operator, ast.operatorRange, ast.range);
+            default: return this.compileOperation(leftSnippet, rightSnippet, operator, ast.operatorRange, ast.range);
+        }
+    }
+
+    /**
+     * Binary operator which is no assignment and no instanceof
+     */
+    compileOperation(left: Expr, right: Expr, operator: BinaryOperator, operatorRange: IRange, range: IRange): Expr | undefined {
+        switch (operatorCategories[operator]) {
+            case "equality": return this.compileEquality(left, right, operator, operatorRange, range);
+            case "relational": return this.compileRelational(left, right, operator, operatorRange, range);
+            case "arithmetic": return this.compileArithmetic(left, right, operator, operatorRange, range);
+            case "shift": return this.compileShift(left, right, operator, operatorRange, range);
+            case "bitwise": return this.compileBitwise(left, right, operator, operatorRange, range);
+            case "conditional": return this.compileConditional(left, right, operator, operatorRange, range);
+        }
+        return undefined;
+    }
+
+    /**
+     * == and !=. Unlike in java boxed values and Strings are compared by value (setting
+     * compiler.equalityOperatorForStringsCompares decides for Strings), except when compared to null.
+     */
+    compileEquality(left: Expr, right: Expr, operator: BinaryOperator, operatorRange: IRange, range: IRange): Expr | undefined {
+        let op = TokenTypeReadable[operator];
+
+        if (this.isString(left.type) && this.isString(right.type)
+            && this.settingStore.getValue("compiler.equalityOperatorForStringsCompares") == "references") {
+            return this.operation(this.booleanType, range, left, right, (l, r) => `${l} ${op}= ${r}`, folds[op + "="]);
         }
 
-        let leftType: JavaType = leftSnippet.type;
-        let rightType: JavaType = rightSnippet.type;
+        if (right.constant !== null) left = this.unbox(left);
+        if (left.constant !== null) right = this.unbox(right);
+        let leftType = left.type!, rightType = right.type!;
+        let compare = (l: Expr, r: Expr) => this.operation(this.booleanType, range, l, r, (lv, rv) => `${lv} ${op} ${rv}`, folds[op]);
 
-
-        let lIdentifier = leftType.identifier;
-        let rIdentifier = rightType.identifier;
-        let lWrapperIndex = boxedTypesMap[lIdentifier];
-        let rWrapperIndex = boxedTypesMap[rIdentifier];
-        let lTypeIndex: number = lWrapperIndex || primitiveTypeMap[lIdentifier] || nOtherClass;
-        let rTypeIndex: number = rWrapperIndex || primitiveTypeMap[rIdentifier] || nOtherClass;
-
-        let operatorIdentifier = TokenTypeReadable[operator];
-
-        if (this.anyOperandHasVoidType(lTypeIndex, rTypeIndex, operator, operatorRange)) return undefined;
-
-        if (assignmentOperators.indexOf(operator) >= 0) return this.compileAssignment(leftSnippet, rightSnippet, lTypeIndex, rTypeIndex, lIdentifier, rIdentifier, <AssignmentOperator>operator, operatorRange, wholeRange);
-
-        let isEqualityOperator = operator == TokenType.equal || operator == TokenType.notEqual;
-
-        if (isEqualityOperator && this.settingStore.getValue("compiler.equalityOperatorForStringsCompares") == "references"
-            && lTypeIndex == nString && rTypeIndex == nString) {
-
-            return this.binaryOperation(operatorIdentifier + "=", this.booleanType, wholeRange, leftSnippet, rightSnippet);
-
+        if (leftType == this.nullType || rightType == this.nullType) {
+            let otherType = leftType == this.nullType ? rightType : leftType;
+            if (!otherType.isPrimitive || otherType == this.stringType) return compare(left, right);
+        } else if (leftType == this.charType && rightType == this.charType) {
+            return compare(left, right);        // chars are javascript strings
+        } else if (this.isNumeric(leftType) && this.isNumeric(rightType)) {
+            let promoted = this.binaryNumericPromotion(left, right)!;
+            return compare(promoted.left, promoted.right);
+        } else if (leftType == rightType && (leftType == this.booleanType || leftType == this.stringType)
+            || !leftType.isPrimitive && !rightType.isPrimitive) {
+            return compare(left, right);
         }
 
-        // unbox if necessary
-        // don't unbox when comparing boxed value to null.
-        if (lWrapperIndex && rightSnippet.constant !== null) leftSnippet = this.unbox(leftSnippet);
-        if (rWrapperIndex && leftSnippet.constant !== null) rightSnippet = this.unbox(rightSnippet);
+        this.pushError(JCM.badOperandTypesForBinaryOperator(op, left.type!.toString(), right.type!.toString()), "error", operatorRange);
+        return undefined;
+    }
 
-        if (isEqualityOperator) {
-            if (leftType == this.nullType && (!rightType.isPrimitive || rightType == this.stringType)
-                || rightType == this.nullType && (!leftType.isPrimitive || leftType == this.stringType)) {
-                return this.binaryOperation(operatorIdentifier, this.booleanType, wholeRange, leftSnippet, rightSnippet);
-            }
+    /**
+     * <, <=, >, >=. Unlike in java Strings can be compared, too.
+     */
+    compileRelational(left: Expr, right: Expr, operator: BinaryOperator, operatorRange: IRange, range: IRange): Expr | undefined {
+        left = this.unbox(left);
+        right = this.unbox(right);
+        let op = TokenTypeReadable[operator];
+        let compare = (l: Expr, r: Expr) => this.operation(this.booleanType, range, l, r, (lv, rv) => `${lv} ${op} ${rv}`, folds[op]);
 
-            if (lTypeIndex == 0 && rTypeIndex != 0 || lTypeIndex != 0 && rTypeIndex == 0) {
-                this.pushError(JCM.badOperandTypesForBinaryOperator(TokenTypeReadable[operator], leftType.toString(), rightType.toString()), "error", operatorRange);
-                return undefined;
-            }
+        // chars and strings are javascript strings
+        if (left.type == right.type && (left.type == this.charType || left.type == this.stringType)) return compare(left, right);
 
-            return this.binaryOperation(operatorIdentifier, this.booleanType, wholeRange, leftSnippet, rightSnippet);
+        let promoted = this.binaryNumericPromotion(left, right);
+        if (!promoted) return this.operatorNotFeasible(operator, left, right, operatorRange);
+        return compare(promoted.left, promoted.right);
+    }
+
+    /**
+     * +, -, *, /, %. + with a String operand is the string concatenation.
+     */
+    compileArithmetic(left: Expr, right: Expr, operator: BinaryOperator, operatorRange: IRange, range: IRange): Expr | undefined {
+        if (operator == TokenType.plus && (this.isString(left.type) || this.isString(right.type))) {
+            return this.operation(this.stringType, range, this.toStringOperand(left), this.toStringOperand(right), (l, r) => `${l} + ${r}`, folds["+"]);
         }
 
-        // both operators are unboxed and operation is not in [==, !=]
-        if (lTypeIndex == nString || rTypeIndex == nString) return this.compileBinaryOperationWithStrings(leftSnippet, rightSnippet, lTypeIndex, rTypeIndex, lIdentifier, rIdentifier, <LogicOperator>operator, operatorRange, wholeRange);
-        if (lTypeIndex == nOtherClass || rTypeIndex == nOtherClass) {
-            this.pushError(JCM.operatorNotFeasibleForOperands(operatorIdentifier, lIdentifier, rIdentifier), "error", operatorRange);
+        left = this.unbox(left);
+        right = this.unbox(right);
+        let promoted = this.binaryNumericPromotion(left, right);
+        if (!promoted) return this.operatorNotFeasible(operator, left, right, operatorRange);
+        let type = promoted.type;
+        let op = TokenTypeReadable[operator];
+
+        if (type.isIntegral() && (operator == TokenType.division || operator == TokenType.modulo)) {
+            return this.compileIntegralDivision(promoted.left, promoted.right, operator, type, range);
         }
 
-        // now both types are in [boolean, char, byte, short, int, long, float, double]
-        if (logicOperators.indexOf(operator) >= 0) return this.compileLogicOperation(leftSnippet, rightSnippet, lTypeIndex, rTypeIndex, lIdentifier, rIdentifier, <LogicOperator>operator, operatorRange, wholeRange)
-        if (lTypeIndex == nBoolean || rTypeIndex == nBoolean) {
-            this.pushError(JCM.operatorNotFeasibleForOperands(operatorIdentifier, lIdentifier, rIdentifier), "error", operatorRange);
+        if (type == this.intType) return this.operation(type, range, promoted.left, promoted.right, intTemplates[op], intFolds[op]);
+        // results of float operations are rounded to float, as in java
+        if (type == this.floatType) return this.operation(type, range, promoted.left, promoted.right, (l, r) => `Math.fround(${l} ${op} ${r})`, (a, b) => Math.fround(<number>folds[op](a, b)));
+        return this.operation(type, range, promoted.left, promoted.right, (l, r) => `${l} ${op} ${r}`, folds[op]);
+    }
+
+    /**
+     * / and % of integral values: division by zero throws an ArithmeticException (floating point division gives
+     * Infinity or NaN). Division by constant 0 isn't folded, so that it throws at runtime, as in java.
+     * int division: | 0 rounds towards zero and wraps Integer.MIN_VALUE / -1 around to Integer.MIN_VALUE.
+     */
+    compileIntegralDivision(left: Expr, right: Expr, operator: BinaryOperator, type: JavaType, range: IRange): Expr {
+        let divisorIsNonzeroConstant = isConstant(right) && right.constant != 0;
+        let divisor = (r: string) => divisorIsNonzeroConstant ? r
+            : `(${r} || ${Helpers.throwArithmeticException}("${JCM.divideByZero()}", ${Helpers.rangeArgs(range)}))`;
+
+        let isInt = type == this.intType;
+        let build: Build = operator == TokenType.modulo ? (l, r) => `${l} % ${divisor(r)}`
+            : isInt ? (l, r) => `(${l} / ${divisor(r)} | 0)`
+                : (l, r) => `Math.trunc(${l} / ${divisor(r)})`;
+
+        if (!divisorIsNonzeroConstant) return combine(type, range, [left, right], build);
+
+        let fold: Fold = operator == TokenType.modulo ? folds["%"] : isInt ? (a, b) => (a / b) | 0 : (a, b) => Math.trunc(a / b);
+        return this.operation(type, range, left, right, build, fold);
+    }
+
+    /**
+     * <<, >>, >>>: unary numeric promotion of each operand (JLS 15.19), the type of the left operand is the type
+     * of the result.
+     */
+    compileShift(left: Expr, right: Expr, operator: BinaryOperator, operatorRange: IRange, range: IRange): Expr | undefined {
+        left = this.unaryNumericPromotion(this.unbox(left));
+        right = this.unaryNumericPromotion(this.unbox(right));
+        if (!this.isIntegral(left.type) || !this.isIntegral(right.type)) return this.operatorNotFeasible(operator, left, right, operatorRange);
+
+        let op = TokenTypeReadable[operator];
+        if (left.type == this.longType) return this.operation(this.longType, range, left, right, template(longTemplates[op]), longFolds[op]);
+
+        // javascript's >>> gives an unsigned value
+        let build: Build = operator == TokenType.shiftRightUnsigned ? (l, r) => `((${l} >>> ${r}) | 0)` : (l, r) => `${l} ${op} ${r}`;
+        return this.operation(this.intType, range, left, right, build, folds[op]);
+    }
+
+    /**
+     * &, |, ^ on boolean operands (logical operators which, unlike && and ||, always evaluate both operands) and on
+     * integral operands
+     */
+    compileBitwise(left: Expr, right: Expr, operator: BinaryOperator, operatorRange: IRange, range: IRange): Expr | undefined {
+        left = this.unbox(left);
+        right = this.unbox(right);
+        let op = TokenTypeReadable[operator];
+
+        if (left.type == this.booleanType && right.type == this.booleanType) {
+            // javascript's & and | give numbers
+            let build: Build = operator == TokenType.XOR ? (l, r) => `(${l} !== ${r})` : (l, r) => `!!(${l} ${op} ${r})`;
+            return this.operation(this.booleanType, range, left, right, build, (a, b) => !!folds[op](a, b));
         }
 
-        // now both types are in [char, byte, short, int, long, float, double]
-        // operators are +, -, *, /, %, ShiftOperations and ComparisonOperations but not == or !=
+        let promoted = this.binaryNumericPromotion(left, right);
+        if (!promoted || !promoted.type.isIntegral()) return this.operatorNotFeasible(operator, left, right, operatorRange);
 
-        // char +*/% integer => integer
-        if (lTypeIndex == nChar) {
-            leftSnippet = this.convertCharToNumber(leftSnippet);
-            lTypeIndex = nInteger;
+        if (promoted.type == this.longType) {
+            return this.operation(this.longType, range, promoted.left, promoted.right, template(longTemplates[op]), longFolds[op]);
         }
-        if (rTypeIndex == nChar) {
-            rightSnippet = this.convertCharToNumber(rightSnippet);
-            rTypeIndex = nInteger;
-        }
+        return this.operation(this.intType, range, promoted.left, promoted.right, (l, r) => `${l} ${op} ${r}`, folds[op]);
+    }
 
-        // now both types are in [byte, short, int, long, float, double]
-        if (comparisonOperators.indexOf(operator) >= 0) return this.binaryOperation(operatorIdentifier, this.booleanType, wholeRange, leftSnippet, rightSnippet);
+    /**
+     * && and ||: the right operand is only evaluated if needed
+     */
+    compileConditional(left: Expr, right: Expr, operator: BinaryOperator, operatorRange: IRange, range: IRange): Expr | undefined {
+        left = this.unbox(left);
+        right = this.unbox(right);
+        if (left.type != this.booleanType || right.type != this.booleanType) return this.operatorNotFeasible(operator, left, right, operatorRange);
 
-
-        // now both types are in [byte, short, int, long, float, double]
-        // operators are +, -, *, /, %, ShiftOperations
-        if (shiftOperators.indexOf(operator) >= 0) {
-            if (lTypeIndex >= nFloat || rTypeIndex >= nFloat) {
-                this.pushError(JCM.operatorNotFeasibleForOperands(operatorIdentifier, lIdentifier, rIdentifier), "error", operatorRange);
-                return undefined;
-            }
-            return this.binaryOperation(operatorIdentifier, leftType, wholeRange, leftSnippet, rightSnippet);
+        let op = TokenTypeReadable[operator];
+        // pure terms => javascript evaluates lazily for us
+        if (isPure(left) && isPure(right)) {
+            return this.operation(this.booleanType, range, left, right, (l, r) => `${l} ${op} ${r}`, operator == TokenType.and ? (a, b) => a && b : (a, b) => a || b);
         }
 
-        // now both types are in [byte, short, int, long, float, double]
-        // operators are +, -, *, /, %
-        let resultType = this.primitiveTypes[Math.max(lTypeIndex, rTypeIndex)];
-        return this.binaryOperation(operatorIdentifier, resultType, wholeRange, leftSnippet, rightSnippet);
+        // ... otherwise we have to model lazy evaluation ourselves:
+        let label = new Label();
+        let S = StepParams.stack;
+        let shortCircuit = operator == TokenType.and ? `if(!${S}.pop()){${S}.push(false);` : `if(${S}.pop()){${S}.push(true);`;
 
+        return {
+            pre: [
+                ...toStack(left).pre, shortCircuit, jump(label), '};', STEP,
+                ...toStack(right).pre, STEP,
+                label
+            ],
+            value: `${S}.pop()`,
+            type: this.booleanType,
+            range: range
+        }
     }
 
     compileInstanceOf(leftSnippet: Expr, rightSnippet: Expr, ast: ASTBinaryNode): Expr | undefined {
@@ -281,215 +448,187 @@ export abstract class BinopCastCodeGenerator {
 
     }
 
+    /**
+     * left op right with value build(left, right), folded to a constant if both operands are constant
+     */
+    private operation(type: JavaType, range: IRange, left: Expr, right: Expr, build: Build, fold: Fold): Expr {
+        if (isConstant(left) && isConstant(right)) return this.constantTerm(fold(left.constant, right.constant), type, range);
+        return combine(type, range, [left, right], build);
+    }
 
-
-    compileLogicOperation(leftSnippet: Expr, rightSnippet: Expr, lTypeIndex: number, rTypeIndex: number, lIdentifier: string, rIdentifier: string, operator: LogicOperator, operatorRange: IRange, wholeRange: IRange): Expr | undefined {
-        if (lTypeIndex != nBoolean || rTypeIndex != nBoolean) {
-            this.pushError(JCM.operatorNotFeasibleForOperands(TokenTypeReadable[operator], lIdentifier, rIdentifier), "error", operatorRange);
-            return undefined;
+    private constantTerm(value: ConstantValue, type: JavaType, range: IRange | undefined): Expr {
+        let code: string;
+        if (typeof value == "string") {
+            code = JSON.stringify(value);
+        } else if (typeof value == "number" && (value < 0 || Object.is(value, -0))) {
+            code = Object.is(value, -0) ? "(-0)" : `(${value})`;
+        } else {
+            code = "" + value;
         }
+        return term(code, type, range, value);
+    }
 
-        let bothSnippetsAreConstant = isConstant(leftSnippet) && isConstant(rightSnippet);
+    private operatorNotFeasible(operator: BinaryOperator, left: Expr, right: Expr, operatorRange: IRange): undefined {
+        this.pushError(JCM.operatorNotFeasibleForOperands(TokenTypeReadable[operator], left.type!.toString(), right.type!.toString()), "error", operatorRange);
+        return undefined;
+    }
 
-        if (operator == TokenType.XOR || bothSnippetsAreConstant) return this.binaryOperation(TokenTypeReadable[operator], this.booleanType, wholeRange, leftSnippet, rightSnippet);
-
-        /*
-        * lazy and/or
-        */
-        // pure terms => javascript interpreter does lazy evaluation for us:
-        if (isPure(leftSnippet) && isPure(rightSnippet)) return this.binaryOperation(TokenTypeReadable[operator], this.booleanType, wholeRange, leftSnippet, rightSnippet);
-
-        // ... otherwise we have to model lazy evaluation ourselves:
-        let label = new Label();
-        let shortCircuit = operator == TokenType.and ? `if(!${StepParams.stack}.pop()){${StepParams.stack}.push(false);` : `if(${StepParams.stack}.pop()){${StepParams.stack}.push(true);`;
-
-        return {
-            pre: [
-                ...toStack(leftSnippet).pre, shortCircuit, jump(label), '};', STEP,
-                ...toStack(rightSnippet).pre, STEP,
-                label
-            ],
-            value: `${StepParams.stack}.pop()`,
-            type: this.booleanType,
-            range: wholeRange
+    anyOperandHasVoidType(leftType: JavaType, rightType: JavaType, operator: TokenType, operatorRange: IRange): boolean {
+        if (leftType == this.voidType) {
+            this.pushError(JCM.leftExpressionHasNoType(TokenTypeReadable[operator]), "error", operatorRange);
+            return true;
         }
+        if (rightType == this.voidType) {
+            this.pushError(JCM.rightExpressionHasNoType(TokenTypeReadable[operator]), "error", operatorRange);
+            return true;
+        }
+        return false;
+    }
 
+    /*
+     * Numeric promotion (JLS 5.6)
+     */
+
+    isNumeric(type: JavaType | undefined): type is PrimitiveType {
+        return type instanceof PrimitiveType && type.isNumeric();
+    }
+
+    isIntegral(type: JavaType | undefined): type is PrimitiveType {
+        return type instanceof PrimitiveType && type.isIntegral();
+    }
+
+    /** string or String */
+    isString(type: JavaType | undefined): boolean {
+        return type == this.stringType || type == this.stringNonPrimitiveType;
     }
 
     /**
-     * one of the operands is of type string
-     * both operators are unboxed and operation is not in [==, !=]
+     * Operands of binary operators on numeric values (unboxed before) get type int, long, float or double.
+     * undefined if an operand isn't numeric.
      */
-    compileBinaryOperationWithStrings(leftSnippet: Expr, rightSnippet: Expr, lTypeIndex: number, rTypeIndex: number, lIdentifier: string, rIdentifier: string, operator: BinaryOperator, operatorRange: IRange, wholeRange: IRange): Expr | undefined {
-        if (operator != TokenType.plus && comparisonOperators.indexOf(operator) < 0) {
-            this.pushError(JCM.operatorNotFeasibleForOperands(TokenTypeReadable[operator], lIdentifier, rIdentifier), "error", operatorRange);
-            return undefined;
-        }
-
-        if (lTypeIndex == nOtherClass) leftSnippet = this.wrapWithToStringCall(leftSnippet, "string");
-        if (rTypeIndex == nOtherClass) rightSnippet = this.wrapWithToStringCall(rightSnippet, "string");
-
-        let returnType: JavaType = operator == TokenType.plus ? this.stringType : this.booleanType;
-
-        return this.binaryOperation(TokenTypeReadable[operator], returnType, wholeRange, leftSnippet, rightSnippet);
-
+    binaryNumericPromotion(left: Expr, right: Expr): { left: Expr, right: Expr, type: PrimitiveType } | undefined {
+        if (!this.isNumeric(left.type) || !this.isNumeric(right.type)) return undefined;
+        let type = this.promotedTypes[Math.max(left.type.numericRank!, right.type.numericRank!, PrimitiveType.intRank)];
+        return { left: this.widen(left, type), right: this.widen(right, type), type: type };
     }
-
-    wrapWithArrayToString(source: Expr, primitiveOrClassNeeded: "string" | "String"): Expr {
-        let newSnippet1: Expr;
-
-        if ((<JavaArrayType>source.type!).elementType.isPrimitive) {
-            newSnippet1 = frame(source, `${Helpers.primitiveArrayToString}(§1)`);
-        } else {
-            newSnippet1 = javaCall(frame(source, `${Helpers.objectArrayToString}(§1)`), true);
-        }
-
-        if (primitiveOrClassNeeded == "String") {
-            newSnippet1 = frame(newSnippet1, `new ${Helpers.classes}["String"](§1)`, this.stringNonPrimitiveType);
-        }
-
-        return newSnippet1;
-    }
-
-    wrapWithToStringCall(leftSnippet: Expr, primitiveOrClassNeeded: "string" | "String"): Expr {
-        if (leftSnippet.type?.identifier == "String") {
-            if (primitiveOrClassNeeded == "string") {
-                return frame(leftSnippet, `${Helpers.nullstringIfNull}(§1)`, this.stringType);
-            } else {
-                return leftSnippet;
-            }
-        }
-
-        if (leftSnippet.type?.identifier == "string") {
-            if (primitiveOrClassNeeded == "String") {
-                return frame(leftSnippet, `new ${Helpers.classes}["String"](§1)`, this.stringType);
-            } else {
-                return leftSnippet;
-            }
-        }
-
-        if (isConstant(leftSnippet)) {
-            let text = "" + leftSnippet.constant;
-            if (primitiveOrClassNeeded == "string") {
-                return term(JSON.stringify(text), this.stringType, leftSnippet.range, text);
-            } else {
-                if (leftSnippet.constant === null) {
-                    return { ...leftSnippet, type: this.stringNonPrimitiveType };
-                }
-                return term(`new ${Helpers.classes}["String"](${JSON.stringify(text)})`, this.stringNonPrimitiveType, leftSnippet.range);
-            }
-        }
-
-        let newSnippet = javaCall(frame(leftSnippet, `${Helpers.toString}(__t, undefined, §1)`, this.stringNonPrimitiveType), true);
-
-        if (primitiveOrClassNeeded == "string") {
-            return frame(newSnippet, `(§1 ||${Helpers.classes}["String"].null).value`, this.stringType);
-        } else {
-            return newSnippet;
-        }
-
-    }
-
-
 
     /**
-     * No operand is void type;
-     * operator is any assignment operator (=, +=, -=, /=, *=, %=)
+     * Operands of unary operators and shifts: byte, short and char values get type int
      */
-    compileAssignment(leftSnippet: Expr, rightSnippet: Expr, lTypeIndex: number, rTypeIndex: number, lIdentifier: string, rIdentifier: string, operator: BinaryOperator, operatorRange: IRange, wholeRange: IRange): Expr | undefined {
+    unaryNumericPromotion(operand: Expr): Expr {
+        if (!this.isNumeric(operand.type)) return operand;
+        return this.widen(operand, this.promotedTypes[Math.max(operand.type.numericRank!, PrimitiveType.intRank)]);
+    }
 
-        if (!leftSnippet.lefty) {
+    /*
+     * Assignments
+     */
+
+    /**
+     * Assignment with =
+     */
+    compileAssignment(left: Expr, right: Expr, operatorRange: IRange, range: IRange): Expr | undefined {
+        if (!left.lefty) {
             this.pushError(JCM.cantAssignValueToTerm(), "error", operatorRange);
-            return;
+            return undefined;
         }
 
+        let type = left.type!;
+        // byte b; b = 10;
+        let conversion = this.conversion(right.type!, type, "implicit")
+            ?? (this.isImplicitConstantNarrowingPossible(right, type) ? this.conversion(right.type!, type, "explicit") : undefined);
+
+        if (conversion) {
+            right = conversion(right);
+        } else {
+            this.pushError(JCM.cantCastType(right.type!.toString(), type.toString()), "error", right.range!);
+        }
+
+        return this.assign(left, right, type, range, (l, r) => `${l} = ${r}`);
+    }
+
+    /**
+     * Compound assignment a op= b, which means a = (T)((a) op (b)), where T is the type of a and a is evaluated only
+     * once (JLS 15.26.2).
+     * The operation is compiled like any binary operation, with placeholders for the old value of a and the value
+     * of b, which are replaced by compoundAssign.
+     */
+    compileCompoundAssignment(left: Expr, right: Expr, operator: AssignmentOperator, operatorRange: IRange, range: IRange): Expr | undefined {
         let operatorAsString = TokenTypeReadable[operator];
-
-        if (operator == TokenType.assignment) {
-            if (this.canCastTo(rightSnippet.type, leftSnippet.type, "implicit")) {
-                rightSnippet = this.compileCast(rightSnippet, leftSnippet.type!, "implicit");
-            } else if (this.isImplicitConstantNarrowingPossible(rightSnippet, leftSnippet.type)) {
-                // byte b; b = 10;
-                rightSnippet = this.compileCast(rightSnippet, leftSnippet.type!, "explicit");
-            } else {
-                this.pushError(JCM.cantCastType(rightSnippet.type!.toString(), leftSnippet.type!.toString()), "error", rightSnippet.range!);
-            }
-            return this.assign(leftSnippet, rightSnippet, leftSnippet.type!, wholeRange, (l, r) => `${l} = ${r}`);
+        if (!left.lefty) {
+            this.pushError(JCM.cantAssignValueToTerm(), "error", operatorRange);
+            return undefined;
         }
 
-        if (!leftSnippet.type!.isPrimitive) {
-            if (leftSnippet.type == this.stringNonPrimitiveType && operator == TokenType.plusAssignment) {
-                // Objects other than String are appended by calling their toString() method (see last else-branch).
-                // canCastTo(Object/Character/..., string, "implicit") is true, but such a cast would fail at
-                // compile time or (if the object is no String) at runtime.
-                let rightType = rightSnippet.type;
-                let rightIsPrimitiveStringOrNull = rightType?.isPrimitive || rightType == this.stringNonPrimitiveType || rightType == this.nullType;
-                if (rightIsPrimitiveStringOrNull && this.canCastTo(rightType, this.stringType, "implicit")) {
-                    rightSnippet = this.compileCast(rightSnippet, this.stringType, "implicit");
-                } else if (rightSnippet.type == this.voidType) {
-                    this.pushError(JCM.cantCastRightSideToString(), "error", rightSnippet.range!);
-                    return undefined;
-                } else if (rightSnippet.type?.isPrimitive) {
-                    // String s; s += 5;
-                    rightSnippet = this.compileCast(rightSnippet, this.stringType, "explicit");
-                } else if (rightSnippet.type instanceof JavaArrayType) {
-                    rightSnippet = this.wrapWithArrayToString(rightSnippet, "string");
-                } else {
-                    // String s; s += object;  (calls object.toString(); appends "null" if object is null)
-                    rightSnippet = this.wrapWithToStringCall(rightSnippet, "string");
-                }
-                let leftRange = leftSnippet.range!;
-                return this.compoundAssign(leftSnippet, rightSnippet, leftSnippet.type, wholeRange,
-                    (l, r) => `${l} = ${Helpers.checkNPE(l, leftRange)}.add(${r})`,
-                    (old, r) => `${Helpers.checkNPE(old, leftRange)}.add(${r})`);
-            }
+        let leftType = left.type!;
+        let binaryOperator = operatorOfCompoundAssignment[operator];
 
+        if (leftType == this.stringNonPrimitiveType) return this.compileStringObjectAppend(left, right, operator, operatorRange, range);
+
+        // a primitive type or a boxed type (Integer, ...)
+        let type = this.unboxedTypes.get(leftType) ?? leftType;
+        if (!type.isPrimitive) {
             this.pushError(JCM.leftOperatorNotFitForAttribute(operatorAsString), "error", operatorRange);
-            return leftSnippet;
+            return undefined;
         }
 
-        let leftTypeIndex = primitiveTypeMap[leftSnippet.type!.identifier]!;
+        // string s; s += object: object.toString() is a method call, so it has to be called before the placeholders
+        // are replaced
+        if (type == this.stringType && binaryOperator == TokenType.plus) right = this.toStringOperand(right);
 
-        rightSnippet = this.unbox(rightSnippet);
-        let rightTypeIndex = primitiveTypeMap[rightSnippet.type!.identifier];
+        // placeholders are variable reads, so that combine never assigns them to registers
+        let oldValue: Expr = { ...term(OLD_VALUE, leftType, left.range), variableRead: true };
+        let rightValue: Expr = { ...term(RIGHT_VALUE, right.type, right.range, right.constant), variableRead: true };
 
-        // += => +
-        let binaryOperator = operatorAsString.substring(0, operatorAsString.length - 1);
+        let result = this.compileOperation(oldValue, rightValue, binaryOperator, operatorRange, range);
+        if (!result) return undefined;
 
-        if (leftTypeIndex == nString) {
-            if (!rightSnippet.type?.isPrimitive) {
-                rightSnippet = this.wrapWithToStringCall(rightSnippet, "string");
-            }
-            return this.compoundAssign(leftSnippet, rightSnippet, leftSnippet.type!, wholeRange,
-                (l, r) => `${l} ${operatorAsString} ${r}`, (old, r) => `${old} ${binaryOperator} ${r}`);
-        }
-
-        if (!rightTypeIndex) {
-            this.pushError(JCM.rightOperatorNotFitForAttribute(operatorAsString), "error", operatorRange);
-            return leftSnippet;
-        }
-
-        if (leftTypeIndex < nByte || leftTypeIndex > nDouble) {
-            this.pushError(JCM.leftOperatorNotFitForAttribute(operatorAsString), "error", operatorRange);
-            return leftSnippet;
-        }
-
-        if (rightTypeIndex == nChar) rightSnippet = this.convertCharToNumber(rightSnippet);
-
-        if (leftTypeIndex < rightTypeIndex) {
+        let conversion = this.conversion(result.type!, type, "explicit");
+        if (!conversion) {
             this.pushError(JCM.cantUseOperatorForLeftRightTypes(operatorAsString), "error", operatorRange);
-            return leftSnippet;
+            return undefined;
+        }
+        result = conversion(result);
+        if (type != leftType) result = this.box(result);
+
+        // no operator except && and || has code which runs in steps of its own
+        if (!isPure(result)) {
+            this.pushError(JCM.cantUseOperatorForLeftRightTypes(operatorAsString), "error", operatorRange);
+            return undefined;
         }
 
-        if (operator == TokenType.divisionAssignment && leftTypeIndex >= nByte && leftTypeIndex <= nLong) {
-            let divide = (dividend: string, divisor: string) => `Math.trunc(${dividend}/(${divisor} || ${Helpers.throwArithmeticException}("${JCM.divideByZero()}", ${wholeRange.startLineNumber}, ${wholeRange.startColumn}, ${wholeRange.endLineNumber}, ${wholeRange.endColumn})))`;
-            return this.compoundAssign(leftSnippet, rightSnippet, leftSnippet.type!, wholeRange,
-                (l, r) => `${l} = ${divide(l, r)}`, divide);
+        // the right side may be an assignment itself: a += b += 10
+        let resultValue = result.value;
+        let newValue = (oldValue: string, value: string) => resultValue.split(OLD_VALUE).join(`(${oldValue})`).split(RIGHT_VALUE).join(`(${value})`);
+
+        return this.compoundAssign(left, right, leftType, range, (l, r) => `${l} = ${newValue(l, r)}`, newValue);
+    }
+
+    /**
+     * String s; s += x where s is a String object (e.g. a local variable)
+     */
+    compileStringObjectAppend(left: Expr, right: Expr, operator: AssignmentOperator, operatorRange: IRange, range: IRange): Expr | undefined {
+        if (operator != TokenType.plusAssignment) {
+            this.pushError(JCM.leftOperatorNotFitForAttribute(TokenTypeReadable[operator]), "error", operatorRange);
+            return undefined;
         }
 
-        return this.compoundAssign(leftSnippet, rightSnippet, leftSnippet.type!, wholeRange,
-            (l, r) => `${l} ${operatorAsString} ${r}`, (old, r) => `${old} ${binaryOperator} ${r}`);
+        let rightType = right.type;
+        if (rightType == this.stringType || rightType == this.nullType || rightType == this.stringNonPrimitiveType) {
+            right = this.compileCast(right, this.stringType, "implicit");
+        } else if (rightType.isPrimitive) {
+            right = this.compileCast(right, this.stringType, "explicit");    // String s; s += 5;
+        } else if (rightType instanceof JavaArrayType) {
+            right = this.wrapWithArrayToString(right);
+        } else {
+            // String s; s += object;  (calls object.toString(); appends "null" if object is null)
+            right = this.wrapWithToStringCall(right);
+        }
 
+        let leftRange = left.range!;
+        return this.compoundAssign(left, right, left.type!, range,
+            (l, r) => `${l} = ${Helpers.checkNPE(l, leftRange)}.add(${r})`,
+            (old, r) => `${Helpers.checkNPE(old, leftRange)}.add(${r})`);
     }
 
     /**
@@ -531,196 +670,239 @@ export abstract class BinopCastCodeGenerator {
         return combine(type, range, [operand], build);
     }
 
-    compileCast(snippet: Expr, castTo: JavaType, castType: "explicit" | "implicit", fromToStringMethod: boolean = false): Expr {
-        if (!snippet || !snippet.type || !castTo) return snippet;
-        let type: JavaType = snippet.type;
-
-        if (snippet.type == castTo) return snippet;
-
-        if (!type.isPrimitive) {
-            if (type.identifier == "String" && castTo == this.stringType) {
-                return apply(this.stringType, snippet.range, '(§1?.value ?? null)', snippet);
-            }
-            // if (castTo.identifier == "string" || castTo.identifier == "String") {
-            //     if (type instanceof JavaArrayType) {
-            //         snippet = this.wrapWithArrayToString(snippet, castTo.identifier);
-            //     } else {
-            //         snippet = this.wrapWithToStringCall(snippet, castTo.identifier);
-            //     }
-            //     return snippet;
-            // }
-            if (type == this.nullType) {
-                return snippet;
-            }
-            if (castTo.isPrimitive) {
-                let boxedIndex = boxedTypesMap[type.identifier];
-                if (boxedIndex) {
-                    if (castTo == this.stringType) {
-                        if (fromToStringMethod) {
-                            return apply(this.stringType, snippet.range, '((§1?.value ?? null) + "")', snippet);
-                        } else {
-                            this.pushError(JCM.cantCastType(type.identifier, castTo.identifier), "error", snippet.range!);
-                            return snippet;
-                        }
-                    }
-                    snippet = this.unbox(snippet);
-                    // continue below...
-                } else {
-                    if (type.identifier == "Object") {
-                        let castToIndex = primitiveTypeMap[castTo.identifier];
-                        let boxedTypeIdentifier = boxedTypeIdentifiers[castToIndex!];
-
-                        let range = snippet.range;
-                        return frame(snippet, `${Helpers.checkCast}(§1, "${boxedTypeIdentifier}", ${range.startLineNumber}, ${range.startColumn}, ${range.endLineNumber}, ${range.endColumn}).value`
-                            , castTo);
-                    } else {
-                        this.pushError(JCM.cantCastType(type.identifier, castTo.identifier), "error", snippet.range!);
-                    }
-
-                    return snippet;
-                }
-            } else {
-                // cast object to object
-                if (castType == "explicit" && this.canCastTo(snippet.type, castTo, "explicit")
-                    || (castType == "implicit" && this.canCastTo(snippet.type, castTo, "implicit"))) {
-                    return snippet;
-                }
-                this.pushError(JCM.cantCastType(type.toString(), castTo.toString()), "error", snippet.range!);
-                return snippet;
-            }
-        }
-
-        // from here on type is primitive!
-        if (!castTo.isPrimitive) {
-            let boxedTypeIndex = boxedTypesMap[castTo.identifier];
-            let fromIndex = primitiveTypeMap[type.identifier];
-            let toIndex = boxedTypeIndex;
-            if (fromIndex == toIndex || castTo.identifier == "Object" || this.isBoxingFollowedByWidening(type, castTo)) {
-                return this.box(snippet);
-            }
-
-            if (fromIndex >= nByte && fromIndex <= nDouble && toIndex >= nByte && toIndex <= nDouble && fromIndex <= toIndex) {
-                return this.box({ ...snippet, type: this.primitiveTypes[boxedTypeIndex] });
-            }
-
-            if (castTo == this.stringNonPrimitiveType || type == this.stringType) {
-                let templ = type == this.stringType ? '§1' : '"" + (§1)'
-                let sn1 = frame(snippet, `new ${Helpers.classes}["String"](${templ})`, this.stringNonPrimitiveType);
-                if (typeof snippet.constant == "string" && isPure(sn1)) {
-                    sn1.constant = snippet.constant;
-                }
-                return sn1;
-            }
-
-
-
-            // snippet has primitive type. boxing?
-
-            this.pushError(JCM.cantCastType(type.identifier, castTo.identifier), "error", snippet.range!);
-            return snippet;
-        }
-
-        // now snippet.type and castTo are primitive.
-        // nVoid = 1, nBoolean = 2, nChar = 3, nByte = 4, nShort = 5, nInteger = 6, nLong = 7, nFloat = 8, nDouble = 9, nString = 10
-        let snippetTypeIndex = primitiveTypeMap[snippet.type!.identifier]!;
-        let castToTypeIndex = primitiveTypeMap[castTo.identifier]!;
-        if (snippetTypeIndex == castToTypeIndex) {
-            if (castType == "explicit") this.pushError(JCM.unneccessaryCast(), "info", snippet.range!);
-            return snippet;
-        }
-
-        if (snippetTypeIndex == nChar) {
-            if (castToTypeIndex == nString) return snippet;
-            if (castToTypeIndex >= nByte && castToTypeIndex <= nDouble) {
-                return this.convertCharToNumber(snippet);
-            }
-            this.pushError(JCM.cantCastType(type.identifier, castTo.identifier), "error", snippet.range!);
-            return snippet;
-        }
-
-        if (castToTypeIndex == nChar) {
-            if ([nByte, nShort, nInteger, nLong].indexOf(snippetTypeIndex) >= 0) {
-                return this.convertNumberToChar(snippet);
-            }
-            this.pushError(JCM.cantCastType(type.identifier, castTo.identifier), "error", snippet.range!);
-            return snippet;
-        }
-
-        if (castToTypeIndex == nString) {
-            if (isConstant(snippet)) return term(JSON.stringify("" + snippet.constant), this.stringType, snippet.range, "" + snippet.constant);
-            return apply(this.stringType, snippet.range!, '("" + (§1))', snippet);
-        }
-
-        // no cast from string, no cast from/to void, boolean
-        if (snippetTypeIndex == nString || snippetTypeIndex == nVoid || castToTypeIndex == nVoid || snippetTypeIndex == nBoolean || castToTypeIndex == nBoolean) {
-            this.pushError(JCM.cantCastType(type.identifier, castTo.identifier), "error", snippet.range!);
-            return snippet;
-        }
-
-
-        // now both types are in nByte = 5, nShort = 6, nInteger = 7, nLong = 8, nFloat = 9, nDouble = 10
-        if (snippetTypeIndex <= castToTypeIndex) {
-            return { ...snippet, type: castTo };
-        }
-
-        if (castType == "implicit") {
-            this.pushError(JCM.cantCastType(type.identifier, castTo.identifier), "error", snippet.range!);
-            return snippet;
-        }
-
-
-        // Narrowing primitive conversion like in Java:
-        // floating point -> integral type: first convert to int (rounding towards zero, NaN -> 0, values out of range are clamped)
-        // (resp. long for cast to long), then wrap around to target type
-        let fromFloatingPoint = snippetTypeIndex >= nFloat;
-
-        if (isConstant(snippet)) {
-            let value: number = <number>snippet.constant;
-            let result: number = value;
-
-            let toInt = (v: number) => fromFloatingPoint ? (Math.max(-2147483648, Math.min(2147483647, v)) | 0) : (v | 0);
-
-            switch (castToTypeIndex) {
-                case nByte: result = (toInt(value) << 24) >> 24;
-                    break;
-                case nShort: result = (toInt(value) << 16) >> 16;
-                    break;
-                case nInteger: result = toInt(value);
-                    break;
-                case nLong: result = fromFloatingPoint ? (Math.trunc(Math.max(-9223372036854775808, Math.min(9223372036854775807, value))) || 0) : value;
-                    break;
-                case nFloat: result = Math.fround(value);
-                    break;
-            }
-
-            return term(result < 0 ? "(" + result + ")" : "" + result, castTo, snippet.range!, result);
-
-        } else {
-            let template: string | undefined;
-
-            let toInt = fromFloatingPoint ? 'Math.max(-2147483648, Math.min(2147483647, §1))' : '(§1)';
-
-            switch (castToTypeIndex) {
-                case nByte: template = `((${toInt} << 24) >> 24)`;
-                    break;
-                case nShort: template = `((${toInt} << 16) >> 16)`;
-                    break;
-                case nInteger: template = `(${toInt} | 0)`;
-                    break;
-                case nLong: template = fromFloatingPoint ? '(Math.trunc(Math.max(-9223372036854775808, Math.min(9223372036854775807, §1))) || 0)' : undefined;
-                    break;
-                case nFloat: template = 'Math.fround(§1)';
-                    break;
-            }
-
-            if (template) return apply(castTo, snippet.range!, template, snippet);
-            return { ...snippet, type: castTo };
-        }
-
-
-
+    isAssignmentOperator(tt: TokenType): boolean {
+        return operatorCategories[tt] == "assignment" || operatorCategories[tt] == "compound";
     }
 
+    /*
+     * Conversions
+     */
+
+    /**
+     * How a value of type from is converted to type to (JLS chapter 5); undefined if it can't be converted.
+     * castType "implicit": assignment and invocation contexts, "explicit": cast operator.
+     * fromToStringMethod: every primitive and boxed value may be converted to string (used by print).
+     *
+     * Deliberately more lenient than java:
+     *  - widening primitive conversion followed by boxing, e.g. Double d = 5 (java only allows boxing int -> Integer)
+     *  - unboxing followed by narrowing primitive conversion in casts, e.g. (int) doubleObject
+     *  - Object -> primitive type, checked at runtime, e.g. int i = object (needed by the Niedersachsen library)
+     *  - char -> String
+     *  - primitive types -> String in casts, e.g. (String) 5
+     */
+    conversion(from: JavaType, to: JavaType, castType: "explicit" | "implicit", fromToStringMethod: boolean = false): Conversion | undefined {
+        if (from == to) return identity;
+        if (from == this.nullType) return to.isPrimitive && to != this.stringType ? undefined : identity;
+        if (from == this.voidType || to == this.voidType) return undefined;
+
+        let explicit = castType == "explicit";
+
+        if (to == this.stringType) return this.conversionToString(from, explicit || fromToStringMethod);
+
+        if (from == this.stringType) {
+            if (to == this.stringNonPrimitiveType) return snippet => this.box(snippet);
+            let stringClass = this.primitiveStringClass.type;
+            let fits = explicit ? TypeRelations.isCastable(stringClass, to) : TypeRelations.isSubtype(stringClass, to);
+            return fits ? snippet => this.box(snippet) : undefined;
+        }
+
+        if (from.isPrimitive && to.isPrimitive) return this.primitiveConversion(<PrimitiveType>from, <PrimitiveType>to, explicit);
+        if (from.isPrimitive) return this.boxingConversion(<PrimitiveType>from, to, explicit);
+        if (to.isPrimitive) return this.unboxingConversion(from, <PrimitiveType>to, explicit);
+
+        // reference types (including arrays): subtyping rules
+        return (explicit ? TypeRelations.isCastable(from, to) : TypeRelations.isSubtype(from, to)) ? identity : undefined;
+    }
+
+    /**
+     * Conversion to string, the type of javascript strings
+     * @param allTypes every primitive and boxed value may be converted (explicit casts and print), otherwise only
+     * String and char values
+     */
+    private conversionToString(from: JavaType, allTypes: boolean): Conversion | undefined {
+        if (from == this.stringNonPrimitiveType) return snippet => apply(this.stringType, snippet.range, '(§1?.value ?? null)', snippet);
+        if (from == this.charType) return snippet => ({ ...snippet, type: this.stringType, lefty: false, place: undefined });
+        if (from == this.objectType) return snippet => this.checkedUnboxing(snippet, this.stringType);
+
+        if (from.isPrimitive) return allTypes ? snippet => this.primitiveToString(snippet) : undefined;
+
+        let unboxedType = this.unboxedTypes.get(from);
+        if (unboxedType == this.charType) return snippet => ({ ...this.unbox(snippet), type: this.stringType });
+        if (unboxedType && allTypes) return snippet => this.boxedToString(snippet, unboxedType);
+
+        return undefined;
+    }
+
+    /**
+     * Value of a primitive type (no string) as java converts it to a string: 1.0 gives "1.0", not "1" (see
+     * JavaNumberToString)
+     */
+    private primitiveToString(snippet: Expr): Expr {
+        let type = snippet.type;
+        if (isConstant(snippet)) {
+            let value = snippet.constant;
+            let text = type == this.doubleType ? doubleToString(<number>value) : type == this.floatType ? floatToString(<number>value) : "" + value;
+            return this.constantTerm(text, this.stringType, snippet.range);
+        }
+        if (type == this.doubleType) return frame(snippet, `${Helpers.doubleToString}(§1)`, this.stringType);
+        if (type == this.floatType) return frame(snippet, `${Helpers.floatToString}(§1)`, this.stringType);
+        return apply(this.stringType, snippet.range!, '("" + (§1))', snippet);
+    }
+
+    /**
+     * Boxed value as java converts it to a string, "null" if it is null
+     */
+    private boxedToString(snippet: Expr, unboxedType: JavaType): Expr {
+        if (unboxedType == this.doubleType) return frame(snippet, `${Helpers.doubleToString}(§1?.value)`, this.stringType);
+        if (unboxedType == this.floatType) return frame(snippet, `${Helpers.floatToString}(§1?.value)`, this.stringType);
+        return apply(this.stringType, snippet.range, '((§1?.value ?? null) + "")', snippet);
+    }
+
+    /**
+     * Conversion between boolean, char, byte, short, int, long, float and double
+     */
+    private primitiveConversion(from: PrimitiveType, to: PrimitiveType, explicit: boolean): Conversion | undefined {
+        if (from == to) return identity;
+        if (!from.isNumeric() || !to.isNumeric()) return undefined;
+        if (this.isWidening(from, to)) return snippet => this.widen(snippet, to);
+        return explicit ? snippet => this.narrow(snippet, to) : undefined;
+    }
+
+    /**
+     * Widening primitive conversion (JLS 5.1.2), e.g. int -> long, char -> int, but not byte -> char, char -> short
+     */
+    isWidening(from: PrimitiveType, to: PrimitiveType): boolean {
+        return from.isNumeric() && to.isNumeric() && to != this.charType && from.numericRank! < to.numericRank!;
+    }
+
+    /**
+     * Converts a numeric value to a numeric type with greater or equal rank. Only chars need code: they are
+     * javascript strings.
+     */
+    private widen(snippet: Expr, to: JavaType): Expr {
+        if (snippet.type == to) return snippet;
+        if (snippet.type == this.charType) {
+            if (isConstant(snippet)) return this.constantTerm((<string>snippet.constant).charCodeAt(0), to, snippet.range);
+            return frame(snippet, '(§1).charCodeAt(0)', to);
+        }
+        // int and long values may have more digits than a float
+        if (to == this.floatType && (snippet.type == this.intType || snippet.type == this.longType)) {
+            if (isConstant(snippet)) return this.constantTerm(Math.fround(<number>snippet.constant), to, snippet.range);
+            return frame(snippet, 'Math.fround(§1)', to);
+        }
+        return { ...snippet, type: to, lefty: false, place: undefined };
+    }
+
+    /**
+     * Narrowing primitive conversion like in java (JLS 5.1.3): floating point -> integral type: first convert to int
+     * (rounding towards zero, NaN -> 0, values out of range are clamped) or long, then wrap around to the target type.
+     */
+    private narrow(snippet: Expr, to: PrimitiveType): Expr {
+        let from = <PrimitiveType>snippet.type;
+
+        if (from == this.charType) return this.narrow(this.widen(snippet, this.intType), to);           // (byte) c
+        if (to == this.charType) {
+            if (!from.isIntegral()) snippet = this.narrow(snippet, <PrimitiveType>this.intType);          // (char) 97.5
+            if (isConstant(snippet)) return this.constantTerm(String.fromCharCode(<number>snippet.constant), to, snippet.range);
+            return frame(snippet, 'String.fromCharCode(§1)', to);
+        }
+
+        let fromFloatingPoint = !from.isIntegral();
+
+        if (isConstant(snippet)) {
+            let value = <number>snippet.constant;
+            let toInt = (v: number) => fromFloatingPoint ? (Math.max(-2147483648, Math.min(2147483647, v)) | 0) : (v | 0);
+            let result = value;
+            switch (to) {
+                case this.byteType: result = (toInt(value) << 24) >> 24; break;
+                case this.shortType: result = (toInt(value) << 16) >> 16; break;
+                case this.intType: result = toInt(value); break;
+                case this.longType: result = fromFloatingPoint ? (Math.trunc(Math.max(-9223372036854775808, Math.min(9223372036854775807, value))) || 0) : value; break;
+                case this.floatType: result = Math.fround(value); break;
+            }
+            return this.constantTerm(result, to, snippet.range);
+        }
+
+        let toInt = fromFloatingPoint ? 'Math.max(-2147483648, Math.min(2147483647, §1))' : '(§1)';
+        let narrowingTemplate: string | undefined;
+        switch (to) {
+            case this.byteType: narrowingTemplate = `((${toInt} << 24) >> 24)`; break;
+            case this.shortType: narrowingTemplate = `((${toInt} << 16) >> 16)`; break;
+            case this.intType: narrowingTemplate = `(${toInt} | 0)`; break;
+            case this.longType: narrowingTemplate = fromFloatingPoint ? '(Math.trunc(Math.max(-9223372036854775808, Math.min(9223372036854775807, §1))) || 0)' : undefined; break;
+            case this.floatType: narrowingTemplate = 'Math.fround(§1)'; break;
+        }
+
+        if (narrowingTemplate) return apply(to, snippet.range!, narrowingTemplate, snippet);
+        return { ...snippet, type: to, lefty: false, place: undefined };
+    }
+
+    /**
+     * Conversion of a primitive value (no string) to a reference type
+     */
+    private boxingConversion(from: PrimitiveType, to: JavaType, explicit: boolean): Conversion | undefined {
+        let boxedType = this.boxedTypes.get(from)!;
+
+        // boxing, possibly followed by widening reference conversion: Integer i = 5; Number n = 5; Object o = 5;
+        if (to == boxedType || TypeRelations.isSubtype(boxedType, to)) return snippet => this.box(snippet);
+
+        if (to == this.stringNonPrimitiveType) {
+            if (!explicit && from != this.charType) return undefined;
+            return snippet => {
+                let stringObject = frame(snippet, `new ${Helpers.classes}["String"](${from == this.charType ? '§1' : '"" + (§1)'})`, this.stringNonPrimitiveType);
+                if (isConstant(snippet) && isPure(stringObject)) stringObject.constant = "" + snippet.constant;
+                return stringObject;
+            };
+        }
+
+        // lenient: widening followed by boxing, e.g. Double d = 5;
+        let unboxedTo = this.unboxedTypes.get(to);
+        if (unboxedTo && from != this.charType && this.isWidening(from, unboxedTo)) return snippet => this.box(this.widen(snippet, unboxedTo));
+
+        return undefined;
+    }
+
+    /**
+     * Conversion of a reference type (no String) to a primitive type (no string)
+     */
+    private unboxingConversion(from: JavaType, to: PrimitiveType, explicit: boolean): Conversion | undefined {
+        let unboxedType = this.unboxedTypes.get(from);
+        if (unboxedType && unboxedType != this.stringType) {
+            let primitiveConversion = this.primitiveConversion(unboxedType, to, explicit);
+            return primitiveConversion && (snippet => primitiveConversion(this.unbox(snippet)));
+        }
+        // lenient: int i = object;
+        if (from == this.objectType) return snippet => this.checkedUnboxing(snippet, to);
+        return undefined;
+    }
+
+    /**
+     * Object -> primitive type: throws a ClassCastException if the object isn't a boxed value of the primitive type,
+     * a NullPointerException if it is null
+     */
+    private checkedUnboxing(snippet: Expr, to: JavaType): Expr {
+        let checkedObject = `${Helpers.checkCast}(§1, "${this.boxedTypes.get(to)!.identifier}", ${Helpers.rangeArgs(snippet.range!)})`;
+        return frame(snippet, `${Helpers.checkNPE(checkedObject, snippet.range!)}.value`, to);
+    }
+
+    canCastTo(typeFrom: JavaType | undefined, typeTo: JavaType | undefined, castType: "explicit" | "implicit"): boolean {
+        if (!typeFrom || !typeTo) return false;
+        return this.conversion(typeFrom, typeTo, castType) !== undefined;
+    }
+
+    /**
+     * Converts snippet to type castTo, reports an error if this isn't possible (see conversion)
+     */
+    compileCast(snippet: Expr, castTo: JavaType, castType: "explicit" | "implicit", fromToStringMethod: boolean = false): Expr {
+        if (!snippet || !snippet.type || !castTo) return snippet;
+
+        let conversion = this.conversion(snippet.type, castTo, castType, fromToStringMethod);
+        if (!conversion) {
+            this.pushError(JCM.cantCastType(snippet.type.toString(), castTo.toString()), "error", snippet.range!);
+            return snippet;
+        }
+        return conversion(snippet);
+    }
 
     /**
      * In assignment contexts java allows implicit narrowing of constant values of type byte, short, char or int
@@ -728,73 +910,38 @@ export abstract class BinopCastCodeGenerator {
      * (see https://docs.oracle.com/javase/specs/jls/se21/html/jls-5.html#jls-5.2)
      */
     isImplicitConstantNarrowingPossible(snippet: Expr | undefined, destinationType: JavaType | undefined): boolean {
+        if (this.isDoubleConstantForFloat(snippet, destinationType)) return true;
         if (!snippet?.type || !destinationType || !isConstant(snippet)) return false;
-        if (!snippet.type.isPrimitive || !destinationType.isPrimitive) return false;
-
-        let fromIndex = primitiveTypeMap[snippet.type.identifier];
-        let toIndex = primitiveTypeMap[destinationType.identifier];
-        if ([nByte, nShort, nInteger, nChar].indexOf(fromIndex) < 0) return false;
+        if (![this.byteType, this.shortType, this.intType, this.charType].includes(snippet.type)) return false;
 
         let value = snippet.constant;
         if (typeof value == "string") value = value.charCodeAt(0);
         if (typeof value != "number") return false;
 
-        switch (toIndex) {
-            case nByte: return value >= -128 && value <= 127;
-            case nShort: return value >= -32768 && value <= 32767;
-            case nChar: return value >= 0 && value <= 65535;
+        switch (destinationType) {
+            case this.byteType: return value >= -128 && value <= 127;
+            case this.shortType: return value >= -32768 && value <= 32767;
+            case this.charType: return value >= 0 && value <= 65535;
         }
 
         return false;
     }
 
-    canCastTo(typeFrom: JavaType | undefined, typeTo: JavaType | undefined, castType: "explicit" | "implicit"): boolean {
+    /**
+     * Lenient (unlike java): a double constant in the range of float converts implicitly to float in assignments,
+     * return statements and method arguments, e.g. float f = 1.5; setOpacity(0.5);
+     */
+    isDoubleConstantForFloat(snippet: Expr | undefined, destinationType: JavaType | undefined): boolean {
+        return destinationType == this.floatType && snippet?.type == this.doubleType && isConstant(snippet)
+            && Math.abs(<number>snippet.constant) <= 3.4028234663852886e38;
+    }
 
-        if (!typeFrom || !typeTo) return false;
-
-        let typeFromIndex = primitiveTypeMap[typeFrom.identifier] || boxedTypesMap[typeFrom.identifier];
-        let typeToIndex = primitiveTypeMap[typeTo.identifier] || boxedTypesMap[typeTo.identifier];
-
-        if (typeToIndex == nString) {
-            if (castType == "explicit" || typeFromIndex == nString) return true;
-        }
-
-
-        if ((!typeFrom.isPrimitive || typeFrom == this.stringType) && !typeTo.isPrimitive) {
-            if (typeFrom == this.nullType) return true;
-            if (typeFrom == this.stringType) typeFrom = this.primitiveStringClass.type;
-
-            // reference types (including arrays): subtyping rules
-            return castType == "explicit" ? TypeRelations.isCastable(typeFrom, typeTo) : TypeRelations.isSubtype(typeFrom, typeTo);
-        }
-
-        if (typeTo == this.stringType && typeFrom == this.nullType) return true;
-
-        if (typeFrom.isPrimitive && typeTo.identifier == "Object"   // automatic boxing
-            // unboxing with explicit cast needed for Niedersachsen: int i = (int) o
-            || (typeFrom.identifier == "Object" && typeTo.isPrimitive) // && castType == "explicit")
-        ) {
-            return true;
-        }
-
-        // boxing followed by widening reference conversion (JLS §5.2), e.g. Number n = 5; Comparable<Integer> c = 3;
-        if (this.isBoxingFollowedByWidening(typeFrom, typeTo)) return true;
-
-        if (!typeFromIndex || !typeToIndex) return false;
-
-        if (typeFromIndex == typeToIndex) return true;
-
-
-        if (castType == "explicit") {
-            if (typeFromIndex == nBoolean) return false;
-
-            if (typeFromIndex == nChar) {
-                return typeToIndex >= nByte && typeToIndex <= nDouble;
-            }
-            return true;
-        }
-
-        return canCastImplicit[typeFromIndex][typeToIndex];
+    /**
+     * Converts an argument of a method call to the parameter type (see isDoubleConstantForFloat)
+     */
+    compileArgumentCast(snippet: Expr, parameterType: JavaType): Expr {
+        let lenient = this.isDoubleConstantForFloat(snippet, parameterType);
+        return this.compileCast(snippet, parameterType, lenient ? "explicit" : "implicit");
     }
 
     /**
@@ -803,21 +950,191 @@ export abstract class BinopCastCodeGenerator {
      */
     isBoxingFollowedByWidening(typeFrom: JavaType, typeTo: JavaType): boolean {
         if (!typeFrom.isPrimitive || typeTo.isPrimitive || typeFrom == this.stringType) return false;
-        let boxedType = this.getBoxedType(typeFrom);
+        let boxedType = this.boxedTypes.get(typeFrom);
         return !!boxedType && boxedType !== typeTo && TypeRelations.isSubtype(boxedType, typeTo);
     }
 
-    anyOperandHasVoidType(lTypeIndex: number, rTypeIndex: number, operator: TokenType, operatorRange: IRange): boolean {
-        if (lTypeIndex == nVoid) {
-            this.pushError(JCM.leftExpressionHasNoType(TokenTypeReadable[operator]), "error", operatorRange);
-            return true;
-        }
-        if (rTypeIndex == nVoid) {
-            this.pushError(JCM.rightExpressionHasNoType(TokenTypeReadable[operator]), "error", operatorRange);
-            return true;
-        }
-        return false;
+    /*
+     * Boxing and unboxing
+     */
+
+    /**
+     * Integer -> int, ..., String -> string; other types are left unchanged
+     */
+    unbox(snippet: Expr | undefined): Expr {
+        if (!snippet || !snippet.type) return snippet;
+        let unboxedType = this.unboxedTypes.get(snippet.type);
+        if (!unboxedType) return snippet;
+
+        if (unboxedType == this.stringType) return frame(snippet, `(§1 || ${Helpers.classes}["String"].null).value`, unboxedType);
+        return frame(snippet, `${Helpers.checkNPE('§1', snippet.range!)}.value`, unboxedType);
     }
+
+    /**
+     * int -> Integer, ..., string -> String; other types are left unchanged
+     */
+    box(snippet: Expr): Expr {
+        if (!snippet.type) return snippet;
+        let boxedType = this.boxedTypes.get(snippet.type);
+        if (!boxedType) return snippet;
+
+        if (snippet.type == this.stringType) return frame(snippet, `${Helpers.primitiveStringToStringObject}(§1)`, boxedType);
+        return frame(snippet, `new ${Helpers.classes}["${boxedType.identifier}"](§1)`, boxedType);
+    }
+
+    getUnboxedType(type: JavaType): JavaType | undefined {
+        return this.unboxedTypes.get(type);
+    }
+
+    getBoxedType(type: JavaType): NonPrimitiveType | undefined {
+        return this.boxedTypes.get(type);
+    }
+
+    /*
+     * Conversion to string
+     */
+
+    /**
+     * Operand of the string concatenation: its javascript value converted to string by javascript's + gives the
+     * string java would give
+     */
+    toStringOperand(snippet: Expr): Expr {
+        let type = snippet.type!;
+        if (type == this.stringNonPrimitiveType) return this.unbox(snippet);
+        let unboxedType = this.unboxedTypes.get(type);
+        if (unboxedType == this.doubleType || unboxedType == this.floatType) return this.boxedToString(snippet, unboxedType);
+        if (unboxedType) return frame(snippet, '(§1?.value ?? null)', unboxedType);      // null gives "null"
+        if (type == this.doubleType || type == this.floatType) return this.primitiveToString(snippet);
+        if (type.isPrimitive || type == this.nullType) return snippet;
+        return this.wrapWithToStringCall(snippet);
+    }
+
+    wrapWithArrayToString(source: Expr): Expr {
+        if ((<JavaArrayType>source.type!).elementType.isPrimitive) return frame(source, `${Helpers.primitiveArrayToString}(§1)`);
+        return javaCall(frame(source, `${Helpers.objectArrayToString}(§1)`), true);
+    }
+
+    /**
+     * Javascript string with the value of snippet.toString(), "null" if snippet is null
+     */
+    wrapWithToStringCall(snippet: Expr): Expr {
+        if (snippet.type == this.stringNonPrimitiveType) return frame(snippet, `${Helpers.nullstringIfNull}(§1)`, this.stringType);
+        if (snippet.type == this.stringType) return snippet;
+        if (isConstant(snippet)) return this.constantTerm("" + snippet.constant, this.stringType, snippet.range);
+
+        let toStringCall = javaCall(frame(snippet, `${Helpers.toString}(${StepParams.thread}, undefined, §1)`, this.stringNonPrimitiveType), true);
+        return frame(toStringCall, `(§1 || ${Helpers.classes}["String"].null).value`, this.stringType);
+    }
+
+    /*
+     * Unary operators
+     */
+
+    /**
+     * Prefix operators -, +, ~, !, ++, --
+     */
+    compileUnaryOperator(operand: Expr | undefined, operator: TokenType): Expr | undefined {
+        if (!operand) return undefined;
+        if (!operand.type) {
+            this.pushError(JCM.cantGetTypeOfExpression(), "error", operand.range!);
+            return undefined;
+        }
+
+        if (operator == TokenType.plusPlus || operator == TokenType.minusMinus) {
+            return this.compileIncrementOrDecrement(operand, operator, true, operand.range!);
+        }
+
+        operand = this.unbox(operand);
+        let operatorAsString = TokenTypeReadable[operator];
+        let type = operand.type!;
+        let range = operand.range!;
+
+        if (operator == TokenType.not) {
+            if (type == this.booleanType) return this.unaryOperation(operand, "!(§1)", value => !value);
+            this.pushError(JCM.notOperatorNeedsBooleanOperands(type.toString()), "error", range);
+            return operand;
+        }
+
+        if (this.isNumeric(type) && (operator != TokenType.tilde || type.isIntegral())) {
+            let promoted = this.unaryNumericPromotion(operand);
+            switch (operator) {
+                case TokenType.minus:
+                    // -Integer.MIN_VALUE is Integer.MIN_VALUE
+                    if (promoted.type == this.intType) return this.unaryOperation(promoted, "(-(§1) | 0)", value => -value | 0);
+                    return this.unaryOperation(promoted, "-(§1)", value => -value);
+                case TokenType.plus: return this.unaryOperation(promoted, "+(§1)", value => value);
+                case TokenType.tilde:
+                    // long values are javascript numbers
+                    if (promoted.type == this.longType) return this.unaryOperation(promoted, "(-(§1) - 1)", value => -value - 1);
+                    return this.unaryOperation(promoted, "~(§1)", value => ~value);
+            }
+        }
+
+        this.pushError(JCM.operatorNotUsableForOperands(operatorAsString, type.toString()), "error", range);
+        return undefined;
+    }
+
+    private unaryOperation(operand: Expr, operatorTemplate: string, fold: (value: any) => ConstantValue): Expr {
+        if (isConstant(operand)) return this.constantTerm(fold(operand.constant), operand.type!, operand.range);
+        return apply(operand.type, operand.range, operatorTemplate, operand);
+    }
+
+    /**
+     * ++ and -- (prefix and suffix) for variables of numeric types and their boxed types. byte, short, char and int
+     * values wrap around like in java (byte 127 + 1 is -128), float values are rounded to float.
+     * Objects of wrapper classes are immutable in java, so a boxed variable gets a new object (otherwise other
+     * variables referencing the same object would see the change).
+     */
+    compileIncrementOrDecrement(operand: Expr, operator: TokenType, isPrefix: boolean, range: IRange): Expr | undefined {
+        if (!operand.lefty) {
+            this.pushError(JCM.plusPlusMinusMinusOnlyForVariables(), "error", range);
+            return undefined;
+        }
+
+        let unboxedType = this.unboxedTypes.get(operand.type!);
+        let type = unboxedType ?? operand.type!;
+        if (!this.isNumeric(type)) {
+            this.pushError(JCM.plusPlusMinusMinusOnlyForTypes(), "error", range);
+            return undefined;
+        }
+
+        let op = operator == TokenType.plusPlus ? "+" : "-";
+        // new value computed from the old value v
+        let next = (v: string, op: string) => {
+            switch (type) {
+                case this.charType: return `String.fromCharCode((${v}).charCodeAt(0) ${op} 1)`;
+                case this.byteType: return `((${v}) ${op} 1 << 24 >> 24)`;
+                case this.shortType: return `((${v}) ${op} 1 << 16 >> 16)`;
+                case this.intType: return `((${v}) ${op} 1 | 0)`;
+                case this.floatType: return `Math.fround((${v}) ${op} 1)`;
+                default: return `((${v}) ${op} 1)`;
+            }
+        };
+        let inverse = op == "+" ? "-" : "+";
+
+        let build: (location: string) => string;
+        if (unboxedType) {
+            let newObject = (oldObject: string) => `new ${Helpers.classes}["${operand.type!.identifier}"](${next(oldObject + ".value", op)})`;
+            build = isPrefix
+                ? location => `(${location} = ${newObject(Helpers.checkNPE(location, range))}).value`
+                : location => `((__boxed) => (${location} = ${newObject('__boxed')}, __boxed.value))(${Helpers.checkNPE(location, range)})`;
+        } else if (type == this.longType || type == this.doubleType) {
+            build = isPrefix ? location => `${op}${op}${location}` : location => `${location}${op}${op}`;
+        } else if (isPrefix) {
+            build = location => `(${location} = ${next(location, op)})`;
+        } else if (type == this.floatType) {
+            build = location => `((__old) => (${location} = ${next('__old', op)}, __old))(${location})`;
+        } else {
+            // the old value of byte, short, char and int variables can be computed from the new one
+            build = location => next(`${location} = ${next(location, op)}`, inverse);
+        }
+
+        return this.updateVariable(operand, type, range, build);
+    }
+
+    /*
+     * General helpers
+     */
 
     pushError(messageWithId: ErrormessageWithId, errorLevel: ErrorLevel = "error", nodeOrRange: ASTNode | IRange): Error {
 
@@ -836,289 +1153,6 @@ export abstract class BinopCastCodeGenerator {
         return error;
     }
 
-
-    unbox(snippet: Expr | undefined): Expr {
-        if (!snippet || !snippet.type) return snippet;
-        let boxedTypeIndex: number | undefined = boxedTypesMap[snippet.type.identifier];
-        if (!boxedTypeIndex) return snippet;  // type is not boxed
-
-        let unboxedType = this.primitiveTypes[boxedTypeIndex];
-
-        if (boxedTypeIndex == nString) {
-            // special handling for String:
-            // (§1 || String.null).value
-            return frame(snippet, `(§1 || ${Helpers.classes}["String"].null).value`, unboxedType);
-        } else {
-            // return frame(snippet, `(§1 || {value: ${unboxedNullValuesMap[snippet.type.identifier]}}).value`, unboxedType);
-
-            // better variant:
-            return frame(snippet, `${Helpers.checkNPE('§1', snippet.range!)}.value`, unboxedType);
-        }
-
-    }
-
-    getUnboxedType(type: JavaType): JavaType {
-        if (!type) return undefined;
-        let boxedTypeIndex: number | undefined = boxedTypesMap[type.identifier];
-        if (!boxedTypeIndex) return undefined;  // type is not boxed
-
-        return this.primitiveTypes[boxedTypeIndex];
-
-    }
-
-    hasBoxedType(snippet: Expr): boolean {
-        if (!snippet.type) return false;
-        let unboxedTypeIndex = boxedTypesMap[snippet.type.identifier];
-
-        return unboxedTypeIndex != null;
-
-    }
-
-    box(snippet: Expr): Expr {
-        if (!snippet.type) return snippet;
-        let unboxedTypeIndex = primitiveTypeMap[snippet.type.identifier];
-
-        if (!unboxedTypeIndex) return snippet;
-        let boxedIdentifier = boxedTypeIdentifiers[unboxedTypeIndex];
-        if (!boxedIdentifier || boxedIdentifier.length == 0) return snippet;
-
-        let boxedType = this.libraryTypestore.getType(boxedIdentifier);
-        if (unboxedTypeIndex == nString) {
-            return frame(snippet, `${Helpers.primitiveStringToStringObject}(§1)`, boxedType);
-        } else {
-            return frame(snippet, `new ${Helpers.classes}["${boxedIdentifier}"](§1)`, boxedType);
-        }
-
-    }
-
-    getBoxedType(type: JavaType): NonPrimitiveType | undefined {
-        if (!type) return undefined;
-        let unboxedTypeIndex = primitiveTypeMap[type.identifier];
-        if (!unboxedTypeIndex) return undefined;
-
-        return <NonPrimitiveType>this.libraryTypestore.getType(boxedTypeIdentifiers[unboxedTypeIndex]);
-    }
-
-    convertCharToNumber(snippet: Expr): Expr {
-        if (!snippet.type) return snippet;
-        if (snippet.type.identifier != 'char') return snippet;
-
-        if (isConstant(snippet)) {
-            let result = (<string>snippet.constant).charCodeAt(0);
-            return term(result + "", this.intType, snippet.range, result);
-        }
-
-        return frame(snippet, '§1.charCodeAt(0)', this.intType);
-    }
-
-    convertNumberToChar(snippet: Expr): Expr {
-        if (!snippet.type) return snippet;
-
-        if (isConstant(snippet)) {
-            let result = String.fromCharCode(<number>snippet.constant);
-            return term(`"${result}"`, this.charType, snippet.range, result);
-        }
-
-        return frame(snippet, 'String.fromCharCode(§1)', this.charType);
-    }
-
-    isNumberPrimitiveType(type: JavaType): boolean {
-        if (!type) return false;
-        let index = primitiveTypeMap[type.identifier];
-        if (!index) return false;
-        return index >= nByte && index <= nDouble;
-    }
-
-    compileUnaryOperator(operand: Expr | undefined, operator: TokenType): Expr | undefined {
-        if (!operand) return undefined;
-        if (!operand.type) {
-            this.pushError(JCM.cantGetTypeOfExpression(), "error", operand.range!);
-            return;
-        }
-
-        if ([TokenType.plusPlus, TokenType.minusMinus].indexOf(operator) >= 0 && boxedTypesMap[operand.type.identifier]) {
-            let snippet = this.compileBoxedIncrementOrDecrement(operand, operator, true, operand.range!);
-            if (snippet) return snippet;
-        }
-
-        operand = this.unbox(operand);
-        let operatorAsString = TokenTypeReadable[operator];
-
-        let primitiveIndex = primitiveTypeMap[operand.type!.identifier];
-        if (!primitiveIndex) {
-            this.pushError(JCM.operatorNotUsableForOperands(operatorAsString, operand.type!.identifier), "error", operand.range!);
-            return;
-        }
-
-        if (operator == TokenType.not) {
-            if (primitiveIndex == nBoolean) {
-                return this.applyUnaryOperatorConsideringConstantFolding("!", this.booleanType, operand.range!, operand);
-            }
-            this.pushError(JCM.notOperatorNeedsBooleanOperands(operand.type!.identifier), "error", operand.range!);
-            return operand;
-        }
-
-        if ([TokenType.plusPlus, TokenType.minusMinus].indexOf(operator) >= 0) {
-            if (!operand.lefty) {
-                this.pushError(JCM.plusPlusMinusMinusOnlyForLeftyOperands(operatorAsString), "error", operand.range!);
-                return;
-            }
-            if (primitiveIndex >= nByte && primitiveIndex <= nDouble) {
-                return this.updateVariable(operand, operand.type!, operand.range!, location => operatorAsString + location);
-            }
-            this.pushError(JCM.operatorNotUsableForOperands(operatorAsString, operand.type!.identifier), "error", operand.range!);
-            return;
-        }
-
-        if ([TokenType.minus, TokenType.plus].indexOf(operator) >= 0) {
-            if (primitiveIndex >= nByte && primitiveIndex <= nDouble) {
-                return this.applyUnaryOperatorConsideringConstantFolding(operatorAsString, operand.type!, operand.range!, operand);
-            }
-            this.pushError(JCM.operatorNotUsableForOperands(operatorAsString, operand.type!.identifier), "error", operand.range!);
-            return;
-        }
-
-        // Tilde-Operator
-        if (primitiveIndex >= nByte && primitiveIndex <= nLong) {
-            return this.applyUnaryOperatorConsideringConstantFolding(operatorAsString, operand.type!, operand.range!, operand);
-        }
-
-        this.pushError(JCM.operatorNotUsableForOperands(operatorAsString, operand.type!.identifier), "error", operand.range!);
-        return;
-
-
-    }
-
-    /**
-     * ++ and -- for variables of type Integer, Double, ...
-     * Objects of these wrapper classes are immutable in java, so the variable gets a new object
-     * (otherwise other variables referencing the same object would see the change).
-     * Returns undefined if operand is not suitable.
-     */
-    compileBoxedIncrementOrDecrement(operand: Expr, operator: TokenType, isPrefix: boolean, range: IRange): Expr | undefined {
-        let boxedIdentifier = operand.type?.identifier;
-        if (["Byte", "Short", "Integer", "Long", "Float", "Double"].indexOf(boxedIdentifier) < 0) return undefined;
-        // operand is inserted twice into the template, so it has to be free of side effects
-        if (!operand.lefty || !isPure(operand)) return undefined;
-
-        let unboxedType = this.getUnboxedType(operand.type);
-        let op = operator == TokenType.plusPlus ? "+" : "-";
-        let newObject = (oldObject: string) => `new ${Helpers.classes}["${boxedIdentifier}"](${oldObject}.value ${op} 1)`;
-
-        let build = isPrefix ?
-            // ++i: assign new object, value of expression is new value
-            (v: string) => `(${v} = ${newObject(Helpers.checkNPE(v, range))}).value` :
-            // i++: assign new object, value of expression is old value
-            (v: string) => `((__boxed) => (${v} = ${newObject('__boxed')}, __boxed.value))(${Helpers.checkNPE(v, range)})`;
-
-        return this.updateVariable(operand, unboxedType, range, build);
-    }
-
-    applyUnaryOperatorConsideringConstantFolding(operator: string, resultType: JavaType, range: IRange, snippet: Expr): Expr {
-        if (isConstant(snippet)) {
-            let operand = snippet.constant!;
-            let result!: ConstantValue;
-
-            switch (operator) {
-                case "-": result = -operand; break;
-                case "+": return snippet;
-                case "~": result = ~operand; break;
-                case "!": result = !operand; break;
-            }
-
-            return term("" + result, resultType, range, result);
-
-        } else {
-
-            return apply(resultType, range, operator + "(§1)", snippet);
-
-        }
-
-    }
-
-    /**
-     * left operator right
-     */
-    binaryOperation(operator: string, resultType: JavaType, range: IRange, left: Expr, right: Expr): Expr {
-        if (isConstant(left) && isConstant(right)) {
-            return this.foldConstants(left, right, operator, resultType, range);
-        }
-
-        return combine(resultType, range, [left, right], this.getBinaryOperationBuild(operator, left, right, range));
-    }
-
-    getBinaryOperationBuild(operator: string, left: Expr, right: Expr, range: IRange): Build {
-        if (operator != "/" && operator != "%") return (l, r) => l + " " + operator + " " + r;
-
-        let prefix: string = "";
-        let suffix: string = "";
-        let isIntegral = (type: JavaType | undefined) => type instanceof PrimitiveType && type.isByteShortIntLong();
-        if (operator == "/" && isIntegral(left.type) && isIntegral(right.type)) {
-            prefix = "Math.trunc( ";
-            suffix = ")";
-        }
-
-        if (isConstant(right) && right.constant != 0) {
-            return (l, r) => prefix + l + " " + operator + " " + r + suffix;
-        }
-
-        return (l, r) => prefix + l + " " + operator + " (" + r +
-            `|| ${Helpers.throwArithmeticException}("${JCM.divideByZero()}", ${range.startLineNumber}, ${range.startColumn}, ${range.endLineNumber}, ${range.endColumn}))` + suffix;
-    }
-
-    foldConstants(left: Expr, right: Expr, operator: string, resultType: JavaType, range: IRange): Expr {
-
-        let value0: any = left.constant!;
-        let value1: any = right.constant!;
-
-        let result!: ConstantValue;
-
-        switch (operator) {
-            case "+": result = value0 + value1; break;
-            case "-": result = value0 - value1; break;
-            case "*": result = value0 * value1; break;
-            case "/":
-                if ((<PrimitiveType>left.type).isByteShortIntLong() && (<PrimitiveType>right.type).isByteShortIntLong()) {
-                    result = Math.trunc(Math.trunc(<number>value0) / Math.trunc(<number>value1));
-                    break;
-                }
-                result = <number>value0 / <number>value1; break;
-            case "%": result = value0 % value1; break;
-            case "<": result = value0 < value1; break;
-            case ">": result = value0 > value1; break;
-            case "<=": result = value0 <= value1; break;
-            case ">=": result = value0 >= value1; break;
-            case "!=": result = value0 != value1; break;
-            case "==": result = value0 == value1; break;
-            case "&&": result = value0 && value1; break;
-            case "||": result = value0 || value1; break;
-            case "&": result = value0 & value1; break;
-            case "|": result = value0 | value1; break;
-            case "^": result = value0 ^ value1; break;
-            case "<<": result = value0 << value1; break;
-            case ">>": result = value0 >> value1; break;
-            case ">>>": result = value0 >>> value1; break;
-        }
-
-        let resultAsCode = typeof result == "string" ? `"${this.escapeString(result)}"` : result + "";
-
-        return term(resultAsCode, resultType, range, result);
-
-    }
-
-    escapeString(s: string): string {
-        s = s.replaceAll("\\", "\\\\");
-        s = s.replaceAll("\n", "\\n");
-        s = s.replaceAll("\t", "\\t");
-        s = s.replaceAll("\r", "\\r");
-        s = s.replaceAll("\"", "\\\"");
-        return s;
-    }
-
-    isAssignmentOperator(tt: TokenType): boolean {
-        return assignmentOperators.indexOf(tt) >= 0;
-    }
-
     registerUsagePosition(symbol: BaseSymbol, range: IRange) {
         if (symbol.module instanceof JavaLibraryModule) {
             this.module.systemSymbolsUsageTracker.registerUsagePosition(symbol, this.module.file, range);
@@ -1128,14 +1162,10 @@ export abstract class BinopCastCodeGenerator {
     }
 
     /**
- *
- *  Compiles expressions like new MyAbstractClass(p1, p2){ attributeDeclarations, instanceInitializers, methodDeclarations }
- *
- * @param node
- */
+     *  Compiles expressions like new MyAbstractClass(p1, p2){ attributeDeclarations, instanceInitializers, methodDeclarations }
+     */
     abstract compileAnonymousInnerClass(node: ASTAnonymousClassNode): Expr | undefined;
 
     abstract compileLambdaFunction(node: ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode, expectedType: JavaType | undefined, inference?: InferenceContext): Expr | undefined;
-
 
 }
