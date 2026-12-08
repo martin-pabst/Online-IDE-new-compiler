@@ -15,6 +15,12 @@ import type { IRange } from "../range/Range";
 export interface ClassDiagramProvider {
 
     /**
+     * How the boxes show types if setting classDiagram.typeConvention is "languageDependent": the convention of
+     * the language (Java: "String name", Python: "name: str"). Undefined: "java".
+     */
+    readonly typeConvention?: ClassDiagramTypeConvention;
+
+    /**
      * Returns the classes of the workspace (and with options.withSystemClasses also the system classes, i.e.
      * library classes, which they use directly or indirectly), in the order in which they get their boxes.
      * Resolves to undefined if the classes aren't known yet (e.g. the workspace hasn't been compiled yet); the
@@ -26,6 +32,11 @@ export interface ClassDiagramProvider {
     getClasses(workspace: CompilerWorkspace, options: { withSystemClasses: boolean }): Promise<ClassDiagramClass[] | undefined>;
 
 }
+
+/**
+ * java: "String name", "int add(int a, int b)"; pascal: "name: String", "add(a: int, b: int): int"
+ */
+export type ClassDiagramTypeConvention = "java" | "pascal";
 
 /**
  * Position of a declaration in a file. A click on its line in a class box shows it in the editor.

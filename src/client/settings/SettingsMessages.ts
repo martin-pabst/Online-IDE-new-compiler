@@ -459,9 +459,15 @@ export class SettingsMessages {
 
 
     static ClassDiagramTypeConventionDescription = () => lm({
-        'de': 'Wenn Datentypen im Klassendiagramm angezeigt werden, kann dies entweder in der Art von Java (z.B. String name) erfolgen oder in der Art von Pascal (name: String).',
-        'en': 'If data types are displayed in the class diagram, they can be shown in either Java style (e.g., String name) or Pascal style (name: String).',
-        'fr': 'Si les types de données sont affichés dans le diagramme de classes, ils peuvent être présentés dans le style Java (par exemple, String name) ou dans le style Pascal (name: String).'
+        'de': 'Wenn Datentypen im Klassendiagramm angezeigt werden, kann dies entweder in der Art von Java (z.B. String name) erfolgen oder in der Art von Pascal (name: String). Die dritte Möglichkeit richtet sich nach der Programmiersprache: Java-Stil für Java, Pascal-Stil für Python (wie bei Typangaben in Python).',
+        'en': 'If data types are displayed in the class diagram, they can be shown in either Java style (e.g., String name) or Pascal style (name: String). The third option depends on the programming language: Java style for Java, Pascal style for Python (like type hints in Python).',
+        'fr': 'Si les types de données sont affichés dans le diagramme de classes, ils peuvent être présentés dans le style Java (par exemple, String name) ou dans le style Pascal (name: String). La troisième option dépend du langage de programmation : style Java pour Java, style Pascal pour Python (comme les annotations de type en Python).'
+    });
+
+    static ClassDiagramTypeConventionLanguageDependent = () => lm({
+        'de': 'Java style für Java, Pascal style für Python',
+        'en': 'Java style for Java, Pascal style for Python',
+        'fr': 'Style Java pour Java, style Pascal pour Python'
     });
 
     static ClassDiagramTypeConventionJava = () => lm({

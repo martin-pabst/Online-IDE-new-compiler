@@ -27,7 +27,8 @@ export type SettingsType = {
 
     "formatter.forceSpacesAfterIfForWhileDo": "0" | "1" | "no",
 
-    "classDiagram.typeConvention": "java" | "pascal",
+    /** languageDependent: the ClassDiagramProvider of the current language says (ClassDiagramProvider.typeConvention) */
+    "classDiagram.typeConvention": "java" | "pascal" | "languageDependent",
     "classDiagram.background": "transparent" | "white",
     "classDiagram.omitVoidReturnType": "omit" | "show",
     "classDiagram.drawCompositionDiamond": "yes" | "no",
@@ -70,7 +71,7 @@ export var SettingDefaultValues: SettingsType = {
     "editor.stopRunningProgramOnWhenEditingSourcecode": "yes",
 
     "formatter.forceSpacesAfterIfForWhileDo": "1",
-    "classDiagram.typeConvention": "java",
+    "classDiagram.typeConvention": "languageDependent",
     "classDiagram.background": "transparent",
     "classDiagram.omitVoidReturnType": "omit",
     "classDiagram.drawCompositionDiamond": "yes",

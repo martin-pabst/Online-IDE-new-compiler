@@ -64,6 +64,15 @@ function getSpecialStubs(): Record<string, string> {
 }
 
 /**
+ * Stub source of a module that declares its names explicitly (e.g. the IDE's libraries "graphics2d", "system",
+ * "intern.zeichenfenster"); undefined for other modules. The class diagram shows classes of these modules as system
+ * classes (PythonClassDiagramProvider).
+ */
+export function getExplicitPythonModuleStub(moduleName: string): string | undefined {
+    return getSpecialStubs()[moduleName.replace(/\./g, "/")];
+}
+
+/**
  * Stub of the IDE's module spritelibrary (runtime/scripts/spritelibrary.py). The names of the IDE's sprite
  * libraries are the ones of java's enum SpriteLibrary; the ones of the workspace are found by __getattr__.
  */

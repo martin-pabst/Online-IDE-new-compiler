@@ -13,6 +13,7 @@ import { PythonLibraryManager } from "./libraries/PythonLibraryManager";
 import { PythonCompletionItemProvider } from "./monacoproviders/PythonCompletionItemProvider";
 import { PythonHoverProvider, PythonSignatureHelpProvider } from "./monacoproviders/PythonHoverAndSignatureProviders";
 import { PythonDefinitionProvider, PythonDocumentHighlightProvider, PythonReferenceProvider, PythonRenameProvider } from "./monacoproviders/PythonNavigationProviders";
+import { PythonClassDiagramProvider } from "./classdiagram/PythonClassDiagramProvider";
 import { PythonCompiler } from "./PythonCompiler";
 import { PythonRepl } from "./repl/PythonRepl";
 import { PythonHosts } from "./runtime/PythonHosts";
@@ -48,6 +49,7 @@ export class PythonLanguage extends ProgrammingLanguage {
         this.registerCompiler(main, compiler);
         this.registerRepl(main, new PythonRepl(main, compiler));
         this.registerTestFramework(main, new PytestTestFramework(main, compiler));
+        this.registerClassDiagramProvider(main, new PythonClassDiagramProvider(compiler));
         this.registerSettings(main, main.getSettings());
     }
 

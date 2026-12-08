@@ -3,7 +3,7 @@ import { hash } from "../../../../../tools/StringTools.js";
 import { Diagram } from "../Diagram.js";
 import { Alignment, DiagramElement, HorizontalLine, TextLine } from "../DiagramElement.js";
 import type { ClassDiagram } from "./ClassDiagram.js";
-import type { ClassDiagramClass, ClassDiagramMethod, ClassDiagramParameter, ClassDiagramSourcePosition, ClassDiagramVisibility } from '../../../../../compiler/common/classdiagram/ClassDiagramProvider.js';
+import type { ClassDiagramClass, ClassDiagramMethod, ClassDiagramParameter, ClassDiagramSourcePosition, ClassDiagramTypeConvention, ClassDiagramVisibility } from '../../../../../compiler/common/classdiagram/ClassDiagramProvider.js';
 
 export type SerializedClassBox = {
     className: string,
@@ -123,13 +123,25 @@ export class ClassBox extends DiagramElement {
     }
 
     /**
+     * Setting classDiagram.typeConvention; "languageDependent" means the convention of the current language's
+     * ClassDiagramProvider (Java: "String name", Python: "name: str")
+     */
+    private getTypeConvention(): ClassDiagramTypeConvention {
+        let main = this.diagram.main;
+        let setting = main.getSettings().getValue("classDiagram.typeConvention");
+        if (setting == "languageDependent") {
+            return main.getCurrentProgrammingLanguage()?.getClassDiagramProvider(main)?.typeConvention ?? "java";
+        }
+        return setting == "pascal" ? "pascal" : "java";
+    }
+
+    /**
      * Lines of the box: heading, then fields and methods if they are shown (withFields, withMethods)
      */
     private buildLines(): (TextLine | HorizontalLine)[] {
 
         let c = this.diagramClass;
-        let settings = this.diagram.main.getSettings();
-        let pascalConvention = settings.getValue("classDiagram.typeConvention") == "pascal";
+        let pascalConvention = this.getTypeConvention() == "pascal";
 
         let lines: (TextLine | HorizontalLine)[] = [];
 

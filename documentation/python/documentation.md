@@ -91,8 +91,9 @@ are loaded when a Python workspace is opened (`enable`):
 
 ```ts
 public enable(main: IMain) {
-    // hide tabs Python doesn't use: JUnit, disassembler ("Code"), class diagram (the console tab is shown
-    // because PythonLanguage registers a repl, see 6.9)
+    // hide tabs Python doesn't use: disassembler ("Code"), memory (the console, test runner and class diagram
+    // tabs are shown because PythonLanguage registers a repl, a test framework and a class diagram provider,
+    // see 6.9 - 6.11)
     ...
     (<PythonCompiler>this.getCompiler(main)).enableLanguageServer();
 
@@ -1267,6 +1268,55 @@ for program errors too). Each test run gets a new, empty console namespace.
 
 `documentation/claude-tasks/build_python_testrunner.md` explains why tests are found statically and why pytest
 is loaded only when needed.
+
+### 6.11 Class diagram
+
+`PythonLanguage` registers a `PythonClassDiagramProvider` (`classdiagram/`), the Python part of the
+language-agnostic class diagram (`client/main/gui/diagrams/classdiagram/ClassDiagram`: boxes, layout, arrows,
+stored positions; interface `common/classdiagram/ClassDiagramProvider`). Like the tests, the classes are found
+statically, right after each edit and independent of the engine: `PythonClassScanner` works on the logical lines
+of `PythonTokenizer` (the tokenizer shared with `PythonTestScanner`), `PythonModule.getClassScan` caches the
+result per text. It finds
+
+- classes at module level, also inside `if`/`try` blocks (`if __name__ == "__main__":`), and nested classes
+  (box `Outer.Inner`); classes inside functions are ignored,
+- bases, metaclass, decorators, docstrings (part of the tooltips),
+- methods with parameters, type hints and decorators (`self`/`cls` aren't shown, a `@staticmethod` has no such
+  parameter); `__init__` is the constructor, `@overload` variants replace the implementation, `@property`
+  methods are shown as attributes (setters/deleters not at all),
+- attributes: names assigned in the class body (`x = 0`, `x: int = 0`, `x: int`, also enum members and dataclass
+  fields) and attributes of `self` assigned in methods (`self.x = ...`, `self.x: int = ...`, tuple assignments,
+  single-line suites like `if a: self.x = 1`). Their type is the type hint, otherwise the type of the first
+  assigned value which tells it: literals (`0` → `int`, `[]` → `list`, `{}` → `dict`, `"a"` → `str`), calls of
+  builtins (`input()` → `str`, `set()` → `set`), calls of classes (`Ball(1, 2)` → `Ball`; a callee counts as class
+  if it is a class of the workspace or a library or starts with an uppercase letter) and parameters with type hint
+  (`self.name = name` with `name: str`). `self.balls.append(Ball())` (or `.add`) makes `self.balls = []` a
+  `list[Ball]`.
+
+Visibility follows the naming convention: `_name` protected, `__name` private (name mangling), other names (also
+`__dunder__` methods) public. Stereotypes: subclasses of `typing.Protocol` are `<<interface>>` (their methods are
+abstract; classes that name a protocol as base realize it: dashed arrow), subclasses of `Enum` (also indirect ones)
+are `<<enumeration>>` (members without type), classes with `@abstractmethod`s, `ABC` as base or `ABCMeta` as
+metaclass are `<<abstract>>`. Relations: inheritance (realization for protocols) and composition for every class
+named in the type of an attribute (type hint, `list[Ball]`, `Ball | None`, `"Ball"`, inferred type, appended
+values); properties don't count. Types are written like Python's type hints (`name: str`, `move(dx: int) : None`)
+if setting `classDiagram.typeConvention` is "languageDependent" ("Java style for Java, Pascal style for Python";
+`ClassDiagramProvider.typeConvention` is "pascal"). Its default is "java".
+
+Names are resolved like Python does, but leniently: nested classes of the class, classes of the file, imports (also
+aliases, `module.Class`, `package.module.Class`, re-exports and star imports; a module is matched by its name
+relative to the project folder or by its end, so relative imports work), and finally any class of the workspace
+with this name (imports in student programs are often incomplete).
+
+**System classes** (diagram menu "Systemklassen einblenden"): classes of the IDE's libraries which the workspace's
+classes extend or use as attribute type, directly or via other system classes; gray, without source position.
+Their members come from the libraries' stubs for the language server (`getExplicitPythonModuleStub`: graphics2d,
+system, Graphics and Games), read by the same scanner (cached per user language: the docstrings are translated).
+Other bases (e.g. `Exception`, `pygame.sprite.Sprite`) get an empty gray box; `object`, `Generic`, `Protocol`,
+`ABC`, the enum classes, `NamedTuple` and `TypedDict` don't.
+
+The diagram is refreshed after each "compilation" (`compilationFinishedWithNewExecutable`), i.e. not while a
+program runs. Tests: `src/test/PythonClassDiagram.test.ts`.
 
 ---
 

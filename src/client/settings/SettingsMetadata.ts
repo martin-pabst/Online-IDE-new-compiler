@@ -354,10 +354,11 @@ export var AllSettingsMetadata: GroupOfSettingMetadata[] = [
                 name: SettingsMessages.ClassDiagramTypeConventionName,
                 description: SettingsMessages.ClassDiagramTypeConventionDescription,
                 type: 'enumeration',
-                optionValues: ["java", "pascal"],
+                optionValues: ["java", "pascal", "languageDependent"],
                 optionTexts: [
                     SettingsMessages.ClassDiagramTypeConventionJava,
-                    SettingsMessages.ClassDiagramTypeConventionPascal
+                    SettingsMessages.ClassDiagramTypeConventionPascal,
+                    SettingsMessages.ClassDiagramTypeConventionLanguageDependent
                 ],
                 action: (main, value) => {
                     main.drawClassDiagrams(false);

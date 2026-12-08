@@ -6,6 +6,7 @@ import { CompilerFile } from "../common/module/CompilerFile";
 import { Module } from "../common/module/Module";
 import type { PythonCompiler } from "./PythonCompiler";
 import type { PythonRuntime } from "./runtime/PythonRuntime";
+import { scanPythonClasses, type PyClassModule } from "./classdiagram/PythonClassScanner";
 import { scanPythonSource, type ScannedModule } from "./testrunner/PythonTestScanner";
 
 /**
@@ -58,6 +59,9 @@ export class PythonModule extends Module {
     /** result of the last test scan and the text it belongs to (see getTestScan) */
     #testScan?: { text: string, result: ScannedModule };
 
+    /** result of the last class scan and the text it belongs to (see getClassScan) */
+    #classScan?: { text: string, result: PyClassModule };
+
     constructor(file: CompilerFile, private compiler: PythonCompiler) {
         super(file, false);
         this.step = new PythonStep(this);
@@ -73,6 +77,18 @@ export class PythonModule extends Module {
             this.#testScan = { text: text, result: scanPythonSource(text) };
         }
         return this.#testScan.result;
+    }
+
+    /**
+     * Classes of the file for the class diagram (see PythonClassDiagramProvider), scanned anew only if the text has
+     * changed
+     */
+    getClassScan(): PyClassModule {
+        const text = this.file.getText();
+        if (this.#classScan?.text !== text) {
+            this.#classScan = { text: text, result: scanPythonClasses(text) };
+        }
+        return this.#classScan.result;
     }
 
     hasMainProgram(): boolean {

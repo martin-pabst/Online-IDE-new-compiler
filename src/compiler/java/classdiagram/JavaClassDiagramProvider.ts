@@ -26,6 +26,8 @@ export class JavaClassDiagramProvider implements ClassDiagramProvider {
      */
     static aggregatingClassIdentifiers: string[] = ["list", "set", "menge", "tree", "baum"];
 
+    readonly typeConvention = "java";
+
     constructor(private compiler: Compiler) {
     }
 
