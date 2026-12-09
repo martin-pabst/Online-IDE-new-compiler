@@ -17,22 +17,47 @@ export class DistributeToStudentsDialog {
     private init() {
         this.$dialog = jQuery('#dialog');
         jQuery('#main').css('display', 'none');
-        this.$dialog.append(jQuery(
-            `<div class="jo_ds_heading">${DistributeToStudentsDialogMessages.distributeWorkspaceToIndividualStudents()}</div>
-             <div class="jo_ds_settings">
-                <div class="jo_ds_settings_caption">${DistributeToStudentsDialogMessages.workspace()}:</div><div class="jo_ds_workspacename">${this.workspace.name}</div>
-                <div class="jo_ds_settings_caption">${DistributeToStudentsDialogMessages.filterList()}:</div><div class="jo_ds_filterdiv"><input class="dialog-input"></input></div>
+        this.$dialog.addClass('jo_repo_view jo_dsDialog');
+
+        let $heading = jQuery(
+            `<div class="createUpdateRepo-mainHeading">
+                <div class="jo_repo_titleBlock">
+                    <div class="jo_repo_title"></div>
+                    <div class="jo_repo_subtitle"></div>
                 </div>
-             <div>${DistributeToStudentsDialogMessages.selectMultiple()}</div>
-             <div class="jo_ds_student_list jo_scrollable">
-             </div>
-             <div class="jo_ds_selected_message"></div>
-             <div class="dialog-buttonRow jo_ds_buttonRow">
-                <button id="jo_ds_cancel_button">${DistributeToStudentsDialogMessages.cancel()}</button>
-                <button id="jo_ds_distribute_button">${DistributeToStudentsDialogMessages.distribute()}</button>
-             </div>
-            `
-        ));
+                <div class="jo_repo_button jo_repo_button_default" id="jo_ds_back_button"></div>
+             </div>`);
+        $heading.find('.jo_repo_title').text(DistributeToStudentsDialogMessages.distributeWorkspaceToIndividualStudents());
+        $heading.find('.jo_repo_subtitle').text(DistributeToStudentsDialogMessages.workspace() + ": " + this.workspace.name);
+        $heading.find('#jo_ds_back_button').text(DistributeToStudentsDialogMessages.cancel());
+
+        let $body = jQuery(
+            `<div class="jo_ds_body">
+                <div class="jo_repo_card jo_ds_card">
+                    <div class="jo_repo_sectionHeading">
+                        <div class="jo_ds_sectionTitle"></div>
+                        <div class="jo_repo_badge jo_ds_count">0</div>
+                    </div>
+                    <input class="jo_ds_filter" type="text">
+                    <div class="jo_ds_hint"></div>
+                    <div class="jo_ds_student_list jo_repo_scrollable"></div>
+                </div>
+             </div>`);
+        $body.find('.jo_ds_sectionTitle').text(DistributeToStudentsDialogMessages.filterList());
+        $body.find('.jo_ds_hint').text(DistributeToStudentsDialogMessages.selectMultiple());
+        $body.find('.jo_ds_filter').attr('placeholder', DistributeToStudentsDialogMessages.filterList());
+
+        let $actionBar = jQuery(
+            `<div class="jo_repo_actionbar jo_ds_actionbar">
+                <div class="jo_ds_selected_message"></div>
+                <div class="jo_repo_button jo_repo_button_default" id="jo_ds_cancel_button"></div>
+                <div class="jo_repo_button jo_repo_button_primary" id="jo_ds_distribute_button"></div>
+             </div>`);
+        $actionBar.find('#jo_ds_cancel_button').text(DistributeToStudentsDialogMessages.cancel());
+        $actionBar.find('#jo_ds_distribute_button').text(DistributeToStudentsDialogMessages.distribute());
+        $actionBar.find('.jo_ds_selected_message').text(`0 ${DistributeToStudentsDialogMessages.studentsSelected()}`);
+
+        this.$dialog.append($heading, $body, $actionBar);
 
         let $studentList = jQuery('.jo_ds_student_list');
         let that = this;
@@ -56,8 +81,8 @@ export class DistributeToStudentsDialog {
         let studentLines: JQuery<HTMLElement>[] = [];
         for (let student of students) {
             let $studentLine = jQuery('<div class="jo_ds_student_line">');
-            let $studentClass = jQuery(`<div class="jo_ds_student_class">${student["klass"].name}</div>`);
-            let $studentName = jQuery(`<div class="jo_ds_student_name">${student.rufname} ${student.familienname}</div>`);
+            let $studentClass = jQuery('<div class="jo_repo_badge jo_ds_student_class"></div>').text(student["klass"].name);
+            let $studentName = jQuery('<div class="jo_ds_student_name"></div>').text(`${student.rufname} ${student.familienname}`);
             $studentLine.append($studentClass, $studentName);
             $studentList.append($studentLine);
             studentLines.push($studentLine);
@@ -86,16 +111,16 @@ export class DistributeToStudentsDialog {
                 }
 
                 that.studentCount = studentLines.reduce((count, line) => count + (line.hasClass('jo_active') ? 1 : 0), 0);
-                console.log(that.studentCount);
-                //  that.studentCount += $studentLine.hasClass('jo_active') ? 1 : -1;
                 jQuery('.jo_ds_selected_message').text(`${that.studentCount} ${DistributeToStudentsDialogMessages.studentsSelected()}`);
             });
             $studentLine.data('student', student);
             $studentLine.data('klass', student["klass"]);
         }
 
-        jQuery('.jo_ds_filterdiv>input').on('input', () => {
-            let filterText = <string>jQuery('.jo_ds_filterdiv>input').val();
+        jQuery('.jo_ds_count').text(String(students.length));
+
+        jQuery('.jo_ds_filter').on('input', () => {
+            let filterText = <string>jQuery('.jo_ds_filter').val();
 
             if (filterText == null || filterText == "") {
                 jQuery('.jo_ds_student_line').show();
@@ -121,14 +146,14 @@ export class DistributeToStudentsDialog {
         this.$dialogMain = this.$dialog.find('.dialog-main');
         this.$dialog.css('visibility', 'visible');
 
-        jQuery('#jo_ds_cancel_button').on('click', () => { window.history.back(); });
+        jQuery('#jo_ds_cancel_button, #jo_ds_back_button').on('click', () => { window.history.back(); });
         jQuery('#jo_ds_distribute_button').on('click', () => { that.distributeWorkspace(); });
 
         this.main.windowStateManager.registerOneTimeBackButtonListener(() => {
             that.close();
         });
 
-        (<HTMLInputElement>jQuery('.jo_ds_filterdiv>input')[0]).focus();
+        (<HTMLInputElement>jQuery('.jo_ds_filter')[0]).focus();
 
     }
 
@@ -160,6 +185,7 @@ export class DistributeToStudentsDialog {
 
     close() {
         this.$dialog.css('visibility', 'hidden');
+        this.$dialog.removeClass('jo_repo_view jo_dsDialog');
         this.$dialog.empty();
         jQuery('#main').css('display', '');
     }
