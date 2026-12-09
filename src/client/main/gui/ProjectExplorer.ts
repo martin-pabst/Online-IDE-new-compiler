@@ -1052,7 +1052,7 @@ export class ProjectExplorer {
             let startButton = node.getIconButtonByTag("Start");
             let file = node.externalObject;
             if (!startButton) startButton = node.addIconButton("img_start", () => {
-                this.main.getInterpreter().start(file);
+                this.main.getInterpreter().startWhenCompiled(file);
             }, GuiMessages.startMainProgram(), true);
             startButton.tag = "Start";
             startButton.setVisible(files.indexOf(file) >= 0);

@@ -129,6 +129,14 @@ export abstract class Module {
         }
     }
 
+    /**
+     * Marks the module as compiled from the given version of its file. If the file has been edited since the
+     * compiler read it, the module stays dirty.
+     */
+    setCompiledVersion(version: number) {
+        this.lastCompiledMonacoVersion = version;
+    }
+
     getSortedAndFilteredErrors(): Error[] {
 
         const list: Error[] = this.errors.slice();

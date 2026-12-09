@@ -151,6 +151,25 @@ export class PythonCompiler implements Compiler {
     }
 
     /**
+     * Compiles at once if a compilation is scheduled (see triggerCompile) or a file has changed.
+     */
+    async finishPendingCompilation(): Promise<void> {
+        const scheduled = this.#compileTimer !== undefined;
+        if (scheduled) {
+            clearTimeout(this.#compileTimer);
+            this.#compileTimer = undefined;
+        }
+        if (!scheduled && !this.getAllModules().some(m => m.isDirty())) return;
+
+        try {
+            this.lastTimeCompilationStarted = performance.now();
+            this.compileIfDirty();
+        } catch (exception) {
+            console.log(exception);
+        }
+    }
+
+    /**
      * Schedules a compilation in the near future and returns.
      * Cancels a previously scheduled compilation.
      */
@@ -163,6 +182,7 @@ export class PythonCompiler implements Compiler {
         if (timeout < 0) timeout = 0;
 
         this.#compileTimer = setTimeout(() => {
+            this.#compileTimer = undefined;
             try {
                 this.lastTimeCompilationStarted = performance.now();
                 this.compileIfDirty();

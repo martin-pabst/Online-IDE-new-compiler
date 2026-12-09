@@ -14,7 +14,6 @@ export class CompilingProgressManager {
     #isInsideCompilationRun: boolean = false;
 
     #interruptAtLeastEveryMs: number = 30;
-    #interruptForMs: 5;
 
 
     #nextRunWithoutInterruptions: boolean = false;
@@ -50,14 +49,27 @@ export class CompilingProgressManager {
                 console.log("Compiler was interrupted by CompilingProgressManger.");
             }
             this.#numberOfInterruptions++;
-            await this.#delay(this.#interruptForMs);
+            await this.#yieldToEventLoop();
             this.#lastInterruptionTime = performance.now();
             // if (this.#interruptAndRestartFlag) throw new CompilingProgressManagerException();
         }
     }
 
-    async #delay(ms: number): Promise<void> {
-        return new Promise(resolve => setTimeout(resolve, ms));
+    /**
+     * Hands control over to the browser's event loop, so that it can render the page, handle user input and run
+     * other tasks (timers, ...), and resumes afterwards.
+     *
+     * Don't replace setTimeout with a "faster" way of yielding. Measured in Edge (compilation run of ~0.7 s, yielding
+     * every 30 ms):
+     * - setTimeout(..., 0): 38-43 frames rendered during the run, timers keep running. Browsers wait at least 4 ms
+     *   after nested setTimeout calls, so the run takes ~10% longer than with MessageChannel, but that idle time is
+     *   what lets the browser render.
+     * - a message to a MessageChannel: only ~22 frames, about half as many timer tasks.
+     * - scheduler.yield(): resumes before every other task, so no timer task at all and only one frame every 134 ms
+     *   during the whole run.
+     */
+    #yieldToEventLoop(): Promise<void> {
+        return new Promise(resolve => setTimeout(resolve, 0));
     }
 
     // interruptCompilerIfRunning(nextRunWithoutInterruptions: boolean) {

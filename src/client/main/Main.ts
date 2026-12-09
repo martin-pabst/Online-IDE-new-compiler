@@ -467,7 +467,7 @@ export class Main implements MainBase {
     }
 
     onStartFileClicked(file: GUIFile) {
-        this.interpreter.start(file);
+        this.interpreter.startWhenCompiled(file);
     }
 
     hideDebugger(): void {

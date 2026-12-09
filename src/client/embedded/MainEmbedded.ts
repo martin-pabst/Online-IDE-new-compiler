@@ -1018,7 +1018,7 @@ export class MainEmbedded implements MainBase {
     }
 
     onStartFileClicked(file: GUIFile) {
-        this.interpreter.start(file);
+        this.interpreter.startWhenCompiled(file);
     }
 
     switchProgrammingLanguage(languageName: string) {

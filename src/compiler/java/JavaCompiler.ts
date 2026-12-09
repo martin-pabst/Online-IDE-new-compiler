@@ -53,11 +53,12 @@ export class JavaCompiler implements Compiler {
 
     #progressManager = new CompilingProgressManager();
 
-    #compileTimer: number;
+    #compileTimer: number | undefined;
     lastTimeCompilationStarted: number = 0;
 
-    #compilationInProgress: boolean = false;
-    #compilationSkippedCounter: number = 0;
+    /** the compilation run in progress (see triggerCompile) */
+    #currentRun: Promise<void> | undefined;
+    #compilationRequestedDuringRun: boolean = false;
 
     constructor(public main?: IMain, private errorMarker?: ErrorMarker) {
         this.libraryModuleManager = new JavaLibraryModuleManager();
@@ -127,10 +128,15 @@ export class JavaCompiler implements Compiler {
         const cleanModules = this.moduleManager.getUnChangedModules();
         cleanModules.forEach(cm => cm.registerTypesAtTypestore(this.moduleManager.typestore))
 
+        // The user may edit files while the compiler yields to the event loop (see CompilingProgressManager),
+        // so only the version of a file which the compiler has read counts as compiled.
+        const compiledVersions = new Map<JavaCompiledModule, number>();
+
         for (const module of newOrDirtyModules) {
 
             module.resetBeforeCompilation();
 
+            compiledVersions.set(module, module.file.getLocalVersion());
             const lexerOutput = new Lexer().lex(module.file.getText());
             module.storeLexerOutput(lexerOutput);
             await this.#progressManager.interruptIfNeeded();
@@ -160,13 +166,18 @@ export class JavaCompiler implements Compiler {
             if (onlyForCodeCompletion) return;
 
             for (const module of newOrDirtyModules) {
-                module.setDirty(false);
+                module.setCompiledVersion(compiledVersions.get(module)!);
             }
 
         }
 
-
-        await this.#progressManager.interruptIfNeeded();
+        // Compile the steps of new programs to javascript functions one module at a time and yield in between.
+        // Otherwise Interpreter.setExecutable would do it for all modules at once. Programs of unchanged
+        // modules keep their functions.
+        for (const module of this.moduleManager.getModules()) {
+            this.moduleManager.compileModuleToJavascript(module);
+            await this.#progressManager.interruptIfNeeded();
+        }
 
         const klassObjectRegistry: KlassObjectRegistry = {};
 
@@ -254,47 +265,73 @@ export class JavaCompiler implements Compiler {
      * Cancels a previously scheduled compilation.
      */
     triggerCompile() {
-        if(this.#compilationInProgress && this.#compilationSkippedCounter < 3) {
-            // console.log("Compilation is already in progress. Skipping triggerCompile() call.");
-            this.#compilationSkippedCounter++;
+        if (this.#currentRun) {
+            // Never start a second run while one is in progress (it yields to the event loop now and then): both
+            // would work on the same modules and typestores. The current run triggers the next one when it's done.
+            this.#compilationRequestedDuringRun = true;
             return;
         }
 
-        this.#compilationSkippedCounter = 0;
-
-        if (this.#compileTimer) {
-            clearTimeout(this.#compileTimer)
-        }
+        this.#clearCompileTimer();
 
         // ensure that there's at least compileTimeout ms between two compilation runs
         let timeout: number = compileTimeout - (performance.now() - this.lastTimeCompilationStarted);
         if (timeout < 0) timeout = 0;
 
+        this.#compileTimer = window.setTimeout(() => {
+            this.#compileTimer = undefined;
+            this.#startCompilationRun();
+        }, timeout)
+    }
 
-        // eslint-disable-next-line @typescript-eslint/no-misused-promises
-        this.#compileTimer = window.setTimeout(async () => {
-            this.#compilationInProgress = true;
-            // do {
-                try {
-                    this.lastTimeCompilationStarted = performance.now();
-                    this.#progressManager.initBeforeCompiling();
-                    await this.compileIfDirty();
-                    this.#progressManager.afterCompiling();
-                    this.eventManager.fire("compilationFinished");
-                } catch (exception) {
-                    console.log(exception);
-                    this.#progressManager.afterCompiling(exception.toString());
-                    // if (!(exception instanceof CompilingProgressManagerException)) {
-                    //     break;   // if this.progressManager.restartNecessary then we would get an infinite loop if we wouldn't break
-                    // }
-                }
-            // } while (this.#progressManager.restartNecessary())
-            this.#compilationInProgress = false;
-            if(this.#compilationSkippedCounter > 0) {
-                // console.log("There were " + this.#compilationSkippedCounter + " skipped compilation runs. Triggering compilation now.");
+    /**
+     * Compiles all edits now and resolves as soon as they are compiled: waits for a compilation run in progress and
+     * starts a run scheduled by triggerCompile at once instead of after the usual delay. The start button uses
+     * this, as the edited module isn't startable until it's compiled.
+     */
+    async finishPendingCompilation(): Promise<void> {
+        // a few rounds at most: edits made meanwhile (the user may go on typing) need another run
+        for (let round = 0; round < 3; round++) {
+            while (this.#currentRun) await this.#currentRun;
+            this.#clearCompileTimer();
+            // does nothing if there are no edits
+            await this.#startCompilationRun();
+            if (this.#compileTimer === undefined) return;
+        }
+    }
+
+    #startCompilationRun(): Promise<void> {
+        this.#compilationRequestedDuringRun = false;
+
+        const run = (async () => {
+            try {
+                this.lastTimeCompilationStarted = performance.now();
+                this.#progressManager.initBeforeCompiling();
+                await this.compileIfDirty();
+                this.#progressManager.afterCompiling();
+                this.eventManager.fire("compilationFinished");
+            } catch (exception) {
+                console.log(exception);
+                this.#progressManager.afterCompiling(exception.toString());
+            }
+
+            this.#currentRun = undefined;
+            if (this.#compilationRequestedDuringRun) {
+                this.#compilationRequestedDuringRun = false;
                 this.triggerCompile();
             }
-        }, timeout)
+        })();
+
+        // compileIfDirty is awaited above, so the code above which resets #currentRun runs after this assignment
+        this.#currentRun = run;
+        return run;
+    }
+
+    #clearCompileTimer() {
+        if (this.#compileTimer !== undefined) {
+            clearTimeout(this.#compileTimer);
+            this.#compileTimer = undefined;
+        }
     }
 
     findModuleByFile(file: CompilerFile): Module | undefined {

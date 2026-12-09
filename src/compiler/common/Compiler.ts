@@ -24,6 +24,12 @@ export interface Compiler {
 
     waitTillCompilationFinished(): Promise<void>;
 
+    /**
+     * Compiles all edits now (a compilation scheduled by triggerCompile starts at once instead of after the
+     * usual delay) and resolves as soon as they are compiled. The interpreter calls this before it starts a program.
+     */
+    finishPendingCompilation(): Promise<void>;
+
     eventManager: EventManager<CompilerEvents>;
 
 }

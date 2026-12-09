@@ -369,6 +369,8 @@ export class Interpreter {
 
     stop(restart: boolean) {
 
+        this.#startRequestCounter++;    // a start which waits for the compiler doesn't happen any more
+
         if(!restart && this.main.getSettings().getValue("editor.stopRunningProgramOnWhenEditingSourcecode") == "no"){
             this.main.getCompiler().forceRecompilation();
         }
@@ -390,11 +392,39 @@ export class Interpreter {
         setTimeout(() => {
             this.hideProgrampointerPosition();
             if (restart) {
-                this.start();
+                this.startWhenCompiled();
             }
         }, 500);
 
 
+    }
+
+    #startRequestCounter: number = 0;
+
+    /**
+     * Like start, but waits until all edits are compiled: right after a keystroke the compiler hasn't run yet (it
+     * waits for a short pause in typing) or is still running, and until it's done the edited module isn't startable.
+     * Used by the start buttons and F5.
+     */
+    startWhenCompiled(fileToStart?: GUIFile, showProgramPointerBeforeFirstStep: boolean = false): Promise<void> {
+        return this.#runWhenCompiled(() => this.start(fileToStart, true, showProgramPointerBeforeFirstStep));
+    }
+
+    /**
+     * Calls action, which starts the program, as soon as all edits are compiled. A paused or running program isn't
+     * started anew, so then action is called at once. Only the latest request is carried out: clicking twice starts
+     * the program once, and stop cancels a waiting request.
+     */
+    async #runWhenCompiled(action: () => void): Promise<void> {
+        const compiler = this.main?.getCompiler();
+        if (!compiler || this.scheduler.state == SchedulerState.paused || this.scheduler.state == SchedulerState.running) {
+            action();
+            return;
+        }
+
+        const request = ++this.#startRequestCounter;
+        await compiler.finishPendingCompilation();
+        if (request == this.#startRequestCounter) action();
     }
 
     start(fileToStart?: GUIFile, resetRuntime: boolean = true, showProgramPointerBeforeFirstStep: boolean = false) {
@@ -471,7 +501,7 @@ export class Interpreter {
             () => {
                 if (this.actionManager!.isActive("interpreter.start")) {
 
-                    this.start(undefined, true, true);
+                    this.startWhenCompiled(undefined, true);
                 } else {
                     this.pause();
                 }
@@ -481,7 +511,7 @@ export class Interpreter {
         this.actionManager.registerAction("interpreter.pause", ['F5'], InterpreterMessages.pause(),
             () => {
                 if (this.actionManager!.isActive("interpreter.start")) {
-                    this.start();
+                    this.startWhenCompiled();
                 } else {
                     this.pause();
                 }
@@ -503,14 +533,15 @@ export class Interpreter {
                 this.breakpointManager.toggleBreakpoint(this.main.getMainEditor().getSelection().startLineNumber);
             });
 
+        // when the program isn't paused, these start it in single step mode
         this.actionManager.registerAction("interpreter.stepOver", ['F10'], InterpreterMessages.stepOver(),
             () => {
-                this.executeOneStep(false);
+                this.#runWhenCompiled(() => this.executeOneStep(false));
             });
 
         this.actionManager.registerAction("interpreter.stepInto", ['F11'], InterpreterMessages.stepInto(),
             () => {
-                this.executeOneStep(true);
+                this.#runWhenCompiled(() => this.executeOneStep(true));
             });
 
         this.actionManager.registerAction("interpreter.stepOut", [], InterpreterMessages.stepOut(),
