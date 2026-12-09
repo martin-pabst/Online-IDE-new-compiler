@@ -6,6 +6,21 @@ export class RepositoryImportMessages {
         'en': `Import repository`
     });
 
+    static importRepositorySubtitle = () => lm({
+        'de': `Importiere ein als Datei exportiertes Repository in die IDE.`,
+        'en': `Import a repository previously exported as a file into the IDE.`
+    });
+
+    static chooseFile = () => lm({
+        'de': `Datei auswählen`,
+        'en': `Choose file`
+    });
+
+    static fileNotChosen = () => lm({
+        'de': `Noch keine Datei ausgewählt`,
+        'en': `No file selected yet`
+    });
+
     static importRepositoryDescription = () => lm({
         'de': `1. Wählen Sie eine Datei aus, die das exportierte Repository enthält, das Sie importieren möchten, oder ziehen Sie sie in das gestrichelte Rechteck.`,
         'en': `1. Select a file that contains the exported repository you want to import or drag them into the dashed rectangle.`

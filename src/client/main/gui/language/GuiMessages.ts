@@ -287,9 +287,9 @@ export class GuiMessages {
     })
 
     static ConfigureOwnRepositories = () => lm({
-        "de": "Eigene Repositories verwalten ...",
-        "en": "Configure own repositories ...",
-        "fr": "Gérer vos propres dépôts ...",
+        "de": "Repositories verwalten ...",
+        "en": "Manage repositories ...",
+        "fr": "Gérer les dépôts ...",
     })
 
     static Checkout = () => lm({

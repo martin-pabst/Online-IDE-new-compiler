@@ -1,9 +1,10 @@
 import jQuery from 'jquery';
-import { copyTextToClipboard, getSelectedObject, makeDiv, openContextMenu, SelectItem, setSelectItems } from "../../../tools/HtmlTools.js";
+import { copyTextToClipboard, downloadFile, getSelectedObject, makeDiv, openContextMenu, SelectItem, setSelectItems } from "../../../tools/HtmlTools.js";
 import { ajax } from "../../communication/AjaxHelper.js";
 import { DeleteRepositoryRequest, GetRepositoryListRequest, GetRepositoryListResponse, GetRepositoryUserListRequest, GetRepositoryUserListResponse, RepositoryInfo, RepositoryUser, RepositoryUserWriteAccessData, UpdateRepositoryRequest, UpdateRepositoryResponse, UpdateRepositoryUserWriteAccessRequest, UpdateRepositoryUserWriteAccessResponse } from "../../communication/Data.js";
 import { Main } from "../../main/Main.js";
 import { Workspace } from "../../workspace/Workspace.js";
+import { RepositoryExporter } from "../../workspace/RepositoryImporterExporter.js";
 import { RepositoryCreateManagerMessages, RepositorySettingsMessages } from '../language/RepositoryMessages.js';
 
 
@@ -14,17 +15,20 @@ export class RepositorySettingsManager {
     $mainHeading: JQuery<HTMLDivElement>;
 
     $settingsDiv: JQuery<HTMLElement>;
+    $emptyState: JQuery<HTMLElement>;
     $repoName: JQuery<HTMLInputElement>;
     $repoDescription: JQuery<HTMLTextAreaElement>;
     $repoPublishedTo: JQuery<HTMLSelectElement>;
     $repoOwner: JQuery<HTMLSelectElement>;
 
     $repoListDiv: JQuery<HTMLElement>;
+    $repoCount: JQuery<HTMLElement>;
 
     $userlistDiv: JQuery<HTMLElement>;
 
     $exitButton: JQuery<HTMLElement>;
     $saveButton: JQuery<HTMLElement>;
+    $exportButton: JQuery<HTMLButtonElement>;
     $deleteButton: JQuery<HTMLElement>;
 
     $settingsSecretRead: JQuery<HTMLElement>;
@@ -42,33 +46,71 @@ export class RepositorySettingsManager {
     constructor(public main: Main) {
     }
 
+    async exportRepository() {
+        if (this.repositoryInfo == null) return;
+        let repository = this.repositoryInfo;
+        this.$exportButton.prop("disabled", true).text(RepositorySettingsMessages.exportingRepository());
+        try {
+            let exported = await RepositoryExporter.exportRepository(repository.id);
+            if (exported == null) {
+                alert(RepositorySettingsMessages.exportRepositoryFailed());
+                return;
+            }
+            let filename = "Repository " + repository.name.replace(/[\\/:*?"<>|]/g, "_") + ".json";
+            downloadFile(exported, filename);
+        } catch (error) {
+            console.error(error);
+            alert(RepositorySettingsMessages.exportRepositoryFailed());
+        } finally {
+            this.$exportButton.prop("disabled", false).text(RepositorySettingsMessages.exportRepository());
+        }
+    }
+
     initGUI() {
         this.guiReady = true;
         let that = this;
         let $updateDiv = jQuery('#updateRepo-div');
+        $updateDiv.addClass('jo_repo_view');
 
         $updateDiv.append(this.$mainHeading = makeDiv('updateRepo-mainHeading', "createUpdateRepo-mainHeading", ""));
-        this.$mainHeading.append(makeDiv("", "", RepositorySettingsMessages.caption()));
-        this.$mainHeading.append(this.$exitButton = makeDiv("", "jo_synchro_button", RepositorySettingsMessages.backToCoding(), { "background-color": "var(--speedcontrol-grip)", "color": "var(--fontColorLight)", "font-size": "10pt" }));
+        let $headingBlock = makeDiv("", "jo_repo_titleBlock");
+        $headingBlock.append(makeDiv("", "jo_repo_title", RepositorySettingsMessages.caption()));
+        $headingBlock.append(makeDiv("", "jo_repo_subtitle", RepositorySettingsMessages.subtitle()));
+        this.$mainHeading.append($headingBlock);
+        this.$mainHeading.append(this.$exitButton = makeDiv("", "jo_repo_button jo_repo_button_default", RepositorySettingsMessages.backToCoding()));
         this.$exitButton.on("click", () => { that.exitButtonClicked() })
 
 
         let $divBelow = makeDiv("updateRepo-divBelow");
         $updateDiv.append($divBelow);
 
-        let $divLeft = makeDiv("updateRepo-divLeft");
+        let $divLeft = makeDiv("updateRepo-divLeft", "jo_repo_sidebar");
         $divBelow.append($divLeft);
 
-        $divLeft.append(makeDiv('', 'updateRepo-minorHeading', RepositorySettingsMessages.repositories()));
+        let $listHeading = makeDiv('', 'jo_repo_sectionHeading');
+        $listHeading.append(makeDiv('', '', RepositorySettingsMessages.repositories()));
+        $listHeading.append(this.$repoCount = makeDiv('', 'jo_repo_badge', '0'));
+        $divLeft.append($listHeading);
 
-        this.$repoListDiv = makeDiv("updateRepo-repoListDiv");
+        this.$repoListDiv = makeDiv("updateRepo-repoListDiv", "jo_repo_scrollable");
         $divLeft.append(this.$repoListDiv);
 
-        let $rightDiv = makeDiv("updateRepo-divRight");
+        let $rightDiv = makeDiv("updateRepo-divRight", "jo_repo_details");
         $divBelow.append($rightDiv);
 
-        this.$settingsDiv = makeDiv("", "createUpdateRepo-settingsDiv");
-        $rightDiv.append(this.$settingsDiv);
+        let $detailsColumn = makeDiv("", "jo_repo_detailsColumn jo_repo_scrollable");
+        $rightDiv.append($detailsColumn);
+
+        this.$emptyState = makeDiv("", "jo_repo_card jo_repo_detailEmptyState");
+        this.$emptyState.append(makeDiv("", "jo_repo_emptyStateIcon", "◇"));
+        this.$emptyState.append(makeDiv("", "jo_repo_cardTitle"));
+        this.$emptyState.append(makeDiv("", "jo_repo_detailEmptyHint"));
+        $detailsColumn.append(this.$emptyState);
+        this.$emptyState.hide();
+
+        this.$settingsDiv = makeDiv("", "createUpdateRepo-settingsDiv jo_repo_card");
+        $detailsColumn.append(this.$settingsDiv);
+        this.$settingsDiv.append(makeDiv('', 'jo_repo_cardTitle', RepositorySettingsMessages.details()));
 
         this.$settingsDiv.append(jQuery(`<div class="createUpdateRepo-settingsLabel">${RepositoryCreateManagerMessages.nameOfRepository()}</div>`));
         this.$settingsDiv.append(this.$repoName = jQuery(`<input type="text" class="createUpdateRepo-inputcolumn"></input>`));
@@ -115,14 +157,25 @@ export class RepositorySettingsManager {
         $setSecrDivWrite.append($setSecrWriteButton);
         $setSecrWriteButton.on("pointerdown", () => {that.setSecret(false, true)})
 
-        $rightDiv.append(this.$userlistDiv = makeDiv("updateRepo-userlistDiv"));
+        this.$settingsDiv.append(
+            jQuery('<div class="jo_repo_settingsExport"></div>').append(
+                this.$exportButton = jQuery(`<button class="jo_repo_button jo_repo_button_default">${RepositorySettingsMessages.exportRepository()}</button>`)
+            )
+        );
+        this.$exportButton.on("click", () => { that.exportRepository() });
+        this.$exportButton.hide();
+
+        let $usersCard = makeDiv("", "jo_repo_card jo_repo_usersCard");
+        $usersCard.append(makeDiv("", "jo_repo_cardTitle", RepositorySettingsMessages.repositoryUsers()));
+        $detailsColumn.append($usersCard);
+        $usersCard.append(this.$userlistDiv = makeDiv("updateRepo-userlistDiv"));
 
         this.$userlistDiv.append(makeDiv(null, "updateRepo-userlistheading", RepositorySettingsMessages.repositoryUsers(), { "grid-column": 1 }))
         this.$userlistDiv.append(makeDiv(null, "updateRepo-userlistheading", RepositorySettingsMessages.writeAccess(), { "grid-column": 2 }))
 
-        let $buttonDiv = makeDiv("updateRepo-buttonDiv");
+        let $buttonDiv = makeDiv("updateRepo-buttonDiv", "jo_repo_actionbar");
 
-        $buttonDiv.append(this.$saveButton = makeDiv("", "jo_synchro_button", RepositorySettingsMessages.saveChanges(), { "background-color": "var(--updateButtonBackground)", "color": "var(--updateButtonColor)" }));
+        $buttonDiv.append(this.$saveButton = makeDiv("", "jo_repo_button jo_repo_button_primary", RepositorySettingsMessages.saveChanges()));
         this.$saveButton.on("click", () => { that.saveButtonClicked() })
         this.$saveButton.hide();
 
@@ -145,6 +198,14 @@ export class RepositorySettingsManager {
     }
 
     show(repository_id: number) {
+        this.open(repository_id, true);
+    }
+
+    showEmbedded(repository_id: number = null) {
+        this.open(repository_id, false);
+    }
+
+    private open(repository_id: number, standalone: boolean) {
 
         if (!this.guiReady) {
             this.initGUI();
@@ -152,8 +213,7 @@ export class RepositorySettingsManager {
 
         let $synchroDiv = jQuery('#updateRepo-div');
         $synchroDiv.css('visibility', 'visible');
-        let $mainDiv = jQuery('#main');
-        $mainDiv.css('visibility', 'hidden');
+        if (standalone) jQuery('#main').css('visibility', 'hidden');
 
         let user = this.main.user;
         let is_student = !(user.is_teacher || user.is_admin || user.is_schooladmin);
@@ -172,9 +232,9 @@ export class RepositorySettingsManager {
 
         let that = this;
 
-        this.main.windowStateManager.registerOneTimeBackButtonListener(() => {
-            that.hide();
-        });
+        if (standalone) {
+            this.main.windowStateManager.registerOneTimeBackButtonListener(() => that.hide());
+        }
 
     }
 
@@ -202,6 +262,7 @@ export class RepositorySettingsManager {
         }
 
         this.$repoListDiv.empty();
+        this.$repoCount.text('0');
         let that = this;
         ajax('getRepositoryList', grlq, (response: GetRepositoryListResponse) => {
 
@@ -209,10 +270,16 @@ export class RepositorySettingsManager {
             let firstRepInfo: RepositoryInfo;
 
             if(response.repositories.length == 0){
-                alert(RepositorySettingsMessages.noRepositoryPresent());
-                that.exitButtonClicked();
+                that.showRepositoryEmptyState(
+                    RepositorySettingsMessages.noOwnRepositories(),
+                    RepositorySettingsMessages.noOwnRepositoriesHint()
+                );
                 return;
             }
+            that.$repoCount.text(String(response.repositories.length));
+            that.$emptyState.hide();
+            that.$settingsDiv.show();
+            that.$userlistDiv.closest('.jo_repo_usersCard').show();
 
             response.repositories.sort((a, b) => {
                 let nameA = a.name.toUpperCase();
@@ -233,10 +300,18 @@ export class RepositorySettingsManager {
             });
 
             response.repositories.forEach(repInfo => {
-                let $div = makeDiv('', 'updateRepo-repoListItem');
-                let $namediv = makeDiv('', '', repInfo.name);
+                let $div = makeDiv('', 'updateRepo-repoListItem jo_repo_listItem');
+                let $info = makeDiv('', 'jo_repo_listInfo');
+                let $itemHeading = makeDiv('', 'jo_repo_listHeading');
+                $itemHeading.append(makeDiv('', 'jo_repo_listTitle', repInfo.name));
+                $itemHeading.append(makeDiv('', 'jo_repo_badge', `v${repInfo.version}`));
+                $info.append($itemHeading);
+                $info.append(makeDiv('', 'jo_repo_listMeta', repInfo.owner_name + " (" + repInfo.owner_username + ")"));
+                if (repInfo.description) {
+                    $info.append(makeDiv('', 'jo_repo_listDescription', repInfo.description));
+                }
                 let $deleteDiv = jQuery(`<div class="img_delete jo_button jo_active" title="${RepositorySettingsMessages.deleteRepository()}"></div>`);
-                $div.append($namediv, $deleteDiv);
+                $div.append($info, $deleteDiv);
                 this.$repoListDiv.append($div);
                 $div.on('click', (e) => {
                     that.selectRepository($div, repInfo);
@@ -268,15 +343,36 @@ export class RepositorySettingsManager {
             }
 
         }, (message) => {
-            console.log(message);
-            alert(RepositorySettingsMessages.noRepositoryPresent());
-            that.exitButtonClicked();
+            console.error(message);
+            that.showRepositoryEmptyState(
+                RepositorySettingsMessages.loadRepositoriesError(),
+                message
+            );
             return;
         });
     }
 
+    showRepositoryEmptyState(title: string, hint: string) {
+        this.repositoryInfo = null;
+        this.emptyRepositoryInfo();
+        this.$repoCount.text('0');
+        this.$repoListDiv.empty().append(
+            makeDiv("", "jo_repo_emptyState", title)
+        );
+        this.$settingsDiv.hide();
+        this.$userlistDiv.closest('.jo_repo_usersCard').hide();
+        this.$saveButton.hide();
+        this.$exportButton.hide();
+        this.$emptyState.find('.jo_repo_cardTitle').text(title);
+        this.$emptyState.find('.jo_repo_detailEmptyHint').text(hint);
+        this.$emptyState.show();
+    }
+
     selectRepository($repoDiv: JQuery<HTMLDivElement>, repInfo: RepositoryInfo) {
         this.repositoryInfo = repInfo;
+        this.$emptyState.hide();
+        this.$settingsDiv.show();
+        this.$userlistDiv.closest('.jo_repo_usersCard').show();
 
         this.emptyRepositoryInfo();
         if (this.$saveButton.is(":visible")) {
@@ -290,6 +386,7 @@ export class RepositorySettingsManager {
         this.$saveButton.hide();
         this.$repoListDiv.find('.updateRepo-repoListItem').removeClass('active');
         $repoDiv.addClass('active');
+        this.$exportButton.show();
         this.$repoName.val(repInfo.name);
         this.$repoDescription.val(repInfo.description);
         this.$repoPublishedTo.val(repInfo.published_to);
@@ -359,11 +456,10 @@ export class RepositorySettingsManager {
         this.$userlistDiv.find('.canWriteDiv').remove();
     }
 
-    hide() {
+    hide(restoreMain: boolean = true) {
         let $synchroDiv = jQuery('#updateRepo-div');
         $synchroDiv.css('visibility', 'hidden');
-        let $mainDiv = jQuery('#main');
-        $mainDiv.css('visibility', 'visible');
+        if (restoreMain) jQuery('#main').css('visibility', 'visible');
     }
 
     saveButtonClicked() {

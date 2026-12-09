@@ -13,6 +13,53 @@ export class HistoryElementMessages {
     
 }
 
+export class RepositoryManagerMessages {
+    static caption = () => lm({
+        'de': 'Repositories verwalten',
+        'en': 'Manage repositories'
+    });
+
+    static subtitle = () => lm({
+        'de': 'Eigene Repositories bearbeiten, Workspaces verbinden oder Repository-Dateien importieren.',
+        'en': 'Edit your repositories, connect workspaces or import repository files.'
+    });
+
+    static own = () => lm({
+        'de': 'Eigene Repositories',
+        'en': 'Own repositories'
+    });
+
+    static ownDescription = () => lm({
+        'de': 'Einstellungen, Freigaben und Zugriffsrechte bearbeiten.',
+        'en': 'Edit settings, sharing and access permissions.'
+    });
+
+    static connect = () => lm({
+        'de': 'Repository verbinden',
+        'en': 'Connect repository'
+    });
+
+    static connectDescription = () => lm({
+        'de': 'Einen Workspace mit einem Repository verknüpfen.',
+        'en': 'Connect a workspace to a repository.'
+    });
+
+    static import = () => lm({
+        'de': 'Aus Datei importieren',
+        'en': 'Import from file'
+    });
+
+    static importDescription = () => lm({
+        'de': 'Ein exportiertes Repository wiederherstellen.',
+        'en': 'Restore an exported repository.'
+    });
+
+    static back = () => lm({
+        'de': 'Zurück zum Programmieren',
+        'en': 'Back to coding'
+    });
+}
+
 export class RepoSMessages {
     static serverTemporarilyNotReachable = () => lm({
         'de': 'Ser Server ist temporär nicht erreichbar.',
@@ -156,7 +203,7 @@ export class SynchroWorkspaceMessages {
 export class RepocheckoutManagerMessages {
     static all = () => lm({
         'de': 'alle',
-        'en': 'alle'
+        'en': 'all'
     });
 
     static private = () => lm({
@@ -178,6 +225,21 @@ export class RepocheckoutManagerMessages {
         'de': 'Checkout Repository - Workspace mit Repository verbinden',
         'en': 'Checkout Repository - connect workspace to repository'
     });
+
+    static subtitle = () => lm({
+        'de': 'Verbinde einen Workspace mit einem vorhandenen Repository oder nutze einen Zugriffscode.',
+        'en': 'Connect a workspace to an existing repository or use an access code.'
+    });
+
+    static target = () => lm({
+        'de': 'Ziel auswählen',
+        'en': 'Choose a target'
+    });
+
+    static filters = () => lm({
+        'de': 'Repositories filtern',
+        'en': 'Filter repositories'
+    });
     
     static backToCoding = () => lm({
         'de': 'Zurück zum Programmieren',
@@ -190,8 +252,8 @@ export class RepocheckoutManagerMessages {
     });
     
     static inputRepositoryCode = () => lm({
-        'de': 'Alternativ zur Auswahl unten Eingabe eines Repository-Codes:',
-        'en': 'Provide repository code as alternative to choosing below:'
+        'de': 'Bitte unten Repository auswählen oder hier den Repository-Code eingeben:',
+        'en': 'Please select a repository below or enter repository code here:'
     });
     
     static showTheseRepositories = () => lm({
@@ -202,6 +264,26 @@ export class RepocheckoutManagerMessages {
     static filterSearch = () => lm({
         'de': 'Filter/Suche:',
         'en': 'Filter/search:'
+    });
+
+    static repositories = () => lm({
+        'de': 'Verfügbare Repositories',
+        'en': 'Available repositories'
+    });
+
+    static checkout = () => lm({
+        'de': 'Verbinden',
+        'en': 'Connect'
+    });
+
+    static noRepositories = () => lm({
+        'de': 'Keine passenden Repositories gefunden.',
+        'en': 'No matching repositories found.'
+    });
+
+    static chooseRepository = () => lm({
+        'de': 'Bitte ein Repository auswählen oder einen Repository-Code eingeben.',
+        'en': 'Please select a repository or enter a repository code.'
     });
     
     static createNewWorkspace = () => lm({
@@ -284,10 +366,20 @@ export class RepositorySettingsMessages {
         'de': 'Zurück zum Programmieren',
         'en': 'Back to coding'
     });
+
+    static subtitle = () => lm({
+        'de': 'Verwalte Name, Freigaben, Zugriffscodes und Schreibrechte deiner Repositories.',
+        'en': 'Manage names, sharing options, access codes and write permissions for your repositories.'
+    });
     
     static repositories = () => lm({
         'de': 'Repositories:',
         'en': 'Repositories:'
+    });
+
+    static details = () => lm({
+        'de': 'Repository-Einstellungen',
+        'en': 'Repository settings'
     });
     
     static owner = () => lm({
@@ -329,10 +421,35 @@ export class RepositorySettingsMessages {
         'de': 'Änderungen speichern',
         'en': 'Save changes'
     });
+
+    static exportRepository = () => lm({
+        'de': 'Repository exportieren',
+        'en': 'Export repository'
+    });
+
+    static exportingRepository = () => lm({
+        'de': 'Repository wird exportiert …',
+        'en': 'Exporting repository …'
+    });
+
+    static exportRepositoryFailed = () => lm({
+        'de': 'Das Repository konnte nicht exportiert werden.',
+        'en': 'The repository could not be exported.'
+    });
     
-    static noRepositoryPresent = () => lm({
-        'de': 'Sie haben noch keine Repositories, und\nkönnen daher keine verwalten.\nTipp: Ein Repository können Sie durch Rechtsklick auf einen Workspace anlegen.',
-        'en': "There's no repository yet, therefore none to manage.\nHint: You may create a repository by right-clicking a workspace, then select 'create repository'."
+    static noOwnRepositories = () => lm({
+        'de': 'Noch keine eigenen Repositories',
+        'en': 'No own repositories yet'
+    });
+
+    static noOwnRepositoriesHint = () => lm({
+        'de': 'Du kannst über „Repository verbinden“ ein vorhandenes Repository nutzen oder ein Repository aus einer Datei importieren.',
+        'en': 'Use “Connect repository” to connect an existing repository or import one from a file.'
+    });
+
+    static loadRepositoriesError = () => lm({
+        'de': 'Repositories konnten nicht geladen werden.',
+        'en': 'Repositories could not be loaded.'
     });
     
     static deleteRepository = () => lm({

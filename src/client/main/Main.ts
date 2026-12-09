@@ -20,6 +20,7 @@ import { SynchronizationManager } from "../repository/synchronize/RepositorySync
 import { RepositoryCheckoutManager } from "../repository/update/RepositoryCheckoutManager.js";
 import { RepositoryCreateManager } from "../repository/update/RepositoryCreateManager.js";
 import { RepositorySettingsManager } from "../repository/update/RepositorySettingsManager.js";
+import { RepositoryManager } from "../repository/RepositoryManager.js";
 import { SpriteManager } from "../spritemanager/gui/SpriteManager.js";
 import { GUIFile } from '../workspace/File.js';
 import { InconsistencyFixer } from "../workspace/InconsistencyFixer.js";
@@ -77,6 +78,7 @@ export class Main implements MainBase {
     repositoryCreateManager: RepositoryCreateManager;
     repositoryUpdateManager: RepositorySettingsManager;
     repositoryCheckoutManager: RepositoryCheckoutManager;
+    repositoryManager: RepositoryManager;
 
     pruefungManagerForStudents: PruefungManagerForStudents;
 
@@ -292,6 +294,8 @@ export class Main implements MainBase {
             this.repositoryUpdateManager.initGUI();
             this.repositoryCheckoutManager = new RepositoryCheckoutManager(this);
             this.repositoryCheckoutManager.initGUI();
+            this.repositoryManager = new RepositoryManager(this, this.repositoryUpdateManager, this.repositoryCheckoutManager);
+            this.repositoryManager.initGUI();
 
         }
 

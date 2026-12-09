@@ -11,7 +11,6 @@ import { IssueReporter } from "./IssueReporter.js";
 import * as monaco from 'monaco-editor'
 import { GuiMessages } from "./language/GuiMessages.js";
 import { SettingsGUI } from "../../settings/SettingsGUI.js";
-import { ImportRepositoryGUI } from "./ImportRepositoryGUI.js";
 import { UserMenuMessages } from "./language/GUILanguage.js";
 
 
@@ -202,15 +201,7 @@ export class MainMenu {
                         items: [
                             {
                                 identifier: GuiMessages.ConfigureOwnRepositories(),
-                                action: () => { this.main.repositoryUpdateManager.show(null) }
-                            },
-                            {
-                                identifier: GuiMessages.Checkout(),
-                                action: () => { this.main.repositoryCheckoutManager.show(null) }
-                            },
-                            {
-                                identifier: GuiMessages.importRepository(),
-                                action: () => { new ImportRepositoryGUI(this.main).show(); }
+                                action: () => { this.main.repositoryManager.show() }
                             },
                         ]
                     }

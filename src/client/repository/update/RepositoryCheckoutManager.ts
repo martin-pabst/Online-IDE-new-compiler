@@ -14,6 +14,7 @@ export class RepositoryCheckoutManager {
     $mainHeading: JQuery<HTMLDivElement>;
 
     $repoListDiv: JQuery<HTMLElement>;
+    $repoCount: JQuery<HTMLElement>;
 
     $exitButton: JQuery<HTMLElement>;
     $checkoutButton: JQuery<HTMLElement>;
@@ -37,24 +38,35 @@ export class RepositoryCheckoutManager {
         this.guiReady = true;
         let that = this;
         let $checkoutDiv = jQuery('#checkoutRepo-div');
+        $checkoutDiv.addClass('jo_repo_view');
 
         $checkoutDiv.append(this.$mainHeading = makeDiv('checkoutRepo-mainHeading', "createUpdateRepo-mainHeading", ""));
-        this.$mainHeading.append(makeDiv("", "", RepocheckoutManagerMessages.caption()));
-        this.$mainHeading.append(this.$exitButton = makeDiv("", "jo_synchro_button", RepocheckoutManagerMessages.backToCoding(), { "background-color": "var(--speedcontrol-grip)", "color": "var(--fontColorLight)", "font-size": "10pt" }));
+        let $headingBlock = makeDiv("", "jo_repo_titleBlock");
+        $headingBlock.append(makeDiv("", "jo_repo_title", RepocheckoutManagerMessages.caption()));
+        $headingBlock.append(makeDiv("", "jo_repo_subtitle", RepocheckoutManagerMessages.subtitle()));
+        this.$mainHeading.append($headingBlock);
+        this.$mainHeading.append(this.$exitButton = makeDiv("", "jo_repo_button jo_repo_button_default", RepocheckoutManagerMessages.backToCoding()));
         this.$exitButton.on("click", () => { that.exitButtonClicked() })
 
 
-        let $divBelow = makeDiv("checkoutRepo-divBelow");
+        let $divBelow = makeDiv("checkoutRepo-divBelow", "jo_repo_checkoutBody");
         $checkoutDiv.append($divBelow);
 
+        let $controls = makeDiv("", "jo_repo_checkoutControls");
+        $divBelow.append($controls);
+
+        let $targetCard = makeDiv("", "jo_repo_card jo_repo_checkoutCard");
+        $controls.append($targetCard);
+        $targetCard.append(makeDiv("", "jo_repo_cardTitle", RepocheckoutManagerMessages.target()));
+
         let $chooseWorkspaceDiv = makeDiv("", "checkoutRepo-chooseDiv");
-        $divBelow.append($chooseWorkspaceDiv);
+        $targetCard.append($chooseWorkspaceDiv);
         $chooseWorkspaceDiv.append(makeDiv("", "checkoutRepo-minorHeading", RepocheckoutManagerMessages.connectThisWorkspaceToRepository()));
         this.$workspaceDropdown = jQuery('<select></select>');
         $chooseWorkspaceDiv.append(this.$workspaceDropdown);
 
         let $codeDiv = makeDiv("", "checkoutRepo-chooseDiv");
-        $divBelow.append($codeDiv);
+        $targetCard.append($codeDiv);
         $codeDiv.append(makeDiv("", "checkoutRepo-minorHeading", RepocheckoutManagerMessages.inputRepositoryCode()));
         this.$codeInput = jQuery('<input type="text"></input>');
         $codeDiv.append(this.$codeInput);
@@ -68,8 +80,17 @@ export class RepositoryCheckoutManager {
             }
         });
 
-        let $publishedToFilterDiv = makeDiv("", "checkoutRepo-chooseDiv");
-        $divBelow.append($publishedToFilterDiv);
+        let $targetActions = makeDiv("", "jo_repo_checkoutTargetActions");
+        $targetCard.append($targetActions);
+        $targetActions.append(this.$checkoutButton = makeDiv("", "jo_repo_button jo_repo_button_primary", RepocheckoutManagerMessages.checkout()));
+        this.$checkoutButton.on("click", () => { that.checkoutButtonClicked() })
+
+        let $filterCard = makeDiv("", "jo_repo_card jo_repo_checkoutCard");
+        $controls.append($filterCard);
+        $filterCard.append(makeDiv("", "jo_repo_cardTitle", RepocheckoutManagerMessages.filters()));
+
+        let $publishedToFilterDiv = makeDiv("", "checkoutRepo-chooseDiv checkoutRepo-filterDiv");
+        $filterCard.append($publishedToFilterDiv);
         $publishedToFilterDiv.append(makeDiv("", "checkoutRepo-minorHeading", RepocheckoutManagerMessages.showTheseRepositories()));
         this.$filterButtonDiv = jQuery('<fieldset></fieldset>');
         $publishedToFilterDiv.append(this.$filterButtonDiv);
@@ -85,7 +106,7 @@ export class RepositoryCheckoutManager {
         })
 
         let $inputFilterDiv = makeDiv("", "checkoutRepo-chooseDiv");
-        $divBelow.append($inputFilterDiv);
+        $filterCard.append($inputFilterDiv);
         $inputFilterDiv.append(makeDiv("", "checkoutRepo-minorHeading", RepocheckoutManagerMessages.filterSearch()));
         this.$filterInput = jQuery('<input type="text"></input>');
         $inputFilterDiv.append(this.$filterInput);
@@ -94,21 +115,26 @@ export class RepositoryCheckoutManager {
             that.showRepositories();
         });
 
-        $divBelow.append(makeDiv('', 'updateRepo-minorHeading', 'Repositories:', {'margin-bottom': '10px', 'margin-top': '20px'}));
-
-        this.$repoListDiv = makeDiv('checkoutRepo-repoListDiv', 'jo_scrollable');
-        $divBelow.append(this.$repoListDiv);
-
-        let $buttonDiv = makeDiv("updateRepo-buttonDiv");
-
-        $buttonDiv.append(this.$checkoutButton = makeDiv("", "jo_synchro_button", "Checkout", { "background-color": "var(--updateButtonBackground)", "color": "var(--updateButtonColor)" }));
-        this.$checkoutButton.on("click", () => { that.checkoutButtonClicked() })
-
-        $divBelow.append($buttonDiv);
+        let $repositoriesCard = makeDiv("", "jo_repo_card jo_repo_repositoryCard");
+        $divBelow.append($repositoriesCard);
+        let $listHeading = makeDiv("", "jo_repo_sectionHeading");
+        $listHeading.append(makeDiv("", "", RepocheckoutManagerMessages.repositories()));
+        $listHeading.append(this.$repoCount = makeDiv("", "jo_repo_badge", "0"));
+        $repositoriesCard.append($listHeading);
+        this.$repoListDiv = makeDiv('checkoutRepo-repoListDiv', 'jo_scrollable jo_repo_scrollable');
+        $repositoriesCard.append(this.$repoListDiv);
 
     }
 
     show(workspace: Workspace) {
+        this.open(workspace, true);
+    }
+
+    showEmbedded(workspace: Workspace = null) {
+        this.open(workspace, false);
+    }
+
+    private open(workspace: Workspace, standalone: boolean) {
 
         if (!this.guiReady) {
             this.initGUI();
@@ -116,8 +142,7 @@ export class RepositoryCheckoutManager {
 
         let $checkoutDiv = jQuery('#checkoutRepo-div');
         $checkoutDiv.css('visibility', 'visible');
-        let $mainDiv = jQuery('#main');
-        $mainDiv.css('visibility', 'hidden');
+        if (standalone) jQuery('#main').css('visibility', 'hidden');
 
         let user = this.main.user;
 
@@ -150,9 +175,9 @@ export class RepositoryCheckoutManager {
         }))
         , -1);
 
-        this.main.windowStateManager.registerOneTimeBackButtonListener(() => {
-            that.hide();
-        });
+        if (standalone) {
+            this.main.windowStateManager.registerOneTimeBackButtonListener(() => that.hide());
+        }
 
     }
 
@@ -178,7 +203,7 @@ export class RepositoryCheckoutManager {
         }
 
         filteredRepositories.forEach(repInfo => {
-            let $div = makeDiv('', 'checkoutRepo-repoListItem');
+            let $div = makeDiv('', 'checkoutRepo-repoListItem jo_repo_repositoryItem');
             let $divLeft = makeDiv('', 'checkoutRepo-repoListItemLeft');
             $div.append($divLeft);
 
@@ -187,6 +212,7 @@ export class RepositoryCheckoutManager {
 
             let $divRight = makeDiv('', 'checkoutRepo-repoListItemRight', repInfo.description);
             $div.append($divRight);
+            $div.append(makeDiv('', 'jo_repo_badge jo_repo_visibility', this.filterbuttonOptions[repInfo.published_to + 1] ?? ""));
 
             this.$repoListDiv.append($div);
             $div.data('repoInfo', repInfo);
@@ -195,6 +221,10 @@ export class RepositoryCheckoutManager {
             })
         });
 
+        this.$repoCount.text(String(filteredRepositories.length));
+        if (filteredRepositories.length == 0) {
+            this.$repoListDiv.append(makeDiv("", "jo_repo_emptyState", RepocheckoutManagerMessages.noRepositories()));
+        }
         this.selectFirstRepository();
 
     }
@@ -211,11 +241,10 @@ export class RepositoryCheckoutManager {
         this.$repoListDiv.find('.checkoutRepo-repoListItem').first().addClass('active');
     }
 
-    hide() {
+    hide(restoreMain: boolean = true) {
         let $synchroDiv = jQuery('#checkoutRepo-div');
         $synchroDiv.css('visibility', 'hidden');
-        let $mainDiv = jQuery('#main');
-        $mainDiv.css('visibility', 'visible');
+        if (restoreMain) jQuery('#main').css('visibility', 'visible');
     }
 
     checkoutButtonClicked() {
@@ -241,6 +270,10 @@ export class RepositoryCheckoutManager {
         } else {
             let selectedItem = this.$repoListDiv.find('.active').first();
             let repoData: RepositoryInfo = <any>selectedItem.data('repoInfo');
+            if (repoData == null) {
+                alert(RepocheckoutManagerMessages.chooseRepository());
+                return;
+            }
             repositoryId = repoData.id;
         }
         
@@ -304,7 +337,7 @@ export class RepositoryCheckoutManager {
 
 
     exitButtonClicked() {
-        this.hide();
+        window.history.back();
     }
 
 
