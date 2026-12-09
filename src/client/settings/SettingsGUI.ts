@@ -46,22 +46,39 @@ export class SettingsGUI {
 
         let dialog = new Dialog();
         dialog.initAndOpen();
+        dialog.$dialog.addClass('jo_settingsWindow');
 
         this.main.windowStateManager.registerOneTimeBackButtonListener(() => {
+            dialog.$dialog.removeClass('jo_settingsWindow');
             dialog.close();
         });
 
+        let $header = jQuery('<header class="jo_settingsHeader"></header>');
+        let $titleBlock = jQuery('<div class="jo_settingsTitleBlock"></div>');
+        $titleBlock.append(jQuery('<div class="jo_settingsTitle"></div>').text(SettingsMessages.SettingsHeading()));
+        $titleBlock.append(jQuery('<div class="jo_settingsSubtitle"></div>').text(SettingsMessages.SettingsDescription()));
+        $header.append($titleBlock);
+        $header.append(
+            jQuery('<button class="jo_settingsBackButton"></button>')
+                .text(SettingsMessages.BackToCoding())
+                .on('click', () => window.history.back())
+        );
+        dialog.addDiv($header);
 
-        dialog.heading(SettingsMessages.SettingsHeading());
-
-        let $tabDiv = jQuery('<div></div>');
-        dialog.addDiv($tabDiv);
+        let $scopeArea = jQuery('<div class="jo_settingsScopeArea"></div>');
+        $scopeArea.append(jQuery('<div class="jo_settingsSectionTitle"></div>').text(SettingsMessages.Scope()));
+        let $tabDiv = jQuery('<div class="jo_settingsScopeTabs"></div>');
+        $scopeArea.append($tabDiv);
+        dialog.addDiv($scopeArea);
 
         let $tabBody = jQuery('<div class="jo_settingsTabBody"></div>');
         dialog.addDiv($tabBody);
 
-        this.$settingsLeftMenuDiv = jQuery('<div class="jo_settingsLeftMenu"></div>');
-        $tabBody.append(this.$settingsLeftMenuDiv);
+        let $settingsSidebar = jQuery('<aside class="jo_settingsSidebar"></aside>');
+        $settingsSidebar.append(jQuery('<div class="jo_settingsSectionTitle"></div>').text(SettingsMessages.Categories()));
+        this.$settingsLeftMenuDiv = jQuery('<div class="jo_settingsLeftMenu jo_scrollable"></div>');
+        $settingsSidebar.append(this.$settingsLeftMenuDiv);
+        $tabBody.append($settingsSidebar);
 
         this.$settingsMainDiv = jQuery('<div class="jo_settingsMain jo_scrollable"></div>');
         $tabBody.append(this.$settingsMainDiv);
@@ -107,14 +124,6 @@ export class SettingsGUI {
             this.tabManager.addTab(this.schoolSettingsTab);
         }
 
-        dialog.buttons([
-            {
-                caption: SettingsMessages.CloseButton(),
-                color: 'green',
-                callback: () => { window.history.back(); }
-            }
-        ]);
-
         this.initSettingsExplorer();
     }
 
@@ -135,14 +144,17 @@ export class SettingsGUI {
 
         if (!this.currentSettingsGroup) return;
 
-        if (this.currentSettingsGroup.image) {
-            let $img = jQuery(`<img class="jo_settingImage" src="${this.currentSettingsGroup.image}">`);
-            this.$settingsMainDiv.append($img);
+        let $groupHeader = jQuery('<div class="jo_settingsGroupHeader"></div>');
+        let $groupText = jQuery('<div class="jo_settingsGroupText"></div>');
+        $groupText.append(jQuery('<div class="jo_settingsGroupCaption"></div>').text(this.currentSettingsGroup.name()));
+        if (this.currentSettingsGroup.description) {
+            $groupText.append(jQuery('<div class="jo_settingsGroupDescription"></div>').text(this.currentSettingsGroup.description()));
         }
-
-
-        this.$settingsMainDiv.append(jQuery(`<div class="jo_settingsGroupCaption">${this.currentSettingsGroup.name()}</div>`));
-        if (this.currentSettingsGroup.description) this.$settingsMainDiv.append(jQuery(`<div class="jo_settingsGroupDescription">${this.currentSettingsGroup.description()}</div>`));
+        $groupHeader.append($groupText);
+        if (this.currentSettingsGroup.image) {
+            $groupHeader.append(jQuery(`<img class="jo_settingsGroupImage" src="${this.currentSettingsGroup.image}">`));
+        }
+        this.$settingsMainDiv.append($groupHeader);
 
         for (let setting of this.currentSettingsGroup.settings) {
             if (setting.settingType === 'caption') {
@@ -177,7 +189,7 @@ export class SettingsGUI {
             case 'boolean':
                 let optionCaptions: string[] = [SettingsMessages.OptionTrue(), SettingsMessages.OptionFalse()];
                 if (setting.optionTexts) optionCaptions = setting.optionTexts.map(t => t());
-                optionCaptions.push(SettingsMessages.OptionDefault() + ": " + (defaultSettingValue ? optionCaptions[0] : optionCaptions[1]));
+                optionCaptions.push(SettingsMessages.OptionDefault() + ": " + (defaultSettingValue.value ? optionCaptions[0] : optionCaptions[1]));
                 let optionValues: SettingValue[] = [true, false, undefined]
                 this.appendSelectElement($settingDiv, optionCaptions, optionValues, currentSettingValue,
                     async (selectedValue, $savingMessage) => {
@@ -383,6 +395,24 @@ export class SettingsGUI {
             this.showSettingsData();
         }
 
+        let firstSettingsGroup = this.findFirstSettingsGroup(
+            AllSettingsMetadata.filter(group => !group.isSchooladminOnly || this.main.user.is_schooladmin)
+        );
+        if (firstSettingsGroup) {
+            this.settingsExplorer.selectElement(firstSettingsGroup, true);
+        }
+    }
+
+    findFirstSettingsGroup(groups: GroupOfSettingMetadata[]): GroupOfSettingMetadata | null {
+        for (let group of groups) {
+            if (group.settings.some(setting => setting.settingType !== 'group')) return group;
+            let childGroups = group.settings.filter(
+                (setting): setting is GroupOfSettingMetadata => setting.settingType === 'group'
+            );
+            let child = this.findFirstSettingsGroup(childGroups);
+            if (child != null) return child;
+        }
+        return null;
     }
 
     addSettingsToExplorer(settingsGroup: GroupOfSettingMetadata, parent: GroupOfSettingMetadata | null = null) {

@@ -1,110 +1,422 @@
 .joeCssFence {
+    #dialog.jo_settingsWindow {
+        align-items: stretch;
+        justify-content: stretch;
+        padding: 0;
+        color: var(--fontColorNormal);
+        background-color: var(--backgroundDark);
+    }
+
+    #dialog.jo_settingsWindow > div:first-child,
+    #dialog.jo_settingsWindow .dialog-footer {
+        display: none;
+    }
+
+    #dialog.jo_settingsWindow .dialog-main {
+        display: flex;
+        width: 100%;
+        height: 100%;
+        padding: 0;
+        flex-direction: column;
+        overflow: hidden;
+        background-color: var(--backgroundDark);
+        border: 0;
+    }
+
+    #dialog.jo_settingsWindow .dialog-main > div,
+    #dialog.jo_settingsWindow .dialog-main > header,
+    #dialog.jo_settingsWindow .dialog-main > input,
+    #dialog.jo_settingsWindow .dialog-main > aside {
+        margin-bottom: 0;
+    }
+
+    .jo_settingsHeader {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        min-height: 68px;
+        padding: 10px 16px;
+        box-sizing: border-box;
+        background-color: var(--backgroundLight);
+        border-bottom: 1px solid var(--slider);
+    }
+
+    .jo_settingsTitleBlock {
+        min-width: 0;
+        flex: 1;
+    }
+
+    .jo_settingsTitle {
+        color: var(--fontColorLight);
+        font-size: 16pt;
+    }
+
+    .jo_settingsSubtitle {
+        margin-top: 3px;
+        opacity: 0.7;
+    }
+
+    #dialog.jo_settingsWindow .jo_settingsBackButton {
+        width: fit-content;
+        min-height: 30px;
+        padding: 5px 12px;
+        color: #21170b;
+        background-color: #d08a2a;
+        border: 1px solid #b9741d;
+        border-radius: 6px;
+        cursor: pointer;
+        font: inherit;
+        font-size: 10pt;
+    }
+
+    .jo_settingsBackButton:hover {
+        background-color: #df9a3b;
+    }
+
+    .jo_settingsBackButton:focus-visible {
+        outline: 2px solid var(--file-active-border, #007fd4);
+        outline-offset: 1px;
+    }
+
+    .jo_settingsScopeArea {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        min-height: 48px;
+        padding: 7px 16px;
+        box-sizing: border-box;
+        background-color: var(--backgroundLight);
+        border-bottom: 1px solid var(--slider);
+    }
+
+    .jo_settingsSectionTitle {
+        color: var(--fontColorNormal);
+        font-size: 8.5pt;
+        font-weight: bold;
+        letter-spacing: 0.06em;
+        opacity: 0.72;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+
+    .jo_settingsScopeTabs {
+        min-width: 0;
+        flex: 1;
+    }
+
+    .jo_settingsScopeTabs .jo_tabs_container {
+        min-width: 0;
+    }
+
+    .jo_settingsScopeTabs .jo_tabheadings {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        min-height: 0;
+        width: auto;
+        font-size: 9.5pt;
+    }
+
+    .jo_settingsScopeTabs .jo_tabheading {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 30px;
+        margin: 0;
+        padding: 4px 10px;
+        box-sizing: border-box;
+        color: var(--fontColorNormal);
+        line-height: 1.2;
+        background-color: var(--backgroundDark);
+        border: 1px solid var(--slider);
+        border-radius: 6px;
+    }
+
+    .jo_settingsScopeTabs .jo_tabheading:hover {
+        color: var(--fontColorLight);
+        background-color: var(--backgroundSelected);
+    }
+
+    .jo_settingsScopeTabs .jo_tabheading.jo_active {
+        color: var(--fontColorLight);
+        background-color: var(--treeview-selected-background, rgba(0, 127, 212, 0.25));
+        border-color: var(--file-active-border, #007fd4);
+    }
+
+    .jo_settingsScopeTabs .jo_tabheading-right,
+    .jo_settingsScopeTabs .jo_tabs {
+        display: none;
+    }
+
+    .jo_settingsSelect {
+        min-width: 150px;
+        max-width: 220px;
+        padding: 3px 6px;
+        color: var(--fontColorLight);
+        background-color: var(--backgroundDark);
+        border: 1px solid var(--slider);
+        border-radius: 4px;
+        outline: none;
+    }
 
     .jo_settingsTabBody {
-        flex: 1;
         display: flex;
-        flex-direction: row;
-        border-top: 1px solid #444;
+        flex: 1;
+        min-height: 0;
+    }
+
+    .jo_settingsSidebar {
+        display: flex;
+        width: 260px;
+        flex-shrink: 0;
+        flex-direction: column;
+        padding: 12px 8px;
+        box-sizing: border-box;
+        background-color: var(--backgroundLight);
+        border-right: 1px solid var(--slider);
+    }
+
+    .jo_settingsSidebar > .jo_settingsSectionTitle {
+        margin: 2px 5px 9px;
     }
 
     .jo_settingsLeftMenu {
-        width: 20em;
-        border-right: 1px solid #444;
-        padding: 5px;
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+    }
+
+    .jo_settingsLeftMenu .jo_treeviewNode {
+        min-height: 26px;
+        margin: 1px 0;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        line-height: 24px;
     }
 
     .jo_settingsLeftMenu .jo_treeviewNode_caption {
+        padding-right: 6px;
+        white-space: normal;
         text-wrap-mode: wrap;
+    }
+
+    .jo_settingsLeftMenu .jo_treeviewNode.jo_treeview_selected {
+        color: var(--fontColorLight);
+        background-color: var(--treeview-selected-background, rgba(0, 127, 212, 0.25));
+        border-color: var(--file-active-border, #007fd4);
     }
 
     .jo_settingsMain {
         flex: 1;
-        height: calc(100vh - 200px);
-        overflow: auto;
-        padding: 10px;
+        min-width: 0;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 16px;
+        box-sizing: border-box;
+        scrollbar-color: #5e5e5e var(--backgroundDark);
+        scrollbar-width: thin;
     }
 
-    .jo_settingsSelect {
-        background-color: inherit;
-        color: inherit;
+    .jo_settingsGroupHeader {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 24px;
+        max-width: 1050px;
+        margin: 0 auto 14px;
+        padding: 15px 16px;
+        box-sizing: border-box;
+        background-color: var(--backgroundLight);
+        border: 1px solid var(--slider);
+        border-radius: 7px;
     }
 
-    .jo_settingsSelect:focus {
-        border-color: var(--file-active-border);
-        background-color: var(--file-active);
-        outline: none;
-        color: inherit;
-    }
-
-    .jo_settingsSelect option {
-        background-color: var(--backgroundDark);
-        font-size: inherit;
-    }
-
-    .jo_settingsSelect option:hover {
-        background-color: var(--file-active);
-    }
-
-    .jo_settingsInput:focus {
-        border-color: var(--file-active-border);
-        background-color: var(--file-active);
-        outline: none;
-        color: inherit;
+    .jo_settingsGroupText {
+        min-width: 0;
+        flex: 1;
     }
 
     .jo_settingsGroupCaption {
-        font-size: 150%;
-        font-weight: bold;
-        margin-bottom: 5px;
+        color: var(--fontColorLight);
+        font-size: 16pt;
+        font-weight: 500;
+        margin: 0 0 5px;
     }
 
     .jo_settingsGroupDescription {
-        margin-bottom: 30px;
+        max-width: 740px;
+        opacity: 0.72;
+        line-height: 1.45;
+    }
+
+    .jo_settingsGroupImage {
+        max-width: 320px;
+        max-height: 120px;
+        object-fit: contain;
+        background-color: #f4f4f4;
+        border: 1px solid var(--slider);
+        border-radius: 5px;
     }
 
     .jo_settingsCaption {
-        color: #1b4d8a;
-        font-size: 120%;
+        max-width: 1050px;
+        margin: 18px auto 8px;
+        padding: 0 3px;
+        color: var(--fontColorLight);
+        font-size: 10pt;
         font-weight: bold;
-        margin: 25px 0 10px 10px;
-    }
-
-    .jo_settingCaption {
-        font-size: 120%;
-        font-weight: bold;
-        margin-bottom: 5px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
     }
 
     .jo_settingDiv {
-        margin-left: 10px;
-        margin-bottom: 20px;
+        position: relative;
+        max-width: 1050px;
+        margin: 0 auto 10px;
+        padding: 14px 16px;
+        box-sizing: border-box;
+        overflow: hidden;
+        background-color: var(--backgroundLight);
+        border: 1px solid var(--slider);
+        border-radius: 7px;
     }
 
-    .jo_settingsSavingMessage {
-        margin-left: 10px;
+    .jo_settingDiv:hover {
+        border-color: #5a5a5a;
+    }
+
+    .jo_settingCaption {
+        color: var(--fontColorLight);
+        font-size: 11.5pt;
+        font-weight: bold;
+        margin-bottom: 4px;
+    }
+
+    .jo_settingDescription {
+        max-width: 760px;
+        margin-bottom: 11px;
+        opacity: 0.72;
+        line-height: 1.45;
     }
 
     .jo_settingsWrapper {
         display: flex;
-        flex-direction: row;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
     }
 
-    .jo_settingDescription {
-        margin-bottom: 5px;
+    .jo_settingsWrapper > .jo_settingsSelect,
+    .jo_settingsWrapper > .jo_settingsInput {
+        width: min(460px, 100%);
+        min-height: 32px;
+        padding: 5px 8px;
+        box-sizing: border-box;
+        color: var(--fontColorLight);
+        background-color: var(--backgroundDark);
+        border: 1px solid var(--slider);
+        border-radius: 4px;
+        outline: none;
+    }
+
+    .jo_settingsWrapper > .jo_settingsSelect:focus,
+    .jo_settingsWrapper > .jo_settingsInput:focus {
+        border-color: var(--file-active-border, #007fd4);
+        box-shadow: 0 0 0 1px var(--file-active-border, #007fd4);
+    }
+
+    .jo_settingsWrapper > :disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+    }
+
+    .jo_settingsSelect option {
+        color: var(--fontColorLight);
+        background-color: var(--backgroundDark);
+    }
+
+    .jo_settingsSavingMessage {
+        margin: 0;
+        font-size: 9pt;
     }
 
     .jo_settingImage {
         float: right;
-        border: 2px dotted rgba(87, 87, 255, 0.555);
-        /* padding: 10px; */
+        max-width: 42%;
+        margin: 0 0 12px 20px;
+        background-color: #f4f4f4;
+        border: 1px solid var(--slider);
+        border-radius: 5px;
     }
 
     .jo_settingClearBoth {
         clear: both;
-    }   
+    }
 
     .jo_settingDisabledMessage {
-        margin-top: 5px;
+        margin-top: 9px;
+        color: #d8a35a;
+        font-size: 9pt;
         font-style: italic;
+        line-height: 1.35;
+    }
+
+    @media (max-width: 820px) {
+        .jo_settingsHeader {
+            align-items: flex-start;
+            flex-direction: column;
+            gap: 9px;
+        }
+
+        .jo_settingsScopeArea {
+            align-items: flex-start;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .jo_settingsScopeTabs {
+            width: 100%;
+        }
+
+        .jo_settingsScopeTabs .jo_tabheadings {
+            overflow-x: auto;
+        }
+
+        .jo_settingsTabBody {
+            flex-direction: column;
+        }
+
+        .jo_settingsSidebar {
+            width: 100%;
+            max-height: 210px;
+            border-right: 0;
+            border-bottom: 1px solid var(--slider);
+        }
+
+        .jo_settingsGroupHeader {
+            flex-direction: column;
+        }
+
+        .jo_settingsGroupImage,
+        .jo_settingImage {
+            max-width: 100%;
+        }
+    }
+
+    @media (max-width: 520px) {
+        .jo_settingsMain {
+            padding: 10px;
+        }
+
+        .jo_settingsGroupHeader,
+        .jo_settingDiv {
+            padding: 12px;
+        }
+
+        .jo_settingsScopeTabs .jo_tabheading {
+            max-width: calc(100vw - 32px);
+            white-space: nowrap;
+        }
     }
 }

@@ -46,6 +46,30 @@ export class SettingsMessages {
         'fr': 'Paramètres'
     })
 
+    static SettingsDescription = () => lm({
+        'de': 'Passe Editor, Ausgabe, Programmiersprachen und weitere IDE-Funktionen an.',
+        'en': 'Customize the editor, output, programming languages and other IDE features.',
+        'fr': 'Personnalisez l’éditeur, la sortie, les langages de programmation et les autres fonctions de l’IDE.'
+    });
+
+    static BackToCoding = () => lm({
+        'de': 'Zurück zum Programmieren',
+        'en': 'Back to coding',
+        'fr': 'Retour à la programmation'
+    });
+
+    static Categories = () => lm({
+        'de': 'Kategorien',
+        'en': 'Categories',
+        'fr': 'Catégories'
+    });
+
+    static Scope = () => lm({
+        'de': 'Geltungsbereich',
+        'en': 'Scope',
+        'fr': 'Portée'
+    });
+
     static UserSettingsTabHeading = () => lm({
         'de': 'Meine Einstellungen',
         'en': 'My Settings',
