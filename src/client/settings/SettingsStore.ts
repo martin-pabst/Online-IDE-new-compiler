@@ -85,7 +85,7 @@ export var SettingDefaultValues: SettingsType = {
     "output.clearOutputAfterWorkspaceChange": "no",
 
     "programmingLanguages.java.enabled": "yes",
-    "programmingLanguages.ByAssembly.enabled": "no",
+    "programmingLanguages.ByAssembly.enabled": "yes",
     "programmingLanguages.ByAssembly.autoIndentation": true,
     "programmingLanguages.ByAssembly.maximumAutoIndentation": 8,
     "programmingLanguages.Python.enabled": "yes",
