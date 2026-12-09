@@ -20,7 +20,7 @@ import { SynchronizationManager } from "../repository/synchronize/RepositorySync
 import { RepositoryCheckoutManager } from "../repository/update/RepositoryCheckoutManager.js";
 import { RepositoryCreateManager } from "../repository/update/RepositoryCreateManager.js";
 import { RepositorySettingsManager } from "../repository/update/RepositorySettingsManager.js";
-import { SpriteManager } from "../spritemanager/SpriteManager.js";
+import { SpriteManager } from "../spritemanager/gui/SpriteManager.js";
 import { GUIFile } from '../workspace/File.js';
 import { InconsistencyFixer } from "../workspace/InconsistencyFixer.js";
 import { Workspace } from "../workspace/Workspace.js";

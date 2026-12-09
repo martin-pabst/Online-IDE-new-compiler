@@ -2,7 +2,7 @@ import { base64ToBytes, bytesToBase64 } from "../../tools/Base64";
 import { ajaxAsync } from "../communication/AjaxHelper";
 import { GetRepositoryRequest, GetRepositoryResponse } from "../communication/Data";
 import { MainBase } from "../main/MainBase";
-import { SpriteManager } from "../spritemanager/SpriteManager";
+import { uploadSpritesheet } from "../spritemanager/gui/SpritesheetUploader";
 import { SpritesheetData } from "../spritemanager/SpritesheetData";
 
 export type ExportedRepository = {
@@ -58,7 +58,7 @@ export class RepositoryImporter {
         if(repositoryToImport.spritesheetBase64){
             let zipFile = base64ToBytes(repositoryToImport.spritesheetBase64); 
             try {
-                let spritesheetId = await SpriteManager.uploadSpritesheet(zipFile, null, false);
+                let spritesheetId = await uploadSpritesheet(zipFile, null, false);
                 repositoryToImport.spritesheet_id = spritesheetId;
                 repositoryToImport.spritesheetBase64 = undefined; // no longer needed
             } catch (e) { }

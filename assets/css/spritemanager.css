@@ -1,3 +1,5 @@
+/* Sprite manager (src/client/spritemanager/gui/SpriteManager.ts) */
+
 #spritemanager-div {
     visibility: hidden;
     overflow: hidden;
@@ -12,205 +14,996 @@
     height: 100%;
 }
 
+.jo_spm {
+    --jo-spm-bg: var(--backgroundDark);
+    --jo-spm-panel: var(--backgroundLight);
+    --jo-spm-heading: var(--backgroundHeading);
+    --jo-spm-hover: var(--backgroundSelected);
+    --jo-spm-border: var(--slider);
+    --jo-spm-text: var(--fontColorNormal);
+    --jo-spm-text-strong: var(--fontColorLight);
+    --jo-spm-accent: var(--file-active-border, #007fd4);
+    --jo-spm-accent-bg: var(--treeview-selected-background, rgba(0, 127, 212, 0.3));
+    --jo-spm-primary: var(--speedcontrol-grip, #588555);
+    --jo-spm-danger: var(--file-errorcount, #e05d5d);
+    --jo-spm-warning: #d08a2a;
+    --jo-spm-radius: 6px;
+    --jo-spm-tile: 96px;
 
-.jo_sm_mainHeading {
-    font-size: 20pt;
-    width: 100%;
-    color: var(--fontColorNormal);
-    user-select: none;
-    background-color: var(--backgroundLight);
-    padding: 2px;
-    border-bottom: 2px solid var(--slider);
-}
-
-
-.jo_sm_buttonDiv {
-    width: 100%;
-    padding: 10px;
-    display: flex;
-    flex-direction: row;
-    justify-content: space-evenly;
-}
-
-.jo_sm_spritelistDiv {
-    width: 100%;
-    padding: 10px;
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-}
-
-.jo_sm_spritelistOuter {
-    flex: 1;
-    overflow: auto;
-    width: 100%;
-    border-bottom: 2px solid var(--slider);
-}
-
-.jo_sm_spriteListLine {
-    display: flex;
-    padding: 3px 0;
-    flex-direction: row;
-    border-bottom: 1px solid var(--slider);
-}
-
-.jo_sm_spriteImage {
-    width: 40px;
-    max-height: 40px;
-}
-
-.jo_sm_button {
-    padding: 5px;
+    color: var(--jo-spm-text);
+    font-size: 10pt;
+    outline: none;
     user-select: none;
 }
 
-.jo_sm_button.jo_active:hover {
-    filter: brightness(150%);
+.jo_spm button {
+    font: inherit;
+}
+
+/* ------------------------------------------------------------------ checkerboard behind transparent images */
+.jo_spm_checker {
+    background-color: #f4f4f4;
+    background-image: repeating-conic-gradient(#d6d6d6 0 25%, transparent 0 50%);
+    background-size: 12px 12px;
+}
+
+/* ------------------------------------------------------------------ buttons and inputs */
+.jo_spm_button {
+    border: 1px solid transparent;
+    border-radius: var(--jo-spm-radius);
+    padding: 5px 12px;
+    cursor: pointer;
+    white-space: nowrap;
+    line-height: 1.3;
+    transition: filter 0.1s, background-color 0.1s;
+}
+
+.jo_spm_button:disabled {
+    cursor: default;
+    opacity: 0.45;
+}
+
+.jo_spm_button:not(:disabled):hover {
+    filter: brightness(1.15);
+}
+
+.jo_spm_button:not(:disabled):active {
+    filter: brightness(0.9);
+}
+
+.jo_spm_button:focus-visible,
+.jo_spm_iconButton:focus-visible,
+.jo_spm_linkButton:focus-visible,
+.jo_spm_segment:focus-visible,
+.jo_spm_libraryItem:focus-visible {
+    outline: 2px solid var(--jo-spm-accent);
+    outline-offset: 1px;
+}
+
+.jo_spm_button_primary {
+    background-color: var(--jo-spm-primary);
+    color: white;
+}
+
+.jo_spm_button_default {
+    background-color: var(--jo-spm-heading);
+    border-color: var(--jo-spm-border);
+    color: var(--jo-spm-text-strong);
+}
+
+.jo_spm_button_danger {
+    background-color: transparent;
+    border-color: var(--jo-spm-danger);
+    color: var(--jo-spm-danger);
+}
+
+.jo_spm_button_danger:not(:disabled):hover {
+    background-color: var(--jo-spm-danger);
+    color: white;
+    filter: none;
+}
+
+.jo_spm_smallButton {
+    padding: 3px 8px;
+    font-size: 9pt;
+    margin-top: 8px;
+}
+
+.jo_spm_iconButton {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--jo-spm-radius);
+    color: var(--jo-spm-text-strong);
+    font-size: 15pt;
+    line-height: 1;
+    width: 32px;
+    height: 30px;
     cursor: pointer;
 }
 
-.jo_sm_button.jo_active:active {
-    transform: scale(1.1);
+.jo_spm_iconButton:not(:disabled):hover {
+    background-color: var(--jo-spm-hover);
+    border-color: var(--jo-spm-border);
 }
 
-.jo_sm_button:not(.jo_active) {
-    filter: grayscale();
+.jo_spm_iconButton:disabled {
+    opacity: 0.35;
+    cursor: default;
 }
 
-.jo_sm_importExportArea {
-    display: flex;
-    flex-direction: row;
-    border-bottom: 2px solid var(--slider);
+.jo_spm_iconButton.jo_spm_smallIcon {
+    font-size: 11pt;
+    width: 26px;
+    height: 24px;
 }
 
-.jo_sm_importExportLeft {
-    display: flex;
-    flex-direction: column;
-    border-right: 2px solid var(--slider);
-    align-items: center;
-    padding: 10px;
+.jo_spm_linkButton {
+    background: none;
+    border: none;
+    padding: 0 2px;
+    color: var(--jo-spm-accent);
+    cursor: pointer;
+    text-decoration: underline;
 }
 
-.jo_sm_importExportCenter {
-    display: flex;
-    flex-direction: column;
-    border-right: 2px solid var(--slider);
-    align-items: left;
-    padding: 0;
+.jo_spm_input {
+    background-color: var(--jo-spm-bg);
+    color: var(--jo-spm-text-strong);
+    border: 1px solid var(--jo-spm-border);
+    border-radius: 4px;
+    padding: 4px 6px;
+    font: inherit;
+    user-select: text;
 }
 
-.jo_sm_importExportMessages {
-    display: flex;
-    flex-direction: column;
-    width: 23em;
-    border-right: 2px solid var(--slider);
-    align-items: left;
-    padding: 10px 5px 5px 5px;
+.jo_spm_input:focus {
+    outline: none;
+    border-color: var(--jo-spm-accent);
 }
 
-.jo_sm_messagesDiv {
-    width: 100%;
+.jo_spm_input.jo_spm_invalid {
+    border-color: var(--jo-spm-danger);
 }
 
-.jo_sm_messagesOuter {
-    width: 100%;
-    height: 8em;
-    margin-top: 5px;
-    overflow: auto;
-    background-color: var(--backgroundHeading);
+.jo_spm_numberInput {
+    width: 6em;
 }
 
-.jo_sm_importExportRight {
-    display: flex;
-    flex-direction: column;
-    align-items: left;
-    padding: 10px;
-}
-
-.jo_sm_importDropZone {
-    height: 100%;
-    border: 2px dotted lightgray;
-    border-radius: 0.5em;
-    text-align: center;
-    line-height: 2em;
-    padding: 5px;
+.jo_spm_wideInput {
     width: 100%;
     box-sizing: border-box;
 }
 
-.jo_sm_importParameters {
+.jo_spm_fieldLabel {
     display: flex;
-    flex-direction: row;
-    margin: 5px;
+    flex-direction: column;
+    gap: 3px;
+    margin-top: 8px;
+    color: var(--jo-spm-text);
 }
 
-.jo_sm_parameterDiv {
+.jo_spm_fieldInline {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+}
+
+.jo_spm_fieldError {
+    color: var(--jo-spm-danger);
+    font-size: 9pt;
+    min-height: 1.2em;
+    margin-top: 2px;
+}
+
+.jo_spm_checkboxLabel {
     display: flex;
-    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+    cursor: pointer;
 }
 
-.jo_sm_parameterCaption {
-    margin-right: 5px;
+.jo_spm_muted {
+    opacity: 0.7;
 }
 
-.jo_sm_parameterInput {
-    margin-right: 10px;
+.jo_spm_strong {
+    color: var(--jo-spm-text-strong);
+    font-weight: bold;
 }
 
-.jo_sm_importButton {
-    margin: 5px 0;
-    background-color: var(--speedcontrol-grip);
-    color: var(--fontColorLight);
-    font-size: 10pt;
-    margin-left: 5px;
+.jo_spm_ellipsis {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-.jo_sm_buttonImportAll {
-    margin: 5px 0;
-    background-color: var(--speedcontrol-grip);
-    color: var(--fontColorLight);
-    font-size: 10pt;
+.jo_spm_hint {
+    margin-top: 10px;
+    font-size: 9pt;
+    line-height: 1.4;
+    opacity: 0.75;
 }
 
-.jo_sm_buttonExportAll {
-    margin: 5px 0;
-    background-color: var(--speedcontrol-grip);
-    color: var(--fontColorLight);
-    font-size: 10pt;
+.jo_spm_warning {
+    color: var(--jo-spm-warning);
 }
 
-.jo_sm_buttonDeleteAll {
-    margin: 5px 0;
-    background-color: var(--error-position);
-    color: var(--fontColorLight);
-    font-size: 10pt;
+.jo_spm_sectionTitle {
+    font-size: 8.5pt;
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    opacity: 0.75;
+    margin: 4px 0 8px 0;
 }
 
-.jo_sm_spritepreview {
+.jo_spm_spacer {
+    flex: 1;
+}
+
+.jo_spm_separator {
+    width: 1px;
+    align-self: stretch;
+    background-color: var(--jo-spm-border);
+    margin: 2px 6px;
+}
+
+/* ------------------------------------------------------------------ header, banner */
+.jo_spm_header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 8px 14px;
+    background-color: var(--jo-spm-panel);
+    border-bottom: 1px solid var(--jo-spm-border);
+}
+
+.jo_spm_titleBlock {
+    flex: 1;
+    min-width: 0;
+}
+
+.jo_spm_title {
+    font-size: 15pt;
+    color: var(--jo-spm-text-strong);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jo_spm_subtitle {
+    opacity: 0.7;
+    font-size: 9pt;
+}
+
+.jo_spm_headerButtons {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.jo_spm_banner {
+    padding: 6px 14px;
+    background-color: rgba(208, 138, 42, 0.18);
+    border-bottom: 1px solid var(--jo-spm-warning);
+    color: var(--jo-spm-text-strong);
+}
+
+.jo_spm_readonly .jo_spm_writeonly {
+    display: none !important;
+}
+
+/* ------------------------------------------------------------------ body layout */
+.jo_spm_body {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+}
+
+.jo_spm_sidebar {
+    width: 230px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 10px 8px;
+    box-sizing: border-box;
+    background-color: var(--jo-spm-panel);
+    border-right: 1px solid var(--jo-spm-border);
+}
+
+.jo_spm_mainOuter {
+    flex: 1;
+    min-width: 0;
     position: relative;
+    display: flex;
 }
 
-.jo_spritepreview-innerbox {
-    background: url('../graphics/checkerboard-background.png');
-    background-repeat: repeat;
-}
-
-.jo_sm_inputInfoDiv {
-    width: 25em;
+.jo_spm_main {
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
 }
 
-.jo_sm_inputDiv {
+.jo_spm_details {
+    width: 270px;
+    flex-shrink: 0;
+    padding: 10px 12px;
+    box-sizing: border-box;
+    overflow-y: auto;
+    background-color: var(--jo-spm-panel);
+    border-left: 1px solid var(--jo-spm-border);
+}
+
+/* ------------------------------------------------------------------ library list */
+.jo_spm_libraryList {
+    flex: 1;
+    overflow-y: auto;
     display: flex;
-    flex-direction: row;
+    flex-direction: column;
+    gap: 2px;
 }
 
-.jo_sm_infoDiv {
-    color: lightgray;
+.jo_spm_libraryItem {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 6px;
+    border-radius: var(--jo-spm-radius);
+    border: 1px solid transparent;
+    cursor: pointer;
+    outline: none;
 }
 
-.jo_sm_errorspan {
-    margin-left: 10px;
-    color: red;
+.jo_spm_libraryItem:hover {
+    background-color: var(--jo-spm-hover);
+}
+
+.jo_spm_libraryItem.jo_spm_selected {
+    background-color: var(--jo-spm-accent-bg);
+    border-color: var(--jo-spm-accent);
+    color: var(--jo-spm-text-strong);
+}
+
+.jo_spm_libraryItem.jo_spm_dropTarget {
+    border: 1px dashed var(--jo-spm-accent);
+    background-color: var(--jo-spm-accent-bg);
+}
+
+.jo_spm_spriteDrag .jo_spm_libraryItem:not(.jo_spm_selected) {
+    border-style: dashed;
+    border-color: var(--jo-spm-border);
+}
+
+.jo_spm_libraryThumb {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.jo_spm_libraryName {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jo_spm_badge {
+    font-size: 8.5pt;
+    padding: 1px 7px;
+    border-radius: 10px;
+    background-color: var(--jo-spm-heading);
+}
+
+.jo_spm_problemMarker {
+    color: white;
+    background-color: var(--jo-spm-danger);
+    border-radius: 50%;
+    width: 16px;
+    height: 16px;
+    font-size: 8pt;
+    font-weight: bold;
+    text-align: center;
+    line-height: 16px;
+}
+
+.jo_spm_sidebarEmpty {
+    padding: 8px 6px;
+}
+
+.jo_spm_newLibraryButton {
+    margin-top: 8px;
+}
+
+/* ------------------------------------------------------------------ toolbar and grid */
+.jo_spm_toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--jo-spm-border);
+}
+
+.jo_spm_libraryHeading {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+}
+
+.jo_spm_libraryTitle {
+    font-size: 13pt;
+    font-weight: bold;
+    color: var(--jo-spm-text-strong);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jo_spm_zoomLabel {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 6px;
+}
+
+.jo_spm_zoom {
+    width: 90px;
+}
+
+.jo_spm_gridScroller {
+    flex: 1;
+    overflow: auto;
+    padding: 14px;
+}
+
+.jo_spm_grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(var(--jo-spm-tile), 1fr));
+    gap: 10px;
+    align-content: start;
+}
+
+.jo_spm_tile {
+    display: flex;
+    flex-direction: column;
+    border: 2px solid transparent;
+    border-radius: var(--jo-spm-radius);
+    background-color: var(--jo-spm-panel);
+    overflow: hidden;
+    cursor: pointer;
+    outline: none;
+    box-sizing: border-box;
+    transition: border-color 0.1s, transform 0.1s;
+}
+
+.jo_spm_tile:hover {
+    border-color: var(--jo-spm-border);
+}
+
+.jo_spm_tile.jo_spm_selected {
+    border-color: var(--jo-spm-accent);
+    box-shadow: 0 0 0 2px var(--jo-spm-accent-bg);
+}
+
+.jo_spm_tile.jo_spm_problem {
+    border-color: var(--jo-spm-danger);
+}
+
+.jo_spm_tile.jo_spm_dropTarget {
+    border: 2px dashed var(--jo-spm-accent);
+    transform: scale(1.04);
+}
+
+.jo_spm_tileImage {
+    height: var(--jo-spm-tile);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.jo_spm_tileFooter {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 6px;
+    font-size: 8.5pt;
+}
+
+.jo_spm_tileIndex {
+    font-weight: bold;
+    color: var(--jo-spm-text-strong);
+}
+
+.jo_spm_tileSize {
+    opacity: 0.6;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.jo_spm_gapTile {
+    cursor: default;
+    background-color: transparent;
+    border: 2px dashed var(--jo-spm-border);
+    opacity: 0.6;
+}
+
+.jo_spm_gapTile:hover {
+    border-color: var(--jo-spm-border);
+}
+
+.jo_spm_addTile {
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: calc(var(--jo-spm-tile) + 24px);
+    padding: 6px;
+    background-color: transparent;
+    border: 2px dashed var(--jo-spm-border);
+    color: var(--jo-spm-text);
+    text-align: center;
+    font-size: 9pt;
+}
+
+.jo_spm_addTile:hover {
+    border-color: var(--jo-spm-accent);
+    color: var(--jo-spm-text-strong);
+}
+
+.jo_spm_addTilePlus {
+    font-size: 22pt;
+    line-height: 1;
+}
+
+/* ------------------------------------------------------------------ empty state, drop overlay */
+.jo_spm_emptyState {
+    max-width: 640px;
+    margin: 40px auto;
+    padding: 0 20px;
+    line-height: 1.5;
+}
+
+.jo_spm_emptyTitle {
+    font-size: 16pt;
+    color: var(--jo-spm-text-strong);
+    margin-bottom: 10px;
+}
+
+.jo_spm_dropZone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 30px;
+    margin: 20px 0;
+    border: 2px dashed var(--jo-spm-border);
+    border-radius: 10px;
+}
+
+.jo_spm_dropOverlay {
+    display: none;
+    position: absolute;
+    inset: 8px;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 20px;
+    font-size: 14pt;
+    color: var(--jo-spm-text-strong);
+    background-color: var(--jo-spm-accent-bg);
+    border: 3px dashed var(--jo-spm-accent);
+    border-radius: 12px;
+    pointer-events: none;
+    z-index: 5;
+}
+
+.jo_spm_fileDrag .jo_spm_dropOverlay {
+    display: flex;
+}
+
+/* ------------------------------------------------------------------ details */
+.jo_spm_detailPreview {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 120px;
+    padding: 8px;
+    border-radius: var(--jo-spm-radius);
+    border: 1px solid var(--jo-spm-border);
+}
+
+.jo_spm_detailGrid {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 10px;
+    align-items: center;
+    margin-top: 10px;
+}
+
+.jo_spm_detailButtons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 12px;
+}
+
+.jo_spm_codeBox {
+    margin-top: 12px;
+}
+
+.jo_spm_codeHeading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 9pt;
+    margin-bottom: 3px;
+}
+
+.jo_spm_code {
+    margin: 0;
+    padding: 6px 8px;
+    border-radius: 4px;
+    background-color: var(--jo-spm-bg);
+    border: 1px solid var(--jo-spm-border);
+    color: var(--jo-spm-text-strong);
+    font-family: Consolas, "Roboto Mono", "Courier New", monospace;
+    font-size: 9pt;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+
+.jo_spm_thumbStrip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+}
+
+.jo_spm_stripThumb {
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+/* ------------------------------------------------------------------ status bar */
+.jo_spm_statusbar {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 5px 14px;
+    font-size: 9pt;
+    background-color: var(--jo-spm-panel);
+    border-top: 1px solid var(--jo-spm-border);
+    min-height: 18px;
+}
+
+.jo_spm_statusSize {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.jo_spm_meter {
+    width: 90px;
+    height: 6px;
+    border-radius: 3px;
+    background-color: var(--jo-spm-heading);
+    overflow: hidden;
+}
+
+.jo_spm_meterFill {
+    height: 100%;
+    width: 0;
+    background-color: var(--jo-spm-primary);
+    transition: width 0.3s;
+}
+
+.jo_spm_meterWarning .jo_spm_meterFill {
+    background-color: var(--jo-spm-warning);
+}
+
+.jo_spm_meterError .jo_spm_meterFill {
+    background-color: var(--jo-spm-danger);
+}
+
+.jo_spm_problemLink {
+    color: var(--jo-spm-danger);
+    text-decoration: none;
+    max-width: 50vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jo_spm_statusDirty {
+    color: var(--jo-spm-warning);
+}
+
+/* ------------------------------------------------------------------ toast, busy overlay */
+.jo_spm_toast {
+    position: absolute;
+    left: 50%;
+    bottom: 44px;
+    transform: translate(-50%, 20px);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    max-width: 70%;
+    padding: 9px 16px;
+    border-radius: var(--jo-spm-radius);
+    background-color: var(--contextmenu-background, #3c3c3c);
+    color: var(--contextmenu-color, #d4d4d4);
+    border: 1px solid var(--jo-spm-border);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+    z-index: 20;
+}
+
+.jo_spm_toast.jo_spm_visible {
+    opacity: 1;
+    transform: translate(-50%, 0);
+    pointer-events: auto;
+}
+
+.jo_spm_busy {
+    display: none;
+    position: absolute;
+    inset: 0;
+    align-items: center;
+    justify-content: center;
+    font-size: 13pt;
+    color: white;
+    background-color: rgba(0, 0, 0, 0.45);
+    z-index: 30;
+    cursor: progress;
+}
+
+.jo_spm_busy.jo_spm_visible {
+    display: flex;
+}
+
+/* ------------------------------------------------------------------ dialogs */
+.jo_spm_backdrop {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(0, 0, 0, 0.5);
+    z-index: 25;
+}
+
+.jo_spm_dialog {
+    display: flex;
+    flex-direction: column;
+    max-width: calc(100% - 40px);
+    max-height: calc(100% - 40px);
+    background-color: var(--jo-spm-panel);
+    border: 1px solid var(--jo-spm-border);
+    border-radius: 8px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+    outline: none;
+}
+
+.jo_spm_smallDialog {
+    width: 440px;
+}
+
+.jo_spm_dialogTitle {
+    padding: 12px 16px;
+    font-size: 12pt;
+    font-weight: bold;
+    color: var(--jo-spm-text-strong);
+    border-bottom: 1px solid var(--jo-spm-border);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jo_spm_dialogBody {
+    padding: 10px 16px;
+    overflow: auto;
+    line-height: 1.45;
+}
+
+.jo_spm_dialogBody p {
+    margin: 4px 0;
+}
+
+.jo_spm_dialogButtons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 10px 16px;
+    border-top: 1px solid var(--jo-spm-border);
+}
+
+/* ------------------------------------------------------------------ import dialog */
+.jo_spm_importDialog {
+    width: 1100px;
+}
+
+.jo_spm_importBody {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.jo_spm_importFailed {
+    margin-bottom: 8px;
+}
+
+.jo_spm_importColumns {
+    display: flex;
+    gap: 14px;
+    min-height: 0;
+    height: min(560px, calc(100vh - 200px));
+}
+
+.jo_spm_importFileList {
+    width: 210px;
+    flex-shrink: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.jo_spm_importFile {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px;
+    border-radius: var(--jo-spm-radius);
+    border: 1px solid transparent;
+    cursor: pointer;
+}
+
+.jo_spm_importFile:hover {
+    background-color: var(--jo-spm-hover);
+}
+
+.jo_spm_importFile.jo_spm_selected {
+    background-color: var(--jo-spm-accent-bg);
+    border-color: var(--jo-spm-accent);
+}
+
+.jo_spm_importFileThumb {
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+.jo_spm_importFileText {
+    min-width: 0;
+    font-size: 9pt;
+}
+
+.jo_spm_importFileName {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--jo-spm-text-strong);
+}
+
+.jo_spm_importPreview {
+    flex: 1;
+    min-width: 300px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.jo_spm_previewArea {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+    border-radius: var(--jo-spm-radius);
+    background-color: var(--jo-spm-bg);
+    border: 1px solid var(--jo-spm-border);
+    overflow: auto;
+}
+
+.jo_spm_previewStack {
+    position: relative;
+    line-height: 0;
+}
+
+.jo_spm_previewOverlay {
+    position: absolute;
+    left: 0;
+    top: 0;
+}
+
+.jo_spm_previewInfo {
+    font-size: 9pt;
+}
+
+.jo_spm_importSettings {
+    width: 290px;
+    flex-shrink: 0;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.jo_spm_importSettings .jo_spm_sectionTitle:not(:first-child) {
+    margin-top: 18px;
+}
+
+.jo_spm_segmented {
+    display: flex;
+    border: 1px solid var(--jo-spm-border);
+    border-radius: var(--jo-spm-radius);
+    overflow: hidden;
+}
+
+.jo_spm_segment {
+    flex: 1;
+    padding: 5px 4px;
+    border: none;
+    background-color: transparent;
+    color: var(--jo-spm-text);
+    cursor: pointer;
+    font-size: 9pt;
+}
+
+.jo_spm_segment + .jo_spm_segment {
+    border-left: 1px solid var(--jo-spm-border);
+}
+
+.jo_spm_segment:hover {
+    background-color: var(--jo-spm-hover);
+}
+
+.jo_spm_segment.jo_spm_selected {
+    background-color: var(--jo-spm-accent);
+    color: white;
+}
+
+.jo_spm_fieldGrid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 10px;
+}
+
+.jo_spm_fieldGrid .jo_spm_numberInput {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.jo_spm_importSummary {
+    margin-top: 12px;
+    padding: 8px 10px;
+    border-radius: var(--jo-spm-radius);
+    background-color: var(--jo-spm-bg);
+    line-height: 1.45;
+}
+
+.jo_spm_importSummary:empty {
+    display: none;
 }
