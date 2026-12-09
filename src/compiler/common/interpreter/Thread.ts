@@ -6,6 +6,7 @@ import { NullPointerExceptionClass } from "../../java/runtime/system/javalang/Nu
 import { ObjectClass, StringClass } from "../../java/runtime/system/javalang/ObjectClassStringClass.ts";
 import { RuntimeExceptionClass } from "../../java/runtime/system/javalang/RuntimeException.ts";
 import { ThrowableClass } from "../../java/runtime/system/javalang/ThrowableClass.ts";
+import { doubleToString, floatToString } from "../../java/runtime/system/primitiveTypes/JavaNumberToString.ts";
 import { NonPrimitiveType } from "../../java/types/NonPrimitiveType.ts";
 import { InterpreterMessages } from "../language/InterpreterMessages.ts";
 import { IRange } from "../range/Range.ts";
@@ -23,6 +24,7 @@ import { ThreadState } from "./ThreadState.ts";
 import { IThrowable, Stacktrace } from "./ThrowableType.ts";
 import { CPU } from "../../assembly/CPU.ts";
 import { Memory } from "../../assembly/Memory.ts";
+import type { ExternalRuntime } from "./ExternalRuntime.ts";
 
 
 export type ThreadStateInfoAfterRun = {
@@ -80,6 +82,11 @@ export class Thread {
      * For Assembler programs
      */
     __cpu: CPU;
+
+    /**
+     * For programs that run outside of the interpreter's steps (Python programs run in a web worker).
+     */
+    externalRuntime?: ExternalRuntime;
 
 
     get assertionObservers() {
@@ -342,6 +349,11 @@ export class Thread {
                     ps1.recentlyThrownException = exception;
                     ps1.afterExceptionTrimStackToSize = exInfo.stackSize;
                     newProgramStates.push(ps1);
+
+                    if(exInfo.callInsteadOfCatchBlock){
+                        ps1.stepIndex = ps1.lastExecutedStep.index + 1;
+                        exInfo.callInsteadOfCatchBlock(this, exception);
+                    }
 
                     break;
                 } else {
@@ -698,6 +710,16 @@ export class Thread {
         return s == null ? "null" : s.value;
     }
 
+    /** double value (or null) as java converts it to a string */
+    DoubleToString(d: number | null | undefined): string {
+        return doubleToString(d);
+    }
+
+    /** float value (or null) as java converts it to a string */
+    FloatToString(f: number | null | undefined): string {
+        return floatToString(f);
+    }
+
     EnterFullspeedMode() {
         this.fullspeedCounter++;
     }
@@ -770,6 +792,24 @@ export class Thread {
             this.s.push(textContainer.text);
             if (callback) callback();
         }, maximumLength);
+    }
+
+    /**
+     * toString() of a collection (ArrayList, HashSet, ...) with the given elements: pushes a String object onto the
+     * stack. As in java, the elements are converted by their toString method, so strings appear without quotes:
+     * [a, b]. (Arrays put strings in quotes, see _arrayOfObjectsToString.)
+     */
+    _collectionToString(elements: any[], callback?: CallbackParameter) {
+        if (elements.length == 0) {
+            this.s.push(new StringClass("[]"));
+            if (callback) callback();
+            return;
+        }
+        let textContainer: TextContainer = { text: "" };
+        ArrayToStringCaster.arrayOfObjectsToString(textContainer, this, elements, () => {
+            this.s.push(new StringClass(textContainer.text));
+            if (callback) callback();
+        }, 200, false);
     }
 
     _primitiveElementOrArrayToString(element: any): string {
@@ -875,6 +915,7 @@ export class Thread {
 
     CheckLastIndex(index: number, dimension: number): number {
         let array = this.#lastCheckedArrays.pop();
+        if(array == null) throw new NullPointerExceptionClass(InterpreterMessages.AccessingElementOfNullArray());
         if (index < 0 || index >= array!.length) throw new IndexOutOfBoundsExceptionClass(InterpreterMessages.ArrayIndexOutOfBoundsException(index, array!.length, dimension));
         return index;
     }

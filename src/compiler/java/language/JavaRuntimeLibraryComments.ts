@@ -248,6 +248,16 @@ export class JRC {
         "en": "Returns the string representation of given value.",
     })
 
+    static stringFormatComment = () => lm({
+        "de": "Gibt eine formatierte Zeichenkette zurück. Der Formatstring enthält Formatangaben der Form %[argument_index$][flags][width][.precision]conversion, z.B. %d (ganze Zahl), %.2f (Kommazahl mit 2 Nachkommastellen), %s (Zeichenkette), %10s (Zeichenkette, rechtsbündig in 10 Zeichen), %-10s (linksbündig), %n (Zeilenumbruch), %% (Prozentzeichen). Beispiel: String.format(\"%s ist %d Jahre alt.\", \"Max\", 12)",
+        "en": "Returns a formatted string. The format string contains format specifiers of the form %[argument_index$][flags][width][.precision]conversion, e.g. %d (integer), %.2f (floating point number with 2 fraction digits), %s (string), %10s (string, right-aligned in 10 characters), %-10s (left-aligned), %n (line break), %% (percent sign). Example: String.format(\"%s is %d years old.\", \"Max\", 12)",
+    })
+
+    static stringFormattedComment = () => lm({
+        "de": "Verwendet diese Zeichenkette als Formatstring und gibt die mit den gegebenen Argumenten formatierte Zeichenkette zurück. Entspricht String.format(this, args).",
+        "en": "Uses this string as format string and returns the string formatted with the given arguments. Equivalent to String.format(this, args).",
+    })
+
     /**
      * Interface Cloneable
      */
@@ -1216,8 +1226,8 @@ export class JRC {
     })
 
     static LocalDateTimeUntilComment = () => lm({
-        "de": "Gibt zurück, wie viele Tage (gerundet) zwischen den beiden Zeitpunkten liegen.",
-        "en": "",
+        "de": "Gibt zurück, wie viele ganze Tage vom Zeitpunkt dieses Objekts bis zum übergebenen Zeitpunkt vergehen. Liegt der übergebene Zeitpunkt früher, ist das Ergebnis negativ. Beispiel: LocalDateTime.of(2024, 6, 20, 12, 0, 0).until(LocalDateTime.of(2024, 6, 22, 11, 0, 0)) ergibt 1.",
+        "en": "Returns the number of complete days from this date-time until the given date-time (negative if the given date-time is earlier). Example: LocalDateTime.of(2024, 6, 20, 12, 0, 0).until(LocalDateTime.of(2024, 6, 22, 11, 0, 0)) returns 1.",
     })
 
     static LocalDateTimeGetYearComment = () => lm({
@@ -1248,6 +1258,61 @@ export class JRC {
     static LocalDateTimeGetSecondComment = () => lm({
         "de": "Sekunde",
         "en": "Second",
+    })
+
+    static LocalDateTimeFormatComment = () => lm({
+        "de": `Gibt den Zeitpunkt als Zeichenkette im übergebenen Format zurück. Das Format wird wie bei der Java-Klasse SimpleDateFormat angegeben, z.B. ergibt "dd.MM.yyyy HH:mm:ss" die Zeichenkette "20.06.2024 12:15:25" und "EEEE, d. MMMM yyyy 'um' H:mm 'Uhr'" ergibt "Donnerstag, 20. Juni 2024 um 12:15 Uhr".  \n` +
+            `Wichtige Buchstaben: y Jahr, M Monat (MMM, MMMM: Monatsname), d Tag, E Wochentag (EEEE: ausgeschrieben), H Stunde (0-23), h Stunde (1-12), a AM/PM, m Minute, s Sekunde, S Millisekunde, w Kalenderwoche. ` +
+            `Text in einfachen Anführungszeichen wird unverändert ausgegeben.  \n` +
+            `Siehe https://docs.oracle.com/javase/8/docs/api/java/text/SimpleDateFormat.html`,
+        "en": `Returns this date-time as string in the given format. The format is given like in Java class SimpleDateFormat, e.g. "MM/dd/yyyy HH:mm:ss" gives "06/20/2024 12:15:25" and "EEEE, MMMM d, yyyy 'at' h:mm a" gives "Thursday, June 20, 2024 at 12:15 PM".  \n` +
+            `Important letters: y year, M month (MMM, MMMM: month name), d day, E day of week (EEEE: full name), H hour (0-23), h hour (1-12), a AM/PM, m minute, s second, S millisecond, w week of year. ` +
+            `Text in single quotes is output unchanged.  \n` +
+            `See https://docs.oracle.com/javase/8/docs/api/java/text/SimpleDateFormat.html`,
+    })
+
+    static LocalDateTimeFormatWithFormatterComment = () => lm({
+        "de": `Gibt den Zeitpunkt als Zeichenkette zurück, die vom übergebenen DateTimeFormatter erzeugt wird. Beispiel: ldt.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))`,
+        "en": `Returns this date-time as string formatted by the given DateTimeFormatter. Example: ldt.format(DateTimeFormatter.ofPattern("MM/dd/yyyy"))`,
+    })
+
+    static localDateTimeNullPointerException = () => lm({
+        "de": `Das übergebene LocalDateTime-Objekt ist null.`,
+        "en": `The given LocalDateTime object is null.`,
+    })
+
+    static datePatternNullPointerException = () => lm({
+        "de": `Das übergebene Datumsformat ist null.`,
+        "en": `The given date pattern is null.`,
+    })
+
+    static dateTimeFormatterNullPointerException = () => lm({
+        "de": `Der übergebene DateTimeFormatter ist null.`,
+        "en": `The given DateTimeFormatter is null.`,
+    })
+
+    /**
+     * class DateTimeFormatter
+     */
+    static DateTimeFormatterClassComment = () => lm({
+        "de": `Ein DateTimeFormatter-Objekt wandelt LocalDateTime-Objekte in Zeichenketten um. Erzeuge es mit DateTimeFormatter.ofPattern(...).`,
+        "en": `A DateTimeFormatter object converts LocalDateTime objects to strings. Create it with DateTimeFormatter.ofPattern(...).`,
+    })
+
+    static DateTimeFormatterOfPatternComment = () => lm({
+        "de": `Erzeugt einen DateTimeFormatter mit dem übergebenen Format, z.B. ergibt "dd.MM.yyyy HH:mm:ss" die Zeichenkette "20.06.2024 12:15:25" und "EEEE, d. MMMM uuuu" ergibt "Donnerstag, 20. Juni 2024".  \n` +
+            `Wichtige Buchstaben: y oder u Jahr, M Monat (MMM, MMMM: Monatsname), d Tag, E Wochentag (EEEE: ausgeschrieben), H Stunde (0-23), h Stunde (1-12), a AM/PM, m Minute, s Sekunde, SSS Millisekunden. ` +
+            `Text in einfachen Anführungszeichen wird unverändert ausgegeben, Teile in eckigen Klammern [...] sind optional.  \n` +
+            `Siehe https://docs.oracle.com/javase/8/docs/api/java/time/format/DateTimeFormatter.html`,
+        "en": `Creates a DateTimeFormatter using the given pattern, e.g. "MM/dd/yyyy HH:mm:ss" gives "06/20/2024 12:15:25" and "EEEE, MMMM d, uuuu" gives "Thursday, June 20, 2024".  \n` +
+            `Important letters: y or u year, M month (MMM, MMMM: month name), d day, E day of week (EEEE: full name), H hour (0-23), h hour (1-12), a AM/PM, m minute, s second, SSS milliseconds. ` +
+            `Text in single quotes is output unchanged, parts in square brackets [...] are optional.  \n` +
+            `See https://docs.oracle.com/javase/8/docs/api/java/time/format/DateTimeFormatter.html`,
+    })
+
+    static DateTimeFormatterFormatComment = () => lm({
+        "de": `Wandelt das übergebene LocalDateTime-Objekt mit diesem Format in eine Zeichenkette um.`,
+        "en": `Formats the given LocalDateTime object using this formatter.`,
     })
 
 
@@ -4360,6 +4425,21 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
         "en": "Prints a line break.",
     })
 
+    static PrintStreamPrintfComment = () => lm({
+        "de": "Gibt eine formatierte Zeichenkette aus. Der Formatstring enthält Formatangaben wie %d (ganze Zahl), %.2f (Kommazahl mit 2 Nachkommastellen), %s (Zeichenkette), %10s (rechtsbündig in 10 Zeichen), %-10s (linksbündig), %n (Zeilenumbruch), %% (Prozentzeichen). Beispiel: System.out.printf(\"%s ist %d Jahre alt.%n\", \"Max\", 12)",
+        "en": "Prints a formatted string. The format string contains format specifiers like %d (integer), %.2f (floating point number with 2 fraction digits), %s (string), %10s (right-aligned in 10 characters), %-10s (left-aligned), %n (line break), %% (percent sign). Example: System.out.printf(\"%s is %d years old.%n\", \"Max\", 12)",
+    })
+
+    static IllegalFormatExceptionClassComment = () => lm({
+        "de": "Wird von String.format, String.formatted und System.out.printf geworfen, wenn der Formatstring fehlerhaft ist, eine Formatangabe nicht zum übergebenen Argument passt oder zu wenige Argumente übergeben wurden.",
+        "en": "Thrown by String.format, String.formatted and System.out.printf when the format string contains illegal syntax, a format specifier is incompatible with the given argument or too few arguments are given.",
+    })
+
+    static NumberFormatExceptionClassComment = () => lm({
+        "de": "Wird geworfen, um anzuzeigen, dass eine Zeichenkette nicht in einen numerischen Typ umgewandelt werden konnte, da sie kein gültiges Zahlenformat hat.",
+        "en": "Thrown to indicate that the application has attempted to convert a string to one of the numeric types, but that the string does not have the appropriate format.",
+    })
+
     /**
      * class Gamepad
      */
@@ -5346,6 +5426,94 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     static linkedListIsEmptyError = () => lm({
         "de": "Die Liste ist leer, daher kann kein Element entnommen werden.",
         "en": "Empty list, therefore you can't remove an element from it.",
+    })
+
+    /**
+     * class PriorityQueue
+     */
+    static priorityQueueClassComment = () => lm({
+        "de": "Warteschlange, die ihre Elemente nach Priorität ordnet: Am Kopf steht immer das kleinste Element (gemäß der natürlichen Ordnung der Elemente oder gemäß dem Comparator, der dem Konstruktor übergeben wurde). Elemente gleicher Priorität werden in der Reihenfolge entnommen, in der sie eingefügt wurden. iterator(), toArray() und toString() liefern die Elemente in Prioritätsreihenfolge. null-Elemente sind nicht erlaubt.",
+        "en": "A queue that orders its elements by priority: its head is always the least element with respect to the elements' natural ordering or to the Comparator passed to the constructor. Elements of equal priority are retrieved in insertion order. iterator(), toArray() and toString() return the elements in priority order. null elements are not permitted.",
+    })
+
+    static priorityQueueConstructorComment = () => lm({
+        "de": "Erzeugt eine neue, leere PriorityQueue, die ihre Elemente nach ihrer natürlichen Ordnung anordnet. Die Elemente müssen dazu das Interface Comparable implementieren (String, Integer, Double, ... tun das bereits).",
+        "en": "Creates an empty PriorityQueue that orders its elements according to their natural ordering. The elements have to implement interface Comparable (String, Integer, Double, ... already do).",
+    })
+
+    static priorityQueueConstructorCollectionComment = () => lm({
+        "de": "Erzeugt eine neue PriorityQueue, die alle Elemente der übergebenen Collection enthält. Ist die Collection selbst eine PriorityQueue, so wird deren Comparator übernommen, ansonsten werden die Elemente nach ihrer natürlichen Ordnung angeordnet.",
+        "en": "Creates a PriorityQueue containing the elements of the specified collection. If the collection is a PriorityQueue itself, its comparator is used, otherwise the elements are ordered according to their natural ordering.",
+    })
+
+    static priorityQueueConstructorComparatorComment = () => lm({
+        "de": "Erzeugt eine neue, leere PriorityQueue, die ihre Elemente mithilfe des übergebenen Comparators anordnet. Am Kopf der Warteschlange steht das Element, das laut Comparator das kleinste ist.",
+        "en": "Creates an empty PriorityQueue that orders its elements according to the specified comparator. The head of the queue is the least element with respect to the comparator.",
+    })
+
+    static priorityQueueAddComment = () => lm({
+        "de": "Fügt das Element gemäß seiner Priorität in die Warteschlange ein und gibt true zurück. Elemente gleicher Priorität werden hinter den bereits vorhandenen eingeordnet.",
+        "en": "Inserts the specified element into this priority queue according to its priority and returns true. Elements of equal priority are placed behind the ones already present.",
+    })
+
+    static priorityQueuePeekComment = () => lm({
+        "de": "Gibt das Element mit der höchsten Priorität (d.h. das kleinste Element) zurück, ohne es zu entfernen. Gibt null zurück, wenn die Warteschlange leer ist.",
+        "en": "Retrieves, but does not remove, the head (i.e. the least element) of this queue, or returns null if this queue is empty.",
+    })
+
+    static priorityQueuePollComment = () => lm({
+        "de": "Entfernt das Element mit der höchsten Priorität (d.h. das kleinste Element) und gibt es zurück. Gibt null zurück, wenn die Warteschlange leer ist.",
+        "en": "Retrieves and removes the head (i.e. the least element) of this queue, or returns null if this queue is empty.",
+    })
+
+    static priorityQueueRemoveHeadComment = () => lm({
+        "de": "Entfernt das Element mit der höchsten Priorität (d.h. das kleinste Element) und gibt es zurück. Wirft eine NoSuchElementException, wenn die Warteschlange leer ist.",
+        "en": "Retrieves and removes the head (i.e. the least element) of this queue. Throws a NoSuchElementException if this queue is empty.",
+    })
+
+    static priorityQueueElementComment = () => lm({
+        "de": "Gibt das Element mit der höchsten Priorität (d.h. das kleinste Element) zurück, ohne es zu entfernen. Wirft eine NoSuchElementException, wenn die Warteschlange leer ist.",
+        "en": "Retrieves, but does not remove, the head (i.e. the least element) of this queue. Throws a NoSuchElementException if this queue is empty.",
+    })
+
+    static priorityQueueIteratorComment = () => lm({
+        "de": "Gibt einen Iterator zurück, der die Elemente in Prioritätsreihenfolge durchläuft (beginnend mit dem kleinsten Element).",
+        "en": "Returns an iterator over the elements in this queue in priority order (starting with the least element).",
+    })
+
+    static priorityQueueToArrayComment = () => lm({
+        "de": "Gibt ein Array zurück, das alle Elemente der Warteschlange in Prioritätsreihenfolge enthält.",
+        "en": "Returns an array containing all of the elements in this queue in priority order.",
+    })
+
+    static priorityQueueNullElementException = () => lm({
+        "de": "Eine PriorityQueue kann keine null-Elemente enthalten.",
+        "en": "A PriorityQueue can't contain null elements.",
+    })
+
+    static priorityQueueIsEmptyException = () => lm({
+        "de": "Die PriorityQueue ist leer, daher gibt es kein Element mit höchster Priorität.",
+        "en": "The PriorityQueue is empty, so there is no head element.",
+    })
+
+    static priorityQueueIteratorNoMoreElementsException = () => lm({
+        "de": "Der Iterator hat bereits alle Elemente der PriorityQueue geliefert.",
+        "en": "The iterator has already returned all elements of the PriorityQueue.",
+    })
+
+    static priorityQueueNotComparableException = (className: string) => lm({
+        "de": `Die Klasse ${className} implementiert nicht das Interface Comparable. Übergib dem Konstruktor der PriorityQueue einen Comparator oder lass die Klasse ${className} das Interface Comparable<${className}> implementieren.`,
+        "en": `Class ${className} doesn't implement interface Comparable. Pass a Comparator to the constructor of PriorityQueue or let class ${className} implement Comparable<${className}>.`,
+    })
+
+    static priorityQueueIncomparableTypesException = (className1: string, className2: string) => lm({
+        "de": `Objekte der Klassen ${className1} und ${className2} können nicht miteinander verglichen werden.`,
+        "en": `Objects of classes ${className1} and ${className2} can't be compared to each other.`,
+    })
+
+    static priorityQueueAddAllToItselfException = () => lm({
+        "de": "Eine PriorityQueue kann nicht zu sich selbst hinzugefügt werden.",
+        "en": "A PriorityQueue can't be added to itself.",
     })
 
     /**
@@ -6371,5 +6539,14 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
         "en": `Returns the array as a list.`,
         "fr": `Renvoie le tableau sous forme de liste.`,
     })
+
+    /**
+     * Executable
+     */
+    static executableInterfaceComment = () => lm({
+        "en": "Executable is a functional interface that can be used to implement any generic block of code.",
+        "de": "Executable ist ein funktionales Interface, das verwendet werden kann, um einen beliebigen generischen Codeblock zu implementieren.",
+    })
+
 }
 

@@ -23,7 +23,7 @@ export class ByAssemblyCompiler implements Compiler {
     #files: CompilerFile[] = [];
     #moduleManager: AssemblyModuleManager = new AssemblyModuleManager();
 
-    #compileTimer: number;
+    #compileTimer: number | undefined;
     lastTimeCompilationStarted: number = 0;
 
 
@@ -161,6 +161,25 @@ export class ByAssemblyCompiler implements Compiler {
     }
 
     /**
+     * Compiles at once if a compilation is scheduled (see triggerCompile) or a file has changed.
+     */
+    async finishPendingCompilation(): Promise<void> {
+        const scheduled = this.#compileTimer !== undefined;
+        if (scheduled) {
+            clearTimeout(this.#compileTimer);
+            this.#compileTimer = undefined;
+        }
+        if (!scheduled && !this.getAllModules().some(m => m.isDirty())) return;
+
+        try {
+            this.lastTimeCompilationStarted = performance.now();
+            this.compileIfDirty();
+        } catch (exception) {
+            console.log(exception);
+        }
+    }
+
+    /**
      * Schedules a compilation in the near future and returns.
      * Cancels a previously scheduled compilation.
      */
@@ -176,6 +195,7 @@ export class ByAssemblyCompiler implements Compiler {
 
         // eslint-disable-next-line @typescript-eslint/no-misused-promises
         this.#compileTimer = window.setTimeout(async () => {
+            this.#compileTimer = undefined;
             try {
                 this.lastTimeCompilationStarted = performance.now();
                 this.compileIfDirty();

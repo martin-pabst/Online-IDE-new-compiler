@@ -1,4 +1,3 @@
-import { JavaRepl } from "../../java/parser/repl/JavaRepl";
 import { EnumClass } from "../../java/runtime/system/javalang/EnumClass";
 import { IJavaClass, JavaClass } from "../../java/types/JavaClass";
 import { JavaEnum } from "../../java/types/JavaEnum";
@@ -111,7 +110,7 @@ export class ValueTool {
     }
 
     // TODO: Invoke toString()-Method of objects...
-    static renderValue(value: any, maxLength: number = 20, typeHint?: JavaType, repl?: JavaRepl){
+    static renderValue(value: any, maxLength: number = 20, typeHint?: JavaType){
         if(value == null) return 'null';
         if(typeof value == 'object' && !Array.isArray(value)){
             let type = <NonPrimitiveType>value.constructor.type;

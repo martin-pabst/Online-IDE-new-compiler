@@ -38,7 +38,7 @@ try {
     await page.evaluate(source => window.transferTest.edit('Main.java', source), edited);
     const download = page.waitForEvent('download');
     // the export button opens a dialog; for a Scratch project its first option saves the file for Studio
-    await page.locator('.img_export-dark').click();
+    await page.locator('.img_export').click();
     await page.locator('.joe_exportDialog input').first().fill('student');
     await page.locator('.joe_exportDialog .joe_exportButton').first().click();
     const browserZip = path.join(temporary, 'student.scratch4j');

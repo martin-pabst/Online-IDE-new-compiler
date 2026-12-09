@@ -41,6 +41,96 @@ body.joeCssFence {
     }
     /* End beta */
 
+    /* Kasten "Neu" links oben auf der Login-Seite */
+    #jo_login_news {
+        position: absolute;
+        top: 3%;
+        left: 3%;
+        z-index: 100;
+        box-sizing: border-box;
+        width: 17em;
+        padding: 0.6em 0.7em;
+        font-size: 11pt;
+        border-radius: 12px;
+        background: linear-gradient(150deg, #1b2d78 0%, #0f1a52 100%);
+        border: 1px solid rgba(120, 150, 255, 0.35);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+    }
+
+    #jo_login_news .jo_login_news_heading {
+        margin: 0.1em 0.5em 0.4em 0.5em;
+        color: white;
+        font-weight: bold;
+        font-size: 1.05em;
+    }
+
+    #jo_login_news a.jo_login_news_item {
+        display: flex;
+        align-items: center;
+        gap: 0.75em;
+        padding: 0.45em 0.5em;
+        border-radius: 8px;
+        color: #e8ecff;
+        text-decoration: none;
+        transition: background-color 0.15s;
+    }
+
+    #jo_login_news a.jo_login_news_item:hover {
+        background-color: rgba(255, 255, 255, 0.09);
+    }
+
+    /* Chevron rechts, rückt beim Hovern etwas nach rechts */
+    #jo_login_news a.jo_login_news_item::after {
+        content: "";
+        width: 0.45em;
+        height: 0.45em;
+        margin-right: 0.3em;
+        border-top: 2px solid #8fa3e0;
+        border-right: 2px solid #8fa3e0;
+        transform: rotate(45deg);
+        transition: transform 0.15s;
+    }
+
+    #jo_login_news a.jo_login_news_item:hover::after {
+        transform: translateX(3px) rotate(45deg);
+        border-color: white;
+    }
+
+    /* Workspace-Icons der jeweiligen Programmiersprache */
+    #jo_login_news .jo_login_news_icon {
+        flex-shrink: 0;
+        width: 2.2em;
+        height: 2.2em;
+    }
+
+    #jo_login_news .jo_login_news_text {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+    }
+
+    #jo_login_news .jo_login_news_title {
+        font-size: 1.1em;
+        font-weight: 500;
+    }
+
+    #jo_login_news .jo_login_news_subtitle {
+        font-size: 0.8em;
+        color: #9aa8d6;
+    }
+
+    #jo_login_news .jo_login_news_beta {
+        margin-left: 0.3em;
+        padding: 0 0.35em;
+        border: 1px solid #ffce3d;
+        border-radius: 4px;
+        color: #ffce3d;
+        font-size: 0.65em;
+        font-weight: bold;
+        text-transform: uppercase;
+        vertical-align: middle;
+    }
+
     a {
         color:rgb(93, 136, 200);
     }
@@ -83,6 +173,13 @@ body.joeCssFence {
     @media screen and (max-width: 1000px) {
         .isidigitalimg, #jo_login_new {
             display: none;
+        }
+
+        /* auf schmalen Bildschirmen zentriert über dem Logo statt links oben */
+        #jo_login_news {
+            position: static;
+            align-self: center;
+            margin-top: 15px;
         }
     }
 }

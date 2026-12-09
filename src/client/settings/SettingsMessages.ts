@@ -46,6 +46,30 @@ export class SettingsMessages {
         'fr': 'Paramètres'
     })
 
+    static SettingsDescription = () => lm({
+        'de': 'Passe Editor, Ausgabe, Programmiersprachen und weitere IDE-Funktionen an.',
+        'en': 'Customize the editor, output, programming languages and other IDE features.',
+        'fr': 'Personnalisez l’éditeur, la sortie, les langages de programmation et les autres fonctions de l’IDE.'
+    });
+
+    static BackToCoding = () => lm({
+        'de': 'Zurück zum Programmieren',
+        'en': 'Back to coding',
+        'fr': 'Retour à la programmation'
+    });
+
+    static Categories = () => lm({
+        'de': 'Kategorien',
+        'en': 'Categories',
+        'fr': 'Catégories'
+    });
+
+    static Scope = () => lm({
+        'de': 'Geltungsbereich',
+        'en': 'Scope',
+        'fr': 'Portée'
+    });
+
     static UserSettingsTabHeading = () => lm({
         'de': 'Meine Einstellungen',
         'en': 'My Settings',
@@ -459,9 +483,15 @@ export class SettingsMessages {
 
 
     static ClassDiagramTypeConventionDescription = () => lm({
-        'de': 'Wenn Datentypen im Klassendiagramm angezeigt werden, kann dies entweder in der Art von Java (z.B. String name) erfolgen oder in der Art von Pascal (name: String).',
-        'en': 'If data types are displayed in the class diagram, they can be shown in either Java style (e.g., String name) or Pascal style (name: String).',
-        'fr': 'Si les types de données sont affichés dans le diagramme de classes, ils peuvent être présentés dans le style Java (par exemple, String name) ou dans le style Pascal (name: String).'
+        'de': 'Wenn Datentypen im Klassendiagramm angezeigt werden, kann dies entweder in der Art von Java (z.B. String name) erfolgen oder in der Art von Pascal (name: String). Die dritte Möglichkeit richtet sich nach der Programmiersprache: Java-Stil für Java, Pascal-Stil für Python (wie bei Typangaben in Python).',
+        'en': 'If data types are displayed in the class diagram, they can be shown in either Java style (e.g., String name) or Pascal style (name: String). The third option depends on the programming language: Java style for Java, Pascal style for Python (like type hints in Python).',
+        'fr': 'Si les types de données sont affichés dans le diagramme de classes, ils peuvent être présentés dans le style Java (par exemple, String name) ou dans le style Pascal (name: String). La troisième option dépend du langage de programmation : style Java pour Java, style Pascal pour Python (comme les annotations de type en Python).'
+    });
+
+    static ClassDiagramTypeConventionLanguageDependent = () => lm({
+        'de': 'Java style für Java, Pascal style für Python',
+        'en': 'Java style for Java, Pascal style for Python',
+        'fr': 'Style Java pour Java, style Pascal pour Python'
     });
 
     static ClassDiagramTypeConventionJava = () => lm({
@@ -674,10 +704,64 @@ export class SettingsMessages {
         'fr': `Langage Machine`
     });
 
+    static JavaName = () => lm({
+        'de': `Java`,
+        'en': `Java`,
+        'fr': `Java`
+    });
+
     static AssemblyDescription = () => lm({
         'de': `Einstellungen zur Programmiersprache Maschinensprache.`,
         'en': `Settings for machine language.`,
         'fr': `Paramètres pour le langage de programmation Langage Machine.`
+    });
+
+    static AssemblyAutoIndentationName = () => lm({
+        'de': `Automatisch einrücken bei Assemblercode`,
+        'en': `Auto-indent for assembly code`,
+        'fr': `Indentation automatique pour le code d'assemblage`
+    });
+
+    static AssemblyAutoIndentationDescription = () => lm({
+        'de': `Rückt Maschinensprachcode beim Zeilenwechsel und bei Tab am Zeilenanfang automatisch ein.`,
+        'en': `Automatically indents machine language code after a line break and when Tab is pressed at the beginning of a line.`,
+        'fr': `Indente automatiquement le code en langage machine après un saut de ligne et lorsque la touche Tab est pressée en début de ligne.`
+    });
+
+    static AssemblyMaximumAutoIndentationName = () => lm({
+        'de': `Maximale automatische Einrückung bei Assemblercode`,
+        'en': `Maximum automatic indentation for assembly code`,
+        'fr': `Indentation automatique maximale pour le code d'assemblage`
+    });
+
+    static AssemblyMaximumAutoIndentationDescription = () => lm({
+        'de': `Begrenzt die automatische Einrückung auf die angegebene Spalte. „Keine“ verwendet die ungekürzte Einrückung.`,
+        'en': `Limits automatic indentation to the specified column. “None” uses the uncapped indentation.`,
+        'fr': `Limite l’indentation automatique à la colonne indiquée. « Aucune » utilise l’indentation sans limite.`
+    });
+
+    static PythonEnabledName = () => lm({
+        'de': `Python zur Sprachauswahl hinzufügen`,
+        'en': `Add Python to language selection`,
+        'fr': `Ajouter Python à la sélection de langue`
+    });
+
+    static PythonEnabledDescription = () => lm({
+        'de': `Hier können Sie einstellen, ob die Sprache "Python" in der Sprachauswahl hinzugefügt werden soll.`,
+        'en': `Here you can set whether the language "Python" should be added to the language selection.`,
+        'fr': `Ici, vous pouvez définir si le langage "Python" doit être ajouté à la sélection de langue.`
+    });
+
+    static PythonName = () => lm({
+        'de': `Python`,
+        'en': `Python`,
+        'fr': `Python`
+    });
+
+    static PythonDescription = () => lm({
+        'de': `Einstellungen zur Programmiersprache Python.`,
+        'en': `Settings for the programming language Python.`,
+        'fr': `Paramètres pour le langage de programmation Python.`
     });
 
     static ProgrammingLanguagesSettingsName = () => lm({
@@ -705,15 +789,27 @@ export class SettingsMessages {
     });
 
     static PruefungenSettingsName = () => lm({
-        'de': 'Prüfungen',
-        'en': 'Exams',
-        'fr': 'Examens'
+        'de': 'Prüfungen ein/ausschalten',
+        'en': 'Enable/disable Exams',
+        'fr': 'Activer/désactiver les examens'
     });
 
     static PruefungenSettingsDescription = () => lm({
-        'de': 'Hier können Sie Einstellungen vornehmen, die sich auf die Funktionalität "Prüfungen" beziehen.',
-        'en': 'Here you can adjust settings that apply to the "Exams" functionality.',
-        'fr': 'Ici, vous pouvez ajuster les paramètres qui s\'appliquent à la fonctionnalité "Examens".'
+        'de': 'Hier können Sie die Funktionalität "Prüfungen" ein- oder ausschalten.',
+        'en': 'Here you can enable or disable the functionality "Exams".',
+        'fr': 'Ici, vous pouvez activer ou désactiver la fonctionnalité "Examens".'
+    });
+
+    static PruefungenSettingsDetailName = () => lm({
+        'de': 'Prüfungen - Detaileinstellungen',
+        'en': 'Exams - Detailed Settings',
+        'fr': 'Examens - Paramètres détaillés'
+    });
+
+    static PruefungenSettingsDetailDescription = () => lm({
+        'de': 'Hier können Sie die Detaileinstellungen für die Funktionalität "Prüfungen" vornehmen.',
+        'en': 'Here you can adjust the detailed settings for the functionality "Exams".',
+        'fr': 'Ici, vous pouvez ajuster les paramètres détaillés de la fonctionnalité "Examens".'
     });
 
     static EnablePruefungFunctionalityName = () => lm({
@@ -762,6 +858,18 @@ export class SettingsMessages {
         'de': 'Vergleich der Referenzen',
         'en': 'compare references',
         'fr': 'comparer les références'
+    });
+
+    static ShowClassDiagramName = () => lm({
+        'de': 'Klassendiagramm während Prüfungen anzeigen',
+        'en': 'Show class diagram in exams',
+        'fr': 'Afficher le diagramme de classes dans les examens'
+    });
+
+    static ShowClassDiagramDescription = () => lm({
+        'de': 'Legt fest, ob das Klassendiagramm während Prüfungen angezeigt werden soll.',
+        'en': 'Determines whether the class diagram should be displayed during exams.',
+        'fr': 'Détermine si le diagramme de classes doit être affiché pendant les examens.'
     });
 
 }

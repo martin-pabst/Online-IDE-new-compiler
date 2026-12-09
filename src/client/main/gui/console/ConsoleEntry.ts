@@ -1,7 +1,7 @@
 import jQuery from 'jquery';
-import { ValueTool } from '../../../../compiler/common/debugger/ValueTool';
 import * as monaco from 'monaco-editor'
-import { NonPrimitiveType } from '../../../../compiler/java/types/NonPrimitiveType';
+import type { Repl } from '../../../../compiler/common/repl/Repl';
+import { ConsoleMessages } from '../language/GUILanguage';
 
 
 export class ConsoleEntry {
@@ -17,11 +17,18 @@ export class ConsoleEntry {
 
     identifier: string;
 
+    /**
+     * Value returned by the repl, shown with repl.valuePresenter. If value is undefined and valueAsString
+     * is set, valueAsString is shown as is (e.g. error messages).
+     */
     value: any;
 
     $consoleEntry: JQuery<HTMLElement>;
 
-    constructor(private isCommand: boolean, caption: string|JQuery<HTMLElement>, value: any, private valueAsString: string,
+    /**
+     * @param repl the repl which executed the command or returned the value
+     */
+    constructor(private repl: Repl, private isCommand: boolean, caption: string|JQuery<HTMLElement>, value: any, private valueAsString: string,
          identifier: string, parent: ConsoleEntry,
         private withBottomBorder: boolean, private color: string = null ) {
         this.caption = caption;
@@ -49,18 +56,19 @@ export class ConsoleEntry {
 
         this.$consoleEntry = jQuery('<div></div>');
         this.$consoleEntry.addClass("jo_consoleEntry");
+        this.$consoleEntry.toggleClass("jo_command", this.isCommand);
         this.$consoleEntry.css('margin-left', '' + this.getIndent() + 'px');
 
         if(this.withBottomBorder){
             this.$consoleEntry.addClass('jo_withBorder');
         }
-        
+
         let $ceFirstLine = jQuery('<div class="jo_ceFirstline"></div>');
-        
+
         this.$consoleEntry.append($ceFirstLine);
 
 
-        if (ValueTool.hasChildren(this.value)) {
+        if (!this.isCommand && this.value !== undefined && this.repl.valuePresenter.hasChildren(this.value)) {
             this.canOpen = true;
             this.$consoleEntry.addClass('jo_canOpen');
             this.$consoleEntry.append(jQuery('<div class="jo_ceChildContainer"></div>'));
@@ -90,22 +98,29 @@ export class ConsoleEntry {
 
     }
 
-    onFirstOpening() {
+    async onFirstOpening() {
 
         this.children = [];
         let $childcontainer = this.$consoleEntry.find('.jo_ceChildContainer');
 
-        let childrenList = ValueTool.getChildren(this.value);
+        let childrenList = await this.repl.valuePresenter.getChildren(this.value);
+
+        // children the presenter didn't return (placeholders) and children which aren't shown
+        let more = 0;
+        childrenList = childrenList.filter(child => {
+            more += child.more ?? 0;
+            return !child.more;
+        });
+        more += Math.max(0, childrenList.length - 100);
+
         for(let i = 0; i < Math.min(childrenList.length, 100); i++){
             let iv = childrenList[i];
-            let de = new ConsoleEntry(false, null, iv.value, undefined, iv.identifier + " =", this, false, 'var(--console-fieldidentifier)');
-            de.render();
+            let de = new ConsoleEntry(this.repl, false, null, iv.value, undefined, iv.identifier ? iv.identifier + " =" : null, this, false, 'var(--console-fieldidentifier)');
             $childcontainer.append(de.$consoleEntry);
         }
-        
-        if(childrenList.length > 100){
-            let de = new ConsoleEntry(false, null, "" + (childrenList.length - 100) + " weitere Elemente...", undefined, null, this, false, 'var(--console-fieldidentifier)');
-            de.render();
+
+        if(more > 0){
+            let de = new ConsoleEntry(this.repl, false, null, undefined, ConsoleMessages.moreElements(more), null, this, false, 'var(--console-fieldidentifier)');
             $childcontainer.append(de.$consoleEntry);
         }
 
@@ -118,7 +133,7 @@ export class ConsoleEntry {
         if (this.isCommand) {
             if(this.caption != null){
                 if(typeof this.caption == "string" ){
-                    monaco.editor.colorize(this.caption, 'myJava', { tabSize: 3 }).then((html) => {
+                    monaco.editor.colorize(this.caption, this.repl.monacoLanguageId, { tabSize: 3 }).then((html) => {
                         $firstLine.append(jQuery(html));
                     });
                     // $firstLine.append(jQuery('<span class="jo_ceCaption">' + this.caption + "</span>"));
@@ -128,7 +143,7 @@ export class ConsoleEntry {
                     $firstLine.append(span);
                 }
             } else {
-                $firstLine.append(jQuery('<span class="jo_ceNoValue">Kein Wert zurückgegeben.</span>'));
+                $firstLine.append(jQuery('<span class="jo_ceNoValue"></span>').text(ConsoleMessages.noValueReturned()));
             }
             return;
         } else {
@@ -141,12 +156,8 @@ export class ConsoleEntry {
                 $firstLine.append($identifier);
             }
             let $span = jQuery('<span class="jo_ceValue"></span>')
-            let v: string =  this.valueAsString || ValueTool.renderValue(this.value, 30);
-
-            if (this.value != null && typeof this.value == 'object' && !v.endsWith('-object')) {
-                let type = <NonPrimitiveType>this.value.constructor.type;
-                if(type && type.identifier.toLowerCase() != 'string') v = type.identifier + " " + v;
-            }
+            let v: string = this.value === undefined && this.valueAsString != null ?
+                this.valueAsString : this.repl.valuePresenter.render(this.value, this.valueAsString);
 
             $span.text(v.substring(0, 100) + (v.length > 100 ? "..." : ""));
             $firstLine.append($span);

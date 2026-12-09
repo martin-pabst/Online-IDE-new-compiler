@@ -14,6 +14,7 @@ export interface MainBase extends IMain {
 
     getRightDiv(): RightDiv;
     getBottomDiv(): BottomDiv;
+    getThemeManager(): ThemeManager;
     getActionManager(): ActionManager;
     setFileActive(file: GUIFile);
     isEmbedded(): boolean;

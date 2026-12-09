@@ -10,6 +10,11 @@ export class AutoLogout {
     constructor(login?: Login) {
         let that = this;
         setInterval(() => {
+            // No auto logout while a student's exam is running; after the exam the full time counts again.
+            if (login?.isPruefungRunningForStudent()) {
+                that.reset();
+                return;
+            }
             that.counterInMinutes--;
             // console.log("AutoLogout: " + that.counterInMinutes + " minutes left until logout.");
             if (that.counterInMinutes == 0) {

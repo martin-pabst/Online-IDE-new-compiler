@@ -21,7 +21,7 @@ export class TokenIterator {
         TokenType.keywordVar, TokenType.ternaryOperator,
         TokenType.keywordExtends, TokenType.keywordSuper,
         TokenType.leftBracket, TokenType.keywordVoid,
-        // type arguments closing together: List<List<String>>, A<B<C<D>>>
+        // >> and >>> close nested generic types like List<List<String>>
         TokenType.shiftRight, TokenType.shiftRightUnsigned
     ]
 
@@ -129,18 +129,18 @@ export class TokenIterator {
     }
 
     /**
-     * Splits the first > off a >> or >>> that closes type arguments, as in
-     * List<List<String>>: the current token becomes > and the rest (> or >>)
-     * follows as a token of its own.
+     * Inside generic type declarations like List<List<String>> or Map<String, List<List<String>>>
+     * the lexer delivers >> (shift right) resp. >>> (unsigned shift right) instead of two or three closing >.
+     * This method splits off the first > of current token.
      */
     exchangeShiftRightForTwoClosingGreater() {
-        let rest = this.cct.tt == TokenType.shiftRightUnsigned ? TokenType.shiftRight : TokenType.greater;
+        let isUnsigned = this.cct.tt == TokenType.shiftRightUnsigned;
         this.cct.tt = TokenType.greater;
         this.tt = TokenType.greater;
         this.cct.value = '>';
         let newToken: Token = {
-            tt: rest,
-            value: rest == TokenType.shiftRight ? '>>' : '>',
+            tt: isUnsigned ? TokenType.shiftRight : TokenType.greater,
+            value: isUnsigned ? '>>' : '>',
             range: {
                 startLineNumber: this.cct.range.startLineNumber,
                 startColumn: this.cct.range.startColumn + 1,
@@ -150,11 +150,6 @@ export class TokenIterator {
         }
         this.cct.range = { ...this.cct.range, endColumn: this.cct.range.startColumn + 1 };
         this.tokenList.splice(this.pos + 1, 0, newToken);
-    }
-
-    /** Whether the current token closes type arguments together with others: >> or >>>. */
-    comesClosingShift(): boolean {
-        return this.comesToken(TokenType.shiftRight, false) || this.comesToken(TokenType.shiftRightUnsigned, false);
     }
 
     /**
@@ -446,6 +441,14 @@ export class TokenIterator {
                 }
                 return "statement";
             }
+            // >> and >>> only close nested generic types, so a < has to come before. Otherwise: a >> b is a shift operation.
+            if ((tt == TokenType.shiftRight || tt == TokenType.shiftRightUnsigned) && nonSpaceTokenTypesFound.indexOf(TokenType.lower) < 0) {
+                return "statement";
+            }
+            // .< only occurs in calls of generic methods with explicit type arguments, e.g. Util.<String>id(x);
+            if (tt == TokenType.lower && nonSpaceTokenTypesFound[nonSpaceTokenTypesFound.length - 1] == TokenType.dot) {
+                return "statement";
+            }
             if (TokenIterator.possibleTokensInsideVariableDeclaration.indexOf(tt) < 0) {
                 if (tt == TokenType.equal && !nonSpaceTokenTypesFound.find(tt => tt != TokenType.identifier) && nonSpaceTokenTypesFound.length >= 2) {
                     // this is for cases like "int a == 10;"
@@ -468,7 +471,7 @@ export class TokenIterator {
 
         if (isCodeOutsideClassdeclarations) {
             if (lastToken1 == TokenType.leftBracket && lastToken2 == TokenType.identifier
-                && [TokenType.greater, TokenType.identifier, TokenType.leftRightSquareBracket,
+                && [TokenType.greater, TokenType.shiftRight, TokenType.shiftRightUnsigned, TokenType.identifier, TokenType.leftRightSquareBracket,
                 TokenType.keywordVoid].indexOf(lastToken3) >= 0) {
                 return "methoddeclaration"
             }

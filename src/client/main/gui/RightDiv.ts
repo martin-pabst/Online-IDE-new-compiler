@@ -12,6 +12,7 @@ import '/assets/css/wholewindow.css';
 import { transferElements } from '../../../tools/HtmlTools.js';
 import { MainEmbedded } from '../../embedded/MainEmbedded.js';
 import { MemoryTab } from '../../../compiler/assembly/debugger/MemoryTab.js';
+import type { ProgrammingLanguage } from '../../../compiler/common/programminglanguage/ProgrammingLanguage.js';
 
 
 export class RightDiv {
@@ -76,9 +77,8 @@ export class RightDiv {
             (<MainEmbedded>this.main).embeddedFullpageController.primaryButton.setVisible(false);
             }
             this.wholeWindowElement = DOM.makeDiv(document.body, 'jo_wholeWindow');
-            // outside the themed div (see ThemeManager.addRootElement), so it
-            // would otherwise come up in the dark defaults from editor.css
-            this.main.themeManager?.addRootElement(this.wholeWindowElement);
+            // in embedded version wholeWindowElement is outside of the IDE's root element, so it needs the theme, too:
+            this.main.getThemeManager()?.addThemedElement(this.wholeWindowElement);
 
             transferElements(this.rightDivElement, this.wholeWindowElement);
             transferElements(this.originalControlsContainer, this.newControlsContainer);
@@ -93,7 +93,7 @@ export class RightDiv {
             transferElements(this.wholeWindowElement, this.rightDivElement);
             transferElements(this.newControlsContainer, this.originalControlsContainer);
 
-            this.main.themeManager?.removeRootElement(this.wholeWindowElement);
+            this.main.getThemeManager()?.removeThemedElement(this.wholeWindowElement);
             this.wholeWindowElement.remove();
             this.stopListeningForEscape();
 
@@ -157,6 +157,9 @@ export class RightDiv {
         this.tabManager.insertIntoRightDiv(this.newControlsContainer);
 
         this.tabManager.addTab(this.outputTab = new Tab('Output',RightDivMessages.output(), ['jo_run']));
+        // focusable (by click and by Interpreter when a program starts, not by tab key): keys pressed for a running
+        // program must not go into the editor
+        this.outputTab.bodyDiv.tabIndex = -1;
         DOM.makeDiv(this.outputTab.bodyDiv, 'jo_run-programend').textContent = RightDivMessages.programEnd();
 
         let $inputDiv = jQuery(`
@@ -200,7 +203,7 @@ export class RightDiv {
         this.outputTab.show();
 
         this.wholeWindowButton = new IconButtonComponent(this.tabManager.tabheadingRightDiv,
-            ['img_whole-window-dark', 'img_whole-window-back-dark'], (event, state) => {
+            ['img_whole-window', 'img_whole-window-back'], (event, state) => {
                 this.onWholeWindowButtonClicked(state);
             },
             [RightDivMessages.wholeWindow(), RightDivMessages.backToNormalSize()],
@@ -216,6 +219,20 @@ export class RightDiv {
             return this.classDiagramTab.isActive();
         }
         return false;
+    }
+
+    setClassDiagramTabVisible(visible: boolean) {
+        if (this.classDiagramTab) {
+            this.classDiagramTab.setVisible(visible);
+        }
+    }
+
+    /**
+     * The class diagram tab is only shown for languages with class diagrams (see
+     * ProgrammingLanguage.getClassDiagramProvider).
+     */
+    adaptClassDiagramToLanguage(language: ProgrammingLanguage) {
+        this.setClassDiagramTabVisible(language.getClassDiagramProvider(this.main) != null);
     }
 
 

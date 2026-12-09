@@ -173,7 +173,7 @@ export class ImportWorkspaceGUI {
         try {
             let { workspace, warnings } = await importProjectZip(new Uint8Array(await f.arrayBuffer()), projectZipBaseName(f.name));
             workspace.id = this.nextProjectZipId--;
-            treeview.addNode(false, workspace.name, 'img_workspace-dark', workspace);
+            treeview.addNode(false, workspace.name, 'img_workspace', workspace);
             if (warnings.length) alert(warnings.join('\n\n'));
         } catch (error) {
             alert(WorkspaceImportMessages.projectZipFailed(f.name) + "\n" + error.message);
@@ -202,7 +202,7 @@ export class ImportWorkspaceGUI {
                 alert(WorkspaceImportMessages.wrongFileFormat(filename));
                 return;
             } else {
-                treeview.addNode(ew1.isFolder, ew1.name, ew1.isFolder ? undefined : 'img_workspace-dark', ew1);
+                treeview.addNode(ew1.isFolder, ew1.name, ew1.isFolder ? undefined : 'img_workspace', ew1);
             }
         }
 
@@ -212,7 +212,7 @@ export class ImportWorkspaceGUI {
         treeview.clear();
         let workspaces = this.main.workspaceList;
         for (let ws of workspaces) {
-            treeview.addNode(ws.isFolder, ws.name, 'img_workspace-dark', ws);
+            treeview.addNode(ws.isFolder, ws.name, 'img_workspace', ws);
         }
     }
 

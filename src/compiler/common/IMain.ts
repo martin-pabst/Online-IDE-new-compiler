@@ -3,7 +3,6 @@ import { Settings } from "../../client/settings/Settings.ts";
 import { GUIFile } from "../../client/workspace/File.ts";
 import { Workspace } from "../../client/workspace/Workspace.ts";
 import { Compiler } from "../common/Compiler.ts";
-import { JavaRepl } from "../java/parser/repl/JavaRepl.ts";
 import { Disassembler } from "./disassembler/Disassembler.ts";
 import { ActionManager } from "./interpreter/ActionManager.ts";
 import { Interpreter } from "./interpreter/Interpreter.ts";
@@ -15,6 +14,7 @@ import type * as monaco from 'monaco-editor'
 import { RightDiv } from "../../client/main/gui/RightDiv.ts";
 import { Repl } from "./repl/Repl.ts";
 import type { Debugger } from "./debugger/Debugger.ts";
+import type { TestRunner } from "./testrunner/TestRunner.ts";
 
 
 export interface IMain {
@@ -53,6 +53,10 @@ export interface IMain {
 
     showFile(file?: CompilerFile): void;
 
+    /**
+     * Shows the file and reveals the position. With setCursor (default) the cursor is placed there and the editor
+     * gets the keyboard focus (user clicked a link), otherwise the focus stays where it is (e.g. program pointer).
+     */
     showProgramPosition(file?: CompilerFile, positionOrRange?: IPosition | IRange, setCursor?: boolean): void;
 
     getDisassembler(): Disassembler | undefined;
@@ -60,6 +64,11 @@ export interface IMain {
     getActionManager(): ActionManager;
 
     showJUnitDiv(): void;
+
+    /**
+     * undefined if the IDE has no test runner tab
+     */
+    getTestRunner(): TestRunner | undefined;
 
     getBottomDiv(): BottomDiv;
     getRightDiv(): RightDiv;
@@ -75,6 +84,12 @@ export interface IMain {
     getSettings(): Settings;
 
     setHorizontalSliderPosition(fraction: number): void;
+
+    /**
+     * Updates error list and error counts of the current workspace (e.g. after errors have been reported
+     * asynchronously by a language server)
+     */
+    refreshErrorDisplay(): void;
 
 
 }

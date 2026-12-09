@@ -6,6 +6,7 @@ import { TokenType } from "../TokenType";
 import {
     ASTAnnotationNode,
     ASTAnonymousClassNode,
+    ASTArrayTypeNode,
     ASTBaseTypeNode,
     ASTBlockNode,
     ASTClassDefinitionNode,
@@ -13,9 +14,10 @@ import {
     ASTEnumValueNode,
     ASTFieldDeclarationNode,
     ASTGenericParameterDeclarationNode,
+    ASTGenericTypeInstantiationNode,
     ASTInterfaceDefinitionNode, ASTMethodDeclarationNode,
     ASTNewObjectNode,
-    ASTNodeWithModifiers, ASTStatementNode, ASTTypeNode, TypeScope,
+    ASTNodeWithModifiers, ASTStatementNode, ASTTypeNode, ASTWildcardTypeNode, TypeScope,
     type ASTImportStatementNode
 } from "./AST.ts";
 import { ASTNodeFactory } from "./ASTNodeFactory.ts";
@@ -166,7 +168,7 @@ export class Parser extends StatementParser {
                         this.nextToken();
                         break;
                     case TokenType.multiplication:
-                        if(wildcardFound){
+                        if (wildcardFound) {
                             this.pushError(JCM.importStatementCannotHaveMultipleWildcards(), "error");
                         }
                         wildcardFound = true;
@@ -182,7 +184,7 @@ export class Parser extends StatementParser {
 
             this.setEndOfRange(astImportStatementNode);
 
-            if(!error){
+            if (!error) {
                 this.expectSemicolon(true, true);
             }
 
@@ -351,10 +353,15 @@ export class Parser extends StatementParser {
         let blockNode = this.nodeFactory.buildStaticInitializerNode(this.cct);
         this.nextToken(); // skip {
 
+        let isInStaticContextBefore = this.isInStaticContext;
+        this.isInStaticContext = true;
+
         while (!this.isEnd() && this.tt != TokenType.rightCurlyBracket) {
             let statement = this.parseStatementOrExpression();
             if (statement) blockNode.statements.push(statement);
         }
+
+        this.isInStaticContext = isInStaticContextBefore;
 
         this.expect(TokenType.rightCurlyBracket, true);
 
@@ -363,6 +370,20 @@ export class Parser extends StatementParser {
     }
 
     parseFieldOrMethodDeclaration(classASTNode: ASTClassDefinitionNode | ASTEnumDefinitionNode | ASTInterfaceDefinitionNode, modifiers: ASTNodeWithModifiers,
+        documentation: string | undefined) {
+
+        // generic type parameters of the enclosing class are not accessible inside static fields and methods
+        let isInStaticContextBefore = this.isInStaticContext;
+        this.isInStaticContext = this.isInStaticContext || modifiers.isStatic;
+
+        try {
+            this.parseFieldOrMethodDeclarationIntern(classASTNode, modifiers, documentation);
+        } finally {
+            this.isInStaticContext = isInStaticContextBefore;
+        }
+    }
+
+    private parseFieldOrMethodDeclarationIntern(classASTNode: ASTClassDefinitionNode | ASTEnumDefinitionNode | ASTInterfaceDefinitionNode, modifiers: ASTNodeWithModifiers,
         documentation: string | undefined) {
         /**
          * Problem:
@@ -378,7 +399,7 @@ export class Parser extends StatementParser {
             if (this.lookahead(1).tt == TokenType.leftBracket) {
                 let identifier = this.cct.value + "";
                 this.pushError(JCM.methodDeclarationWithoutReturnType(identifier));
-                if(this.comesToken(TokenType.identifier, false)){
+                if (this.comesToken(TokenType.identifier, false)) {
                     this.parseMethodDeclaration(classASTNode, modifiers, false, this.nodeFactory.buildVoidTypeNode(this.cct.range), [], documentation);
                 } else {
                     this.nextToken();
@@ -421,9 +442,17 @@ export class Parser extends StatementParser {
             rangeStart, this.collectedAnnotations, parentNode);
         methodNode.documentation = documentation;
 
+        // methods of anonymous inner classes are declared inside other methods
+        let enclosingMethod = this.currentMethod;
         this.currentMethod = methodNode;
-        if (returnType) {
-            returnType.parentTypeScope = methodNode;
+
+        // Return type and bounds of generic parameters got parsed before the method node existed,
+        // so their type nodes point to the enclosing class. Let them point to the method to make
+        // the method's generic parameters visible inside them, e.g. <E extends Comparable<E>> List<E> sort(...)
+        this.setParentTypeScopeRecursively(returnType, methodNode);
+        for (let gp of genericParameters) {
+            gp.extends?.forEach(ext => this.setParentTypeScopeRecursively(ext, methodNode));
+            this.setParentTypeScopeRecursively(gp.super, methodNode);
         }
 
         methodNode.genericParameterDeclarations = genericParameters;
@@ -446,13 +475,13 @@ export class Parser extends StatementParser {
             methodNode.statement = statement;
         } else {
             if (!methodNode.isAbstract && parentNode.kind != TokenType.keywordInterface) {
-                if(this.comesToken(TokenType.semicolon, false)){
+                if (this.comesToken(TokenType.semicolon, false)) {
                     this.pushError(JCM.noSemicolonAsMethodBody());
                 }
                 methodNode.statement = this.nodeFactory.buildBlockNode(this.cct);
                 this.pushError(JCM.methodNeedsMethodBody(methodNode.identifier), "error", this.cct.range);
             } else {
-                if(parentNode.kind == TokenType.keywordClass && !parentNode.isAbstract){
+                if (parentNode.kind == TokenType.keywordClass && !parentNode.isAbstract) {
                     this.setEndOfRange(methodNode);
                     this.pushError(JCM.abstractMethodOnlyInAbstractClass(), "error", methodNode.range);
                 }
@@ -460,7 +489,7 @@ export class Parser extends StatementParser {
             }
         }
 
-        this.currentMethod = undefined;
+        this.currentMethod = enclosingMethod;
 
         this.setEndOfRange(methodNode);
     }
@@ -471,10 +500,13 @@ export class Parser extends StatementParser {
         let isFinal = this.comesToken(TokenType.keywordFinal, true);
 
         let type = this.parseType(replaceStringByPrimitiveString);
-        
+
         let isEllipsis = this.comesToken(TokenType.ellipsis, true);
 
         let identifier = this.expectAndSkipIdentifierAsToken();
+
+        type = this.increaseArrayDimensionIfLeftRightSquareBracketsToCome(type);
+
 
         if (type != null && identifier.value != "") {
             let parameterNode = this.nodeFactory.buildParameterNode(startRange, identifier, type, isEllipsis, isFinal);
@@ -484,7 +516,7 @@ export class Parser extends StatementParser {
     }
 
     parseFieldDeclaration(classASTNode: ASTClassDefinitionNode | ASTEnumDefinitionNode | ASTInterfaceDefinitionNode, modifiers: ASTNodeWithModifiers,
-        type: ASTTypeNode | undefined, documentation: string | undefined){
+        type: ASTTypeNode | undefined, documentation: string | undefined) {
         let rangeStart = this.cct.range;
         let identifier = this.expectAndSkipIdentifierAsToken();
 
@@ -493,7 +525,7 @@ export class Parser extends StatementParser {
         let initialization = this.comesToken(TokenType.assignment, true) ? this.parseTerm() : undefined;
 
         if (identifier.value != "" && type != null) {
-            if(this.collectedAnnotations.some(a => a.identifier === "Inject")){
+            if (this.collectedAnnotations.some(a => a.identifier === "Inject")) {
                 classASTNode.hasInjectedFields = true; // optimization to avoid iterating through all fields when there are none with @Inject annotation
             }
 
@@ -522,7 +554,7 @@ export class Parser extends StatementParser {
                     astNodeWithModifiers.visibility = this.tt;
                     break;
                 case TokenType.keywordStatic:
-                    if(this.lookahead(1).tt == TokenType.leftCurlyBracket){
+                    if (this.lookahead(1).tt == TokenType.leftCurlyBracket) {
                         foundModifier = false; // static initializer block
                     } else {
                         astNodeWithModifiers.isStatic = true;
@@ -680,7 +712,7 @@ export class Parser extends StatementParser {
     parseImplements(node: ASTInterfaceDefinitionNode | ASTClassDefinitionNode) {
         do {
             let type = this.parseType(false);
-            if (type){
+            if (type) {
                 node.implements.push(type);
             } else {
                 this.pushError(JCM.typeExpected(this.cct.value + ""));
@@ -693,10 +725,34 @@ export class Parser extends StatementParser {
         this.nextToken(); // skip "extends"
 
         let type = this.parseType(false);
-        if (type){
+        if (type) {
             node.extends = type;
         } else {
             this.pushError(JCM.typeExpected(this.cct.value + ""));
+        }
+    }
+
+    /**
+     * Sets parentTypeScope of given type node and of all type nodes nested inside it,
+     * e.g. Map<String, List<? extends E>>[]
+     */
+    setParentTypeScopeRecursively(typeNode: ASTTypeNode | undefined, scope: TypeScope) {
+        if (!typeNode) return;
+        typeNode.parentTypeScope = scope;
+        switch (typeNode.kind) {
+            case TokenType.genericTypeInstantiation:
+                let genericTypeNode = <ASTGenericTypeInstantiationNode>typeNode;
+                this.setParentTypeScopeRecursively(genericTypeNode.baseType, scope);
+                genericTypeNode.actualTypeArguments.forEach(arg => this.setParentTypeScopeRecursively(arg, scope));
+                break;
+            case TokenType.arrayType:
+                this.setParentTypeScopeRecursively((<ASTArrayTypeNode>typeNode).arrayOf, scope);
+                break;
+            case TokenType.wildcardType:
+                let wildcardTypeNode = <ASTWildcardTypeNode>typeNode;
+                wildcardTypeNode.extends.forEach(ext => this.setParentTypeScopeRecursively(ext, scope));
+                this.setParentTypeScopeRecursively(wildcardTypeNode.super, scope);
+                break;
         }
     }
 
@@ -737,7 +793,7 @@ export class Parser extends StatementParser {
 
             } while (this.comesToken(TokenType.comma, true));
 
-            if (this.comesClosingShift()) {
+            if (this.comesToken([TokenType.shiftRight, TokenType.shiftRightUnsigned], false)) {
                 this.exchangeShiftRightForTwoClosingGreater();
             }
 
@@ -773,10 +829,29 @@ export class Parser extends StatementParser {
         let classNode = this.nodeFactory.buildClassNode(this.nodeFactory.buildNodeWithModifiers(this.cct.range), undefined, parent, [], this.javaCompiledModule);
         classNode.identifierRange = newObjectNode.range;
         classNode.identifier = "$AnonymousInnerClass" + (this.anonymousInnerClassCounter++);
+        classNode.path = (parent.path != "" ? parent.path + "." : "") + classNode.identifier;
         classNode.range = newObjectNode.range;
         classNode.isAnonymousInnerType = true;
 
+        // e.g. new Iterator<R>() {...} inside <R> Stream<R> map(...): R is visible inside the anonymous class
+        let enclosingMethod = this.currentMethod;
+        classNode.enclosingMethod = enclosingMethod;
+
+        // Inside static methods, static initializers and initializers of static fields there is no object
+        // of the enclosing class (JLS §15.9.2), so the anonymous class behaves like a static nested class.
+        classNode.isStatic = this.isInStaticContext;
+
+        // Types inside the body (e.g. of fields) are resolved starting with this class, and anonymous classes
+        // declared inside the body are nested inside this class.
+        let enclosingClassOrInterface = this.currentClassOrInterface;
+        this.currentClassOrInterface = classNode;
+        this.currentMethod = undefined;
+
         this.parseClassBody(classNode);
+
+        this.currentClassOrInterface = enclosingClassOrInterface;
+        this.currentMethod = enclosingMethod;
+
         classNode.extends = newObjectNode.type;     // type maybe interface... we correct this later on in TypeResolver
 
         if (newObjectNode && classNode) {

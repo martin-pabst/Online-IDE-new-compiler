@@ -2,8 +2,13 @@ import { EmptyRange, IRange, Range } from "../../common/range/Range";
 import { TokenType } from "../TokenType";
 import { Token } from "../lexer/Token.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
-import { ASTAnnotationNode, ASTFieldDeclarationNode, ASTAttributeDereferencingNode, ASTBlockNode, ASTBreakNode, ASTCaseNode, ASTCastNode, ASTCatchNode, ASTClassDefinitionNode, ASTLiteralNode, ASTContinueNode, ASTDoWhileNode, ASTEnumDefinitionNode, ASTEnumValueNode, ASTForLoopNode, ASTIfNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTLocalVariableDeclaration, ASTMethodCallNode, ASTMethodDeclarationNode, ASTNewObjectNode, ASTNodeWithModifiers, ASTParameterNode, ASTPlusPlusMinusMinusSuffixNode, ASTPrintStatementNode, ASTProgramNode, ASTReturnNode, ASTSelectArrayElementNode, ASTEnhancedForLoopNode, ASTStatementNode, ASTSuperNode, ASTSwitchCaseNode, ASTTermNode, ASTThisNode, ASTTryCatchNode, ASTTypeNode, ASTUnaryPrefixNode, ASTSymbolNode, ASTWhileNode, TypeScope as ASTTypeScope, ASTNewArrayNode, ASTInstanceInitializerNode, ASTStaticInitializerNode, ASTAnonymousClassNode, ASTWildcardTypeNode, ASTVoidTypeNode, ASTArrayTypeNode, ASTGenericTypeInstantiationNode, ASTBaseTypeNode, ASTArrayLiteralNode, TypeScope, ASTVarTypeNode, ASTSynchronizedBlockNode, ASTBracketNode } from "./AST";
+import { ASTAnnotationNode, ASTFieldDeclarationNode, ASTAttributeDereferencingNode, ASTBlockNode, ASTBreakNode, ASTCaseNode, ASTCastNode, ASTCatchNode, ASTClassDefinitionNode, ASTLiteralNode, ASTContinueNode, ASTDoWhileNode, ASTEnumDefinitionNode, ASTEnumValueNode, ASTForLoopNode, ASTIfNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTLocalVariableDeclaration, ASTMethodCallNode, ASTMethodDeclarationNode, ASTNewObjectNode, ASTNodeWithModifiers, ASTParameterNode, ASTPlusPlusMinusMinusSuffixNode, ASTPrintStatementNode, ASTProgramNode, ASTReturnNode, ASTSelectArrayElementNode, ASTEnhancedForLoopNode, ASTStatementNode, ASTSuperNode, ASTSwitchCaseNode, ASTTermNode, ASTThisNode, ASTTryCatchNode, ASTTypeNode, ASTUnaryPrefixNode, ASTSymbolNode, ASTWhileNode, TypeScope as ASTTypeScope, ASTNewArrayNode, ASTInstanceInitializerNode, ASTStaticInitializerNode, ASTAnonymousClassNode, ASTWildcardTypeNode, ASTVoidTypeNode, ASTArrayTypeNode, ASTGenericTypeInstantiationNode, ASTBaseTypeNode, ASTArrayLiteralNode, TypeScope, ASTVarTypeNode, ASTSynchronizedBlockNode, ASTBracketNode, ASTNodeWithIdentifier, ASTMethodReferenceNode, ASTBinaryNode, ASTTernaryNode, BinaryOperator } from "./AST";
 import { TermParser } from "./TermParser.ts";
+
+/** Range from the start of first to the end of last */
+function spanRange(first: IRange, last: IRange): IRange {
+    return { startLineNumber: first.startLineNumber, startColumn: first.startColumn, endLineNumber: last.endLineNumber, endColumn: last.endColumn };
+}
 
 export class ASTNodeFactory {
 
@@ -129,7 +134,8 @@ export class ASTNodeFactory {
                 identifier: identifier,
                 identifierRange: startRange
             }],
-            parentTypeScope: parentTypeScope
+            parentTypeScope: parentTypeScope,
+            isInStaticContext: this.parser.isInStaticContext
         }
     }
 
@@ -382,6 +388,32 @@ export class ASTNodeFactory {
         }
     }
 
+    buildBinaryNode(operator: BinaryOperator, operatorRange: IRange, leftSide: ASTTermNode, rightSide: ASTTermNode,
+        instanceofPatternIdentifier?: Token): ASTBinaryNode {
+        return {
+            kind: TokenType.binaryOp,
+            range: spanRange(leftSide.range, rightSide.range),
+            operator: operator,
+            operatorRange: operatorRange,
+            leftSide: leftSide,
+            rightSide: rightSide,
+            instanceofPatternIdentifier: <string | undefined>instanceofPatternIdentifier?.value,
+            instanceofPatternIdentifierRange: instanceofPatternIdentifier?.range
+        }
+    }
+
+    buildTernaryNode(condition: ASTTermNode, termIfTrue: ASTTermNode | undefined, termIfFalse: ASTTermNode | undefined,
+        questionMarkRange: IRange): ASTTernaryNode {
+        return {
+            kind: TokenType.ternaryOperator,
+            range: spanRange(condition.range, (termIfFalse ?? termIfTrue ?? condition).range),
+            condition: condition,
+            termIfTrue: termIfTrue,
+            termIfFalse: termIfFalse,
+            questionMarkRange: questionMarkRange
+        }
+    }
+
     buildUnaryPrefixNode(operator: Token, childNode: ASTTermNode): ASTUnaryPrefixNode {
         return {
             kind: TokenType.unaryPrefixOp,
@@ -567,6 +599,26 @@ export class ASTNodeFactory {
         }
     }
 
+    // e.g. Outer.this
+    buildQualifiedThisNode(thisToken: Token, qualifyingIdentifiers: ASTNodeWithIdentifier[]): ASTThisNode {
+        return {
+            kind: TokenType.keywordThis,
+            range: Range.plusRange(qualifyingIdentifiers[0].identifierRange, thisToken.range),
+            qualifyingIdentifiers: qualifyingIdentifiers
+        }
+    }
+
+    // e.g. String::length, list::add, ArrayList::new
+    buildMethodReferenceNode(objectOrType: ASTTermNode, identifier: Token): ASTMethodReferenceNode {
+        return {
+            kind: TokenType.methodReference,
+            range: Range.plusRange(objectOrType.range, identifier.range),
+            objectOrType: objectOrType,
+            identifier: <string>identifier.value,
+            identifierRange: identifier.range
+        }
+    }
+
     buildSuperNode(token: Token): ASTSuperNode {
         return {
             kind: TokenType.keywordSuper,
@@ -642,15 +694,15 @@ export class ASTNodeFactory {
             kind: TokenType.keywordSwitch,
             range: tokenSwitch.range,
             term: term,
-            caseNodes: [],
-            defaultNode: undefined
+            caseNodes: []
         }
     }
 
-    buildCaseNode(caseToken: Token, constants: ASTTermNode[] | undefined): ASTCaseNode {
+    buildCaseNode(caseToken: Token, isDefaultNode: boolean, constants: ASTTermNode[]): ASTCaseNode {
         return {
             kind: TokenType.keywordCase,
             range: caseToken.range,
+            isDefaultNode: isDefaultNode,
             constants: constants,
             statements: []
         }

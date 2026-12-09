@@ -21,6 +21,12 @@ export class Program {
 
     isReplProgram?: boolean;
 
+    /**
+     * True as soon as all steps have run functions (see compileToJavascriptFunctions). Programs of modules which
+     * haven't changed since the last compilation run keep them, so ModuleManager.compileModuleToJavascript skips them.
+     */
+    isCompiledToJavascript: boolean = false;
+
     constructor(
         public module: Module,
         public symbolTable: BaseSymbolTable | undefined,
@@ -72,6 +78,7 @@ export class Program {
             };
         }
 
+        this.isCompiledToJavascript = true;
         return undefined;
     }
 

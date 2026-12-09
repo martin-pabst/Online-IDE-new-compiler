@@ -9,32 +9,35 @@ import { TokenType } from "../TokenType";
 import { JCM } from "../language/JavaCompilerMessages.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { JavaTypeStore } from "../module/JavaTypeStore";
-import { ASTAnnotationNode, ASTAnonymousClassNode, ASTBlockNode, ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTFieldDeclarationNode, ASTInstanceInitializerNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTMethodCallNode, ASTMethodDeclarationNode, ASTStatementNode, ASTStaticInitializerNode, TypeScope } from "../parser/AST";
+import { ASTAnnotationNode, ASTAnonymousClassNode, ASTBinaryNode, ASTBlockNode, ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTFieldDeclarationNode, ASTInstanceInitializerNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTMethodCallNode, ASTMethodDeclarationNode, ASTMethodReferenceNode, ASTParameterNode, ASTSymbolNode, ASTCastNode, ASTNewObjectNode, ASTTypeNode, ASTBaseTypeNode, ASTGenericTypeInstantiationNode, ASTReturnNode, ASTStatementNode, ASTStaticInitializerNode, ASTTermNode, ASTUnaryPrefixNode, TypeScope } from "../parser/AST";
 import { ObjectClass } from "../runtime/system/javalang/ObjectClassStringClass.ts";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType.ts";
-import { GenericTypeParameter } from "../types/GenericTypeParameter.ts";
+import { TypeVariable } from "../types/TypeVariable.ts";
 import { JavaAnnotation } from "../types/JavaAnnotation.ts";
 import { IJavaClass, JavaClass } from "../types/JavaClass.ts";
 import { JavaEnum } from "../types/JavaEnum.ts";
 import { IJavaInterface, JavaInterface } from "../types/JavaInterface.ts";
 import { JavaType } from "../types/JavaType.ts";
-import { CodeSnippet, StringCodeSnippet } from "./CodeSnippet";
-import { CodeSnippetContainer } from "./CodeSnippetKinds.ts";
-import { OneParameterTemplate } from "./CodeTemplate.ts";
+import { at, cleanup, Code, hook, link, STEP } from "./Code";
+import { Expr, statement, toStatement } from "./Expr";
+import { JavaLocalVariable } from "./JavaLocalVariable";
+import { JavaMethod } from "../types/JavaMethod.ts";
+import { NonPrimitiveType } from "../types/NonPrimitiveType.ts";
+import { StaticNonPrimitiveType } from "../types/StaticNonPrimitiveType.ts";
 import { ExceptionTree } from "./ExceptionTree.ts";
-import { MissingStatementManager } from "./MissingStatementsManager.ts";
-import { SnippetLinker } from "./SnippetLinker";
+import { FlowAnalyzer } from "./FlowAnalyzer.ts";
 import { StatementCodeGenerator } from "./StatementCodeGenerator";
+import { InheritanceChecker } from "../TypeResolver/InheritanceChecker.ts";
+import { MemberTypes } from "../types/generics/MemberTypes.ts";
+import { TypeFactory } from "../types/generics/TypeFactory.ts";
+import type { InferenceContext } from "../types/generics/InferenceContext.ts";
 
 export class InnerClassCodeGenerator extends StatementCodeGenerator {
-
-    linker: SnippetLinker;
 
     constructor(module: JavaCompiledModule, libraryTypestore: JavaTypeStore, compiledTypesTypestore: JavaTypeStore,
         exceptionTree: ExceptionTree,
         settingsStore: SettingsStore | undefined) {
         super(module, libraryTypestore, compiledTypesTypestore, exceptionTree, settingsStore);
-        this.linker = new SnippetLinker();
     }
 
     /**
@@ -44,7 +47,7 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
      * @param node
      */
     innerclassCounter: number = 0;
-    compileAnonymousInnerClass(node: ASTAnonymousClassNode): CodeSnippet | undefined {
+    compileAnonymousInnerClass(node: ASTAnonymousClassNode): Expr | undefined {
 
         // let outerClass = this.currentSymbolTable.classContext;
         let klass = node.klass.resolvedType;
@@ -59,14 +62,20 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
 
         node.newObjectNode.type.resolvedType = klass;
 
+        // Field initializers are compiled in the context of the anonymous class, not of the enclosing method:
+        // they access local variables of the enclosing method via the object's copies of them (as methods do).
+        this.pushAndGetNewSymbolTable(node.klass.range, false, klass);
         this.compileInstanceFieldsAndInitializer(node.klass, klass);
+        this.popSymbolTable();
         this.buildStandardConstructors(klass);
         this.compileMethods(node.klass, klass, false);
 
 
 
-        let outerLocalVariables = klass.fields.filter(f => f.isInnerClassCopyOfOuterClassLocalVariable).map(f => f.isInnerClassCopyOfOuterClassLocalVariable);
-        let invisibleFieldIdentifiers = klass.fields.filter(f => f.isInnerClassCopyOfOuterClassLocalVariable).map(f => f.getInternalName());
+        let outerLocalVariables = klass.fields.filter(f => f.innerClassCopyOfOuterClassLocalVariable).map(f => f.innerClassCopyOfOuterClassLocalVariable);
+        // the values of these local variables of the enclosing method are copied into the new object here
+        outerLocalVariables.forEach(v => this.flow.onRead(v!, node.range, this.module.errors));
+        let invisibleFieldIdentifiers = klass.fields.filter(f => f.innerClassCopyOfOuterClassLocalVariable).map(f => f.getInternalName());
 
         // final version of runtime class:
         klass.runtimeClass = class extends klass.getExtends()?.runtimeClass!{
@@ -86,24 +95,157 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
         Object.assign(klass.runtimeClass.prototype, oldRuntimeClass.prototype);
         // snippet which instantiates object of this class calling its typescript constructor and its java constructor
 
-        // klass.checkIfInterfacesAreImplementedAndSupplementDefaultMethods({});
-        // klass.takeSignaturesFromOverriddenMethods({});
-        // klass.checkIfAbstractParentsAreImplemented();
-        
         let counter = this.innerclassCounter++;
         let template = `new this.$AnonymousInnerClass${counter}(${outerLocalVariables.map(v => Helpers.elementRelativeToStackbase(v!.stackframePosition!)).join(", ")})`;
-        let newClassSnippet = new StringCodeSnippet(template, node.range, klass);
-        newClassSnippet.addEmitToStepListener((step) => {
-            step[`$AnonymousInnerClass${counter}`] = klass.runtimeClass;
-        });
+        // this in context of Step.run-function points to Step-object
+        let newClassSnippet: Expr = {
+            pre: [hook(step => { step[`$AnonymousInnerClass${counter}`] = klass.runtimeClass; })],
+            value: template,
+            type: klass,
+            range: node.range
+        };
 
-        let snippet = this.compileNewObjectNode(node.newObjectNode, newClassSnippet);
+        let snippet = this.compileNewObjectNode(node.newObjectNode, undefined, newClassSnippet);
 
         return snippet;
     }
 
+    methodReferenceCounter: number = 0;
+    /**
+     * A method reference is compiled like a lambda function with the parameters p0, p1, ... of the functional
+     * interface's method (JLS §15.13):
+     *   Math::max           =>  (p0, p1) -> Math.max(p0, p1)     static method
+     *   String::length      =>  (p0) -> p0.length()              instance method of the first parameter
+     *   ArrayList::new      =>  () -> new ArrayList<>()          constructor
+     *   list::add, this::m  =>  (p0) -> list.add(p0)             instance method of the given object
+     * As in Java, the object in front of :: is evaluated only once, when the method reference is evaluated:
+     * it is stored in an invisible local variable which the lambda function captures.
+     */
+    compileMethodReference(node: ASTMethodReferenceNode, expectedType: JavaType | undefined, inference?: InferenceContext): Expr | undefined {
+        let functionType = MemberTypes.functionType(expectedType);
+        if (!functionType) {
+            this.pushError(JCM.methodReferenceHereNotPossible(), "error", node.range);
+            return undefined;
+        }
+
+        let parameterTypes = functionType.method.parameters.map(p => p.type);
+        // errors inside the lambda function are reported at the method identifier
+        let range = node.identifierRange;
+
+        let symbolNode = (identifier: string): ASTSymbolNode => ({ kind: TokenType.symbol, range: range, identifier: identifier });
+        let methodCallNode = (object: ASTTermNode, parameterValues: ASTTermNode[]): ASTMethodCallNode => ({
+            kind: TokenType.methodCall, range: range, identifier: node.identifier, identifierRange: range,
+            nodeToGetObject: object, parameterValues: parameterValues, commaPositions: []
+        });
+
+        let parameters: ASTParameterNode[] = [];
+        let parameterValues: ASTTermNode[] = [];
+        for (let i = 0; i < parameterTypes.length; i++) {
+            let identifier = "$methodReferenceParameter" + i;
+            parameters.push({
+                kind: TokenType.parameterDeclaration, range: range, identifier: identifier, identifierRange: range,
+                type: undefined, isEllipsis: false, isFinal: false, trackMissingReadAccess: false
+            });
+            parameterValues.push(symbolNode(identifier));
+        }
+
+        let objectOrType = node.objectOrType;
+        let body: ASTTermNode;
+        let storeObjectCode: Code = [];
+
+        // this and super inside lambda functions denote the enclosing object
+        let isThisOrSuper = objectOrType.kind == TokenType.keywordThis || objectOrType.kind == TokenType.keywordSuper;
+        let objectOrTypeSnippet = isThisOrSuper ? undefined : this.compileTerm(objectOrType);
+        if (!isThisOrSuper && !objectOrTypeSnippet?.type) return undefined;
+
+        if (objectOrTypeSnippet?.type instanceof StaticNonPrimitiveType) {
+            let klass = objectOrTypeSnippet.type.nonPrimitiveType;
+            if (node.identifier == "new") {
+                body = this.buildNewObjectNodeForConstructorReference(klass, parameterValues, range);
+            } else if (parameterTypes.length == 0 || klass.getPossibleMethods(node.identifier, false, true)
+                .some(m => m.isStatic && m.canTakeNumberOfParameters(parameterTypes.length))) {
+                body = methodCallNode(objectOrType, parameterValues);
+            } else {
+                // instance method of the first parameter. If its type is e.g. a generic type parameter, cast it.
+                let object: ASTTermNode = parameterValues[0];
+                if (!this.canCastTo(parameterTypes[0], klass, "implicit")) {
+                    object = <ASTCastNode>{ kind: TokenType.castValue, range: range, castType: this.buildTypeNode(klass, range), objectToCast: object };
+                }
+                body = methodCallNode(object, parameterValues.slice(1));
+            }
+        } else {
+            if (node.identifier == "new") {
+                this.pushError(JCM.constructorReferenceNeedsClass(), "error", objectOrType.range);
+                return undefined;
+            }
+
+            let stackframe = this.currentSymbolTable.getStackFrame();
+            if (objectOrTypeSnippet && stackframe) {
+                let variable = new JavaLocalVariable("$methodReferenceObject" + this.methodReferenceCounter++, range,
+                    objectOrTypeSnippet.type!, this.currentSymbolTable);
+                variable.isFinal = true;
+                this.currentSymbolTable.addSymbol(variable);
+                this.flow.declare(variable, true);
+                let variableSnippet = this.compileSymbolOnStackframeAccess(variable, range)!;
+                storeObjectCode = toStatement(this.assign(variableSnippet, objectOrTypeSnippet, variable.type, node.range,
+                    (location, value) => `${location} = ${Helpers.checkNPE(value, objectOrType.range)}`));
+                body = methodCallNode(symbolNode(variable.identifier), parameterValues);
+            } else {
+                // this::m and super::m, or e.g. initializer of a field (no local variables possible here):
+                // the object is evaluated each time the method is called
+                body = methodCallNode(objectOrType, parameterValues);
+            }
+        }
+
+        let lambdaNode: ASTLambdaFunctionDeclarationNode = {
+            kind: TokenType.lambdaOperator,
+            range: node.range,
+            parameters: parameters,
+            statement: <ASTReturnNode>{ kind: TokenType.keywordReturn, range: range, term: body, keywordReturnRange: range },
+            builtFromMethodReference: true
+        }
+
+        let lambdaSnippet = this.compileLambdaFunction(lambdaNode, expectedType, inference);
+        if (!lambdaSnippet || storeObjectCode.length == 0) return lambdaSnippet;
+
+        return { ...lambdaSnippet, pre: [...storeObjectCode, ...lambdaSnippet.pre] };
+    }
+
+    /**
+     * ArrayList::new => new ArrayList<>(p0, ...): like for the diamond operator, type arguments are inferred from
+     * the return type of the functional interface's method.
+     */
+    buildNewObjectNodeForConstructorReference(klass: NonPrimitiveType, parameterValues: ASTTermNode[], range: IRange): ASTNewObjectNode {
+        let typeNode: ASTTypeNode = this.buildTypeNode(klass, range);
+        if (klass instanceof JavaClass && klass.genericTypeParameters?.length > 0) {
+            typeNode = <ASTGenericTypeInstantiationNode>{
+                kind: TokenType.genericTypeInstantiation, range: range, baseType: typeNode, actualTypeArguments: [],
+                isDiamond: true, resolvedType: TypeFactory.raw(klass, this.objectType)
+            };
+        }
+
+        return {
+            kind: TokenType.newObject, range: range, klassIdentifierRange: range, type: typeNode,
+            parameterValues: parameterValues, commaPositions: []
+        };
+    }
+
+    buildTypeNode(type: NonPrimitiveType, range: IRange): ASTBaseTypeNode {
+        return {
+            kind: TokenType.baseType, range: range, resolvedType: type,
+            identifiers: [{ identifier: type.identifier, identifierRange: range }]
+        };
+    }
+
     lambdaCounter: number = 0;
-    compileLambdaFunction(node: ASTLambdaFunctionDeclarationNode, expectedType: JavaType | undefined): CodeSnippet | undefined {
+    /**
+     * @param inference if the lambda function is the argument of a call of a generic method whose type arguments are
+     *        being inferred: the types of the values returned by the lambda function give bounds for them
+     */
+    compileLambdaFunction(node: ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode, expectedType: JavaType | undefined,
+        inference?: InferenceContext): Expr | undefined {
+        if (node?.kind == TokenType.methodReference) return this.compileMethodReference(node, expectedType, inference);
+
         if (!node) return undefined;
         if (!expectedType) {
             // nothing says which interface the lambda implements: compiling it
@@ -112,29 +254,25 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
             return undefined;
         }
 
-        if (!this.isFunctionalInterface(expectedType)) {
+        // JLS §9.9: the function type of e.g. Function<? super T, ? extends R> is the one of Function<T, R>, so
+        // x -> x * 2 for a parameter of this type in <R> Stream<R> map(...) returns an Integer and R is inferred as Integer.
+        let functionType = MemberTypes.functionType(expectedType);
+        if (!functionType) {
             this.pushError(JCM.lambdaFunctionHereNotPossible(), "error", node.range);
             return undefined;
         }
 
         if (!node.statement) return undefined;
 
-        let functionalInterface = <IJavaInterface>expectedType;
-        let methodToImplement = functionalInterface.getOwnMethods().find(m => !m.isDefault)!;
+        let functionalInterface = functionType.interfaceType;
+        let methodToImplement = functionType.method;
 
         if (node.parameters.length != methodToImplement.parameters.length) {
             this.pushError(JCM.lambdaFunctionWrongParameterCount(node.parameters.length, methodToImplement.parameters.length, functionalInterface.identifier), "error", node.range);
             return;
         }
 
-        let methodToImplementParameterTypes: JavaType[] = methodToImplement.parameters.map(p => {
-            if (p.type instanceof GenericTypeParameter) {
-                if (p.type.lowerBound) return p.type.lowerBound;
-                return p.type;
-            } else {
-                return p.type;
-            }
-        })
+        let methodToImplementParameterTypes: JavaType[] = methodToImplement.parameters.map(p => p.type);
 
         for (let i = 0; i < node.parameters.length; i++) {
             let lambdaParameter = node.parameters[i];
@@ -144,7 +282,7 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
                     this.pushError(JCM.lambdaFunctionWrongParameterType(lambdaParameter.identifier, fiParameterType.toString()), "error", lambdaParameter.range);
                 }
             }
-            if (!lambdaParameter.type) {
+            if (!lambdaParameter.type && !node.builtFromMethodReference) {
                 this.module.addInlayHint(1, lambdaParameter.range, fiParameterType.toString(),
                     false, true, fiParameterType.toString() + " " + methodToImplement.parameters[i].identifier);
             }
@@ -155,16 +293,31 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
             method.parameters[i].identifier = node.parameters[i].identifier;
             method.parameters[i].type = methodToImplementParameterTypes[i];
             method.parameters[i].identifierRange = node.parameters[i].identifierRange;
-            this.registerUsagePosition(method.parameters[i], node.parameters[i].identifierRange);
+            if (!node.builtFromMethodReference) this.registerUsagePosition(method.parameters[i], node.parameters[i].identifierRange);
         }
-        method.takeInternalJavaNameWithGenericParamterIdentifiersFrom(methodToImplement);
 
         method.identifierRange = node.statement?.range || node.range;
+
+        // e.g. R of Function<Integer, R> in a call of <R> Stream<R> map(Function<? super T, ? extends R> mapper):
+        // the return statements collect the types of their values instead of casting them to R
+        let collectReturnTypes = inference?.mentionsVariables(method.returnParameterType) ?? false;
+        if (collectReturnTypes) method.lambdaReturnTypes = [];
+
+        // Parser converts lambda functions with expression body (x -> expression) into lambda functions
+        // with body { return expression; }. If the functional interface's method has return type void
+        // then expression has to be a statement expression (e.g. method call, assignment, ...) which is
+        // executed without returning it's value.
+        let statement: ASTStatementNode = node.statement;
+        if (statement.kind == TokenType.keywordReturn && (<ASTReturnNode>statement).term &&
+            (!method.returnParameterType || method.returnParameterType == this.voidType) &&
+            this.isStatementExpression((<ASTReturnNode>statement).term!)) {
+            statement = (<ASTReturnNode>statement).term!;
+        }
 
         //@ts-ignore    (fake methodNode to use compileMethodDeclaration later)
         let methodNode: ASTMethodDeclarationNode = {
             range: method.identifierRange,
-            statement: node.statement,
+            statement: statement,
             isConstructor: false,
             identifier: method.identifier,
             method: method,
@@ -176,9 +329,9 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
         //
         let outerClass = this.currentSymbolTable.classContext!;
         let klass = new JavaClass("", node.range, "", this.module);
+        klass.isLambdaClass = true;
         klass.outerType = outerClass;
         klass.setExtends(this.objectType);
-        this.lambdaClasses.add(klass);
 
         // setup provisionally version of runtime class to collect programs:
         klass.runtimeClass = class {
@@ -195,13 +348,16 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
 
         this.compileMethodDeclaration(methodNode, klass);
 
+        if (collectReturnTypes) inference!.addLambdaReturnTypes(method.lambdaReturnTypes!, method.returnParameterType!);
+
         let outerClassFieldAccessHappened = this.outerClassFieldAccessTracker.hasAccessHappened();
 
-        klass.checkIfInterfacesAreImplementedAndSupplementDefaultMethods();
+        new InheritanceChecker().checkIfInterfacesAreImplementedAndSupplementDefaultMethods(klass);
 
-        let outerLocalVariables = klass.fields.filter(f => f.isInnerClassCopyOfOuterClassLocalVariable).map(f => f.isInnerClassCopyOfOuterClassLocalVariable);
-        outerLocalVariables.forEach(v => this.missingStatementManager.onSymbolRead(v!, EmptyRange.instance, this.module.errors));
-        let invisibleFieldIdentifiers = klass.fields.filter(f => f.isInnerClassCopyOfOuterClassLocalVariable).map(f => f.getInternalName());
+        let outerLocalVariables = klass.fields.filter(f => f.innerClassCopyOfOuterClassLocalVariable).map(f => f.innerClassCopyOfOuterClassLocalVariable);
+        // the values of these local variables of the enclosing method are copied into the lambda object here
+        outerLocalVariables.forEach(v => this.flow.onRead(v!, node.range, this.module.errors));
+        let invisibleFieldIdentifiers = klass.fields.filter(f => f.innerClassCopyOfOuterClassLocalVariable).map(f => f.getInternalName());
 
         // final version of runtime class:
         klass.runtimeClass = class extends klass.getExtends()?.runtimeClass!{
@@ -231,43 +387,62 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
 
         let counter = this.lambdaCounter++;
 
-        let template = instantiationAtRuntimeNeeded ? `new this.innerClass(${parameterString})` : `this.lambdaObject${counter}`;
-        let newClassSnippet = new StringCodeSnippet(template, node.range, klass);
-        newClassSnippet.addEmitToStepListener((step) => {
-            if (instantiationAtRuntimeNeeded) {
-                step.innerClass = klass.runtimeClass;
-            } else {
-                step["lambdaObject" + counter] = new klass.runtimeClass!(null);
-            }
-        });
-
-        return newClassSnippet;
+        let template = instantiationAtRuntimeNeeded ? `new this.innerClass${counter}(${parameterString})` : `this.lambdaObject${counter}`;
+        // this in context of Step.run-function points to Step-object
+        return {
+            pre: [hook(step => {
+                if (instantiationAtRuntimeNeeded) {
+                    // each lambda function needs its own property as one step may instantiate several of them
+                    step["innerClass" + counter] = klass.runtimeClass;
+                    step.innerClass = klass.runtimeClass;   // shown by Disassembler
+                } else {
+                    step["lambdaObject" + counter] = new klass.runtimeClass!(null);
+                }
+            })],
+            value: template,
+            type: klass,
+            range: node.range
+        };
     }
 
-    isFunctionalInterface(type: JavaType | undefined) {
-        if (!type) return false;
-        if (!(type instanceof IJavaInterface)) return false;
-        if (type.getOwnMethods().filter(m => !m.isDefault).length != 1) return false;
-        return true;
+    /**
+     * Statement expressions are expressions which may be used as statements:
+     * method calls, object creation, assignments, ++ and -- (and print/println in this java dialect)
+     * see https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.8
+     */
+    isStatementExpression(term: ASTTermNode): boolean {
+        switch (term.kind) {
+            case TokenType.methodCall:
+            case TokenType.newObject:
+            case TokenType.anonymousClass:
+            case TokenType.plusPlusMinusMinusSuffix:
+            case TokenType.print:       // print(...) and println(...)
+                return true;
+            case TokenType.unaryPrefixOp:
+                let prefixOperator = (<ASTUnaryPrefixNode>term).operator;
+                return prefixOperator == TokenType.plusPlus || prefixOperator == TokenType.minusMinus;
+            case TokenType.binaryOp:
+                return InnerClassCodeGenerator.assignmentOperators.indexOf((<ASTBinaryNode>term).operator) >= 0;
+        }
+        return false;
     }
+
+    static assignmentOperators: TokenType[] = [TokenType.assignment, TokenType.plusAssignment, TokenType.minusAssignment,
+        TokenType.multiplicationAssignment, TokenType.divisionAssignment, TokenType.moduloAssignment,
+        TokenType.ANDAssigment, TokenType.XORAssigment, TokenType.ORAssigment,
+        TokenType.shiftLeftAssigment, TokenType.shiftRightAssigment, TokenType.shiftRightUnsignedAssigment];
 
     protected compileInstanceFieldsAndInitializer(cdef: ASTClassDefinitionNode | ASTEnumDefinitionNode, classContext: JavaClass | JavaEnum) {
-        let fieldSnippets: CodeSnippet[] = [];
+        let fieldCode: Code = [];
         for (let fieldOrInitializer of cdef.fieldsOrInstanceInitializers) {
 
             switch (fieldOrInitializer.kind) {
                 case TokenType.fieldDeclaration:
                     if (fieldOrInitializer.isStatic) continue;
-                    let snippet = this.compileFieldDeclaration(fieldOrInitializer, classContext);
-                    if (snippet) {
-                        fieldSnippets.push(snippet);
-                    }
+                    fieldCode.push(...this.compileFieldDeclaration(fieldOrInitializer, classContext) ?? []);
                     break;
                 case TokenType.instanceInitializerBlock:
-                    let snippet1 = this.compileInstanceInitializerBlock(fieldOrInitializer, classContext);
-                    if (snippet1) {
-                        fieldSnippets.push(snippet1);
-                    }
+                    fieldCode.push(...this.compileInstanceInitializerBlock(fieldOrInitializer, classContext) ?? []);
                     break;
                 default:
                     break;
@@ -275,25 +450,25 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
 
         }
 
-        classContext.instanceInitializer = fieldSnippets;
+        classContext.instanceInitializer = fieldCode;
     }
 
-    compileInstanceInitializerBlock(node: ASTInstanceInitializerNode, classContext: JavaClass | JavaEnum): CodeSnippetContainer | undefined {
+    compileInstanceInitializerBlock(node: ASTInstanceInitializerNode, classContext: JavaClass | JavaEnum): Code | undefined {
 
         this.pushAndGetNewSymbolTable(node.range, true, classContext)
-        this.missingStatementManager.beginMethodBody([]);
 
-        let snippet = new CodeSnippetContainer([], node.range);
-        for (let statementNode of node.statements) {
-            let statementSnippet = this.compileStatementOrTerm(statementNode);
-            if (statementSnippet) snippet.addParts(statementSnippet);
-        }
+        // instance initializers of anonymous classes are compiled in the middle of the enclosing method
+        let flowOfEnclosingMethod = this.flow;
+        this.flow = new FlowAnalyzer();
 
-        this.missingStatementManager.endMethodBody(undefined, this.module.errors);
+        let code = this.compileStatementSequence(node.statements);
+
+        this.flow.end(undefined, this.module.errors);
+        this.flow = flowOfEnclosingMethod;
 
         this.popSymbolTable();
 
-        return snippet;
+        return code;
     }
 
 
@@ -341,22 +516,25 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
 
             if (parametersForSuperCall.length > 0) parametersForSuperCall = ", " + parametersForSuperCall;
 
-            let steps = classContext.instanceInitializer.slice();
+            let code: Code = [];
 
+            // reference to outer object is needed by field initializers, so store it first
             if (method.hasOuterClassParameter) {
-                let storeOuterClassReferenceSnippet = new StringCodeSnippet(`${Helpers.elementRelativeToStackbase(0)}.${Helpers.outerClassAttributeIdentifier} = ${Helpers.elementRelativeToStackbase(1)};\n`);
-                steps.unshift(storeOuterClassReferenceSnippet);
+                code.push(`${Helpers.elementRelativeToStackbase(0)}.${Helpers.outerClassAttributeIdentifier} = ${Helpers.elementRelativeToStackbase(1)};\n`);
             }
 
             // let getBaseClass: string = `let obj = ${Helpers.elementRelativeToStackbase(0)};\nlet baseKlass = ${Helpers.classes}.Object.getPrototypeOf(Object.getPrototypeOf(obj));\n`
             let getBaseClass: string = `let obj = ${Helpers.elementRelativeToStackbase(0)};\nlet baseKlass = ${Helpers.classes}["${baseClass.pathAndIdentifierAsDotSeparatedString}"];\n`
-            let superCall: string = `baseKlass.prototype.${baseConstructor.getInternalName(baseConstructor.hasImplementationWithNativeCallingConvention ? "native" : "java")}.call(obj${parametersForSuperCall});\n`;
+            let superCall: string = `baseKlass.prototype.${baseConstructor.getRuntimeName(baseConstructor.hasImplementationWithNativeCallingConvention ? "native" : "java")}.call(obj${parametersForSuperCall});\n`;
             let returnCall: string = `${Helpers.return}(${Helpers.elementRelativeToStackbase(0)});\n`;
 
-            steps.unshift(new StringCodeSnippet(getBaseClass + superCall));
-            let returnSnippet = new CodeSnippetContainer(new StringCodeSnippet(returnCall));
-            returnSnippet.enforceNewStepBeforeSnippet();
-            steps.push(returnSnippet);
+            code.push(getBaseClass + superCall);
+            if (!baseConstructor.hasImplementationWithNativeCallingConvention) {
+                // Constructor with java calling convention runs in the following steps and pushes this onto the stack.
+                // Like in java field initializers are executed after it has finished.
+                code.push(STEP, cleanup(`${StepParams.stack}.pop();\n`));
+            }
+            code.push(...classContext.instanceInitializer, STEP, returnCall);
 
             let parameterIdentifiers = method.parameters.map(p => p.identifier);
             if (method.hasOuterClassParameter) {
@@ -368,7 +546,7 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
             method.program.numberOfThisObjects = 1;
             method.program.numberOfParameters = parameterIdentifiers.length;
 
-            this.linker.link(steps, method.program);
+            link(code, method.program, "Constructor " + method.program.methodIdentifierWithClass);
 
             let runtimeClass = classContext.runtimeClass;
 
@@ -388,7 +566,7 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
                     __t.pushProgram(method!.program!, callback);
                 }
 
-                runtimeClass.prototype[method.getInternalName("java")] = functionStub;
+                runtimeClass.prototype[method.getRuntimeName("java")] = functionStub;
 
             }
 
@@ -405,7 +583,7 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
  * @see TypeResolver#buildRuntimeClassesAndTheirFields
  * @returns
  */
-    compileFieldDeclaration(fieldNode: ASTFieldDeclarationNode, classContext: JavaClass | JavaEnum | JavaInterface): CodeSnippet | undefined {
+    compileFieldDeclaration(fieldNode: ASTFieldDeclarationNode, classContext: JavaClass | JavaEnum | JavaInterface): Code | undefined {
 
         if (fieldNode.type.kind != TokenType.varType && !fieldNode.type.resolvedType) return undefined;
 
@@ -431,55 +609,58 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
             this.classOfCurrentlyCompiledStaticInitialization = undefined;
 
 
+            let code: Code;
+
             if (snippet) {
 
-                if (snippet.isConstant()) {
-                    field.initialValue = snippet.getConstantValue();
+                if (snippet.constant !== undefined) {
+                    field.initialValue = snippet.constant;
                     field.initialValueIsConstant = field.isFinal();
-                } else if (field.isFinal() && snippet.type == this.stringNonPrimitiveType && snippet.getConstantValue()) {
+                } else if (field.isFinal() && snippet.type == this.stringNonPrimitiveType && snippet.constant) {
                     field.initialValueIsConstant = true;
                 }
 
-                let assignmentTemplate = `${Helpers.classes}.${classContext.identifier}.${field.getInternalName()} = §1;\n`;
-
                 let initRange = fieldNode.initialization ? fieldNode.initialization.range : EmptyRange.instance;
 
-                snippet = new OneParameterTemplate(assignmentTemplate).applyToSnippet(field.type, initRange, snippet);
-
-                snippet = new CodeSnippetContainer(snippet);
-                (<CodeSnippetContainer>snippet).addNextStepMark();
+                code = [...statement(snippet, value => `${Helpers.classes}.${classContext.identifier}.${field.getInternalName()} = ${value};\n`, initRange), STEP];
 
             } else {
                 field.initialValueIsConstant = true;
                 let initialValueAsString = field.type instanceof PrimitiveType ? field.type.defaultValueAsString : "null";
-                snippet = new StringCodeSnippet(`${Helpers.classes}.${classContext.identifier}.${field.getInternalName()} = ${initialValueAsString};\n`);
+                code = [`${Helpers.classes}.${classContext.identifier}.${field.getInternalName()} = ${initialValueAsString};\n`];
             }
 
             if (classContext.runtimeClass) {
                 classContext.runtimeClass[field.getInternalName()] = field.initialValue;
             }
 
-            return snippet;
+            return code;
         } else {
 
             if (fieldNode.initialization) field.initializedBeforeConstructor = true;
             let snippet = this.compileInitialValue(fieldNode.initialization, fieldNode.type.resolvedType);
+
+            // Like in java fields get their initial values after the constructor of the base class has been executed.
+            // If the base class is a user defined class its constructor may call overridden methods
+            // which see the default values (0, false, null) of the fields of this class.
+            // Therefore constant initial values can only be stored in the prototype if the base class is a library class.
+            let baseClass = classContext instanceof JavaClass ? classContext.getExtends() : undefined;
+            let baseClassConstructorMayAccessFields = baseClass != null && !baseClass.isLibraryType;
+            let defaultValue = field.initialValue;
+
+            let code: Code | undefined;
+
             if (snippet) {
 
-                if (snippet.isConstant()) {
-                    field.initialValue = snippet.getConstantValue();
+                if (snippet.constant !== undefined) {
+                    field.initialValue = snippet.constant;
                     field.initialValueIsConstant = field.isFinal();
-                    if ((<JavaType>field.getType())?.isPrimitive) {
+                    if ((<JavaType>field.getType())?.isPrimitive && !baseClassConstructorMayAccessFields) {
                         snippet = undefined;
                     }
                 }
                 if (snippet) {
-                    let assignmentTemplate = `${Helpers.elementRelativeToStackbase(0)}.${field.getInternalName()} = §1;\n`;
-
-                    snippet = new OneParameterTemplate(assignmentTemplate).applyToSnippet(field.type, snippet.range!, snippet);
-
-                    snippet = new CodeSnippetContainer(snippet);
-                    (<CodeSnippetContainer>snippet).addNextStepMark();
+                    code = [...statement(snippet, value => `${Helpers.elementRelativeToStackbase(0)}.${field.getInternalName()} = ${value};\n`), STEP];
                 }
 
             } else {
@@ -487,10 +668,11 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
             }
 
             if (classContext.runtimeClass) {
-                classContext.runtimeClass.prototype[field.getInternalName()] = field.initialValue;
+                // if there is an initialization snippet, the prototype holds the default value until it is executed
+                classContext.runtimeClass.prototype[field.getInternalName()] = code ? defaultValue : field.initialValue;
             }
 
-            return snippet;
+            return code;
         }
 
     }
@@ -514,12 +696,11 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
             if (!field) continue;
 
             const instanceName = injectAnnotation.parameter;
-            const injectSnippet = new StringCodeSnippet(
+            classContext.instanceInitializer.push(
                 `${Helpers.elementRelativeToStackbase(0)}.${field.getInternalName()} = ` +
                 `(${Helpers.classes}.__di_instances && ${Helpers.classes}.__di_instances["${instanceName}"]) || null;\n`,
-                fieldOrInit.range
+                ...at(fieldOrInit.range)
             );
-            classContext.instanceInitializer.push(injectSnippet);
         }
     }
 
@@ -562,32 +743,47 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
         }
 
 
-        let snippets: CodeSnippet[] = [];
+        let code: Code = [];
 
         if (method.isFullSpeedMethod()) {
-            snippets.push(new StringCodeSnippet(`${Helpers.enterFullspeedMode}();\n`));
+            code.push(`${Helpers.enterFullspeedMode}();\n`);
         }
 
         let thisCallHappened: boolean = false;
         let superCallHappened: boolean = false;
+        let insertPositionForImplicitSuperCall: number = 0;
+
+        // methods of lambda functions and anonymous classes inside parameters of super(...)-call are compiled while compiling the
+        // enclosing constructor, so save state of enclosing constructor:
+        let snippetsToInsertAfterSuperConstructorCallOfEnclosingConstructor = this.snippetsToInsertAfterSuperConstructorCall;
+        this.snippetsToInsertAfterSuperConstructorCall = undefined;
 
         if (method.isConstructor) {
 
             if (classContext instanceof JavaInterface) {
                 this.pushError(JCM.interfacesDontHaveConstructors(), "error", methodNode);
                 this.popSymbolTable();
+                this.snippetsToInsertAfterSuperConstructorCall = snippetsToInsertAfterSuperConstructorCallOfEnclosingConstructor;
                 return undefined;
             }
 
             [thisCallHappened, superCallHappened] = this.checkIfSuperconstructorCallPresent(methodNode.statement);
 
-            if (!thisCallHappened && classContext.instanceInitializer.length > 0) {
-                snippets = snippets.concat(classContext.instanceInitializer);
+            // reference to outer object is needed by field initializers, so store it first
+            if (method.hasOuterClassParameter) {
+                code.push(`${Helpers.elementRelativeToStackbase(0)}.${Helpers.outerClassAttributeIdentifier} = ${Helpers.elementRelativeToStackbase(1)};\n`);
             }
 
-            if (method.hasOuterClassParameter) {
-                let storeOuterClassReferenceSnippet = new StringCodeSnippet(`${Helpers.elementRelativeToStackbase(0)}.${Helpers.outerClassAttributeIdentifier} = ${Helpers.elementRelativeToStackbase(1)};\n`);
-                snippets.push(storeOuterClassReferenceSnippet);
+            insertPositionForImplicitSuperCall = code.length;
+
+            // Like in java field initializers and instance initializer blocks are executed
+            // after the constructor of the base class (super(...)) has been called:
+            if (superCallHappened) {
+                // explicit super(...)-call: see compileStatementOrTerm
+                this.snippetsToInsertAfterSuperConstructorCall = classContext.instanceInitializer.length > 0 ? classContext.instanceInitializer : undefined;
+            } else if (!thisCallHappened && classContext.instanceInitializer.length > 0) {
+                // implicit super()-call is inserted in front of these snippets below
+                code.push(...classContext.instanceInitializer);
             }
 
         } else if (method.identifier == classContext.identifier && method.returnParameterType) {
@@ -598,22 +794,19 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
             if (method.isAbstract) this.pushError(JCM.abstractMethodsDontHaveMethodBodies(), "error", methodNode);
             if (classContext instanceof JavaInterface && !(method.isAbstract || method.isDefault)) this.pushError(JCM.interfaceOnlyDefaultMethodsHaveBody(), "error", methodNode);
 
-            let msm = this.missingStatementManager;
-            this.missingStatementManager = new MissingStatementManager();
-            this.missingStatementManager.beginMethodBody(method.parameters);
+            // methods of lambda functions and anonymous classes are compiled in the middle of the enclosing method
+            let flowOfEnclosingMethod = this.flow;
+            this.flow = new FlowAnalyzer(method.parameters);
 
-            let snippet = methodNode.statement ? this.compileStatementOrTerm(methodNode.statement) : undefined;
-            if (snippet) snippets.push(snippet);
+            code.push(...this.compileStatementOrTerm(methodNode.statement) ?? []);
 
             if (method.isFullSpeedMethod()) {
-                snippets.push(new StringCodeSnippet(`${Helpers.exitFullspeedMode}();\n`));
+                code.push(`${Helpers.exitFullspeedMode}();\n`);
             }
 
             if (methodNode.isConstructor) {
                 let endOfMethodRange: IRange = Range.fromPositions(Range.getEndPosition(methodNode.range));
-                let returnSnippet = new CodeSnippetContainer([new StringCodeSnippet(`${Helpers.return}(${Helpers.elementRelativeToStackbase(0)});\n`, endOfMethodRange)]);
-                returnSnippet.enforceNewStepBeforeSnippet();
-                snippets.push(returnSnippet);
+                code.push(STEP, `${Helpers.return}(${Helpers.elementRelativeToStackbase(0)});\n`, ...at(endOfMethodRange));
 
                 if (!(thisCallHappened || superCallHappened)) {
                     // Has base class a parameterless super constructor?
@@ -625,8 +818,7 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
                         } else {
                             let parameterlessConstructor = parameterlessConstructors[0];
                             if (parameterlessConstructor.hasImplementationWithNativeCallingConvention) {
-                                let superConstructorCall = new StringCodeSnippet(`${Helpers.elementRelativeToStackbase(0)}.${parameterlessConstructor.getInternalName("native")}();\n`);
-                                snippets.unshift(superConstructorCall);
+                                code.splice(insertPositionForImplicitSuperCall, 0, `${Helpers.elementRelativeToStackbase(0)}.${parameterlessConstructor.getRuntimeName("native")}();\n`);
                             } else {
                                 // A constructor with the java calling convention may hand control
                                 // back to the scheduler before it is done, so the rest of this
@@ -635,9 +827,10 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
                                 // Without the step mark the constructor body runs while the base
                                 // class constructor is still in flight, and everything it sets up
                                 // there is overwritten again once the base constructor resumes.
-                                let superConstructorCall = new CodeSnippetContainer(new StringCodeSnippet(`${Helpers.elementRelativeToStackbase(0)}.${parameterlessConstructor.getInternalName("java")}(${StepParams.thread}, undefined);\n`));
-                                superConstructorCall.addNextStepMark();
-                                snippets.unshift(superConstructorCall);
+                                // The base class constructor pushes this onto the stack.
+                                code.splice(insertPositionForImplicitSuperCall, 0,
+                                    `${Helpers.elementRelativeToStackbase(0)}.${parameterlessConstructor.getRuntimeName("java")}(${StepParams.thread}, undefined);\n`, STEP,
+                                    cleanup(`${StepParams.stack}.pop();\n`));
                             }
                         }
                     }
@@ -649,55 +842,61 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
             method.program = new Program(this.module, symbolTable, classContext.identifier + "." + method.identifier);
 
             if (method.isSynchronized) {
-                // snippets.unshift(new StringCodeSnippet(`${Helpers.elementRelativeToStackbase(0)}.${ObjectClass.prototype.enterSynchronizedBlock.name}(${StepParams.thread});\n`));
-
-                let beforeEnteringSynchronizedBlockStatement = new StringCodeSnippet(`return this.index + ${Helpers.elementRelativeToStackbase(0)}.${ObjectClass.prototype.beforeEnteringSynchronizedBlock.name}(${StepParams.thread});\n`);
-                let sn = new CodeSnippetContainer([beforeEnteringSynchronizedBlockStatement]);
-                sn.addNextStepMark();
-                snippets.unshift(sn);
+                code.unshift(`return this.index + ${Helpers.elementRelativeToStackbase(0)}.${ObjectClass.prototype.beforeEnteringSynchronizedBlock.name}(${StepParams.thread});\n`, STEP);
 
             }
 
-            if (!this.missingStatementManager.hasReturnHappened() && !methodNode.isConstructor) {
+            // end of method body is reachable: implicit return
+            if (this.flow.state.alive && !methodNode.isConstructor) {
                 let endOfMethodRange: IRange = Range.fromPositions(Range.getEndPosition(methodNode.range));
                 if (method.isSynchronized) {
-                    snippets.push(new StringCodeSnippet(`${Helpers.elementRelativeToStackbase(0)}.${ObjectClass.prototype.leaveSynchronizedBlock.name}(${StepParams.thread});\n`, endOfMethodRange));
+                    code.push(`${Helpers.elementRelativeToStackbase(0)}.${ObjectClass.prototype.leaveSynchronizedBlock.name}(${StepParams.thread});\n`, ...at(endOfMethodRange));
                 }
-                let sn1 = new CodeSnippetContainer([new StringCodeSnippet(`${Helpers.return}();`, endOfMethodRange)]);
-                sn1.enforceNewStepBeforeSnippet();
-                snippets.push(sn1);
+                code.push(STEP, `${Helpers.return}();`, ...at(endOfMethodRange));
             }
 
-            this.missingStatementManager.endMethodBody(method, this.module.errors);
-            this.missingStatementManager = msm;
+            this.flow.end(method, this.module.errors);
+            this.flow = flowOfEnclosingMethod;
 
-            this.linker.link(snippets, method.program);
+            link(code, method.program, "Method " + method.program.methodIdentifierWithClass);
 
             methodNode.program = method.program;    // only for debugging purposes
 
             let runtimeClass = classContext.runtimeClass;
 
             if (runtimeClass) {
-                method.callbackAfterCodeGeneration.forEach(callback => callback());
-
                 let functionStub: Function;
                 if (method.isStatic) {
                     functionStub = function (this: any, __t: Thread, ...parameters: any) {
                         __t.s.push(this, ...parameters);
                         __t.pushProgram(method!.program!);
                     }
-                    runtimeClass[method.getInternalNameWithGenericParameterIdentifiers("java")] = functionStub;
+                    runtimeClass[method.getRuntimeName("java")] = functionStub;
                 } else {
                     functionStub = function (this: any, __t: Thread, __callback: CallbackFunction, ...parameters: any) {
                         __t.s.push(this, ...parameters);
                         __t.pushProgram(method!.program!, __callback);
                     }
-                    runtimeClass.prototype[method.getInternalNameWithGenericParameterIdentifiers("java")] = functionStub;
+                    runtimeClass.prototype[method.getRuntimeName("java")] = functionStub;
+                    // The runtime name differs from the own internal name if the method took over the name of an
+                    // overridden or implemented method with other return type, e.g. MyBox<T> self() implementing
+                    // Box<T> self() of interface Box<T>. Calls of the method itself may use it, too.
+                    runtimeClass.prototype[method.getInternalName("java")] = functionStub;
+                    // e.g. method with covariant return type which overrides a base class method and implements an interface method
+                    for (let bridgeName of method.getBridgeInternalJavaNames()) {
+                        runtimeClass.prototype[bridgeName] = functionStub;
+                    }
+                    functionStub["isEmpty"] = methodNode.statement.isEmpty;         // See ActorClass._registerListeners for usage of this property
                 }
+
+                // e.g. copy default method of interface to classes implementing this interface.
+                // This has to be done after functionStub has been stored in runtimeClass.
+                method.callbackAfterCodeGeneration.forEach(callback => callback());
 
             }
         }
 
+        this.snippetsToInsertAfterSuperConstructorCall = snippetsToInsertAfterSuperConstructorCallOfEnclosingConstructor;
 
         this.popSymbolTable();
 
@@ -705,7 +904,7 @@ export class InnerClassCodeGenerator extends StatementCodeGenerator {
 
     checkIfSuperconstructorCallPresent(statement: ASTStatementNode | undefined): [boolean, boolean] {
         if (!statement) return [false, false];
-        if (statement.kind = TokenType.block) {
+        if (statement.kind == TokenType.block) {
             let blockstatement = <ASTBlockNode>statement;
             if (blockstatement.statements.length > 0) {
                 statement = blockstatement.statements[0];

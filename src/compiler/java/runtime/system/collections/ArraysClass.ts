@@ -15,6 +15,7 @@ export class ArraysClass extends ObjectClass {
     static __javaDeclarations: LibraryDeclarations = [
         {type: "declaration", signature: "class Arrays extends Object", comment: JRC.ArraysClassComment},
         {type: "method", signature: "public static <T> List<T> asList(T... a)", native:ArraysClass.prototype._asList, comment: JRC.ArraysClassAsListComment},
+        {type: "method", signature: "public static <T> List<T> asList(T[] a)", native:ArraysClass.prototype._asList, comment: JRC.ArraysClassAsListComment},
 
         ...forPrimitiveArrays(type => `public static boolean equals(${type}[] a, ${type}[] a2)`, ArraysClass._equalsPrimitive,
             "true, wenn beide Arrays gleich lang sind und an jeder Stelle denselben Wert haben (oder beide null sind)."),

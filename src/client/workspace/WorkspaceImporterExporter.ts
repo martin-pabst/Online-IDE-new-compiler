@@ -9,7 +9,7 @@ import { MainBase } from "../main/MainBase";
 import { TreeviewNode } from "../../tools/components/treeview/TreeviewNode";
 import { WorkspaceImportMessages } from "../main/gui/language/WorkspaceImportMessages";
 import { NetworkManager } from "../communication/NetworkManager";
-import { SpriteManager } from "../spritemanager/SpriteManager";
+import { uploadSpritesheet } from "../spritemanager/gui/SpritesheetUploader";
 import { ProgressIndicator } from "../main/gui/ProgressIndicator";
 import JSZip from "jszip";
 
@@ -264,8 +264,7 @@ export class WorkspaceImporter {
             await this.importSpritesheet(wse, workspace);
 
             if (workspace) {
-                let iconClass = workspace.repository_id == null ? 'img_workspace-dark' : 'img_workspace-dark-repository';
-                let newNode = parentNode.treeview.addNode(workspace.isFolder, workspace.name, iconClass, workspace);
+                let newNode = parentNode.treeview.addNode(workspace.isFolder, workspace.name, workspace.getIconClass(), workspace);
                 newNodes.push(newNode);
                 if (workspace.isFolder) oldIdToNewFolderMap.set(wse.id, newNode);
             }
@@ -282,7 +281,7 @@ export class WorkspaceImporter {
         if (this.networkManager && !wse.isFolder && wse.spritesheetBase64 && ws != null) {
             let zipFile = base64ToBytes(wse.spritesheetBase64);
             try {
-                let spritesheetId = await SpriteManager.uploadSpritesheet(zipFile, ws.id, false);
+                let spritesheetId = await uploadSpritesheet(zipFile, ws.id, false);
                 ws.spritesheetId = spritesheetId;
             } catch (e) { }
         }

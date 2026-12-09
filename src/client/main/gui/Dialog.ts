@@ -15,10 +15,13 @@ export class Dialog {
     $dialogMain: JQuery<HTMLElement>;
     $dialogFooter: JQuery<HTMLElement>;
 
+    constructor(private rootSelector: string = '#dialog', private hideMain: boolean = true) {
+    }
+
     initAndOpen() {
-        this.$dialog = jQuery('#dialog');
+        this.$dialog = jQuery(this.rootSelector);
         this.$dialog.empty();
-        jQuery('#main').css('visibility', 'hidden');
+        if (this.hideMain) jQuery('#main').css('visibility', 'hidden');
         this.$dialog.append(jQuery(
             '<div style="height: 20px"></div>' +
             '<div class="dialog-main"></div>' +
@@ -90,7 +93,7 @@ export class Dialog {
     close() {
         this.$dialog.css('visibility', 'hidden');
         this.$dialog.empty();
-        jQuery('#main').css('visibility', 'visible');
+        if (this.hideMain) jQuery('#main').css('visibility', 'visible');
     }
 
     addCheckbox(description: string, ischecked: boolean, name: string, $parent: HTMLElement = this.$dialogMain[0]): CheckboxState {

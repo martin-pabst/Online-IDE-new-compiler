@@ -146,4 +146,9 @@ export class EmbeddedMessages {
     "en": "Close",
     })
 
+    static loading = () => lm({
+    "de": "Loading...",
+    "en": "Loading...",
+    })
+
 }

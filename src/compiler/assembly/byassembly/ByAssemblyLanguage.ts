@@ -27,6 +27,7 @@ import { ByAssemblyMessages } from "./ByAssemblyMessages.ts";
 export class ByAssemblyLanguage extends ProgrammingLanguage {
 
     private static instance: ByAssemblyLanguage;
+    private formatter: AssemblyFormatter;
 
     private libraryManager: LibraryManager = new AssemblyLibraryManager();  // not used
 
@@ -55,6 +56,7 @@ export class ByAssemblyLanguage extends ProgrammingLanguage {
         this.registerSettings(main, settings)
 
         new AssemblySymbolAndMethodMarker(main);
+        this.formatter.configureEditor(main);
 
         // JavaOnDidTypeProvider.configureEditor(main.getMainEditor());
 
@@ -74,7 +76,7 @@ export class ByAssemblyLanguage extends ProgrammingLanguage {
         // new JavaSignatureHelpProvider(this);
         // new JavaInlayHintsProvider(this);
 
-        new AssemblyFormatter(this);
+        this.formatter = new AssemblyFormatter(this);
 
         // monaco.languages.registerCodeActionProvider(this.monacoLanguageSelector, new JavaCodeActionProvider(this));
     }
@@ -170,6 +172,7 @@ export class ByAssemblyLanguage extends ProgrammingLanguage {
                 'load', 'store',
                 'add', 'sub', 'mul', 'div', 'mod',
                 'jmp', 'jeq', 'jne', 'jgt', 'jge', 'jlt', 'jle',
+                'jmpz', 'jmpnz', 'jmpc', 'jmpnc', 'jmpv', 'jmpnv','jmpn', 'jmpnn', 'jmpp', 'jmpnp',
                 'hold', 'halt',
                 'push', 'pop',
                 'call', 'return',
@@ -293,12 +296,9 @@ export class ByAssemblyLanguage extends ProgrammingLanguage {
         if(bottomDiv){
             bottomDiv.jUnitTab?.setVisible(false);
             bottomDiv.disassemblerTab?.setVisible(false);
-            bottomDiv.console?.tab?.setVisible(false);
         }
 
         let rightDiv = main.getRightDiv();
-        rightDiv.classDiagramTab?.setVisible(false);
-
         rightDiv.memoryTab?.setVisible(true);
         (<MemoryTab>rightDiv.memoryTab)?.listenToCompiler(this.getCompiler(main) as ByAssemblyCompiler);
 
@@ -327,7 +327,6 @@ export class ByAssemblyLanguage extends ProgrammingLanguage {
         // bottomDiv.disassemblerTab?.setVisible(false);
         // bottomDiv.console?.tab?.setVisible(false);
         let rightDiv = main.getRightDiv();
-        // rightDiv.classDiagramTab?.setVisible(false);
 
     }
 

@@ -1,10 +1,10 @@
 .joeCssFence {
     --cancelButtonBackground: #b0b0b0;
     --cancelButtonColor: #000;
-    --repositoryLines: #bcbcbc;
 
-
-    #createRepo-div, #updateRepo-div, #checkoutRepo-div {
+    #createRepo-div,
+    #updateRepo-div,
+    #checkoutRepo-div {
         visibility: hidden;
         display: flex;
         flex-direction: column;
@@ -15,262 +15,900 @@
         position: absolute;
         width: 100%;
         height: 100%;
+        color: var(--fontColorNormal);
+        font-size: 10pt;
+    }
+
+    .jo_repo_view {
+        --jo-repo-bg: var(--backgroundDark);
+        --jo-repo-panel: var(--backgroundLight);
+        --jo-repo-heading: var(--backgroundHeading);
+        --jo-repo-hover: var(--backgroundSelected);
+        --jo-repo-border: var(--slider);
+        --jo-repo-text: var(--fontColorNormal);
+        --jo-repo-strong: var(--fontColorLight);
+        --jo-repo-accent: var(--file-active-border, #007fd4);
+        --jo-repo-accent-bg: var(--treeview-selected-background, rgba(0, 127, 212, 0.25));
+        --jo-repo-radius: 6px;
+        user-select: none;
+    }
+
+    .jo_repo_view select,
+    .jo_repo_view input,
+    .jo_repo_view textarea {
+        font: inherit;
     }
 
     .createUpdateRepo-mainHeading {
-        box-sizing: border-box;
-        font-size: 20pt;
-        width: 100%;
-        color: var(--fontColorNormal);
-        user-select: none;
-        background-color: var(--backgroundLight);
-        padding: 2px;
-        border-bottom: 2px solid var(--repositoryLines);
-    }
-
-    #updateRepo-mainHeading, #checkoutRepo-mainHeading {
         display: flex;
-        flex-direction: row;
+        align-items: center;
         justify-content: space-between;
-        align-items: center;
-        padding-right: 10px;
-        padding: 5px 10px;
+        gap: 20px;
+        min-height: 68px;
+        padding: 10px 16px;
         box-sizing: border-box;
-        margin: 0;
-    }
-
-    .createUpdateRepo-settingsDiv {
-        display: grid;
-        grid-template-columns: fit-content(400px) auto;
-        margin-bottom: 15px;
-        padding: 10px;
-        align-items: center;
-    }
-
-    .createUpdateRepo-settingsLabel {
-        grid-column: 1;
-    }
-
-    .createUpdateRepo-settingsSecret {
-        grid-column: 2;
-        display: flex;
-        flex-direction: row;
-    }
-
-    .createUpdateRepo-settingsSecretSecret {
-        grid-column: 2;
-        display: flex;
-        flex-direction: row;
-        align-items: center;
-        margin-left: 20px;
-        font-family: 'Consolas', 'Roboto Mono', monospace;
-    }
-
-    .jo_set_secret_button {
-        font-size: 100%;
-        padding: 2px;
-        background-color: #8a9ab5;
-        border: none;
-        border-radius: 2px;
-        margin: 5px 20px;
-    }
-
-    .jo_copy_secret_button {
-        font-size: 100%;
-        padding: 2px;
-        background-color: #59ca85;
-        border: none;
-        border-radius: 2px;
-        margin: 5px 20px;
-    }
-
-    .createUpdateRepo-inputcolumn {
-        min-width: 300px;
-        grid-column: 2;
+        color: var(--fontColorNormal);
         background-color: var(--backgroundLight);
-        color: var(--fontColorLight);
-        border: 1px solid gray;
-        margin: 3px;
+        border-bottom: 1px solid var(--slider);
     }
 
-    #createRepo-buttonDiv {
+    .jo_repo_titleBlock {
+        min-width: 0;
+        flex: 1;
+    }
+
+    .jo_repo_title {
+        overflow: hidden;
+        color: var(--fontColorLight);
+        font-size: 16pt;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .jo_repo_subtitle {
+        margin-top: 3px;
+        opacity: 0.7;
+    }
+
+    .jo_repo_button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: fit-content;
+        min-height: 30px;
+        padding: 5px 12px;
+        box-sizing: border-box;
+        border: 1px solid transparent;
+        border-radius: var(--jo-repo-radius, 6px);
+        font: inherit;
+        cursor: pointer;
+        user-select: none;
+        white-space: nowrap;
+    }
+
+    .jo_repo_button:hover {
+        filter: brightness(1.12);
+    }
+
+    .jo_repo_button:active {
+        filter: brightness(0.92);
+    }
+
+    .jo_repo_button_default {
+        color: var(--fontColorLight);
+        background-color: var(--backgroundHeading);
+        border-color: var(--slider);
+    }
+
+    .jo_repo_button_primary {
+        color: white;
+        background-color: var(--speedcontrol-grip, #588555);
+    }
+
+    .jo_repo_button:disabled {
+        cursor: default;
+        opacity: 0.55;
+        filter: none;
+    }
+
+    .jo_repo_button_exit {
+        color: #21170b;
+        background-color: #d08a2a;
+        border-color: #b9741d;
+        border-radius: var(--jo-repo-radius, 6px);
+    }
+
+    .jo_repo_button_exit:hover {
+        color: #21170b;
+        background-color: #df9a3b;
+    }
+
+    .jo_repo_badge {
+        flex-shrink: 0;
+        padding: 1px 7px;
+        border-radius: 10px;
+        color: var(--jo-repo-text);
+        background-color: var(--jo-repo-heading);
+        font-size: 8.5pt;
+        line-height: 1.4;
+        white-space: nowrap;
+    }
+
+    .jo_repo_sectionHeading {
         display: flex;
-        flex-direction: row;
-        padding: 10px;
-        justify-content: space-evenly;
-        font-size: 130%
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 4px 4px 9px;
+        color: var(--jo-repo-text);
+        font-size: 8.5pt;
+        font-weight: bold;
+        letter-spacing: 0.06em;
+        opacity: 0.8;
+        text-transform: uppercase;
+    }
+
+    .jo_repo_scrollable {
+        scrollbar-color: #5e5e5e var(--backgroundDark);
+        scrollbar-width: thin;
+    }
+
+    .jo_repo_scrollable::-webkit-scrollbar {
+        width: 12px;
+        height: 12px;
+        background-color: var(--backgroundDark);
+    }
+
+    .jo_repo_scrollable::-webkit-scrollbar-thumb {
+        border: 2px solid var(--backgroundDark);
+        border-radius: 6px;
+        background-color: #3e3e3e;
+    }
+
+    .jo_repo_scrollable::-webkit-scrollbar-thumb:hover {
+        background-color: #5e5e5e;
     }
 
     #updateRepo-divBelow {
         position: relative;
-        flex: 1;
         display: flex;
-        flex-direction: row;
-        height: calc(100% - 150px);
-    }
-
-    #checkoutRepo-divBelow {
-        position: relative;
         flex: 1;
-        display: flex;
-        flex-direction: column;
-        padding: 10px;
-        max-height: calc(100% - 100px);
+        min-height: 0;
     }
 
     #updateRepo-divLeft {
-        flex: 4;
-        box-sizing: border-box;
-        height: 100%;
-        padding: 10px;
-        border-right: 1px solid var(--repositoryLines);
         display: flex;
         flex-direction: column;
-    }
-
-    .updateRepo-repoListItem {
-        display: flex;
-        flex-direction: row;
-        justify-content: space-between;
-        width: 100%;
-        height: 20px;
-        border-bottom: 1px dotted gray;
-        cursor: pointer;
-    }
-
-    .updateRepo-repoListItem>.img_delete {
-        padding-right: 5px;
-    }
-
-    .updateRepo-repoListItem:hover {
-        background-color: var(--file-hover);
-    }
-
-    .updateRepo-repoListItem:active {
-        filter: brightness(130%);
-    }
-
-    .updateRepo-repoListItem.active {
-        background-color: var(--file-active);
-    }
-
-    .updateRepo-repoListItem.active:hover {
-        background-color: var(--file-active-hover);
+        width: 290px;
+        flex-shrink: 0;
+        padding: 11px 8px;
+        box-sizing: border-box;
+        background-color: var(--backgroundLight);
+        border-right: 1px solid var(--slider);
     }
 
     #updateRepo-repoListDiv {
-        flex: 1;
         display: flex;
+        flex: 1;
         flex-direction: column;
-        overflow: auto;
+        gap: 3px;
+        min-height: 0;
+        overflow-y: auto;
+    }
+
+    .updateRepo-repoListItem {
+        position: relative;
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        width: 100%;
+        padding: 8px;
+        box-sizing: border-box;
+        border: 1px solid transparent;
+        border-radius: var(--jo-repo-radius);
+        cursor: pointer;
+    }
+
+    .updateRepo-repoListItem:hover {
+        background-color: var(--backgroundSelected);
+    }
+
+    .updateRepo-repoListItem.active {
+        color: var(--fontColorLight);
+        background-color: var(--jo-repo-accent-bg);
+        border-color: var(--jo-repo-accent);
+    }
+
+    .jo_repo_listInfo {
+        min-width: 0;
+        flex: 1;
+    }
+
+    .jo_repo_listHeading {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+    }
+
+    .jo_repo_listTitle {
+        min-width: 0;
+        flex: 1;
+        overflow: hidden;
+        color: var(--fontColorLight);
+        font-weight: bold;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .jo_repo_listMeta {
+        margin-top: 3px;
+        overflow: hidden;
+        opacity: 0.68;
+        font-size: 8.5pt;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .jo_repo_listDescription {
+        display: -webkit-box;
+        overflow: hidden;
+        margin-top: 4px;
+        opacity: 0.72;
+        font-size: 8.5pt;
+        line-height: 1.3;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+    }
+
+    .updateRepo-repoListItem > .img_delete {
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+        padding: 2px;
+        opacity: 0.72;
+    }
+
+    .updateRepo-repoListItem > .img_delete:hover {
+        opacity: 1;
+        transform: scale(1.08);
     }
 
     #updateRepo-divRight {
-        flex: 6;
         display: flex;
+        flex: 1;
         flex-direction: column;
-        height: 100%;
+        min-width: 0;
+        min-height: 0;
+    }
+
+    .jo_repo_detailsColumn {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 12px;
+        min-height: 0;
+        padding: 14px;
+        overflow-y: auto;
+    }
+
+    .jo_repo_card {
+        min-width: 0;
+        padding: 14px;
+        box-sizing: border-box;
+        background-color: var(--backgroundLight);
+        border: 1px solid var(--slider);
+        border-radius: var(--jo-repo-radius);
+    }
+
+    .jo_repo_cardTitle {
+        color: var(--fontColorLight);
+        font-size: 11.5pt;
+        font-weight: bold;
+    }
+
+    .createUpdateRepo-settingsDiv {
+        display: grid;
+        grid-template-columns: minmax(150px, 220px) minmax(260px, 1fr);
+        gap: 9px 16px;
+        align-items: center;
+        width: 100%;
+    }
+
+    .createUpdateRepo-settingsDiv > .jo_repo_cardTitle {
+        grid-column: 1 / -1;
+        margin-bottom: 5px;
+        padding-bottom: 9px;
+        border-bottom: 1px solid var(--slider);
+    }
+
+    .createUpdateRepo-settingsLabel {
+        grid-column: 1;
+        color: var(--fontColorNormal);
+        opacity: 0.82;
+    }
+
+    .createUpdateRepo-inputcolumn {
+        width: 100%;
+        min-width: 0;
+        grid-column: 2;
+        padding: 6px 8px;
+        box-sizing: border-box;
+        color: var(--fontColorLight);
+        background-color: var(--backgroundDark);
+        border: 1px solid var(--slider);
+        border-radius: 4px;
+        outline: none;
+        resize: vertical;
+    }
+
+    .createUpdateRepo-inputcolumn:focus {
+        border-color: var(--jo-repo-accent);
+        box-shadow: 0 0 0 1px var(--jo-repo-accent);
+    }
+
+    .createUpdateRepo-settingsSecret {
+        display: grid;
+        grid-column: 2;
+        grid-template-columns: minmax(120px, 1fr) auto auto;
+        align-items: center;
+        gap: 7px;
+        min-width: 0;
+    }
+
+    .createUpdateRepo-settingsSecretSecret {
+        min-width: 0;
+        overflow: hidden;
+        padding: 7px 8px;
+        color: var(--fontColorLight);
+        background-color: var(--backgroundDark);
+        border: 1px solid var(--slider);
+        border-radius: 4px;
+        font-family: Consolas, "Roboto Mono", "Courier New", monospace;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        user-select: text;
+    }
+
+    .jo_copy_secret_button,
+    .jo_set_secret_button {
+        margin: 0;
+        padding: 6px 9px;
+        color: var(--fontColorLight);
+        background-color: var(--backgroundHeading);
+        border: 1px solid var(--slider);
+        border-radius: 4px;
+        font-size: 9pt;
+    }
+
+    .jo_copy_secret_button:hover,
+    .jo_set_secret_button:hover {
+        filter: brightness(1.15);
+    }
+
+    .jo_repo_settingsExport {
+        display: flex;
+        grid-column: 1 / -1;
+        justify-content: flex-end;
+        margin-top: 7px;
+        padding-top: 11px;
+        border-top: 1px solid var(--slider);
     }
 
     #updateRepo-userlistDiv {
         display: grid;
-        grid-template-columns: auto auto;
-        margin-top: 10px;
-        border-top: 1px solid var(--repositoryLines);
+        grid-template-columns: minmax(220px, 1fr) 150px;
         width: 100%;
-        padding: 0px 10px;
-        align-content: start;
-        box-sizing: border-box;
+        margin-top: 10px;
         overflow: auto;
-    }
-
-    #updateRepo-buttonDiv {
-        height: 60px;
-        width: 100%;
-        display: flex;
-        flex-direction: row;
-        justify-content: space-evenly;
-        border-top: 1px solid var(--repositoryLines);
-        margin-top: 10px;
-        align-items: center;
-    }
-
-    .updateRepo-minorHeading {
-        color: var(--fontColorLight);
-        padding-bottom: 5px;
-        border-bottom: 1px solid var(--repositoryLines);
-        width: fit-content;
+        align-content: start;
+        border: 1px solid var(--slider);
+        border-radius: 4px;
     }
 
     .updateRepo-userlistheading {
-        color: var(--fontColorLight);
-        padding: 5px 0;
-        border-bottom: 1px solid gray;
         position: sticky;
-        top: 0px;
+        top: 0;
+        padding: 7px 9px;
+        color: var(--fontColorLight);
+        background-color: var(--backgroundHeading);
+        border-bottom: 1px solid var(--slider);
+        font-weight: bold;
+    }
+
+    .updateRepo-userDiv,
+    .canWriteDiv {
+        min-width: 0;
+        padding: 7px 9px;
+        border-bottom: 1px solid var(--slider);
+    }
+
+    .updateRepo-userDiv {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .canWriteDiv {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-left: 1px solid var(--slider);
+    }
+
+    .canWriteDiv input {
+        width: 17px;
+        height: 17px;
+        accent-color: var(--jo-repo-accent);
+    }
+
+    .jo_repo_actionbar {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        min-height: 54px;
+        padding: 9px 14px;
+        box-sizing: border-box;
+        background-color: var(--backgroundLight);
+        border-top: 1px solid var(--slider);
+    }
+
+    #checkoutRepo-divBelow {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 12px;
+        min-height: 0;
+        padding: 14px;
+        box-sizing: border-box;
+        overflow: hidden;
+    }
+
+    .jo_repo_checkoutControls {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 12px;
+        flex-shrink: 0;
+    }
+
+    .jo_repo_checkoutCard {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .jo_repo_checkoutTargetActions {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: auto;
+        padding-top: 5px;
     }
 
     .checkoutRepo-chooseDiv {
-        display: flex;
-        width: 100%;
-        flex-direction: row;
-        margin: 10px 5px 10px 0;
+        display: grid;
+        grid-template-columns: minmax(180px, 240px) minmax(180px, 1fr);
+        gap: 9px 14px;
         align-items: center;
+        width: 100%;
+        margin: 0;
     }
 
     .checkoutRepo-minorHeading {
+        margin: 0;
+        color: var(--fontColorNormal);
+        opacity: 0.82;
+    }
+
+    .checkoutRepo-chooseDiv > select,
+    .checkoutRepo-chooseDiv > input {
+        width: 100%;
+        min-width: 0;
+        padding: 6px 8px;
+        box-sizing: border-box;
         color: var(--fontColorLight);
-        margin-right: 10px;
+        background-color: var(--backgroundDark);
+        border: 1px solid var(--slider);
+        border-radius: 4px;
+        outline: none;
+    }
+
+    .checkoutRepo-chooseDiv > select:focus,
+    .checkoutRepo-chooseDiv > input:focus {
+        border-color: var(--jo-repo-accent);
+    }
+
+    #checkoutRepo-divBelow fieldset {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+    }
+
+    #checkoutRepo-divBelow fieldset > input {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    #checkoutRepo-divBelow fieldset > label {
+        padding: 5px 9px;
+        color: var(--fontColorNormal);
+        background-color: var(--backgroundDark);
+        border: 1px solid var(--slider);
+        border-radius: 20px;
+        cursor: pointer;
+        font-size: 8.5pt;
+    }
+
+    #checkoutRepo-divBelow fieldset > input:checked + label {
+        color: var(--fontColorLight);
+        background-color: var(--jo-repo-accent-bg);
+        border-color: var(--jo-repo-accent);
+    }
+
+    .jo_repo_repositoryCard {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-height: 170px;
+        padding: 10px;
+        overflow: hidden;
     }
 
     #checkoutRepo-repoListDiv {
+        display: grid;
         flex: 1;
-        display: flex;
-        flex-direction: column;
-        justify-content: flex-start;
-        overflow: auto;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        gap: 8px;
+        align-content: start;
+        min-height: 0;
+        overflow-y: auto;
     }
 
     .checkoutRepo-repoListItem {
+        position: relative;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 4px 10px;
+        min-height: 88px;
+        padding: 10px;
+        box-sizing: border-box;
+        background-color: var(--backgroundDark);
+        border: 1px solid var(--slider);
+        border-radius: var(--jo-repo-radius);
         cursor: pointer;
-        display: flex;
-        flex-direction: row;
-        border-bottom: 1px dotted gray;
     }
 
     .checkoutRepo-repoListItem:hover {
-        background-color: var(--file-hover);
-    }
-
-    .checkoutRepo-repoListItem:active {
-        filter: brightness(130%);
+        background-color: var(--backgroundSelected);
     }
 
     .checkoutRepo-repoListItem.active {
-        background-color: var(--file-active);
-    }
-
-    .checkoutRepo-repoListItem.active:hover {
-        background-color: var(--file-active-hover);
+        background-color: var(--jo-repo-accent-bg);
+        border-color: var(--jo-repo-accent);
     }
 
     .checkoutRepo-repoListItemLeft {
-        flex: 4;
-        display: flex;
-        flex-direction: column;
-    }
-
-    .checkoutRepo-repoListItemRight {
-        flex: 6;
-        max-height: 80px;
-        overflow: auto;
+        min-width: 0;
     }
 
     .checkoutRepo-repoListName {
+        overflow: hidden;
         color: var(--fontColorLight);
+        font-weight: bold;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .checkoutRepo-repoListOwner {
+        overflow: hidden;
+        margin-top: 3px;
+        opacity: 0.68;
+        font-size: 8.5pt;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .checkoutRepo-repoListItemRight {
+        display: -webkit-box;
+        grid-column: 1 / -1;
+        grid-row: 2;
+        overflow: hidden;
+        opacity: 0.76;
+        font-size: 9pt;
+        line-height: 1.35;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+    }
+
+    .jo_repo_visibility {
+        grid-column: 2;
+        grid-row: 1;
+        align-self: start;
+        max-width: 110px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .jo_repo_emptyState {
+        grid-column: 1 / -1;
+        align-self: center;
+        justify-self: center;
+        padding: 30px;
+        opacity: 0.68;
+        text-align: center;
+    }
+
+    .jo_repo_detailEmptyState {
+        align-self: center;
+        width: min(520px, 100%);
+        margin: 42px auto 0;
+        text-align: center;
+    }
+
+    .jo_repo_emptyStateIcon {
+        margin-bottom: 10px;
+        color: var(--file-active-border, #007fd4);
+        font-size: 30pt;
+        line-height: 1;
+    }
+
+    .jo_repo_detailEmptyHint {
+        margin-top: 8px;
+        opacity: 0.72;
+        line-height: 1.45;
+    }
+
+    #createRepo-buttonDiv {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 10px;
+        padding: 12px 16px;
+        border-top: 1px solid var(--slider);
+    }
+
+    #createRepo-div > .createUpdateRepo-settingsDiv {
+        margin: 20px;
+        width: calc(100% - 40px);
+    }
+
+    #repositoryManager-div {
+        visibility: hidden;
+        display: flex;
+        flex-direction: column;
+        z-index: 999;
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
         color: var(--fontColorNormal);
+        background-color: var(--backgroundDark);
+        outline: none;
+    }
+
+    .jo_repo_managerHeader {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        min-height: 68px;
+        padding: 10px 16px;
+        box-sizing: border-box;
+        background-color: var(--backgroundLight);
+        border-bottom: 1px solid var(--slider);
+    }
+
+    .jo_repo_managerTitleBlock {
+        min-width: 0;
+        flex: 1;
+    }
+
+    .jo_repo_managerBody {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+    }
+
+    .jo_repo_managerSidebar {
+        display: flex;
+        width: 250px;
+        flex-shrink: 0;
+        flex-direction: column;
+        padding: 11px 8px;
+        box-sizing: border-box;
+        background-color: var(--backgroundLight);
+        border-right: 1px solid var(--slider);
+    }
+
+    .jo_repo_managerNavigation {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 4px;
+        overflow-y: auto;
+    }
+
+    .jo_repo_managerNavItem {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        width: 100%;
+        padding: 10px 9px;
+        box-sizing: border-box;
+        color: var(--fontColorNormal);
+        text-align: left;
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: var(--jo-repo-radius);
+        cursor: pointer;
+        outline: none;
+    }
+
+    .jo_repo_managerNavItem:hover {
+        background-color: var(--backgroundSelected);
+    }
+
+    .jo_repo_managerNavItem.jo_repo_selected {
+        color: var(--fontColorLight);
+        background-color: var(--treeview-selected-background, rgba(0, 127, 212, 0.25));
+        border-color: var(--file-active-border, #007fd4);
+    }
+
+    .jo_repo_managerNavItem:focus-visible {
+        outline: 2px solid var(--file-active-border, #007fd4);
+        outline-offset: 1px;
+    }
+
+    .jo_repo_managerNavText {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        gap: 3px;
+    }
+
+    .jo_repo_managerNavTitle {
+        color: var(--fontColorLight);
+        font-weight: bold;
+    }
+
+    .jo_repo_managerNavDescription {
+        opacity: 0.68;
+        font-size: 8.5pt;
+        line-height: 1.3;
+    }
+
+    .jo_repo_managerContent {
+        position: relative;
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+    }
+
+    .jo_repo_managerContent > #updateRepo-div,
+    .jo_repo_managerContent > #checkoutRepo-div,
+    .jo_repo_managerContent > #importRepo-div {
+        z-index: 1;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+    }
+
+    .jo_repo_managerContent .createUpdateRepo-mainHeading {
+        display: none;
+    }
+
+    #importRepo-div {
+        visibility: hidden;
+        display: flex;
+        position: absolute;
+        z-index: 1;
+        box-sizing: border-box;
+        background-color: var(--backgroundDark);
+    }
+
+    @media (max-width: 1050px) {
+        #updateRepo-divLeft {
+            width: 250px;
+        }
+
+        .jo_repo_checkoutControls {
+            grid-template-columns: 1fr;
+        }
+
+        #checkoutRepo-divBelow {
+            overflow-y: auto;
+        }
+
+        .jo_repo_repositoryCard {
+            min-height: 300px;
+        }
+    }
+
+    @media (max-width: 760px) {
+        .jo_repo_managerHeader {
+            align-items: flex-start;
+            flex-direction: column;
+            gap: 9px;
+        }
+
+        .jo_repo_managerBody {
+            flex-direction: column;
+        }
+
+        .jo_repo_managerSidebar {
+            width: 100%;
+            max-height: 190px;
+            border-right: 0;
+            border-bottom: 1px solid var(--slider);
+        }
+
+        .jo_repo_managerNavigation {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 3px;
+        }
+
+        .jo_repo_managerNavItem {
+            min-width: 0;
+            padding: 7px 4px;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+        }
+
+        .jo_repo_managerNavText,
+        .jo_repo_managerNavTitle {
+            width: 100%;
+            min-width: 0;
+        }
+
+        .jo_repo_managerNavDescription {
+            display: none;
+        }
+
+        .createUpdateRepo-mainHeading {
+            align-items: flex-start;
+            flex-direction: column;
+            gap: 9px;
+        }
+
+        #updateRepo-divBelow {
+            flex-direction: column;
+        }
+
+        #updateRepo-divLeft {
+            width: 100%;
+            max-height: 230px;
+            border-right: 0;
+            border-bottom: 1px solid var(--slider);
+        }
+
+        .createUpdateRepo-settingsDiv {
+            grid-template-columns: 1fr;
+        }
+
+        .createUpdateRepo-settingsLabel,
+        .createUpdateRepo-inputcolumn,
+        .createUpdateRepo-settingsSecret {
+            grid-column: 1;
+        }
+
+        .checkoutRepo-chooseDiv {
+            grid-template-columns: 1fr;
+        }
+
+        #updateRepo-userlistDiv {
+            grid-template-columns: minmax(160px, 1fr) 120px;
+        }
     }
 }

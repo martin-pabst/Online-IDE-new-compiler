@@ -12,5 +12,10 @@ export enum ThreadState {
     terminated,// A thread that has exited is in this state.
     terminatedWithException,
     immediatelyAfterReplStatement,
-    changeSpeedRequested // for SystemTools.setSpeed
+    changeSpeedRequested, // for SystemTools.setSpeed
+    /**
+     * The thread has nothing to do until an external runtime (e.g. Python web worker) progresses: the scheduler
+     * sets the state back to running and stops executing steps until the next timer tick.
+     */
+    yieldUntilNextTick
 }

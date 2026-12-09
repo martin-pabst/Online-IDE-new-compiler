@@ -22,6 +22,11 @@ import { TextStyleEnum } from '../compiler/java/runtime/graphics/scratch/TextSty
  */
 beforeAll(() => {
     const letter = 7;
+    // pixi asks CanvasRenderingContext2D.prototype whether letterSpacing is
+    // supported; jsdom has no such class
+    if (typeof (globalThis as any).CanvasRenderingContext2D === "undefined") {
+        (globalThis as any).CanvasRenderingContext2D = class CanvasRenderingContext2D { };
+    }
     (HTMLCanvasElement.prototype as any).getContext = () => ({
         font: "",
         measureText: (text: string) => ({

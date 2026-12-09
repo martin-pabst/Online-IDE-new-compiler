@@ -26,18 +26,18 @@ export function showExportDialog($outerDiv: JQuery<HTMLElement>, actions: Export
     let { $panel } = showEmbeddedDialog($outerDiv, EmbeddedMessages.ExportHeading(), 'joe_exportDialog');
 
     if (actions.defaultStudioName) $panel.append(makeFileOption({
-        title: EmbeddedMessages.ExportStudioTitle(), icon: 'img_export-dark', description: EmbeddedMessages.ExportStudioDescription(),
+        title: EmbeddedMessages.ExportStudioTitle(), icon: 'img_export', description: EmbeddedMessages.ExportStudioDescription(),
         buttonText: EmbeddedMessages.ExportStudioButton(), defaultName: actions.defaultStudioName, extension: STUDIO_EXTENSION,
         save: actions.saveZip, link: { href: STUDIO_DOWNLOAD, text: EmbeddedMessages.ExportStudioDownload() },
     }));
 
     $panel.append(makeFileOption({
-        title: EmbeddedMessages.ExportLocalTitle(), icon: 'img_export-dark', description: EmbeddedMessages.ExportLocalDescription(),
+        title: EmbeddedMessages.ExportLocalTitle(), icon: 'img_export', description: EmbeddedMessages.ExportLocalDescription(),
         buttonText: EmbeddedMessages.ExportLocalButton(), defaultName: actions.defaultZipName, extension: '.zip',
         save: actions.saveZip,
     }));
     $panel.append(makeFileOption({
-        title: EmbeddedMessages.ExportJsonTitle(), icon: 'img_save-dark', description: EmbeddedMessages.ExportJsonDescription(),
+        title: EmbeddedMessages.ExportJsonTitle(), icon: 'img_save', description: EmbeddedMessages.ExportJsonDescription(),
         buttonText: EmbeddedMessages.ExportJsonButton(), defaultName: actions.defaultJsonName, extension: '.json',
         save: async name => { await actions.saveJson(name); return []; },
     }));
@@ -101,7 +101,7 @@ function makeFileOption(option: FileOption) {
 }
 
 function makeLinkOption(createLink: () => Promise<string>) {
-    let { $option, $status, showStatus } = makeOption(EmbeddedMessages.ExportLinkTitle(), 'img_copy-dark',
+    let { $option, $status, showStatus } = makeOption(EmbeddedMessages.ExportLinkTitle(), 'img_copy',
         EmbeddedMessages.ExportLinkDescription());
 
     let $button = jQuery('<button type="button" class="joe_exportButton"></button>').text(EmbeddedMessages.ExportLinkButton());

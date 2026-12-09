@@ -299,3 +299,201 @@ for(int i = 0; i < max - 2; i++) {
 }
 
 assertEquals(207, k, "Suche nach Primzahlzwillingen gescheitert");
+
+/**::
+ * Loops which can't complete normally (while(true), for(;;), do...while(true) without break) need no return statement after them
+ */
+assertEquals(4, firstSquareAbove(10), "while(true) with return inside");
+assertEquals(128, firstPowerOfTwoAbove(100), "for(;;) with return inside");
+assertEquals(21, firstMultipleOfSeven(15), "do...while(true) with return inside");
+assertEquals(42, returnInDoBody(), "body of do...while loop is executed at least once");
+
+int firstSquareAbove(int limit) {
+   int i = 1;
+   while (true) {
+      if (i * i > limit) return i;
+      i++;
+   }
+}
+
+int firstPowerOfTwoAbove(int limit) {
+   for (int p = 1; ; p *= 2) {
+      if (p > limit) return p;
+   }
+}
+
+int firstMultipleOfSeven(int start) {
+   int i = start;
+   do {
+      if (i % 7 == 0) return i;
+      i++;
+   } while (true);
+}
+
+int returnInDoBody() {
+   do {
+      return 42;
+   } while (false);
+}
+
+/**::
+ * Missing return: loops whose body returns may complete normally
+ * { "expectedCompilationErrors": [{"id": "returnStatementMissing", "line": 7}, {"id": "returnStatementMissing", "line": 11}, {"id": "returnStatementMissing", "line": 15}, {"id": "returnStatementMissing", "line": 19}, {"id": "returnStatementMissing", "line": 26}, {"id": "returnStatementMissing", "line": 33}]}
+ */
+
+class A {
+   int whileLoop(boolean c) {
+      while (c) { return 1; }
+   }
+
+   int enhancedForLoop(int[] values) {
+      for (int v : values) { return v; }
+   }
+
+   int forLoop(int n) {
+      for (int i = 0; i < n; i++) { return i; }
+   }
+
+   int doWhileLoopWithBreak(boolean c) {
+      do {
+         if (c) break;
+         return 1;
+      } while (c);
+   }
+
+   int doWhileLoopWithContinue(boolean c) {
+      do {
+         if (c) continue;
+         return 1;
+      } while (c);
+   }
+
+   int whileTrueLoopWithBreak(boolean c) {
+      while (true) {
+         if (c) break;
+         return 1;
+      }
+   }
+}
+
+/**::
+ * Enhanced for loop: primitive loop variable over collection/Iterable of boxed type (unboxing, widening)
+ */
+ArrayList<Integer> l = new ArrayList<>();
+l.add(1);
+l.add(2);
+l.add(3);
+int sum = 0;
+for (int z : l) {
+   sum += z;
+}
+assertEquals(6, sum, "for (int z : ArrayList<Integer>)");
+
+ArrayList<Integer> l2 = new ArrayList<>();
+l2.add(2147483647);
+l2.add(3);
+long big = 0;
+for (long z : l2) {
+   big += z * 2;
+}
+assertEquals(4294967300L, big, "for (long z : ArrayList<Integer>): z has to be of type long");
+
+ArrayList<Character> chars = new ArrayList<>();
+chars.add('a');
+int codes = 0;
+for (int ch : chars) {
+   codes += ch;
+}
+assertEquals(97, codes, "for (int ch : ArrayList<Character>)");
+
+int sum2 = 0;
+for (int z : new Numbers()) {
+   sum2 += z;
+}
+assertEquals(3, sum2, "for (int z : Iterable<Integer>)");
+
+class Numbers implements Iterable<Integer> {
+   public Iterator<Integer> iterator() {
+      ArrayList<Integer> list = new ArrayList<>();
+      list.add(1);
+      list.add(2);
+      return list.iterator();
+   }
+}
+
+/**::
+ * Enhanced for loop: unboxing a null element throws NullPointerException
+ * { "expectedOutput": "1NPE" }
+ */
+ArrayList<Integer> l = new ArrayList<>();
+l.add(1);
+l.add(null);
+try {
+   for (int z : l) {
+      print(z);
+   }
+} catch (NullPointerException e) {
+   print("NPE");
+}
+
+/**::
+ * Enhanced for loop: loop variable type differs from array/collection element type (widening, boxing)
+ */
+int[] a = {3};
+double half = 0;
+for (double x : a) {
+   half = x / 2;
+}
+assertEquals(1.5, half, "for (double x : int[]) must not use integer division");
+
+char[] cs = {'a', 'b'};
+int codes = 0;
+for (int i : cs) {
+   codes += i;
+}
+assertEquals(195, codes, "for (int i : char[])");
+
+int[] b = {1, 2};
+String r = "";
+for (Integer i : b) {
+   r += i.toString();
+}
+assertEquals("12", r, "for (Integer i : int[])");
+
+ArrayList<String> l = new ArrayList<>();
+l.add("a");
+l.add("b");
+String r2 = "";
+for (Object o : l) {
+   r2 += o.toString();
+}
+assertEquals("ab", r2, "for (Object o : ArrayList<String>)");
+
+/**::
+ * Enhanced for loop: String loop variable over collection of Object is an error
+ * { "expectedCompilationError": {"id": "wrongCollectionElementType", "line": 7} }
+ */
+ArrayList<Object> l = new ArrayList<>();
+l.add("a");
+for (String s : l) {
+   print(s);
+}
+
+/**::
+ * Enhanced for loop: int loop variable over collection of Object is an error
+ * { "expectedCompilationError": {"id": "wrongCollectionElementType", "line": 7} }
+ */
+ArrayList<Object> l = new ArrayList<>();
+l.add(1);
+for (int i : l) {
+   print(i);
+}
+
+/**::
+ * Enhanced for loop: char loop variable over int array is an error (no narrowing)
+ * { "expectedCompilationError": {"id": "wrongArrayElementType", "line": 6} }
+ */
+int[] a = {1};
+for (char c : a) {
+   print(c);
+}

@@ -265,7 +265,7 @@ export class JavaCompiledModule extends JavaBaseModule {
         if (!mainRuntimeClass) return false;
 
         let mainMethod = startableMainMethod.method;
-        let internalMethodName = mainMethod.getInternalNameWithGenericParameterIdentifiers("java");
+        let internalMethodName = mainMethod.getRuntimeName("java");
 
         let setBreakpointIfNecessary = () => {
             if (!setOneTimeBreakpointAtFirstVisibleLine) return;

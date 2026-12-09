@@ -3,11 +3,12 @@ import { IRange } from "../../common/range/Range";
 import { TokenType } from "../TokenType";
 import { JavaSymbolTable } from "../codegenerator/JavaSymbolTable.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
-import { GenericTypeParameter } from "../types/GenericTypeParameter.ts";
+import { TypeVariable } from "../types/TypeVariable.ts";
 import { JavaClass } from "../types/JavaClass.ts";
 import { JavaEnum } from "../types/JavaEnum.ts";
 import { JavaInterface } from "../types/JavaInterface.ts";
 import { JavaType } from "../types/JavaType.ts";
+import type { WildcardType } from "../types/WildcardType.ts";
 import { JavaMethod } from "../types/JavaMethod.ts";
 import { Visibility } from "../types/Visibility.ts";
 import type * as monaco from 'monaco-editor'
@@ -17,7 +18,8 @@ import { JavaField } from "../types/JavaField.ts";
 
 export type ASTNodes = ASTNode[];
 
-export type AssignmentOperator = TokenType.assignment | TokenType.minusAssignment | TokenType.plusAssignment | TokenType.multiplicationAssignment | TokenType.divisionAssignment | TokenType.moduloAssignment;
+export type AssignmentOperator = TokenType.assignment | TokenType.minusAssignment | TokenType.plusAssignment | TokenType.multiplicationAssignment | TokenType.divisionAssignment | TokenType.moduloAssignment
+    | TokenType.ANDAssigment | TokenType.XORAssigment | TokenType.ORAssigment | TokenType.shiftLeftAssigment | TokenType.shiftRightAssigment | TokenType.shiftRightUnsignedAssigment;
 
 export type LogicOperator = TokenType.and | TokenType.or | TokenType.XOR;
 
@@ -27,7 +29,7 @@ export type ComparisonOperator = TokenType.lower | TokenType.greater | TokenType
 
 export type BinaryOperator = AssignmentOperator |
     TokenType.plus | TokenType.minus | TokenType.multiplication | TokenType.division | TokenType.modulo |
-    ShiftOperator | LogicOperator | ComparisonOperator | TokenType.keywordInstanceof | TokenType.ternaryOperator | TokenType.colon;
+    ShiftOperator | LogicOperator | ComparisonOperator | TokenType.keywordInstanceof | TokenType.ampersand | TokenType.OR;
 
 export type UnaryPrefixOperator = TokenType.minus | TokenType.not | TokenType.tilde | TokenType.plus | TokenType.plusPlus | TokenType.minusMinus;
 
@@ -116,7 +118,7 @@ export interface ASTGenericParameterDeclarationNode extends ASTNodeWithIdentifie
     kind: TokenType.genericParameterDefinition;
     extends?: ASTTypeNode[];
     super?: ASTTypeNode;
-    resolvedType?: GenericTypeParameter;
+    resolvedType?: TypeVariable;
 }
 
 // e.g. class List<E extends Comparable<E>>
@@ -135,12 +137,19 @@ export interface ASTTypeNode extends ASTNode {
 
     parentTypeScope?: TypeScope
     resolvedType?: JavaType;
+    /**
+     * Type of a qualified class instance creation a.new Inner(): java looks Inner up among the inner classes of the
+     * type of a. TypeNodeResolver only resolves it if it's a type of its own (e.g. A.B in b.new A.B()), otherwise the
+     * code generator does (TermCodeGenerator.resolveInnerClassOfObject).
+     */
+    isTypeOfQualifiedNew?: boolean;
 }
 
 export interface ASTWildcardTypeNode extends ASTTypeNode {
     kind: TokenType.wildcardType,
     extends: ASTTypeNode[],
-    super?: ASTTypeNode
+    super?: ASTTypeNode,
+    resolvedWildcard?: WildcardType     // a wildcard isn't a type (resolvedType), see TypeNodeResolver.resolveTypeArgument
 }
 
 export interface ASTVoidTypeNode extends ASTTypeNode {
@@ -162,12 +171,16 @@ export interface ASTArrayTypeNode extends ASTTypeNode {
 export interface ASTGenericTypeInstantiationNode extends ASTTypeNode {
     kind: TokenType.genericTypeInstantiation,
     baseType: ASTTypeNode,
-    actualTypeArguments: ASTTypeNode[]
+    actualTypeArguments: ASTTypeNode[],
+    isDiamond?: boolean     // true for diamond operator, e.g. new ArrayList<>()
 }
 
 export interface ASTBaseTypeNode extends ASTTypeNode {
     kind: TokenType.baseType,
-    identifiers: ASTNodeWithIdentifier[]
+    identifiers: ASTNodeWithIdentifier[],
+    isInStaticContext?: boolean     // inside static field, static method or static initializer
+    /** parameterized type in front of the identifiers, e.g. Outer<String> in Outer<String>.Inner */
+    qualifier?: ASTGenericTypeInstantiationNode
 }
 
 // e.g. public int getValue(String key)
@@ -189,7 +202,16 @@ export interface ASTMethodDeclarationNode extends ASTNode, ASTNodeWithModifiers,
 export interface ASTLambdaFunctionDeclarationNode extends ASTNode {
     kind: TokenType.lambdaOperator,
     parameters: ASTParameterNode[],
-    statement: ASTStatementNode | undefined
+    statement: ASTStatementNode | undefined,
+    builtFromMethodReference?: boolean     // see TermCodeGenerator.buildLambdaFunctionForMethodReference
+}
+
+// e.g. String::length, list::add, this::draw, Math::max, ArrayList::new
+export interface ASTMethodReferenceNode extends ASTTermNode {
+    kind: TokenType.methodReference,
+    objectOrType: ASTTermNode,          // term or class identifier in front of ::
+    identifier: string,                 // method identifier or "new" for a constructor reference
+    identifierRange: IRange
 }
 
 export interface ASTFieldDeclarationNode extends ASTNodeWithModifiers, ASTNode,
@@ -225,6 +247,10 @@ export interface ASTClassDefinitionNode
     implements: ASTTypeNode[],
     resolvedType: JavaClass | undefined;
     isAnonymousInnerType: boolean;
+
+    // Anonymous inner class: method in which it is declared (undefined e.g. if declared in a field initializer).
+    // Its generic type parameters are visible inside the anonymous class.
+    enclosingMethod?: ASTMethodDeclarationNode;
 
     isMainClass: boolean;
 
@@ -329,11 +355,16 @@ export interface ASTFirstMainMethodStatementNode extends ASTStatementNode {
     kind: TokenType.firstMainProgramStatement
 }
 
+/**
+ * condition ? termIfTrue : termIfFalse. termIfTrue or termIfFalse is undefined if the parser has reported a syntax
+ * error.
+ */
 export interface ASTTernaryNode extends ASTTermNode {
     kind: TokenType.ternaryOperator;
     condition: ASTTermNode;
-    termIfTrue: ASTTermNode;
-    termIfFalse: ASTTermNode;
+    termIfTrue: ASTTermNode | undefined;
+    termIfFalse: ASTTermNode | undefined;
+    questionMarkRange: IRange;
 }
 
 export interface ASTInitialFieldAssignmentInMainProgramNodes extends ASTTermNode {
@@ -349,7 +380,6 @@ export type ASTInitialFieldAssignmentInMain = {
 
 export interface ASTBinaryNode extends ASTTermNode {
     kind: TokenType.binaryOp;
-    precedence?: number;
     operator: BinaryOperator;
     operatorRange: IRange,
     leftSide: ASTTermNode;
@@ -377,6 +407,8 @@ export interface ASTMethodCallNode extends ASTNodeWithIdentifier, ASTTermNode {
     parameterValues: ASTTermNode[];
     commaPositions: monaco.IPosition[];
     rightBracketPosition?: monaco.IPosition;
+    /** explicit type arguments of a generic method, e.g. String in Util.<String>id("x") */
+    typeArguments?: ASTTypeNode[];
 }
 
 export interface ASTAttributeDereferencingNode extends ASTTermNode {
@@ -441,6 +473,8 @@ export interface ASTArrayLiteralNode extends ASTTermNode {
 
 export interface ASTThisNode extends ASTTermNode {
     kind: TokenType.keywordThis;
+    // qualified this, e.g. Outer.this: identifiers in front of .this (here: Outer)
+    qualifyingIdentifiers?: ASTNodeWithIdentifier[];
 }
 
 export interface ASTSuperNode extends ASTTermNode {
@@ -501,15 +535,15 @@ export interface ASTEnhancedForLoopNode extends ASTStatementNode {
 
 export interface ASTCaseNode extends ASTNode {
     kind: TokenType.keywordCase;
-    constants: ASTTermNode[] | undefined;  // undefined in case of default:
+    isDefaultNode: boolean;
+    constants: ASTTermNode[];  // empty in case of default:
     statements: ASTStatementNode[];
 }
 
 export interface ASTSwitchCaseNode extends ASTStatementNode {
     kind: TokenType.keywordSwitch;
     term: ASTTermNode;
-    caseNodes: ASTCaseNode[];
-    defaultNode: ASTCaseNode | undefined;
+    caseNodes: ASTCaseNode[];   // case and default nodes in source code order
 }
 
 export interface ASTContinueNode extends ASTStatementNode {

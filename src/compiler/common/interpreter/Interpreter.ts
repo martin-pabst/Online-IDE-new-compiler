@@ -29,6 +29,7 @@ import { ArrayClassSimulator } from "../../java/runtime/system/javalang/ArrayCla
 import { JavaExecutable } from "../../java/JavaExecutable.ts";
 import { Debugger } from "../debugger/Debugger.ts";
 import type { IThrowable } from "./ThrowableType.ts";
+import type { ExternalRuntime } from "./ExternalRuntime.ts";
 
 
 type InterpreterEvents = "stop" | "done" | "resetRuntime" | "stateChanged" |
@@ -151,7 +152,7 @@ export class Interpreter {
         this.assertionObserverList.push(observer);
     }
 
-    #detachAssertionObserver(observer: IAssertionObserver) {
+    detachAssertionObserver(observer: IAssertionObserver) {
         let index = this.assertionObserverList.indexOf(observer);
         if (index >= 0) this.assertionObserverList.splice(index, 1);
     }
@@ -182,6 +183,15 @@ export class Interpreter {
     }
 
     executeOneStep(stepInto: boolean) {
+
+        let externalRuntime = this.#getExternalRuntime();
+        if (externalRuntime && this.scheduler.state == SchedulerState.paused) {
+            // the external runtime pauses again on its own and then calls pauseAtExternalRuntimePosition
+            externalRuntime.step(stepInto ? "into" : "over");
+            this.hideProgrampointerPosition();
+            this.setState(SchedulerState.running);
+            return;
+        }
 
         if (this.scheduler.state != SchedulerState.paused) {
             if (this.scheduler.state == SchedulerState.not_initialized) {
@@ -248,7 +258,39 @@ export class Interpreter {
         }
     }
 
+    /**
+     * External runtime of the currently running or paused program, if any (see ExternalRuntime)
+     */
+    #getExternalRuntime(): ExternalRuntime | undefined {
+        if (!this.isRunningOrPaused()) return undefined;
+        // a console statement runs in a thread of its own (see PythonRepl)
+        let currentThread = this.scheduler.getCurrentThread();
+        let thread = currentThread?.externalRuntime ? currentThread : this.#mainThread;
+        if (!thread || thread.state == ThreadState.terminated || thread.state == ThreadState.terminatedWithException) return undefined;
+        return thread.externalRuntime;
+    }
+
+    /**
+     * Called by an external runtime (see ExternalRuntime) when its program has stopped at a statement
+     * because of a pause request, a single step or a breakpoint.
+     */
+    pauseAtExternalRuntimePosition() {
+        if (this.scheduler.state == SchedulerState.running) {
+            this.#pauseIntern();
+        } else if (this.scheduler.state == SchedulerState.paused) {
+            this.showProgramPointer(this.scheduler.getNextStepPosition());
+            this.updateDebugger();
+        }
+    }
+
     pause() {
+        let externalRuntime = this.#getExternalRuntime();
+        if (externalRuntime) {
+            // pausing takes effect as soon as the runtime calls pauseAtExternalRuntimePosition
+            if (this.scheduler.state == SchedulerState.running) externalRuntime.requestPause();
+            return;
+        }
+
         if (this.scheduler.getNextStepPosition()) {
             this.#pauseIntern();
         } else {
@@ -327,6 +369,8 @@ export class Interpreter {
 
     stop(restart: boolean) {
 
+        this.#startRequestCounter++;    // a start which waits for the compiler doesn't happen any more
+
         if(!restart && this.main.getSettings().getValue("editor.stopRunningProgramOnWhenEditingSourcecode") == "no"){
             this.main.getCompiler().forceRecompilation();
         }
@@ -348,11 +392,39 @@ export class Interpreter {
         setTimeout(() => {
             this.hideProgrampointerPosition();
             if (restart) {
-                this.start();
+                this.startWhenCompiled();
             }
         }, 500);
 
 
+    }
+
+    #startRequestCounter: number = 0;
+
+    /**
+     * Like start, but waits until all edits are compiled: right after a keystroke the compiler hasn't run yet (it
+     * waits for a short pause in typing) or is still running, and until it's done the edited module isn't startable.
+     * Used by the start buttons and F5.
+     */
+    startWhenCompiled(fileToStart?: GUIFile, showProgramPointerBeforeFirstStep: boolean = false): Promise<void> {
+        return this.#runWhenCompiled(() => this.start(fileToStart, true, showProgramPointerBeforeFirstStep));
+    }
+
+    /**
+     * Calls action, which starts the program, as soon as all edits are compiled. A paused or running program isn't
+     * started anew, so then action is called at once. Only the latest request is carried out: clicking twice starts
+     * the program once, and stop cancels a waiting request.
+     */
+    async #runWhenCompiled(action: () => void): Promise<void> {
+        const compiler = this.main?.getCompiler();
+        if (!compiler || this.scheduler.state == SchedulerState.paused || this.scheduler.state == SchedulerState.running) {
+            action();
+            return;
+        }
+
+        const request = ++this.#startRequestCounter;
+        await compiler.finishPendingCompilation();
+        if (request == this.#startRequestCounter) action();
     }
 
     start(fileToStart?: GUIFile, resetRuntime: boolean = true, showProgramPointerBeforeFirstStep: boolean = false) {
@@ -407,6 +479,15 @@ export class Interpreter {
     }
 
     #stepOut() {
+        let externalRuntime = this.#getExternalRuntime();
+        if (externalRuntime) {
+            if (this.scheduler.state != SchedulerState.paused) return;
+            externalRuntime.step("out");
+            this.hideProgrampointerPosition();
+            this.setState(SchedulerState.running);
+            return;
+        }
+
         this.scheduler.stepOut(() => {
             this.pause();
         })
@@ -420,7 +501,7 @@ export class Interpreter {
             () => {
                 if (this.actionManager!.isActive("interpreter.start")) {
 
-                    this.start(undefined, true, true);
+                    this.startWhenCompiled(undefined, true);
                 } else {
                     this.pause();
                 }
@@ -430,7 +511,7 @@ export class Interpreter {
         this.actionManager.registerAction("interpreter.pause", ['F5'], InterpreterMessages.pause(),
             () => {
                 if (this.actionManager!.isActive("interpreter.start")) {
-                    this.start();
+                    this.startWhenCompiled();
                 } else {
                     this.pause();
                 }
@@ -452,14 +533,15 @@ export class Interpreter {
                 this.breakpointManager.toggleBreakpoint(this.main.getMainEditor().getSelection().startLineNumber);
             });
 
+        // when the program isn't paused, these start it in single step mode
         this.actionManager.registerAction("interpreter.stepOver", ['F10'], InterpreterMessages.stepOver(),
             () => {
-                this.executeOneStep(false);
+                this.#runWhenCompiled(() => this.executeOneStep(false));
             });
 
         this.actionManager.registerAction("interpreter.stepInto", ['F11'], InterpreterMessages.stepInto(),
             () => {
-                this.executeOneStep(true);
+                this.#runWhenCompiled(() => this.executeOneStep(true));
             });
 
         this.actionManager.registerAction("interpreter.stepOut", [], InterpreterMessages.stepOut(),
@@ -499,9 +581,7 @@ export class Interpreter {
     setState(state: SchedulerState) {
         if (state == SchedulerState.running) {
             this.exceptionMarker?.removeExceptionMarker();
-            if (this.main && !this.main.isEmbedded()) {
-                (<HTMLDivElement>document.getElementById('jo_runtab'))?.focus();
-            }
+            this.#focusOutputPanel();
         }
 
         if (state == SchedulerState.stopped) {
@@ -532,6 +612,18 @@ export class Interpreter {
         this.eventManager.fire("stateChanged", this.scheduler.state, state);
 
         this.scheduler.setState(state);
+    }
+
+    /**
+     * When a program starts, keyboard input should go to the program (and not into the editor's source code).
+     * The embedded IDE only takes the focus from its own editor, never from other elements of the page.
+     */
+    #focusOutputPanel() {
+        if (!this.main) return;
+        const outputPanel = this.main.getRightDiv()?.outputTab?.bodyDiv;
+        if (!outputPanel || outputPanel.contains(document.activeElement)) return;
+        if (this.main.isEmbedded() && !this.main.getMainEditor()?.hasWidgetFocus()) return;
+        outputPanel.focus({ preventScroll: true });
     }
 
     #enableButtonsAccordingToState(state: SchedulerState) {
@@ -659,6 +751,7 @@ export class Interpreter {
 
         let world: IWorld = this.retrieveObject("WorldClass");
         if (this.actorManager.hasActors() || world?.hasActors()) return true;
+        if(world?.hasGUIElementsWithUserDefinedListeners) return true;
 
         // library "Zeichnen mit Java": running Timerflaeche or a last repaint pending
         if (this.retrieveObject("ZeichnenRuntime")?.keepsProgramAlive()) return true;

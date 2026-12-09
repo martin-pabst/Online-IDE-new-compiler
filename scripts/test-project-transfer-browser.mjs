@@ -83,7 +83,7 @@ try {
     await page.evaluate(edited => window.transferTest.edit('Main.java', edited), edited);
     const downloaded = page.waitForEvent('download');
     // the export button opens a dialog; for a Scratch project its first option saves the ZIP for Studio
-    await page.locator('.img_export-dark').click();
+    await page.locator('.img_export').click();
     await page.locator('.joe_exportDialog input').first().fill('roundtrip');
     await page.locator('.joe_exportDialog .joe_exportButton').first().click();
     const download = await downloaded;

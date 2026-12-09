@@ -5,6 +5,7 @@ import { IJavaClass, JavaClass } from '../../../types/JavaClass';
 import { JavaEnum } from '../../../types/JavaEnum';
 import type { JavaField } from '../../../types/JavaField';
 import type { JavaType } from '../../../types/JavaType';
+import { TypeFactory } from '../../../types/generics/TypeFactory';
 import { ObjectClass, StringClass } from '../../system/javalang/ObjectClassStringClass';
 
 /** Plain JSON public fields, matching desktop Jackson rather than interpreter-internal field names. */
@@ -44,7 +45,7 @@ const wrappers = ['String', 'Boolean', 'Byte', 'Short', 'Integer', 'Long', 'Floa
 
 function childArrayType(type: JavaArrayType): JavaType {
     return type.dimension === 1 ? type.elementType
-        : new JavaArrayType(type.elementType, type.dimension - 1, type.module, type.identifierRange);
+        : TypeFactory.arrayOf(type.elementType, type.dimension - 1);
 }
 
 function encode(value: any, type: JavaType, ancestors: Set<object>, depth: number): unknown {

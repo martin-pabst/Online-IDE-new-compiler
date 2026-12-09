@@ -93,6 +93,20 @@ export class Treeview<E, K> extends AccordionElement {
 
     private lastSelectedElement?: TreeviewNode<E, K>;
 
+    /**
+     * Node the user clicked last (with or without shift/ctrl) or that got selected programmatically.
+     * addNewNode inserts new nodes relative to this node, see getReferenceNodeForNewNodes.
+     */
+    private lastClickedNode?: TreeviewNode<E, K>;
+
+    /**
+     * True after the user clicked the caption line: addNewNode then creates new nodes at the top of the root folder.
+     * Selection and focus are kept (e.g. the focused node of the file treeview is the file shown in the editor),
+     * but not shown, so that the user doesn't expect new nodes next to the selected node.
+     * See setNewNodesIntoRootFolder.
+     */
+    private newNodesIntoRootFolder: boolean = false;
+
     private dragDropDestinations: Treeview<any, any>[] = [];
     private dragDropSources: DragAndDropSource[] = [];
 
@@ -166,8 +180,22 @@ export class Treeview<E, K> extends AccordionElement {
 
         super(parent, config);
 
+        // The polyfill determines its drop root only once, here in the constructor: it walks up
+        // from the given element to the first node with elementFromPoint (the document). If the
+        // treeview is created before its parent element is attached to the document (e.g. in
+        // ImportWorkspaceGUI), it ends at a detached div, and every touch drag (iPad!) fails with
+        // "elementFromPoint is not a function". So we hand it a drop root that looks up the
+        // element's root node lazily.
+        let parentElement = this.parentElement;
+        let dropRoot = {
+            elementFromPoint: (x: number, y: number) => {
+                let root = <Document | ShadowRoot>parentElement.getRootNode();
+                return (root.elementFromPoint ? root : document).elementFromPoint(x, y);
+            }
+        };
+
         // see https://github.com/drag-drop-touch-js/dragdroptouch
-        enableDragDropTouch(this.parentElement, this.parentElement, {
+        enableDragDropTouch(this.parentElement, dropRoot, {
             forceListen: false,
             dragThresholdPixels: 15,
             isPressHoldMode: true
@@ -286,23 +314,35 @@ export class Treeview<E, K> extends AccordionElement {
     buildCaption() {
 
         if (this.config.buttonAddFolders) {
-            this.addFolderButton = this.captionLineAddIconButton("img_add-folder-dark", "right", () => {
+            this.addFolderButton = this.captionLineAddIconButton("img_add-folder", "right", () => {
                 this.addNewNode(true);
             }, TreeviewMessages.addFolder());
         }
 
         if (this.config.buttonAddElements) {
             this.addElementsButton =
-                this.captionLineAddIconButton("img_add-dark", "right", () => {
+                this.captionLineAddIconButton("img_add", "right", () => {
                     let buttonBottomRight = this.addElementsButton.getBottomRight();
                     this.buttonAddElementsClicked(buttonBottomRight.right, buttonBottomRight.bottom);
                 }, this.config.buttonAddElementsCaption);
         }
 
         if (this.config.buttonAddFolders && this.config.buttonCollapseAll) {
-            this.captionLineAddIconButton("img_collapse-all-dark", "left", () => {
+            this.captionLineAddIconButton("img_collapse-all", "left", () => {
                 this.collapseAllButRootnode();
             }, TreeviewMessages.collapseAll())
+        }
+
+        // Clicking the caption line hides the selection, and the next new node is created at the top of the
+        // root folder (see setNewNodesIntoRootFolder). Otherwise there would be no way to create new nodes
+        // in the root folder if it only contains folders.
+        // Listens to pointerup because the caption's buttons and its expand/collapse component stop
+        // propagation of pointerup (but not of click).
+        if (this.config.withSelection && this.config.withFolders && (this.config.buttonAddElements || this.config.buttonAddFolders)) {
+            this.captionLineDiv.addEventListener("pointerup", (ev) => {
+                if (ev.button == 2) return;
+                this.setNewNodesIntoRootFolder(true);
+            });
         }
 
     }
@@ -331,32 +371,56 @@ export class Treeview<E, K> extends AccordionElement {
 
     }
 
-    addNewNode(isFolder: boolean, parentFolder?: TreeviewNode<E, K>, optionObject?: any) {
+    /**
+     * Inserts a new node and lets the user enter its caption. The new node is placed
+     *  - as first child of referenceNode if referenceNode is a folder,
+     *  - directly below referenceNode (inside the same folder) if referenceNode is no folder,
+     *  - at the top of the root folder if there is no referenceNode.
+     * Without referenceNode argument getReferenceNodeForNewNodes() is used, i.e. the node the user selected last.
+     * New nodes are never placed inside read-only folders: they are placed directly below the
+     * outermost read-only folder instead.
+     *
+     * After newNodeCallback has created the external object, its position is stored (user-defined order)
+     * or the folder gets sorted (comparator order), see fixOrderAfterInsertingNode.
+     */
+    addNewNode(isFolder: boolean, referenceNode?: TreeviewNode<E, K>, optionObject?: any) {
 
-        if (!parentFolder) {
-            let selectedNodes = this.getCurrentlySelectedNodes();
-            if (selectedNodes.length > 0) {
-                let focusedNode = selectedNodes[0];
-                while (!focusedNode.isFolder && focusedNode.getParent()) {
-                    focusedNode = focusedNode.getParent();
-                }
-                if (focusedNode.isFolder) parentFolder = focusedNode;
+        if (!referenceNode) referenceNode = this.getReferenceNodeForNewNodes();
+
+        let parentFolder: TreeviewNode<E, K> = this.rootNode;
+        let index: number = 0;
+
+        if (referenceNode && !referenceNode.isRootNode()) {
+            if (referenceNode.isFolder) {
+                parentFolder = referenceNode;
+            } else {
+                parentFolder = referenceNode.getParent() ?? this.rootNode;
+                index = parentFolder.getChildren().indexOf(referenceNode) + 1;
             }
         }
 
-        if(parentFolder){
+        while (!parentFolder.isRootNode() && parentFolder.readOnly) {
+            let readOnlyFolder = parentFolder;
+            parentFolder = readOnlyFolder.getParent() ?? this.rootNode;
+            index = parentFolder.getChildren().indexOf(readOnlyFolder) + 1;
+        }
+
+        if (!parentFolder.isRootNode()) {
             parentFolder.expand();
         }
 
         let node = this.addNode(isFolder, "", isFolder ? undefined : this.config.defaultIconClass, null,
-            parentFolder?.ownKey);
-        makeEditable(node.captionDiv, node.captionDiv, async (newContent: string) => {
+            parentFolder.isRootNode() ? undefined : parentFolder.ownKey);
+        parentFolder.insertChildAt(node, index);
+        if (this.scrollToSelectedElementEnabled()) node.scrollIntoView("nearest");
+
+        makeEditable(node.captionDiv, node.captionDiv, async (newContentHtmlEscaped: string, newContent: string) => {
 
             if(newContent == ''){
                 node.destroy(true);
                 return;
             }
-
+            node.renderCaptionAsHtml = false;
             node.caption = newContent;
             if (this.newNodeCallback) {
                 let externalObject = await this.newNodeCallback(newContent, node, optionObject);
@@ -366,12 +430,82 @@ export class Treeview<E, K> extends AccordionElement {
                 } else {
                     node.externalObject = externalObject;
                     this.selectNodeAndSetFocus(node, false);
-                    if (parentFolder) parentFolder.sort();
-                    node.scrollIntoView();
+                    await this.fixOrderAfterInsertingNode(node);
+                    if (this.scrollToSelectedElementEnabled()) node.scrollIntoView();
                 }
             }
         })
 
+    }
+
+    /**
+     * Node relative to which addNewNode inserts new nodes: the node clicked last if it is still selected,
+     * otherwise the first selected node. Nodes that have been removed from this treeview are ignored.
+     * Returns undefined if there is no such node or if the user clicked the caption line
+     * (see setNewNodesIntoRootFolder).
+     */
+    getReferenceNodeForNewNodes(): TreeviewNode<E, K> | undefined {
+        if (this.newNodesIntoRootFolder) return undefined;
+
+        let isInTreeview = (node: TreeviewNode<E, K> | undefined) =>
+            node != null && !node.isRootNode() && this.nodes.indexOf(node) >= 0;
+
+        if (isInTreeview(this.lastClickedNode) && this.isSelected(this.lastClickedNode)) {
+            return this.lastClickedNode;
+        }
+
+        return this.currentSelection.find(isInTreeview);
+    }
+
+    setLastClickedNode(node: TreeviewNode<E, K>) {
+        this.lastClickedNode = node;
+        this.setNewNodesIntoRootFolder(false);
+    }
+
+    /**
+     * true: the selection is kept but not shown (css class jo_treeview_selection_hidden), and new nodes are created
+     * at the top of the root folder. Set when the user clicks the caption line; reset as soon as the user clicks
+     * or drags a node or a node gets selected programmatically (e.g. a new node after it has been created).
+     */
+    setNewNodesIntoRootFolder(value: boolean) {
+        this.newNodesIntoRootFolder = value;
+        this._outerDiv.classList.toggle('jo_treeview_selection_hidden', value);
+    }
+
+    isSelectionHidden(): boolean {
+        return this.newNodesIntoRootFolder;
+    }
+
+    /**
+     * Moves node directly below referenceNode (into the folder of referenceNode) and then stores the new order
+     * (user-defined order) or sorts the folder (comparator order).
+     */
+    async moveNodeBelow(node: TreeviewNode<E, K>, referenceNode: TreeviewNode<E, K>) {
+        let parentFolder = referenceNode.getParent();
+        if (!parentFolder || node == referenceNode) return;
+        node.getParent()?.remove(node);
+        parentFolder.insertChildAt(node, parentFolder.getChildren().indexOf(referenceNode) + 1);
+        await this.fixOrderAfterInsertingNode(node);
+    }
+
+    /**
+     * Called after node was inserted at a position chosen by the treeview (not by the comparator):
+     *  - user-defined order: the order of all siblings is set according to their current position
+     *    (orderSetter) and reported to orderChangedCallback, so that the position is kept after reloading.
+     *  - comparator order: the siblings are sorted.
+     */
+    private async fixOrderAfterInsertingNode(node: TreeviewNode<E, K>) {
+        let parentFolder = node.getParent();
+        if (!parentFolder) return;
+        if (this.config.orderBy == "user-defined" && this.config.orderSetter && this.config.orderExtractor) {
+            await parentFolder.reorder();
+        } else {
+            parentFolder.sort();
+        }
+    }
+
+    private scrollToSelectedElementEnabled(): boolean {
+        return typeof this.config.scrollToSelectedElement === "undefined" || this.config.scrollToSelectedElement;
     }
 
     /**
@@ -467,8 +601,10 @@ export class Treeview<E, K> extends AccordionElement {
         node.select(invokeCallback);
         node.setFocus(true);
         this.lastSelectedElement = node;
+        this.lastClickedNode = node;
+        this.setNewNodesIntoRootFolder(false);
         node.expand();
-        if (typeof this.config.scrollToSelectedElement === "undefined" || this.config.scrollToSelectedElement) {
+        if (this.scrollToSelectedElementEnabled()) {
             node.scrollIntoView();
         }
     }
@@ -535,8 +671,12 @@ export class Treeview<E, K> extends AccordionElement {
     }
 
     removeElementAndItsFolderContents(element: E) {
-        let node = this.findNodeByElement(element);
-        if (node) this.removeNodeAndItsFolderContents(node);
+        try {
+            let node = this.findNodeByElement(element);
+            if (node) this.removeNodeAndItsFolderContents(node);
+        } catch(e) {
+            console.error(e);
+        }
     }
 
     findNodeByElement(element: E) {

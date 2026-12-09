@@ -4,7 +4,7 @@ import { JCM } from "../language/JavaCompilerMessages.ts";
 import { Token } from "../lexer/Token.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
 import { ReplaceTokenQuickfix } from "../monacoproviders/quickfix/ReplaceTokenQuickfix.ts";
-import { ASTBinaryNode, ASTCastNode, ASTClassDefinitionNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTNewObjectNode, ASTSelectArrayElementNode, ASTStatementNode, ASTTermNode, ASTTypeNode, ASTSymbolNode, BinaryOperator, ASTAnonymousClassNode, ASTReturnNode, ASTMethodDeclarationNode, ASTWildcardTypeNode, ASTGenericTypeInstantiationNode, ASTArrayTypeNode, ASTArrayLiteralNode, ASTMethodCallNode, ASTBaseTypeNode } from "./AST.ts";
+import { ASTCastNode, ASTClassDefinitionNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTNewObjectNode, ASTSelectArrayElementNode, ASTStatementNode, ASTTermNode, ASTTypeNode, ASTSymbolNode, BinaryOperator, ASTAnonymousClassNode, ASTReturnNode, ASTMethodDeclarationNode, ASTGenericTypeInstantiationNode, ASTArrayTypeNode, ASTArrayLiteralNode, ASTMethodCallNode, ASTBaseTypeNode, ASTThisNode, ASTNodeWithIdentifier, ASTAttributeDereferencingNode, ASTMethodReferenceNode } from "./AST.ts";
 import { ASTNodeFactory } from "./ASTNodeFactory.ts";
 import { TokenIterator } from "./TokenIterator.ts";
 
@@ -18,31 +18,28 @@ export abstract class TermParser extends TokenIterator {
         TokenType.plus, TokenType.minus, TokenType.not, TokenType.tilde, TokenType.plusPlus, TokenType.minusMinus
     ];
 
-    static ternaryOperatorArray = [TokenType.ternaryOperator, TokenType.colon];
+    static assignmentPrecedence = 0;
+    static ternaryPrecedence = 1;
 
+    /**
+     * Binary operators, lowest precedence first. Assignment operators and the ternary operator ? : are
+     * right-associative, all others left-associative. Unary operators, casts, array access and member access bind
+     * tighter than all of them (see parsePraefixSuffix).
+     */
     static operatorPrecedence: TokenType[][] = [
-        // Lambda-Operator: -1
         TermParser.assignmentOperators, // 0
-        TermParser.ternaryOperatorArray,    // 1
-        [TokenType.or],                 // 3
-        [TokenType.and],                // 4
-        [TokenType.OR],                 // 5
-        [TokenType.XOR],                // 6
-        [TokenType.ampersand],          // 7
-        [TokenType.equal, TokenType.notEqual],      // 8
-        [TokenType.keywordInstanceof, TokenType.lower, TokenType.lowerOrEqual, TokenType.greater, TokenType.greaterOrEqual],    // 9
-        [TokenType.shiftLeft, TokenType.shiftRight, TokenType.shiftRightUnsigned],  // 10
-        [TokenType.plus, TokenType.minus],                                          // 11
-        [TokenType.multiplication, TokenType.division, TokenType.modulo]           // 12
-
-        // cast: 20
-        // unary (pre): 21
-        // unary (post): 22
-        // array access: 23
-        // member access: 24
+        [],                             // 1: ternary operator, see parseBinary
+        [TokenType.or],                 // 2
+        [TokenType.and],                // 3
+        [TokenType.OR],                 // 4
+        [TokenType.XOR],                // 5
+        [TokenType.ampersand],          // 6
+        [TokenType.equal, TokenType.notEqual],      // 7
+        [TokenType.keywordInstanceof, TokenType.lower, TokenType.lowerOrEqual, TokenType.greater, TokenType.greaterOrEqual],    // 8
+        [TokenType.shiftLeft, TokenType.shiftRight, TokenType.shiftRightUnsigned],  // 9
+        [TokenType.plus, TokenType.minus],                                          // 10
+        [TokenType.multiplication, TokenType.division, TokenType.modulo]           // 11
     ];
-
-    static ternaryOperatorPrecedence = this.operatorPrecedence.indexOf(TermParser.ternaryOperatorArray);
 
     operatorToPrecedenceMap: { [op: number]: number } = {};
 
@@ -50,6 +47,10 @@ export abstract class TermParser extends TokenIterator {
 
     currentClassOrInterface?: ASTClassDefinitionNode | ASTInterfaceDefinitionNode;
     currentMethod?: ASTMethodDeclarationNode;
+
+    // true while parsing static fields, static methods and static initializers
+    // (generic type parameters of the enclosing class are not accessible there)
+    isInStaticContext: boolean = false;
 
     firstStatementInsideMethodBodyNotYetCompiled: boolean = true;
 
@@ -81,108 +82,81 @@ export abstract class TermParser extends TokenIterator {
 
 
     parseTerm(): ASTTermNode | undefined {
-
-        return this.parseTermBinary();
-
+        return this.parseBinary(0);
     }
 
-    parseTermBinary(): ASTTermNode | undefined {
+    /**
+     * Precedence climbing: parses an operand followed by all binary operators with precedence >= minPrecedence
+     * (and their right operands). Left-associative operators parse their right operand with precedence + 1, so
+     * a - b - c becomes (a - b) - c. Right-associative operators (assignment, ? :) parse it with their own
+     * precedence, so a = b = c becomes a = (b = c) and a ? b : c ? d : e becomes a ? b : (c ? d : e).
+     * A colon isn't an operator, so it ends the term (e.g. case 3 + 4:) unless it belongs to a ?.
+     */
+    parseBinary(minPrecedence: number): ASTTermNode | undefined {
+        let left = this.parsePraefixSuffix();
+        if (!left) return undefined;
 
-        let node: ASTTermNode | undefined = this.parsePraefixSuffix();
-        if (!node) return node;
-
-        let precedence: number | undefined;
-        let rightRidgeHeight = 1;
-
-        while ((precedence = this.operatorToPrecedenceMap[this.tt]) != null) {
-
+        while (true) {
             let operator = this.tt;
+            let precedence = operator == TokenType.ternaryOperator ? TermParser.ternaryPrecedence : this.operatorToPrecedenceMap[operator];
+            if (precedence === undefined || precedence < minPrecedence) return left;
             let operatorRange = this.cct.range;
             this.nextToken();
-            let newRightNode: ASTTermNode | undefined = this.parsePraefixSuffix();
-            if (newRightNode == null) {
-                this.pushError(JCM.secondOperandExpected(TokenTypeReadable[operator]), "error")
-                return node;
-            }
 
-            let instanceofPatternIdentifier: Token;
-            if(operator == TokenType.keywordInstanceof && this.comesToken(TokenType.identifier, false)){
-                instanceofPatternIdentifier = this.cct;
+            if (operator == TokenType.ternaryOperator) {
+                // JLS 15.25: condition ? Expression : ConditionalExpression
+                // (the code generator ignores ternary nodes with missing parts, their errors are reported here)
+                let termIfTrue = this.parseBinary(0);
+                if (!termIfTrue) this.pushError(JCM.secondOperandExpected("?"), "error");
+                if (this.tt != TokenType.colon) {
+                    this.pushError(JCM.colonExpectedAfterTernaryOperator(), "error", Range.plusRange(left.range, termIfTrue?.range ?? operatorRange));
+                    return this.nodeFactory.buildTernaryNode(left, termIfTrue, undefined, operatorRange);
+                }
                 this.nextToken();
+                let termIfFalse = this.parseBinary(TermParser.ternaryPrecedence);
+                if (!termIfFalse) this.pushError(JCM.secondOperandExpected(":"), "error");
+                left = this.nodeFactory.buildTernaryNode(left, termIfTrue, termIfFalse, operatorRange);
+                continue;
             }
 
-            let h: number = 1;
-            let newLeftNodesParent: ASTBinaryNode | null = null;
-            let newLeftNode: ASTTermNode = node;
-
-            if (precedence == TermParser.ternaryOperatorPrecedence) {
-                // ternary operator is evaluated right to left: a ? b ? c : d : e -> a ? (b ? c : d) : e
-                // The conditional operator is syntactically right-associative (it groups right-to-left). Thus, a?b:c?d:e?f:g means the same as a?b:(c?d:(e?f:g)).
-                // See: https://docs.oracle.com/javase/specs/jls/se17/html/jls-15.html#jls-15.25
-
-                while (h < rightRidgeHeight && (<ASTBinaryNode>newLeftNode).precedence! <= precedence &&
-                    !(operator == TokenType.colon && (<ASTBinaryNode>(<ASTBinaryNode>newLeftNode).rightSide)?.operator == TokenType.colon)
-                ) {
-                    newLeftNodesParent = <ASTBinaryNode>newLeftNode;
-                    newLeftNode = (<ASTBinaryNode>newLeftNode).rightSide;
-                    h++;
-                }
-            } else {
-                while (h < rightRidgeHeight && (<ASTBinaryNode>newLeftNode).precedence! < precedence) {
-                    newLeftNodesParent = <ASTBinaryNode>newLeftNode;
-                    newLeftNode = (<ASTBinaryNode>newLeftNode).rightSide;
-                    h++;
-                }
+            // right operand of instanceof is a type, optionally followed by an identifier: o instanceof String s
+            let right = operator == TokenType.keywordInstanceof ? this.parsePraefixSuffix()
+                : this.parseBinary(precedence == TermParser.assignmentPrecedence ? precedence : precedence + 1);
+            if (!right) {
+                this.pushError(JCM.secondOperandExpected(TokenTypeReadable[operator]), "error");
+                return left;
             }
 
-            let newNode: ASTBinaryNode =
-            {
-                kind: TokenType.binaryOp,
-                range: {
-                    startLineNumber: newLeftNode.range.startLineNumber, startColumn: newLeftNode.range.startColumn,
-                    endLineNumber: newRightNode.range.endLineNumber, endColumn: newRightNode.range.endColumn
-                },
-                precedence: precedence,
-                operator: <BinaryOperator>operator,
-                operatorRange: operatorRange,
-                leftSide: newLeftNode,
-                rightSide: newRightNode,
-                instanceofPatternIdentifier: <string>instanceofPatternIdentifier?.value,
-                instanceofPatternIdentifierRange: instanceofPatternIdentifier?.range
+            let patternIdentifier: Token | undefined;
+            if (operator == TokenType.keywordInstanceof && this.comesToken(TokenType.identifier, false)) {
+                patternIdentifier = this.getAndSkipToken();
             }
 
-            if (newLeftNodesParent) {
-                newLeftNodesParent.rightSide = newNode;
-            } else {
-                node = newNode;
-            }
-
-            rightRidgeHeight = h + 1;
-
+            left = this.nodeFactory.buildBinaryNode(<BinaryOperator>operator, operatorRange, left, right, patternIdentifier);
         }
-
-        return node;
-
     }
 
+    /**
+     * Operand with any number of unary prefix operators: - -x, !!b, -~x
+     */
     parsePraefixSuffix(): ASTTermNode | undefined {
-        let prefix = TermParser.unaryPrefixOperators.indexOf(this.tt) >= 0 ? this.cct : undefined;
-        if (prefix) this.nextToken();
-
-        let term: ASTTermNode | undefined = this.parseTermUnary();
-
-        if (term && prefix) {
-            term = this.nodeFactory.buildUnaryPrefixNode(prefix, term);
+        if (TermParser.unaryPrefixOperators.includes(this.tt)) {
+            let prefix = this.getAndSkipToken();
+            let operand = this.parsePraefixSuffix();
+            return operand && this.nodeFactory.buildUnaryPrefixNode(prefix, operand);
         }
+        return this.parsePostfix();
+    }
 
-        let plusPlusMinusMinusSuffix = (this.tt == TokenType.plusPlus || this.tt == TokenType.minusMinus) ? this.cct : undefined;
-        if (plusPlusMinusMinusSuffix) {
-            this.nextToken();
-            if (term) {
-                term = this.nodeFactory.buildPlusPlusMinusMinusSuffixNode(plusPlusMinusMinusSuffix, term);
-            }
+    /**
+     * Operand with optional suffix operator ++ or --, which binds tighter than prefix operators: -x++ == -(x++)
+     */
+    parsePostfix(): ASTTermNode | undefined {
+        let term = this.parseTermUnary();
+        if (this.tt == TokenType.plusPlus || this.tt == TokenType.minusMinus) {
+            let suffix = this.getAndSkipToken();
+            if (term) term = this.nodeFactory.buildPlusPlusMinusMinusSuffixNode(suffix, term);
         }
-
         return term;
     }
 
@@ -215,24 +189,24 @@ export abstract class TermParser extends TokenIterator {
                     case TokenType.charLiteral:
                     case TokenType.true:
                     case TokenType.false:
+                    case TokenType.not:
+                    case TokenType.tilde:
 
                         node = this.parseCastedObject();
                         break;
-                    default:
-                        let startPos = this.cct.range;
-                        this.nextToken();
-                        node = this.parseTerm();
-                        if (node) {
-                            node.parenthesisNeeded = true;
-                            let range: IRange = {
-                                startColumn: startPos.startColumn,
-                                startLineNumber: startPos.startLineNumber,
-                                endColumn: this.cct.range.endColumn,
-                                endLineNumber: this.cct.range.endLineNumber
-                            }
-                            this.expect(TokenType.rightBracket, true);
-                            node = this.nodeFactory.buildBracketNode(range, node);
+                    case TokenType.plus:
+                    case TokenType.minus:
+                    case TokenType.plusPlus:
+                    case TokenType.minusMinus:
+                        // (int) -x is a cast, (a) - b is a subtraction (like in Java: only casts to primitive types may be followed by unary + or -)
+                        if (this.isPrimitiveTypeInsideBrackets()) {
+                            node = this.parseCastedObject();
+                        } else {
+                            node = this.parseBracketedTerm();
                         }
+                        break;
+                    default:
+                        node = this.parseBracketedTerm();
                 }
                 break;
             case TokenType.identifier:
@@ -328,10 +302,30 @@ export abstract class TermParser extends TokenIterator {
                 }
 
             }
+
+            if (node && this.tt == TokenType.doubleColon) {
+                node = this.parseMethodReference(node);
+            }
         }
 
         return node;
 
+    }
+
+    /**
+     * Method reference, e.g. String::length, list::add, this::draw, Math::max, ArrayList::new.
+     * Current token is ::, objectOrType is the term in front of it.
+     */
+    parseMethodReference(objectOrType: ASTTermNode): ASTMethodReferenceNode | undefined {
+        this.nextToken(); // skip ::
+        let identifier: Token;
+        if (this.tt == TokenType.keywordNew) {
+            identifier = this.getAndSkipToken();
+        } else {
+            identifier = this.expectAndSkipIdentifierAsToken();
+            if (identifier.value == "") return undefined;
+        }
+        return this.nodeFactory.buildMethodReferenceNode(objectOrType, identifier);
     }
 
 
@@ -340,6 +334,12 @@ export abstract class TermParser extends TokenIterator {
             this.pushError(JCM.dotOperatorNotExpected(), "error");
             return undefined;
         } else {
+            if (this.tt == TokenType.keywordThis) {
+                return this.parseQualifiedThis(node);
+            }
+            if (this.tt == TokenType.lower) {
+                return this.parseMethodCallWithTypeArguments(node);
+            }
             if (this.lookahead(1).tt == TokenType.leftBracket) {
                 return this.parseMethodCall(node);
             } else {
@@ -349,6 +349,47 @@ export abstract class TermParser extends TokenIterator {
                 return this.nodeFactory.buildAttributeDereferencingNode(node, identifier);
             }
         }
+    }
+
+    /**
+     * Qualified this, e.g. Outer.this inside an inner class of Outer. Current token is this,
+     * qualifierNode is the term in front of the dot.
+     */
+    parseQualifiedThis(qualifierNode: ASTTermNode): ASTThisNode | undefined {
+        let thisToken = this.getAndSkipToken();
+
+        let qualifyingIdentifiers: ASTNodeWithIdentifier[] = [];
+        let node: ASTTermNode | undefined = qualifierNode;
+        while (node?.kind == TokenType.dereferenceAttribute) {
+            let attributeNode = <ASTAttributeDereferencingNode>node;
+            qualifyingIdentifiers.unshift({ identifier: attributeNode.attributeIdentifier, identifierRange: attributeNode.range });
+            node = attributeNode.nodeToGetObject;
+        }
+
+        if (node?.kind != TokenType.symbol) {
+            this.pushError(JCM.qualifiedThisNeedsClassIdentifier(), "error", Range.plusRange(qualifierNode.range, thisToken.range));
+            return undefined;
+        }
+
+        qualifyingIdentifiers.unshift({ identifier: (<ASTSymbolNode>node).identifier, identifierRange: node.range });
+
+        return this.nodeFactory.buildQualifiedThisNode(thisToken, qualifyingIdentifiers);
+    }
+
+    /**
+     * Call of a generic method with explicit type arguments, e.g. Util.<String>id("x") or this.<T>first(list).
+     * Current token is <, nodeToGetObject is the term in front of the dot.
+     */
+    parseMethodCallWithTypeArguments(nodeToGetObject: ASTTermNode): ASTTermNode | undefined {
+        let typeArguments = this.parseTypeArguments();
+        for (let typeArgument of typeArguments) {
+            if (typeArgument.kind == TokenType.wildcardType) {
+                this.pushError(JCM.wildcardAsTypeArgumentOfMethod(), "error", typeArgument.range);
+            }
+        }
+        let node = this.parseMethodCall(nodeToGetObject);
+        if (node?.kind == TokenType.methodCall) (<ASTMethodCallNode>node).typeArguments = typeArguments;
+        return node;
     }
 
     parseMethodCall(nodeToGetObject: ASTTermNode | undefined): ASTTermNode | undefined {
@@ -460,49 +501,13 @@ export abstract class TermParser extends TokenIterator {
                 returnedType = wildcardType;
                 break;
             case TokenType.identifier:
-                let range: IRange = this.cct.range;
-                let identifier = this.expectAndSkipIdentifierAsString();
+                let type: ASTTypeNode = this.parseClassOrInterfaceType(replaceStringByPrimitiveString);
 
-                if(identifier == "string"){
-                    let error = this.pushError(JCM.useOfStringWithSmallLetterAsIdentifier(), "error", range);
-                    this.module.quickfixes.push(new ReplaceTokenQuickfix(range, "String", JCM.upperCaseStringQuickfixMessage(), error));
-                }
-
-                if (this.comesToken(TokenType.ellipsis, false)) replaceStringByPrimitiveString = true;
-
-                if (replaceStringByPrimitiveString && identifier == "String") {
-                    identifier = "string";
-                }
-
-                let type: ASTTypeNode = this.nodeFactory.buildBaseTypeNode(identifier, range);
-
-                while (this.comesToken(TokenType.dot, true)) {
-                    let stringToken = this.expectAndSkipIdentifierAsToken();
-                    if (stringToken) {
-                        (<ASTBaseTypeNode>type).identifiers.push({
-                            identifier: <string>stringToken.value,
-                            identifierRange: stringToken.range
-                        });
-                        this.setEndOfRange(type);
-                    }
-                }
-
-
-                this.setEndOfRange(type);
-
-                if (this.comesToken(TokenType.lower, true)) {     // generic parameter invocation?
-                    type = this.nodeFactory.buildGenericTypeInstantiationNode(type, type.range);
-                    do {
-                        let actualTypeArgument = this.parseType(false);
-                        if (actualTypeArgument) (<ASTGenericTypeInstantiationNode>type).actualTypeArguments.push(actualTypeArgument);
-                    } while (this.comesToken(TokenType.comma, true))
-
-                    if (this.comesClosingShift()) {
-                        this.exchangeShiftRightForTwoClosingGreater();
-                    }
-
-                    this.expect(TokenType.greater, true);
-                    this.setEndOfRange(type);
+                // inner class of a parameterized type, e.g. Outer<String>.Inner or Outer<String>.Inner<Integer>
+                while (type.kind == TokenType.genericTypeInstantiation && this.comesToken(TokenType.dot, false)
+                    && this.lookahead(1).tt == TokenType.identifier) {
+                    this.nextToken();   // skip .
+                    type = this.parseClassOrInterfaceType(false, <ASTGenericTypeInstantiationNode>type);
                 }
 
                 if (this.comesToken(TokenType.leftRightSquareBracket, true)) {
@@ -525,6 +530,78 @@ export abstract class TermParser extends TokenIterator {
     }
 
 
+    /**
+     * Class or interface type without array dimensions, e.g. String, java.util.List<String>, Outer.Inner<T>.
+     * Current token is the first identifier.
+     * @param qualifier parameterized type in front of the identifiers, e.g. Outer<String> in Outer<String>.Inner
+     */
+    parseClassOrInterfaceType(replaceStringByPrimitiveString: boolean, qualifier?: ASTGenericTypeInstantiationNode): ASTTypeNode {
+        let range: IRange = this.cct.range;
+        let identifier = this.expectAndSkipIdentifierAsString();
+
+        if (identifier == "string") {
+            let error = this.pushError(JCM.useOfStringWithSmallLetterAsIdentifier(), "error", range);
+            this.module.quickfixes.push(new ReplaceTokenQuickfix(range, "String", JCM.upperCaseStringQuickfixMessage(), error));
+        }
+
+        if (this.comesToken(TokenType.ellipsis, false)) replaceStringByPrimitiveString = true;
+
+        if (replaceStringByPrimitiveString && identifier == "String" && !qualifier) {
+            identifier = "string";
+        }
+
+        let type: ASTTypeNode = this.nodeFactory.buildBaseTypeNode(identifier, range);
+        if (qualifier) {
+            (<ASTBaseTypeNode>type).qualifier = qualifier;
+            type.range = { ...qualifier.range };
+        }
+
+        while (this.comesToken(TokenType.dot, true)) {
+            let stringToken = this.expectAndSkipIdentifierAsToken();
+            if (stringToken) {
+                (<ASTBaseTypeNode>type).identifiers.push({
+                    identifier: <string>stringToken.value,
+                    identifierRange: stringToken.range
+                });
+                this.setEndOfRange(type);
+            }
+        }
+
+
+        this.setEndOfRange(type);
+
+        if (this.comesToken(TokenType.lower, false)) {     // generic parameter invocation?
+            type = this.nodeFactory.buildGenericTypeInstantiationNode(type, type.range);
+            (<ASTGenericTypeInstantiationNode>type).actualTypeArguments = this.parseTypeArguments();
+            this.setEndOfRange(type);
+
+            if ((<ASTGenericTypeInstantiationNode>type).actualTypeArguments.length == 0) {
+                (<ASTGenericTypeInstantiationNode>type).isDiamond = true;
+            }
+        }
+
+        return type;
+    }
+
+    /**
+     * Type arguments, e.g. <String, List<Integer>>, or <> (diamond). Current token is <.
+     */
+    parseTypeArguments(): ASTTypeNode[] {
+        this.nextToken();   // skip <
+        let typeArguments: ASTTypeNode[] = [];
+        do {
+            let typeArgument = this.parseType(false);
+            if (typeArgument) typeArguments.push(typeArgument);
+        } while (this.comesToken(TokenType.comma, true))
+
+        if (this.comesToken([TokenType.shiftRight, TokenType.shiftRightUnsigned], false)) {
+            this.exchangeShiftRightForTwoClosingGreater();
+        }
+
+        this.expect(TokenType.greater, true);
+        return typeArguments;
+    }
+
     buildBaseType(identifier: string): ASTTypeNode {
         let type: ASTTypeNode;
         if (identifier == "void") {
@@ -539,12 +616,46 @@ export abstract class TermParser extends TokenIterator {
     }
 
 
+    static primitiveTypeIdentifiers: string[] = ["byte", "short", "int", "long", "float", "double", "char", "boolean"];
+
+    /**
+     * current token is (
+     * returns true if tokens are ( primitiveType )
+     */
+    isPrimitiveTypeInsideBrackets(): boolean {
+        let identifier = this.lookahead(1);
+        return identifier.tt == TokenType.identifier && TermParser.primitiveTypeIdentifiers.indexOf(<string>identifier.value) >= 0
+            && this.lookahead(2).tt == TokenType.rightBracket;
+    }
+
+    /**
+     * current token is (
+     */
+    parseBracketedTerm(): ASTTermNode | undefined {
+        let startPos = this.cct.range;
+        this.nextToken();
+        let node = this.parseTerm();
+        if (node) {
+            node.parenthesisNeeded = true;
+            let range: IRange = {
+                startColumn: startPos.startColumn,
+                startLineNumber: startPos.startLineNumber,
+                endColumn: this.cct.range.endColumn,
+                endLineNumber: this.cct.range.endLineNumber
+            }
+            this.expect(TokenType.rightBracket, true);
+            node = this.nodeFactory.buildBracketNode(range, node);
+        }
+        return node;
+    }
+
     parseCastedObject(): ASTCastNode | undefined {
         let startToken = this.cct;
         this.nextToken(); // skip (
         let type = this.parseType(false);
         this.expect(TokenType.rightBracket);
-        let term = this.parseTermUnary();
+        // unary prefix and suffix operators bind stronger than the cast operator: (int) -x, (int) x++
+        let term = this.parsePraefixSuffix();
 
         if (type && term) {
             let castNode = this.nodeFactory.buildCastNode(startToken, type, term);
@@ -628,6 +739,7 @@ export abstract class TermParser extends TokenIterator {
         let type = this.parseType(false);
 
         if (!type) return undefined;
+        if (node) type.isTypeOfQualifiedNew = true;      // a.new Inner()
 
         let newObjectNode = this.nodeFactory.buildNewObjectNode(startToken, type, node);
 

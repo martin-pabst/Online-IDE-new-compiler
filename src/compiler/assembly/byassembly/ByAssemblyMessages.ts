@@ -43,6 +43,12 @@ export class ByAssemblyMessages {
         'fr': `Dans l'adressage indirect (entre parenthèses) après le mnémonique "${instruction}", un nombre ou un label est attendu.`
     });
 
+    static DivisionByZero = () => lm({
+        'de': `Division durch Null ist nicht erlaubt.`,
+        'en': `Division by zero is not allowed.`,
+        'fr': `La division par zéro n'est pas autorisée.`
+    });
+
     static UnknownOpCode = (opcode: number, address: number) => lm({
         'de': `Unbekannter Opcode: ${opcode} an Adresse ${address}`,
         'en': `Unknown opcode: ${opcode} at address ${address}`,

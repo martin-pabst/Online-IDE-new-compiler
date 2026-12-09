@@ -5,7 +5,6 @@ import { WorkspaceImportMessages } from "./language/WorkspaceImportMessages.js";
 import '/assets/css/workspaceimport.css';
 import { RepositoryImportMessages } from "./language/RepositoryImportMessages.js";
 import { ExportedRepository, RepositoryImporter } from "../../workspace/RepositoryImporterExporter.js";
-import lightbulb from '/assets/graphics/lightbulb.png';
 
 export class ImportRepositoryGUI {
 
@@ -14,44 +13,67 @@ export class ImportRepositoryGUI {
 
     $newNameInput: JQuery<HTMLInputElement>;
 
-    constructor(private main: Main) {
-
-        this.dialog = new Dialog();
+    constructor(private main: Main, private rootSelector: string = '#dialog', private onExit?: () => void) {
+        this.dialog = new Dialog(rootSelector, onExit == null);
 
     }
 
     show() {
         this.dialog.initAndOpen();
-        this.dialog.heading(RepositoryImportMessages.importRepository());
-        this.dialog.description(RepositoryImportMessages.importRepositoryDescription())
+        this.dialog.$dialog.addClass("jo_repositoryImport");
+        if (this.onExit == null) {
+            this.main.windowStateManager.registerOneTimeBackButtonListener(() => this.close());
+        }
 
-        let $fileInputButton = jQuery('<input type="file" id="file" name="file" multiple />');
-        this.dialog.addDiv($fileInputButton);
+        this.dialog.heading(RepositoryImportMessages.importRepository());
+        this.dialog.description(RepositoryImportMessages.importRepositorySubtitle()).addClass("jo_repo_importSubtitle");
+
+        let $fileStep = jQuery('<section class="jo_repo_importStep"></section>');
+        let $fileStepHeading = jQuery('<div class="jo_repo_importStepHeading"></div>');
+        $fileStepHeading.append(jQuery('<span class="jo_repo_importStepNumber">1</span>'));
+        $fileStepHeading.append(jQuery('<span class="jo_repo_importStepTitle"></span>').text(RepositoryImportMessages.chooseFile()));
+        $fileStep.append($fileStepHeading);
+        $fileStep.append(jQuery('<p class="jo_repo_importDescription"></p>').text(RepositoryImportMessages.importRepositoryDescription().replace(/^1\.?\s*/, "")));
+        this.dialog.addDiv($fileStep);
+
+        let $fileInputButton = jQuery('<input type="file" id="repository-import-file" name="file" accept=".json,application/json" />');
+        let $filePicker = jQuery(`<label class="jo_repo_importPicker" for="repository-import-file"><span class="jo_repo_importUploadIcon">↑</span><span>${RepositoryImportMessages.chooseFile()}</span></label>`);
+        $fileStep.append($fileInputButton, $filePicker);
+
+        let $dropZone = jQuery(`<div class="jo_workspaceimport_dropzone"><div>${WorkspaceImportMessages.dragFilesHere()}</div><div class="jo_workspaceimport_dropzone_inner"></div></div>`);
+        $fileStep.append($dropZone);
+        let $dropZoneInner = $dropZone.find('.jo_workspaceimport_dropzone_inner');
+        $dropZoneInner.text(RepositoryImportMessages.fileNotChosen());
 
         $fileInputButton.on('change', (event) => {
-            //@ts-ignore
-            this.files = event.originalEvent.target.files;
-        })
+            let input = <HTMLInputElement>event.target;
+            if (input.files != null) this.setFiles(input.files, $dropZoneInner);
+        });
 
-        let $dropZone = jQuery(`<div class="jo_workspaceimport_dropzone"><div>${WorkspaceImportMessages.dragFilesHere()}</div></div>`);
-        this.dialog.addDiv($dropZone);
-        let $dropZoneInner = jQuery(`<div class="jo_workspaceimport_dropzone_inner"></div>`);
-        $dropZone.append($dropZoneInner);
-        this.dialog.description('').text(RepositoryImportMessages.renameDescription());
+        let $renameStep = jQuery('<section class="jo_repo_importStep"></section>');
+        let $renameStepHeading = jQuery('<div class="jo_repo_importStepHeading"></div>');
+        $renameStepHeading.append(jQuery('<span class="jo_repo_importStepNumber">2</span>'));
+        $renameStepHeading.append(jQuery('<span class="jo_repo_importStepTitle"></span>').text(RepositoryImportMessages.newName()));
+        $renameStep.append($renameStepHeading);
+        $renameStep.append(jQuery('<p class="jo_repo_importDescription"></p>').text(RepositoryImportMessages.renameDescription().replace(/^2\.?\s*/, "")));
+        this.dialog.addDiv($renameStep);
 
         this.$newNameInput = this.dialog.input('text', RepositoryImportMessages.newName());
+        $renameStep.append(this.$newNameInput);
 
         $dropZone.on('dragover', (evt) => {
             evt.stopPropagation();
             evt.preventDefault();
             evt.originalEvent.dataTransfer.dropEffect = 'copy';
+            $dropZone.addClass("jo_repo_dragActive");
         })
+        $dropZone.on('dragleave', () => $dropZone.removeClass("jo_repo_dragActive"));
         $dropZone.on('drop', (evt) => {
             evt.stopPropagation();
             evt.preventDefault();
+            $dropZone.removeClass("jo_repo_dragActive");
 
-            this.files = evt.originalEvent.dataTransfer.files;
-            $dropZoneInner.text(this.files.length + ' ' + RepositoryImportMessages.filesSelected());
+            this.setFiles(evt.originalEvent.dataTransfer.files, $dropZoneInner);
         })
 
         
@@ -62,18 +84,30 @@ export class ImportRepositoryGUI {
                 callback: () => {
                     this.importFiles();
                 }
-            },
-            {
-                caption: RepositoryImportMessages.cancel(),
-                color: "#caaf17ff",
-                callback: () => {
-                    this.dialog.close()
-                }
-            },
+            }
         ])
-        this.dialog.addDiv(jQuery('<div style="height:20px"></div>'));
-        this.dialog.addDiv(jQuery(``));
-        this.dialog.description(`<img src="${lightbulb}" style="width:32px; margin-right: 5px;">` + RepositoryImportMessages.exportTipp());
+        let $hint = jQuery('<aside class="jo_repo_importHint"><span class="jo_repo_importHintIcon">i</span><div></div></aside>');
+        $hint.children().last().html(RepositoryImportMessages.exportTipp());
+        this.dialog.addDiv($hint);
+    }
+
+    setFiles(files: FileList, $status: JQuery<HTMLElement>) {
+        this.files = files;
+        if (files.length == 0) {
+            $status.text(RepositoryImportMessages.fileNotChosen());
+            return;
+        }
+        $status.text(files.length + ' ' + RepositoryImportMessages.filesSelected() + ': ' + Array.from(files).map(file => file.name).join(", "));
+    }
+
+    exit() {
+        if (this.onExit != null) this.onExit();
+        else window.history.back();
+    }
+
+    close() {
+        this.dialog.$dialog.removeClass("jo_repositoryImport");
+        this.dialog.close();
     }
     
     async importFiles() {
@@ -107,7 +141,7 @@ export class ImportRepositoryGUI {
             var importer = new RepositoryImporter(this.main)
             await importer.importRepository(er);
             alert(RepositoryImportMessages.importSuccessfully(file.name))
-            this.dialog.close()
+            this.exit();
         };
 
         reader.readAsText(file);

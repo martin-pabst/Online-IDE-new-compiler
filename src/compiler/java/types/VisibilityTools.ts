@@ -1,5 +1,5 @@
 import { TokenType } from "../TokenType";
-import { GenericVariantOfJavaClass, IJavaClass, JavaClass } from "./JavaClass";
+import { ParameterizedClassType, IJavaClass, JavaClass } from "./JavaClass";
 import { NonPrimitiveType } from "./NonPrimitiveType";
 import { StaticNonPrimitiveType } from "./StaticNonPrimitiveType";
 import { Visibility } from "./Visibility";
@@ -16,8 +16,8 @@ export function getVisibilityUpTo(objectType: NonPrimitiveType | StaticNonPrimit
     if (objectType instanceof StaticNonPrimitiveType) objectType = objectType.nonPrimitiveType;
     if (currentClassContext instanceof StaticNonPrimitiveType) currentClassContext = currentClassContext.nonPrimitiveType;
 
-    if(objectType instanceof GenericVariantOfJavaClass) objectType = objectType.isGenericVariantOf;
-    if(currentClassContext instanceof GenericVariantOfJavaClass) currentClassContext = currentClassContext.isGenericVariantOf;
+    if(objectType instanceof ParameterizedClassType) objectType = objectType.genericDeclaration;
+    if(currentClassContext instanceof ParameterizedClassType) currentClassContext = currentClassContext.genericDeclaration;
 
     if (objectType == currentClassContext) {
         return TokenType.keywordPrivate;

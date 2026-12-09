@@ -64,6 +64,11 @@
         height: 100%;
     }
 
+    /* output panel gets the keyboard focus when a program starts (see Interpreter.#focusOutputPanel) */
+    .jo_run:focus {
+        outline: none;
+    }
+
     .jo_output {
         flex-grow: 1;
         padding: 2px;

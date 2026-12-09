@@ -80,6 +80,9 @@ export class ValueRenderer {
         // a boxed false or 0 is falsy, but it is a wrapper all the same
         if((value.constructor as any)?.isPrimitiveTypeWrapper || value["value"]) return ValueRenderer.renderValue(value["value"], maxLength);
 
+        // wrapper objects (Boolean, Integer, String, ...) with falsy value (false, 0, "")
+        if((<any>value.constructor)?.isPrimitiveTypeWrapper && value["value"] !== undefined) return ValueRenderer.renderValue(value["value"], maxLength);
+
         let s: string = "{ ";
             let type = value.getType();
             if(type){

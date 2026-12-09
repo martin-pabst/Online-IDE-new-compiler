@@ -263,7 +263,7 @@ export class ScratchTiledMapClass extends ObjectClass {
             const type = c?.type;
             if (!(type instanceof JavaClass) || !type.runtimeClass
                 || (type.runtimeClass !== ScratchSpriteClass && !(type.runtimeClass.prototype instanceof ScratchSpriteClass))) continue;
-            if (type.identifier === name || type.getAbsoluteName() === name) return type;
+            if (type.identifier === name || type.pathAndIdentifierAsDotSeparatedString === name) return type;
         }
         return undefined;
     }
@@ -284,7 +284,7 @@ export class ScratchTiledMapClass extends ObjectClass {
                 if (!type) continue;
                 const constructors = type.getOwnMethods().filter(method => method.isConstructor && !method.hasOuterClassParameter);
                 const constructor = constructors.find(method => method.parameters.length === 1
-                    && method.parameters[0].type.getAbsoluteName() === 'org.openpatch.scratch.tiled.MapObject')
+                    && (method.parameters[0].type as NonPrimitiveType).pathAndIdentifierAsDotSeparatedString === 'org.openpatch.scratch.tiled.MapObject')
                     ?? constructors.find(method => method.parameters.length === 2 && method.parameters.every(p => p.type.identifier === 'double'))
                     ?? constructors.find(method => method.parameters.length === 0);
                 if (!constructor || type.isAbstract()) throw new RuntimeExceptionClass(

@@ -5,7 +5,6 @@ import { GUIFile } from '../../workspace/File.js';
 import { Workspace } from "../../workspace/Workspace.ts";
 import { Main } from "../Main.ts";
 import { MainBase } from "../MainBase.ts";
-import { ThemeManager } from "./ThemeManager.ts";
 import { FileTypeManager } from "../../../compiler/common/module/FileTypeManager.ts";
 import * as monaco from 'monaco-editor'
 import { JavaCompiledModule, JavaMethodCallPosition } from '../../../compiler/java/module/JavaCompiledModule.ts';
@@ -53,6 +52,12 @@ export class Editor {
         this.manageKeyboardEvents($element);
 
         let settings = this.main.getSettings();
+
+        // With fixedOverflowWidgets Monaco renders the editor's context menu into a shadow root
+        // that is appended to this container element, i.e. outside of .monaco-editor. Monaco
+        // defines the theme colors (--vscode-menu-background, ...) only on .monaco-editor and
+        // .monaco-component, so without this class the context menu is fully transparent.
+        $element[0].classList.add("monaco-component");
 
         this.editor = monaco.editor.create($element[0], {
             // value: [
@@ -136,7 +141,7 @@ export class Editor {
                 vertical: 'auto',
                 horizontal: 'auto'
             },
-            theme: ThemeManager.currentMonacoTheme,
+            // no theme option here: it would set the page-global Monaco theme, which is managed by ThemeManager
             wrappingIndent: "same",
             // automaticLayout: true
 
@@ -425,7 +430,7 @@ export class Editor {
                 height: (fontSizePx * 1.1 + 4) + "px",
                 "line-height": (fontSizePx * 1.1 + 4) + "px"
             })
-            bottomDiv.console.editor.layout();
+            bottomDiv.console.centerEditorVertically();
         }
 
         jQuery('.jo_editorFontSize').css('font-size', fontSizePx + "px");
@@ -456,7 +461,7 @@ export class Editor {
                 let result = await repl.executeAsync(text, true);
                 if (typeof result != "undefined") {
 
-                    monaco.editor.colorize(text + ": " + result.text, 'myJava', { tabSize: 3 }).then((text) => {
+                    monaco.editor.colorize(text + ": " + result.text, repl.monacoLanguageId, { tabSize: 3 }).then((text) => {
                         if (text.endsWith("<br/>")) text = text.substr(0, text.length - 5);
                         that.cw = {
                             getId: function () {

@@ -2,10 +2,12 @@ import jQuery from "jquery";
 import * as monaco from 'monaco-editor';
 import * as PIXI from 'pixi.js';
 import { AssemblyLanguageDebugger } from "../../compiler/assembly/debugger/AssemblyLanguageDebugger.js";
+import { PythonDebugger } from "../../compiler/python/debugger/PythonDebugger.js";
 import { BreakpointManager } from "../../compiler/common/BreakpointManager.js";
 import { Compiler } from "../../compiler/common/Compiler.js";
 import { Debugger } from "../../compiler/common/debugger/Debugger.js";
 import { Disassembler } from "../../compiler/common/disassembler/Disassembler.js";
+import { TestRunner } from "../../compiler/common/testrunner/TestRunner.js";
 import { Executable } from "../../compiler/common/Executable.js";
 import { ActionManager } from "../../compiler/common/interpreter/ActionManager.js";
 import { ExceptionMarker } from "../../compiler/common/interpreter/ExceptionMarker.js";
@@ -34,6 +36,7 @@ import { InputManager } from "../main/gui/InputManager.js";
 import { PrintManager } from "../main/gui/PrintManager.js";
 import { ProgramControlButtons } from "../main/gui/ProgramControlButtons.js";
 import { RightDiv } from "../main/gui/RightDiv.js";
+import { ThemeManager, type ThemeName } from "../main/gui/ThemeManager.js";
 import { LoginMessages } from "../main/language/MainLanguage.js";
 import { MainBase } from "../main/MainBase.js";
 import { Settings } from "../settings/Settings.js";
@@ -50,7 +53,6 @@ import { showExportDialog } from "./EmbeddedExportDialog.js";
 import { showLibrariesDialog } from "./EmbeddedLibrariesDialog.js";
 import { EmbeddedMessages } from "./EmbeddedMessages.js";
 import { EmbeddedFileExplorer } from "./EmbeddedFileExplorer.js";
-import { ThemeManager } from "../main/gui/ThemeManager.js";
 import { followPageTheme, PageTheme, pageTheme } from "./PageTheme.js";
 import { EmbeddedFullpageController } from "./EmbeddedFullpageController.js";
 import { EmbeddedIndexedDB } from "./EmbeddedIndexedDB.js";
@@ -59,7 +61,6 @@ import { JOScript } from "./EmbeddedStarter.js";
 import { SecureJSON } from "../../tools/SecureJSON.js";
 import { isAssetFile } from "../workspace/AssetFile.js";
 import type { IThrowable } from "../../compiler/common/interpreter/ThrowableType.js";
-import { JavaLanguage } from "../../compiler/java/JavaLanguage.js";
 
 /**
  * Configuration options for the Java Online IDE in embedded mode.
@@ -139,8 +140,9 @@ export type JavaOnlineConfig = {
     assetFilesFrom?: string,
 
     /**
-     * "dark" or "light" — the same two themes the full IDE offers under
-     * Einstellungen.
+     * "dark", "light" or "auto" — the same two themes the full IDE offers under
+     * Einstellungen, or whichever of them the operating system/browser prefers
+     * when the IDE starts.
      *
      * Left out, the IDE takes the theme from the page: a hyperbook has a
      * `<dark-mode-toggle>` its reader can flip, and the IDE follows it, live
@@ -149,11 +151,10 @@ export type JavaOnlineConfig = {
      *
      * Everything but the editor is themed through CSS custom properties set on
      * this IDE's own div, so two embedded IDEs on one page can differ. Monaco's
-     * own theme is global to the page, though (monaco.editor.setTheme), so where
-     * a page holds several IDEs, the editors all end up in the theme of the one
-     * that was initialised last.
+     * own theme is global to the page, though, so the first embedded IDE on the
+     * page determines the theme of all code editors (see ThemeManager).
      */
-    theme?: PageTheme,
+    theme?: ThemeName | "auto",
 
 }
 
@@ -187,6 +188,7 @@ export class MainEmbedded implements MainBase {
     $filesDiv: JQuery<HTMLDivElement>
     ListDiv: JQuery<HTMLElement>;
     disassembler?: Disassembler;
+    testRunner?: TestRunner;
 
     $hintDiv: JQuery<HTMLElement>;
     $monacoDiv: JQuery<HTMLElement>;
@@ -245,8 +247,8 @@ export class MainEmbedded implements MainBase {
         // after readConfig, because which theme this is comes out of the config;
         // before initGUI, so the elements it builds are never painted in the
         // wrong colours first
-        this.themeManager = new ThemeManager(<HTMLDivElement>this.$outerDiv[0]);
-        this.themeManager.switchTheme(this.config.theme!);
+        this.themeManager = new ThemeManager(this.$outerDiv[0]);
+        this.themeManager.switchTheme(this.getThemeNameFromConfig());
         if (this.themeFollowsPage) followPageTheme(theme => this.applyTheme(theme));
 
         this.initGUI(this.$outerDiv);
@@ -289,6 +291,20 @@ export class MainEmbedded implements MainBase {
             }
         }
 
+    }
+
+    getThemeNameFromConfig(): ThemeName {
+        let theme = this.config.theme;
+        if (theme == null) return "dark";
+
+        if (theme == "auto") {
+            return window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        }
+
+        if (ThemeManager.isThemeName(theme)) return theme;
+
+        console.warn(`Online-IDE: Invalid value '${theme}' for configuration parameter theme. Valid values are 'dark', 'light' and 'auto'. Using theme 'dark'.`);
+        return "dark";
     }
 
     isReadOnlyScript(identifier: string): boolean {
@@ -428,7 +444,8 @@ export class MainEmbedded implements MainBase {
         // A theme named in the config wins; otherwise the page says which one it
         // is in and the IDE follows. A misspelt name counts as "not named" — that
         // leaves the IDE readable rather than half-styled.
-        this.themeFollowsPage = this.config.theme != "light" && this.config.theme != "dark";
+        // "auto" asks the operating system/browser instead, once, at start-up.
+        this.themeFollowsPage = this.config.theme != "light" && this.config.theme != "dark" && this.config.theme != "auto";
         if (this.themeFollowsPage) this.config.theme = pageTheme() ?? "dark";
 
     }
@@ -710,7 +727,7 @@ export class MainEmbedded implements MainBase {
         $buttonOpen.find('input').attr('accept', '.json,.zip,' + STUDIO_EXTENSION);
 
         // one button for every way the project leaves the page: ZIP for a local IDE, workspace JSON, link
-        let $buttonExport = jQuery('<div class="img_export-dark jo_button jo_active" style="margin-right: 8px;"></div>')
+        let $buttonExport = jQuery('<div class="img_export jo_button jo_active" style="margin-right: 8px;"></div>')
             .attr('title', EmbeddedMessages.Export());
         $buttonExport.on('click', () => {
             showExportDialog(that.$outerDiv, {
@@ -729,7 +746,7 @@ export class MainEmbedded implements MainBase {
         // embeds the IDE for a lesson decides on its libraries itself.
         // The language is only set later on, so its libraries are looked up on click.
         if (this.config.urlConfig) {
-            let $buttonLibraries = jQuery('<div class="img_library-dark jo_button jo_active" style="margin-right: 8px;"></div>')
+            let $buttonLibraries = jQuery('<div class="img_library jo_button jo_active" style="margin-right: 8px;"></div>')
                 .attr('title', EmbeddedMessages.LibrariesTooltip());
             $buttonLibraries.on('click', () => {
                 let libraries = that.getCurrentProgrammingLanguage()?.getLibraryManager()?.getLibrariesData() ?? [];
@@ -839,7 +856,7 @@ export class MainEmbedded implements MainBase {
                     exitCode: this.interpreter.exitStatus,
                     output: this.interpreter.printManager?.getLog() || "",
                     exception: this.interpreter.exception,
-                    testProgress: this.language instanceof JavaLanguage ? this.language.getTestRunner().getProgress() : undefined
+                    testProgress: this.getTestRunner()?.getProgress()
                 });
             });
         })
@@ -857,11 +874,12 @@ export class MainEmbedded implements MainBase {
         */
         let errorMarker = new ErrorMarker();
         ProgrammingLanguageManager.getInstance().registerMain(this, errorMarker);
-        this.switchProgrammingLanguage(this.config.programmingLanguage || "Java");
 
-        // if (this.config.withBottomPanel) {
-        //     new JUnitTestrunner(this, this.bottomDiv.jUnitTab.bodyDiv);
-        // }
+        if (this.bottomDiv?.jUnitTab?.bodyDiv) {
+            this.testRunner = new TestRunner(this, this.bottomDiv.jUnitTab.bodyDiv);
+        }
+
+        this.switchProgrammingLanguage(this.config.programmingLanguage || "Java");
 
         // this.getCompiler().triggerCompile();
 
@@ -873,7 +891,7 @@ export class MainEmbedded implements MainBase {
 
         new EditorOpenerProvider(this);
 
-        let $infoButton = jQuery('<div class="jo_button jo_active img_ellipsis-dark" style="margin-left: 8px"></div>');
+        let $infoButton = jQuery('<div class="jo_button jo_active img_ellipsis" style="margin-left: 8px"></div>');
         $infoButton[0].title = 'Über die Online-IDE...';
         $controlsDiv.append($infoButton);
 
@@ -1202,9 +1220,9 @@ export class MainEmbedded implements MainBase {
         <div style="font-weight: bold">Tipp:</div>
         Die Variablen sind nur dann sichtbar, wenn das Programm
         <ul>
-        <li>im Einzelschrittmodus ausgeführt wird(Klick auf <span class="img_step-over-dark jo_inline-image"></span>),</li>
+        <li>im Einzelschrittmodus ausgeführt wird(Klick auf <span class="img_step-over jo_inline-image"></span>),</li>
         <li>an einem Breakpoint hält (Setzen eines Breakpoints mit Mausklick links neben den Zeilennummern und anschließendes Starten des Programms mit
-            <span class="img_start-dark jo_inline-image"></span>) oder </li>
+            <span class="img_start jo_inline-image"></span>) oder </li>
             <li>in sehr niedriger Geschwindigkeit ausgeführt wird (weniger als 10 Schritte/s).
             </ul>
             </div>
@@ -1245,6 +1263,10 @@ export class MainEmbedded implements MainBase {
         return this.disassembler;
     }
 
+    getTestRunner(): TestRunner | undefined {
+        return this.testRunner;
+    }
+
     showJUnitDiv(): void {
         this.bottomDiv?.showJunitTab();
     }
@@ -1255,7 +1277,9 @@ export class MainEmbedded implements MainBase {
         if (positionOrRange["startLineNumber"]) positionOrRange = Range.getStartPosition(<IRange>positionOrRange);
         if (setCursor) this.getMainEditor().setPosition(<IPosition>positionOrRange);
         this.getMainEditor().revealPositionInCenterIfOutsideViewport(<IPosition>positionOrRange);
-        this.getMainEditor().focus();
+        // only if the user wants to go to this position (link clicked). The program pointer is shown many times
+        // per second at low speed and must not take the keyboard focus away from the output area.
+        if (setCursor) this.getMainEditor().focus();
     }
 
 
@@ -1264,7 +1288,7 @@ export class MainEmbedded implements MainBase {
     }
 
     onStartFileClicked(file: GUIFile) {
-        this.interpreter.start(file);
+        this.interpreter.startWhenCompiled(file);
     }
 
     switchProgrammingLanguage(languageName: string) {
@@ -1273,6 +1297,8 @@ export class MainEmbedded implements MainBase {
         this.language?.disable(this);
         this.language = language;
         this.language.enable(this);
+        this.bottomDiv?.console?.adaptToRepl(this.getRepl());
+        this.rightDiv?.adaptClassDiagramToLanguage(this.language);
 
         this.getCompiler().eventManager.on("compilationFinishedWithNewExecutable", this.onCompilationFinished, this);
 
@@ -1287,6 +1313,9 @@ export class MainEmbedded implements MainBase {
                     break;
                 case "assembly":
                     this.debugger = new AssemblyLanguageDebugger(dd, !this.isEmbedded(), this);
+                    break;
+                case "python":
+                    this.debugger = new PythonDebugger(dd, !this.isEmbedded(), this);
                     break;
             }
 
@@ -1410,6 +1439,10 @@ export class MainEmbedded implements MainBase {
         return this.bottomDiv;
     }
 
+    getThemeManager(): ThemeManager {
+        return this.themeManager;
+    }
+
     getActionManager(): ActionManager {
         return this.actionManager;
     }
@@ -1446,13 +1479,17 @@ export class MainEmbedded implements MainBase {
     onCompilationFinished(executable: Executable | undefined): void {
         this.interpreter.setExecutable(executable);
 
+        this.refreshErrorDisplay();
+
+        this.drawClassDiagrams(!this.rightDiv.isClassDiagramActive());
+
+    }
+
+    refreshErrorDisplay(): void {
         if (this.bottomDiv && this.fileExplorer) {
             let errors = this.bottomDiv?.errorManager?.showErrors(this.currentWorkspace);
             this.fileExplorer.renderErrorCount(this.currentWorkspace, errors);
         }
-
-        this.drawClassDiagrams(!this.rightDiv.isClassDiagramActive());
-
     }
 
     adjustWidthToWorld(): void {

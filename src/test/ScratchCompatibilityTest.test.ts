@@ -5,6 +5,11 @@ import '../compiler/common/interpreter/Interpreter';
 import { JavaCompiler } from '../compiler/java/JavaCompiler';
 import { JavaLibraryManager } from '../compiler/java/runtime/JavaLibraryManager';
 import { NonPrimitiveType } from '../compiler/java/types/NonPrimitiveType';
+import { JavaArrayType } from '../compiler/java/types/JavaArrayType';
+import { ParameterizedClassType } from '../compiler/java/types/JavaClass';
+import { ParameterizedInterfaceType } from '../compiler/java/types/JavaInterface';
+import { TypeVariable } from '../compiler/java/types/TypeVariable';
+import { WildcardType } from '../compiler/java/types/WildcardType';
 import { TokenType } from '../compiler/java/TokenType';
 import { CompilerFile } from '../compiler/common/module/CompilerFile';
 import { ScratchWindowClass } from '../compiler/java/runtime/graphics/scratch/ScratchWindowClass';
@@ -23,11 +28,38 @@ const snapshotPath = path.resolve(__dirname, '../../public/scratch-api.json');
  * members, so the inventory - and through it the compatibility contract -
  * only reports what the scratch classes declare themselves.
  */
+/**
+ * A type's fully qualified name with its type arguments, as the inventory
+ * records it: org.openpatch.scratch.Sprite, List<T@200 extends ...Sprite>.
+ */
+function typeName(type: any): string {
+    if (type instanceof JavaArrayType) return typeName(type.elementType) + '[]'.repeat(type.dimension);
+    if (type instanceof ParameterizedClassType || type instanceof ParameterizedInterfaceType) {
+        if (type.isRaw) return type.genericDeclaration.pathAndIdentifierAsDotSeparatedString;
+        return type.genericDeclaration.pathAndIdentifierAsDotSeparatedString
+            + '<' + type.typeArguments.map(argument => typeName(argument)).join(', ') + '>';
+    }
+    if (type instanceof TypeVariable) {
+        const bounds = type.bounds.filter(bound => bound.identifier != 'Object');
+        return type.pathAndIdentifierAsDotSeparatedString
+            + (bounds.length > 0 ? ' extends ' + bounds.map(bound => bound.pathAndIdentifierAsDotSeparatedString).join(' & ') : '');
+    }
+    if (type instanceof WildcardType) {
+        return type.boundKind == 'unbounded' ? '?' : '? ' + type.boundKind + ' ' + typeName(type.bound);
+    }
+    if (type instanceof NonPrimitiveType) {
+        const parameters = (type as any).genericTypeParameters as TypeVariable[] | undefined;
+        return type.pathAndIdentifierAsDotSeparatedString
+            + (parameters?.length ? '<' + parameters.map(parameter => typeName(parameter)).join(', ') + '>' : '');
+    }
+    return type.toString();
+}
+
 function scratchDeclaredMethods(type: NonPrimitiveType): any[] {
     const out: any[] = [...((type as any).methods ?? [])];
     let sup = (type as any).getExtends?.();
     while (sup) {
-        const name = sup.getAbsoluteName?.() ?? sup.identifier;
+        const name = sup.pathAndIdentifierAsDotSeparatedString ?? sup.identifier;
         if (!name || !String(name).startsWith('org.openpatch.scratch.')) break;
         out.push(...(sup.methods ?? []));
         sup = sup.getExtends?.();
@@ -43,7 +75,7 @@ test('the compatibility inventory matches both current browser library flavors',
         libraries.addLibraries(...ids);
         libraries.addLibrariesToCompiler(compiler);
         inventory[flavor] = Object.fromEntries(compiler.libraryModuleManager.javaTypes
-            .filter(type => type instanceof NonPrimitiveType && type.getAbsoluteName().startsWith('org.openpatch.scratch.'))
+            .filter(type => type instanceof NonPrimitiveType && type.pathAndIdentifierAsDotSeparatedString.startsWith('org.openpatch.scratch.'))
             .map((type: NonPrimitiveType) => [type.pathAndIdentifierAsDotSeparatedString,
                 scratchDeclaredMethods(type).filter(method => method.visibility === TokenType.keywordPublic
                     && (!method.isConstructor || method.identifier === type.identifier))
@@ -51,8 +83,8 @@ test('the compatibility inventory matches both current browser library flavors',
                         name: method.identifier,
                         constructor: method.isConstructor,
                         static: method.isStatic,
-                        parameters: method.parameters.map(parameter => parameter.type.getAbsoluteName()),
-                        returns: method.returnParameterType?.getAbsoluteName() ?? type.getAbsoluteName(),
+                        parameters: method.parameters.map(parameter => typeName(parameter.type)),
+                        returns: method.returnParameterType ? typeName(method.returnParameterType) : typeName(type),
                     }))
                     .sort((a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : JSON.stringify(a) > JSON.stringify(b) ? 1 : 0)])
             .sort(([a], [b]) => String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0));

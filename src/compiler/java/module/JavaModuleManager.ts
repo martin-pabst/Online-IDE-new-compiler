@@ -1,10 +1,7 @@
 import { CompilerFile } from "../../common/module/CompilerFile";
 import { JavaTypeStore } from "./JavaTypeStore";
 import { JavaCompiledModule as JavaCompiledModule } from "./JavaCompiledModule";
-import { NonPrimitiveType } from "../types/NonPrimitiveType";
-import { StaticNonPrimitiveType } from "../types/StaticNonPrimitiveType";
 import { CompilerWorkspace } from "../../common/module/CompilerWorkspace";
-import type * as monaco from 'monaco-editor'
 import { ModuleManager } from "../../common/module/ModuleManager";
 
 
@@ -136,10 +133,6 @@ export class JavaModuleManager extends ModuleManager {
 
     findModuleByFile(file: CompilerFile){
         return this.#modules.find(m => m.file == file);
-    }
-
-    getTypeCompletionItems(module: JavaCompiledModule, rangeToReplace: monaco.IRange, classContext: NonPrimitiveType | StaticNonPrimitiveType| undefined): monaco.languages.CompletionItem[] {
-        return this.typestore.getTypeCompletionItems(classContext, rangeToReplace, false, false, module.imports);
     }
 
     correctUsagePositionsOfAbstractAndInterfaceMethods(){

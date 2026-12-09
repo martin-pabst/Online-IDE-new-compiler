@@ -15,7 +15,7 @@ export class EmbeddedFullpageController {
 
     constructor(private mainEmbedded: MainEmbedded, private mainDiv: HTMLElement, controlsDiv: HTMLElement) {
         this.primaryButton = new IconButtonComponent(controlsDiv,
-            ['img_whole-window-dark', 'img_whole-window-back-dark'], (event, state) => {
+            ['img_whole-window', 'img_whole-window-back'], (event, state) => {
                 this.onWholeWindowButtonClicked(state);
             },
             ["IDE im Vollbild darstellen", "IDE in Normalgröße darstellen"],
@@ -42,7 +42,7 @@ export class EmbeddedFullpageController {
                 this.mainEmbedded.verticalSlider?.restorePosition();
                 this.additionalButtonTopRight.remove();
                 document.body.classList.remove('joeCssFence');
-                this.mainEmbedded.themeManager.removeRootElement(this.wholeWindowElement);
+                this.mainEmbedded.themeManager.removeThemedElement(this.wholeWindowElement);
                 transferElements(this.wholeWindowElement, this.mainDiv);
                 // the emptied container is still a fixed, full-window element:
                 // left behind, every trip to fullscreen and back stacked another
@@ -64,9 +64,8 @@ export class EmbeddedFullpageController {
                 this.mainEmbedded.verticalSlider?.savePosition();
                 document.body.classList.add('joeCssFence');
                 this.wholeWindowElement = DOM.makeDiv(document.body, 'jo_wholeWindow', 'jo_wholeWindow_embeddedFullpage');
-                // it hangs off document.body, so it is outside the div this IDE
-                // was themed on and has to be given the colours itself
-                this.mainEmbedded.themeManager.addRootElement(this.wholeWindowElement);
+                // wholeWindowElement is outside of the IDE's root element, so it needs the theme, too:
+                this.mainEmbedded.themeManager.addThemedElement(this.wholeWindowElement);
                 transferElements(this.mainDiv, this.wholeWindowElement);
                 this.startListeningForEscape();
                 this.mainEmbedded.updateNarrowLayout();

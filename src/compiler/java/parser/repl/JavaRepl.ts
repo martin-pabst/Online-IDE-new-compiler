@@ -1,9 +1,9 @@
 import { IMain } from "../../../common/IMain.ts";
-import { ProgramAndModule, Repl } from "../../../common/repl/Repl.ts";
+import { Error } from "../../../common/Error.ts";
+import { Repl } from "../../../common/repl/Repl.ts";
 import { DebuggerCallstackEntry } from "../../../common/debugger/DebuggerCallstackEntry.ts";
 import { DummyPrintManager } from "../../../common/interpreter/IPrintManager.ts";
-import { Interpreter } from "../../../common/interpreter/Interpreter.ts";
-import { Program } from "../../../common/interpreter/Program.ts";
+import { ProgrammingLanguageData } from "../../../common/programminglanguage/ProgrammingLanguageData.ts";
 import { SchedulerState } from "../../../common/interpreter/SchedulerState.ts";
 import { Thread } from "../../../common/interpreter/Thread.ts";
 import { ThreadState } from "../../../common/interpreter/ThreadState.ts";
@@ -15,8 +15,8 @@ import { ExceptionTree } from "../../codegenerator/ExceptionTree.ts";
 import { JavaSymbolTable } from "../../codegenerator/JavaSymbolTable.ts";
 import { JavaCompiledModule } from "../../module/JavaCompiledModule.ts";
 import { JavaModuleManager } from "../../module/JavaModuleManager.ts";
-import { JavaReplCompiledModule } from "./JavaReplCompiledModule.ts";
-import { JavaReplCompiler } from "./JavaReplCompiler.ts";
+import { JavaReplCompiler, ProgramAndModule } from "./JavaReplCompiler.ts";
+import { JavaReplValuePresenter } from "./JavaReplValuePresenter.ts";
 import { ReplReturnValue } from "../../../common/repl/ReplReturnValue.ts";
 
 export class JavaRepl extends Repl {
@@ -39,8 +39,8 @@ export class JavaRepl extends Repl {
 
     lastCompiledModule?: JavaCompiledModule;
 
-    constructor(private main: IMain, private compiler: JavaCompiler) {
-        super();
+    constructor(main: IMain, private compiler: JavaCompiler) {
+        super(main, ProgrammingLanguageData.Java.monacoLanguageSelector, new JavaReplValuePresenter());
         this.replCompiler = new JavaReplCompiler();
         this.compiler.eventManager.on("compilationFinishedWithNewExecutable", (executable: JavaExecutable) => {
             if (!this.main.getInterpreter().isRunningOrPaused()) {
@@ -58,10 +58,9 @@ export class JavaRepl extends Repl {
         })
     }
 
-    init(executable: JavaExecutable) {
+    init(executable: JavaExecutable | undefined) {
         if (!executable) {
-            this.state = "none";
-            this.main.hideDebugger();
+            this.leaveStandaloneMode(false);
             return;
         }
         let interpreter = this.getInterpreter();
@@ -89,9 +88,7 @@ export class JavaRepl extends Repl {
 
         this.standaloneStack = [];
 
-        this.state = "none";
-        this.main.hideDebugger();
-        this.main.getBottomDiv()?.console?.detachValues();
+        this.leaveStandaloneMode(true);
 
     }
 
@@ -99,10 +96,40 @@ export class JavaRepl extends Repl {
         return this.lastCompiledModule;
     }
 
-    private getInterpreter(): Interpreter {
-        let interpreter = this.main.getInterpreter();
-        if (!interpreter) console.error("JavaRepl.getInterpreter: Interpreter is missing!");
-        return interpreter!;
+    checkStatement(statement: string): Error[] | undefined {
+        return this.compile(statement, false)?.module.errors;
+    }
+
+    /**
+     * Compiles the console's text so that code completion, signature help etc. find up to date
+     * information in the returned module.
+     */
+    compileForCodeAssistance(statement: string): JavaCompiledModule | undefined {
+        this.compile(statement, false);
+        return this.getCurrentModule();
+    }
+
+    protected formatReturnValueText(replReturnValue: NonNullable<ReplReturnValue>): string {
+        let type: string = replReturnValue.type ? replReturnValue.type.toString() + " " : "";
+        let text = replReturnValue.text;
+        //@ts-ignore#
+        if (text["value"]) text = text.value;
+        switch (type) {
+            case "string ":
+            case "String ":
+                if (replReturnValue.value) {
+                    text = '"' + text + '"';
+                } else {
+                    text = "null";
+                }
+                break;
+            case "char ":
+            case "Character ":
+                text = "'" + text + "'";
+                break;
+        }
+
+        return text;
     }
 
 
@@ -244,7 +271,7 @@ export class JavaRepl extends Repl {
 
     }
 
-    prepareThread(programAndModule: { module: JavaReplCompiledModule; program: Program | undefined; },
+    prepareThread(programAndModule: ProgramAndModule,
         callback?: (returnValue: ReplReturnValue) => void,
         withMaxSpeed: boolean = true): Thread | undefined {
 

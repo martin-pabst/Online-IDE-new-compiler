@@ -1,7 +1,7 @@
 import type { Error } from "../../../../common/Error";
 import type { IRange } from "../../../../common/range/Range";
 import { lm } from "../../../../../tools/language/LanguageManager";
-import type { ConstantValue } from "../../../codegenerator/CodeSnippet";
+import type { ConstantValue } from "../../../codegenerator/Expr";
 import { ReplaceTokenQuickfix } from "../../../monacoproviders/quickfix/ReplaceTokenQuickfix";
 import type { JavaMethod } from "../../../types/JavaMethod";
 import { closest, ScratchBuiltinAssets } from "./ScratchBuiltinAssets";

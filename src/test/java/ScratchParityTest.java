@@ -18,7 +18,7 @@
 
 /**::
  * Scratch the browser reports what the desktop reports
- * { "libraries": ["scratch"], "expectedOutput": "round=3\nroundTo2=2.35\nmod=2\nmodPositive=1\nmodWraps=9\nmap=50\nconstrain=10\nlerp=2.5\nabs=3\nsqrt=2\nsin30=0.5\ncos60=0.5\natan1=45\nlog100=2\nfloor=-3\nceiling=-2\nmin=1\nmax=3\nvector=Vector2[3.0, 4.0]\nvector.length=5\nvector.angle=53.13010235415598\nvector.unit=Vector2[0.6, 0.8]\nvector.add=Vector2[4.0, 6.0]\nvector.dot=11\ncolor=#ff8000\ncolor.red=255\ncolor.green=128\ncolor.blue=0\ncolor.equals=true\nhue.red=0\nhue.green=252\nhue.blue=255\n" }
+ * { "libraries": ["scratch"], "expectedOutput": "round=3\nroundTo2=2.35\nmod=2\nmodPositive=1\nmodWraps=9\nmap=50.0\nconstrain=10\nlerp=2.5\nabs=3\nsqrt=2.0\nsin30=0.5\ncos60=0.5\natan1=45.0\nlog100=2.0\nfloor=-3.0\nceiling=-2.0\nmin=1\nmax=3\nvector=Vector2[3.0, 4.0]\nvector.length=5.0\nvector.angle=53.13010235415598\nvector.unit=Vector2[0.6, 0.8]\nvector.add=Vector2[4.0, 6.0]\nvector.dot=11.0\ncolor=#ff8000\ncolor.red=255.0\ncolor.green=128.0\ncolor.blue=0.0\ncolor.equals=true\nhue.red=0.0\nhue.green=252.0\nhue.blue=255.0\n" }
  */
 
 // operators are the Scratch blocks, not Java's arithmetic

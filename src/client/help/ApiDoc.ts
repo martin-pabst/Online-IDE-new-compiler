@@ -1,3 +1,4 @@
+import '../../compiler/common/interpreter/Interpreter.js';
 import jQuery from 'jquery';
 import { JavaLanguage } from '../../compiler/java/JavaLanguage.js';
 import { JavaLibraryModuleManager } from '../../compiler/java/module/libraries/JavaLibraryModuleManager.js';
@@ -11,17 +12,16 @@ import { extractCsrfTokenFromGetRequest, extractLanguageFromGetRequest } from ".
 import { HelpMessages } from './HelpMessages.js';
 import * as monaco from 'monaco-editor'
 
-import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
-import jsonWorker from 'monaco-editor/esm/vs/language/json/json.worker?worker'
-import cssWorker from 'monaco-editor/esm/vs/language/css/css.worker?worker'
-import htmlWorker from 'monaco-editor/esm/vs/language/html/html.worker?worker'
-import tsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker'
+import editorWorker from 'monaco-editor/editor/editor.worker?worker'
+import jsonWorker from 'monaco-editor/languages/features/json/json.worker?worker'
+import cssWorker from 'monaco-editor/languages/features/css/css.worker?worker'
+import htmlWorker from 'monaco-editor/languages/features/html/html.worker?worker'
+import tsWorker from 'monaco-editor/languages/features/typescript/ts.worker?worker'
 
 
 import "/assets/fonts/fonts.css";
 import "/assets/css/icons.css";
 import "/assets/css/apidoc.css";
-import { Button } from '../../tools/Button.js';
 import { downloadFile, setSelectItems } from '../../tools/HtmlTools.js';
 import { JavaSyntaxAPIPrinter } from './JavaSyntaxAPIPrinter.js';
 import { DatabaseModule } from '../libraries/java/database/DatabaseModule.js';
@@ -37,14 +37,34 @@ declare global {
 
 
 export class ApiDoc {
+    typeItems = new Map<NonPrimitiveType, JQuery<HTMLElement>>();
+    selectedType?: NonPrimitiveType;
+
     async start() {
 
-        await extractCsrfTokenFromGetRequest(true);
         extractLanguageFromGetRequest();
 
         this.initEditor();
+        this.initStaticGUI();
         this.initLibraryChooser();
         this.initClassDocumentation("none");
+    }
+
+    initStaticGUI() {
+        jQuery('#mainHeadingCaption').text(HelpMessages.apiDocMainHeading());
+        jQuery('#api-subtitle').text(HelpMessages.apiDocSubtitle());
+        jQuery('#libraryChooserCaption').text(HelpMessages.apiDocLibrary());
+        jQuery('#api-searchCaption').text(HelpMessages.apiDocSearch());
+        jQuery('#api-search').attr('placeholder', HelpMessages.apiDocSearchPlaceholder());
+        jQuery('#classesHeading').text(HelpMessages.apiDocClasses());
+        jQuery('#interfacesHeading').text(HelpMessages.apiDocInterfaces());
+        jQuery('#enumsHeading').text(HelpMessages.apiDocEnums());
+        jQuery('#api-emptySearch').text(HelpMessages.apiDocNoMatches());
+        jQuery('#api-downloadButton').text(HelpMessages.apiDocDownloadForAIPrompt()).on('click', () => {
+            downloadFile(this.getClassDocumentationForAI(), "Online-IDE API-Documentation.txt", false);
+        });
+        jQuery('#api-search').on('input', () => this.filterTypes());
+        this.showEmptyState();
     }
 
     initLibraryChooser() {
@@ -123,7 +143,9 @@ export class ApiDoc {
         let libManager = new JavaLibraryManager();
         libManager.addLibraries(selectedLibrary);
 
-        jQuery('#classes').empty();
+        jQuery('#classes, #interfaces, #enums').empty();
+        this.typeItems.clear();
+        this.selectedType = undefined;
 
         let mm = new JavaLibraryModuleManager(...libManager.getAdditionalModules());
 
@@ -132,31 +154,72 @@ export class ApiDoc {
             (a, b) => a.identifier.localeCompare(b.identifier));
 
 
-        typeList.filter(type => type instanceof NonPrimitiveType).forEach((type, index) => {
+        let concreteTypes = typeList.filter((type): type is NonPrimitiveType => type instanceof NonPrimitiveType);
+        concreteTypes.forEach(type => {
 
-            let img: string = "img_classdeclaration-dark";
-            if(type instanceof JavaEnum) img = "img_enumdeclaration-dark";
-            if(type instanceof JavaInterface) img = "img_interfacedeclaration-dark";
+            let img: string = "img_classdeclaration";
+            let target = '#classes';
+            if(type instanceof JavaEnum) {
+                img = "img_enumdeclaration";
+                target = '#enums';
+            } else if(type instanceof JavaInterface) {
+                img = "img_interfacedeclaration";
+                target = '#interfaces';
+            }
 
-            let $menuItem = jQuery('<div class="jo_menu-class"><span class="' + img + ' jo_menu_img"></span>' + type.identifier + '</div>');
-            jQuery('#classes').append($menuItem)
-            $menuItem.on('click', (e) => {
-                jQuery('.jo_menu-class').css('background-color', 'unset')
-                jQuery(e.target).css('background-color', '#a0a0a070');
-                this.showAPIHelp(type);
-            })
+            let $menuItem = jQuery(
+                `<button class="jo_menu-class" type="button" role="option">
+                    <span class="${img} jo_menu_img"></span>
+                    <span class="api-typeName"></span>
+                </button>`
+            );
+            $menuItem.find('.api-typeName').text(type.identifier);
+            $menuItem.on('click', () => this.selectType(type));
+            this.typeItems.set(type, $menuItem);
+            jQuery(target).append($menuItem);
         });
 
-        // jQuery('#classesHeading').text(HelpMessages.apiDocClasses());
-        // jQuery('#interfacesHeading').text(HelpMessages.apiDocInterfaces());
-        // jQuery('#enumsHeading').text(HelpMessages.apiDocEnums());
-        jQuery('#mainHeadingCaption').text(HelpMessages.apiDocMainHeading());
+        jQuery('#classesCount').text(String(typeList.filter(t => t instanceof JavaClass).length));
+        jQuery('#interfacesCount').text(String(typeList.filter(t => t instanceof JavaInterface).length));
+        jQuery('#enumsCount').text(String(typeList.filter(t => t instanceof JavaEnum).length));
+        this.filterTypes();
+        let first = concreteTypes[0];
+        if (first) this.selectType(first);
+        else this.showEmptyState();
 
-        let button = new Button(jQuery('#mainHeading')[0], HelpMessages.apiDocDownloadForAIPrompt(), "#303030", () => {
-            downloadFile(this.getClassDocumentationForAI(), "Online-IDE API-Documentation.txt", false);
-        })
-        button.buttonDiv.classList.add('aiDownloadButton');
+    }
 
+    selectType(type: NonPrimitiveType) {
+        this.selectedType = type;
+        for (let [itemType, item] of this.typeItems) {
+            let selected = itemType == type;
+            item.toggleClass('jo_api_selected', selected).attr('aria-selected', String(selected));
+        }
+        this.showAPIHelp(type);
+    }
+
+    filterTypes() {
+        let search = (<string>jQuery('#api-search').val()).trim().toLocaleLowerCase();
+        let visibleCount = 0;
+        for (let [type, item] of this.typeItems) {
+            let visible = search.length == 0 || type.identifier.toLocaleLowerCase().includes(search);
+            item.toggle(visible);
+            if (visible) visibleCount++;
+        }
+        for (let group of jQuery('.api-typeGroup')) {
+            let visible = jQuery(group).find('.jo_menu-class:visible').length;
+            jQuery(group).toggle(visible > 0);
+            jQuery(group).find('.api-count').text(String(visible));
+        }
+        jQuery('#api-emptySearch').toggle(visibleCount == 0);
+    }
+
+    showEmptyState() {
+        jQuery('#main-heading').empty().append(
+            jQuery('<div class="jo_api_emptyTitle"></div>').text(HelpMessages.apiDocChooseType()),
+            jQuery('<div class="jo_api_emptyHint"></div>').text(HelpMessages.apiDocChooseTypeHint())
+        );
+        jQuery('#main-body').empty();
     }
 
     showAPIHelp(type: NonPrimitiveType) {
@@ -165,7 +228,7 @@ export class ApiDoc {
         $mainHeading.empty();
         $mainBody.empty();
         
-        let $caption = jQuery('<div class="jo_type"></div>');
+        let $caption = jQuery('<div class="jo_type api_signature"></div>');
         $mainHeading.append($caption);
         monaco.editor.colorize(type.getDeclaration(), ProgrammingLanguageData.Java.monacoLanguageSelector, {}).then(
             (html) => {$caption.append(jQuery(html))}
@@ -190,17 +253,19 @@ export class ApiDoc {
         methods.sort((a, b) => a.identifier.localeCompare(b.identifier));
 
         if(methods.length == 0){
-            $mainBody.append(jQuery(`<div class="jo_method">${HelpMessages.apiDocNone()}</div>`));
+            $mainBody.append(this.memberCard(jQuery(`<div class="jo_method">${HelpMessages.apiDocNone()}</div>`)));
         } else {
             for(let method of methods){
-                let $caption = jQuery(jQuery('<div class="jo_method"></div>'));
-                $mainBody.append($caption);
+                let $card = jQuery('<div class="api_memberCard"></div>');
+                let $caption = jQuery('<div class="jo_method api_memberSignature"></div>');
+                $card.append($caption);
+                $mainBody.append($card);
                 monaco.editor.colorize(method.getDeclaration(), ProgrammingLanguageData.Java.monacoLanguageSelector, {}).then(
                     (html) => {$caption.append(jQuery(html))}
                 );
 
                 if(method.documentation != null && method.documentation != ""){
-                    $mainBody.append(jQuery('<div class="jo_documentation">' + this.docToString(method.documentation) + '</div>'));
+                    $card.append(jQuery('<div class="jo_documentation"></div>').html(this.docToString(method.documentation)));
                 }
             }
         }
@@ -220,21 +285,23 @@ export class ApiDoc {
         methods = methods.slice();
 
         if(methods.length == 0){
-            $mainBody.append(jQuery(`<div class="jo_method">${HelpMessages.apiDocNone()}</div>`));
+            $mainBody.append(this.memberCard(jQuery(`<div class="jo_method">${HelpMessages.apiDocNone()}</div>`)));
         } else {
             for(let method of methods){
-                let $caption = jQuery(jQuery('<div class="jo_method"></div>'));
-                $mainBody.append($caption);
+                let $card = jQuery('<div class="api_memberCard"></div>');
+                let $caption = jQuery('<div class="jo_method api_memberSignature"></div>');
+                $card.append($caption);
+                $mainBody.append($card);
                 monaco.editor.colorize(method.getDeclaration(t.identifier), ProgrammingLanguageData.Java.monacoLanguageSelector, {}).then(
                     (html) => {$caption.append(jQuery(html))}
                 );
 
                 if(method.classEnumInterface && method.classEnumInterface != t){
-                    $mainBody.append(jQuery('<div style = "font-size: 70%"> (' + HelpMessages.apiDocInheritedFrom() + ' ' + method.classEnumInterface.identifier + ')</div>'));
+                    $card.append(jQuery('<div class="api_inherited"></div>').text('(' + HelpMessages.apiDocInheritedFrom() + ' ' + method.classEnumInterface.identifier + ')'));
                 }
 
                 if(method.documentation != null && method.documentation != ""){
-                    $mainBody.append(jQuery('<div class="jo_documentation">' + this.docToString(method.documentation) + '</div>'));
+                    $card.append(jQuery('<div class="jo_documentation"></div>').html(this.docToString(method.documentation)));
                 }
             }
         }
@@ -254,20 +321,26 @@ export class ApiDoc {
         attributes.sort((a, b) => a.identifier.localeCompare(b.identifier));
 
         if(attributes.length == 0){
-            $mainBody.append(jQuery(`<div class="jo_method">${HelpMessages.apiDocNone()}</div>`));
+            $mainBody.append(this.memberCard(jQuery(`<div class="jo_method">${HelpMessages.apiDocNone()}</div>`)));
         } else {
             for(let attribute of attributes){
-                let $caption = jQuery(jQuery('<div class="jo_method"></div>'));
-                $mainBody.append($caption);
+                let $card = jQuery('<div class="api_memberCard"></div>');
+                let $caption = jQuery('<div class="jo_method api_memberSignature"></div>');
+                $card.append($caption);
+                $mainBody.append($card);
                 monaco.editor.colorize(attribute.getDeclaration(), ProgrammingLanguageData.Java.monacoLanguageSelector, {}).then(
                     (html) => {$caption.append(jQuery(html))}
                 );
 
                 if(attribute.documentation != null && attribute.documentation != ""){
-                    $mainBody.append(jQuery('<div class="jo_documentation">' + this.docToString(attribute.documentation) + '</div>'));
+                    $card.append(jQuery('<div class="jo_documentation"></div>').html(this.docToString(attribute.documentation)));
                 }
             }
         }
+    }
+
+    memberCard($content: JQuery<HTMLElement>): JQuery<HTMLElement> {
+        return jQuery('<div class="api_memberCard"></div>').append($content);
     }
 
 }

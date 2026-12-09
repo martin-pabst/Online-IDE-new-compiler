@@ -1,18 +1,17 @@
 import { JavaTypeStore } from "../../java/module/JavaTypeStore.ts";
-import { JavaClass } from "../../java/types/JavaClass.ts";
-import { JavaMethod } from "../../java/types/JavaMethod.ts";
 import { Executable } from "../Executable.ts";
 import { InterpreterMessages } from "../language/InterpreterMessages.ts";
 import { ProgramPointerPositionInfo } from "../monacoproviders/ProgramPointerManager.ts";
 import { Interpreter } from "./Interpreter";
-import { Program } from "./Program";
+import type { Program } from "./Program";
 import { Step } from "./Step.ts";
 import { SchedulerExitState } from "./SchedulerExitState.ts";
 import { SchedulerState } from "./SchedulerState.ts";
-import { Helpers, KlassObjectRegistry, StepParams } from "./StepFunction.ts";
+import { KlassObjectRegistry } from "./StepFunction.ts";
 import { Thread, ThreadStateInfoAfterRun } from "./Thread";
 import { ThreadState } from "./ThreadState.ts";
 import { Module } from "../module/Module.ts";
+import type { ExternalRuntime } from "./ExternalRuntime.ts";
 
 export type SetOneTimeBreakpointAtFirstVisibleLineMode = "stepInto" | "stepOver" | "run";
 
@@ -44,7 +43,15 @@ export class Scheduler {
     callbackAfterReplProgramFinished?: () => void;
 
     runsSynchronously: boolean = false;
-    #isJUnitTestMethod: boolean = false;
+
+    /**
+     * true while a test runs (see initTestAndReturnMainThread)
+     */
+    #isTestRun: boolean = false;
+
+    #externalRuntimeOfMainThread?: ExternalRuntime;
+    /** main thread of a test run (see initTestAndReturnMainThread) */
+    #testMainThread?: Thread;
 
 
     constructor(public interpreter: Interpreter) {
@@ -180,7 +187,7 @@ export class Scheduler {
                                 this.#callbackAfterProgramFinished = undefined;
                                 cb();
                             }
-                            if (!this.isJUnitTestMethod()) {
+                            if (!this.isTestRun()) {
                                 this.interpreter.eventManager.fire("done");
                             }
                             return SchedulerExitState.nothingMoreToDo;
@@ -202,6 +209,7 @@ export class Scheduler {
 
                         break;
                     case ThreadState.changeSpeedRequested:
+                    case ThreadState.yieldUntilNextTick:
                         currentThread.state = ThreadState.running;
                         this.stepCountSinceStartOfProgram += numberOfStepsInThisRun;
                         return SchedulerExitState.nothingMoreToDo
@@ -244,13 +252,21 @@ export class Scheduler {
                     let printManager = this.interpreter.printManager;
                     if (!printManager.isTestPrintManager()) {
                         let dt = performance.now() - this.#timeStampProgramStarted;
-                        let stepsPerSecond = Math.round(this.stepCountSinceStartOfProgram / dt * 1000);
+                        let stepCount: number | undefined = this.stepCountSinceStartOfProgram;
+                        // a test's thread gets its runtime after initTestAndReturnMainThread
+                        let externalRuntime = this.#externalRuntimeOfMainThread ?? this.#testMainThread?.externalRuntime;
+                        if (externalRuntime) {
+                            // the interpreter's own steps only drive the external runtime
+                            stepCount = externalRuntime.getExecutedStatementCount?.();
+                        }
                         this.interpreter.printManager.stopLogging();
                         this.interpreter.printManager.print("", true, undefined);
-                        this.interpreter.printManager.print(InterpreterMessages.ExecutionTime() + ": " +
-                            Math.round(dt * 100) / 100 + " ms, " +
-                            this.stepCountSinceStartOfProgram + " steps, " +
-                            this.#printMillions(stepsPerSecond) + " steps/s", true, undefined);
+                        let message = InterpreterMessages.ExecutionTime() + ": " + Math.round(dt * 100) / 100 + " ms";
+                        if (typeof stepCount == "number") {
+                            let stepsPerSecond = Math.round(stepCount / dt * 1000);
+                            message += ", " + stepCount + " steps, " + this.#printMillions(stepsPerSecond) + " steps/s";
+                        }
+                        this.interpreter.printManager.print(message, true, undefined);
                     }
                 }
                 this.#terminateAllThreads();
@@ -405,6 +421,10 @@ export class Scheduler {
             return undefined;
         }
 
+        if (currentThread.externalRuntime) {
+            return currentThread.externalRuntime.getCurrentPosition();
+        }
+
 
         let programState = currentThread.currentProgramState;
         let step = programState?.currentStepList[programState.stepIndex];
@@ -423,6 +443,13 @@ export class Scheduler {
         this.runningThreads = [];
         this.#suspendedThreads = [];
         this.#currentThreadIndex = 0;
+        this.#externalRuntimeOfMainThread = undefined;
+        this.#testMainThread = undefined;
+
+        // a test that was stopped (or interrupted by a new executable) must neither suppress the event "done"
+        // of the next program run nor get its callback called when that run ends
+        this.#isTestRun = false;
+        this.#callbackAfterProgramFinished = undefined;
 
         this.keepThread = false;
     }
@@ -445,7 +472,11 @@ export class Scheduler {
             mainThread.pushProgram(staticInitStep.program);
         }
 
-        if (setOneTimeBreakpointAtFirstVisibleLineMode == "stepInto") {
+        this.#externalRuntimeOfMainThread = mainThread.externalRuntime;
+
+        if (setOneTimeBreakpointAtFirstVisibleLineMode == "stepInto" && mainThread.externalRuntime) {
+            mainThread.externalRuntime.pauseAtFirstStatement();
+        } else if (setOneTimeBreakpointAtFirstVisibleLineMode == "stepInto") {
             for (let i = mainThread.programStack.length - 1; i >= 0; i--) {
                 let ps = mainThread.programStack[i]!;
                 for (let step of ps.currentStepList) {
@@ -461,47 +492,18 @@ export class Scheduler {
         return mainThread;
     }
 
-    initJUnitTestMethodAndReturnMainThread(executable: Executable | undefined, method: JavaMethod, callback: () => void): Thread | undefined {
-        if (!executable) return undefined;
-
-        this.#isJUnitTestMethod = true;
+    /**
+     * Prepares a test run: a new main thread first runs the static initializers, then program, which calls
+     * the test (built by the language's TestFramework). The caller starts the thread. callback is called when
+     * the test has finished. Unlike after a program run, the event "done" isn't fired then: the test runner
+     * fires it after its last test.
+     */
+    initTestAndReturnMainThread(executable: Executable, program: Program, callback: () => void): Thread {
         this.#initIntern(executable);
+        this.#isTestRun = true;
 
         let mainThread = this.createThread("main thread");
-
-        let klass = method.classEnumInterface as JavaClass;
-        let program = new Program(klass.module, undefined, klass.identifier + ".testStub_" + method.identifier);
-
-        // Step 1: instantiate object and call it's parameterless constructor
-        let parameterlessConstructors = klass.getAllMethods().filter(m => m.isConstructor && m.parameters.length == 0);
-        if (parameterlessConstructors.length == 0) {
-            // this shouldn't happen:
-            console.log("Couldn't find parameterless constructor for class " + klass.identifier + ".");
-            return undefined;
-        }
-
-        let parameterlessConstructor = parameterlessConstructors[0]!;
-
-        let statement1 = `new ${Helpers.classes}["${klass.identifier}"]().${parameterlessConstructor.getInternalName("java")}(${StepParams.thread}, () => {});
-                          return 1;\n`;
-        // let statement1 = `new ${Helpers.classes}["${klass.identifier}"]().${parameterlessConstructor.getInternalName("java")}(${StepParams.thread}, ${StepParams.stack}, undefined);
-        //                   return 1;\n`;
-        program.createAndAddStep(statement1);
-
-        // Step 2: call test method
-        let statement2 = `${Helpers.elementRelativeToStackbase(0)}.${method.getInternalName("java")}(${StepParams.thread}, undefined);
-                          return 2; `;
-        program.createAndAddStep(statement2);
-
-        // Step 3: return
-        let statement3 = `${Helpers.return}(); `;
-        program.createAndAddStep(statement3);
-
-        if (program.compileToJavascriptFunctions() != null) {
-            // this error should be impossible:
-            console.log("TestManager.executeSingleTest: Error compiling test method stub.");
-            return undefined;
-        }
+        this.#testMainThread = mainThread;
 
         mainThread.pushProgram(program);
         this.#callbackAfterProgramFinished = callback;
@@ -580,7 +582,7 @@ export class Scheduler {
         return this.runningThreads.concat(this.#suspendedThreads);
     }
 
-    isJUnitTestMethod(): boolean {
-        return this.#isJUnitTestMethod;
+    isTestRun(): boolean {
+        return this.#isTestRun;
     }
 }

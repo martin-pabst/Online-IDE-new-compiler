@@ -4,6 +4,7 @@ import { Stacktrace } from "../../../../common/interpreter/ThrowableType.ts";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType.ts";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
 import { ObjectClass, StringClass } from "../javalang/ObjectClassStringClass.ts";
+import { NoSuchElementExceptionClass } from "../javalang/NoSuchElementException.ts";
 import { RuntimeExceptionClass } from "../javalang/RuntimeException.ts";
 import { ThrowableClass } from "../javalang/ThrowableClass.ts";
 import { InputClass } from "./InputClass.ts";
@@ -15,20 +16,6 @@ export class InputStreamClass extends ObjectClass {
     ];
 
     static type: NonPrimitiveType;
-}
-
-export class NoSuchElementExceptionClass extends RuntimeExceptionClass {
-    stacktrace: Stacktrace = [];
-
-    static __javaDeclarations: LibraryDeclarations = [
-        { type: "declaration", signature: "class NoSuchElementException extends RuntimeException" },
-    ];
-
-    static type: NonPrimitiveType;
-
-    constructor(public message?: string, public cause?: ThrowableClass) {
-        super();
-    }
 }
 
 export class InputMismatchExceptionClass extends NoSuchElementExceptionClass {

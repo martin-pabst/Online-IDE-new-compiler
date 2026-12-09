@@ -1,17 +1,16 @@
 import { EmptyRange } from "../../../../common/range/Range";
 import { JCM } from "../../../language/JavaCompilerMessages";
 import { JavaBaseModule } from "../../../module/JavaBaseModule";
-import { GenericTypeParameter } from "../../../types/GenericTypeParameter";
 import { JavaType } from "../../../types/JavaType";
+import { TypeFactory } from "../../../types/generics/TypeFactory";
 
 export class NullType extends JavaType {
 
+    readonly kind = "null";
+
     constructor(module: JavaBaseModule){
         super("null", EmptyRange.instance, module);
-    }
-
-    getAbsoluteName(): string {
-        return "null";
+        TypeFactory.nullType ??= this;
     }
 
     getCompletionItemDetail(): string {
@@ -27,9 +26,6 @@ export class NullType extends JavaType {
         return 0;
     }
 
-    getCopyWithConcreteType(typeMap: Map<GenericTypeParameter, JavaType>): JavaType {
-        return this;
-    }
     toString(): string {
         return "null";
     }

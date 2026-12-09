@@ -12,23 +12,24 @@ type FileType = {
 
 export class FileTypeManager {
     static filetypes: FileType[] = [
-        { name: "Textdatei", file_type: 1, iconclass: "img_file-dark-text", language: "text", suffix: ".txt" },
-        { name: "Java-Quelltext", file_type: 0, iconclass: "img_file-dark-java", language: ProgrammingLanguageData.Java.monacoLanguageSelector, suffix: "." + ProgrammingLanguageData.Java.fileEndingWithOutDot },
-        { name: "JSON-Datei", file_type: 1, iconclass: "img_file-dark-json", language: "json", suffix: ".json" },
-        { name: "XML-Datei", file_type: 1, iconclass: "img_file-dark-xml", language: "xml", suffix: ".xml" },
-        { name: "TMX-Karte", file_type: 1, iconclass: "img_file-dark-xml", language: "xml", suffix: ".tmx" },
-        { name: "TSX-Tileset", file_type: 1, iconclass: "img_file-dark-xml", language: "xml", suffix: ".tsx" },
-        { name: "CSV-Datei", file_type: 1, iconclass: "img_file-dark-csv", language: "csv", suffix: ".csv" },
-        { name: "Markup", file_type: 1, iconclass: "img_file-dark-md", language: "md", suffix: ".md" },
-        { name: "PNG-Bild", file_type: 1, iconclass: "img_file-dark", language: "text", suffix: ".png" },
-        { name: "JPEG-Bild", file_type: 1, iconclass: "img_file-dark", language: "text", suffix: ".jpg" },
-        { name: "JPEG-Bild", file_type: 1, iconclass: "img_file-dark", language: "text", suffix: ".jpeg" },
-        { name: "GIF-Bild", file_type: 1, iconclass: "img_file-dark", language: "text", suffix: ".gif" },
-        { name: "WebP-Bild", file_type: 1, iconclass: "img_file-dark", language: "text", suffix: ".webp" },
-        { name: "Fragment-Shader", file_type: 1, iconclass: "img_file-dark-text", language: "glsl", suffix: ".frag" },
-        { name: "Vertex-Shader", file_type: 1, iconclass: "img_file-dark-text", language: "glsl", suffix: ".vert" },
-        { name: "GLSL-Shader", file_type: 1, iconclass: "img_file-dark-text", language: "glsl", suffix: ".glsl" },
-        { name: "Assembler-Quelltext", file_type: 0, iconclass: "img_file-dark-assembly", language: ProgrammingLanguageData.ByAssembly.monacoLanguageSelector, suffix: "." + ProgrammingLanguageData.ByAssembly.fileEndingWithOutDot }
+        { name: "Textdatei", file_type: 1, iconclass: "img_file-text", language: "text", suffix: ".txt" },
+        { name: "Java-Quelltext", file_type: 0, iconclass: "img_file-java", language: ProgrammingLanguageData.Java.monacoLanguageSelector, suffix: "." + ProgrammingLanguageData.Java.fileEndingWithOutDot },
+        { name: "JSON-Datei", file_type: 1, iconclass: "img_file-json", language: "json", suffix: ".json" },
+        { name: "XML-Datei", file_type: 1, iconclass: "img_file-xml", language: "xml", suffix: ".xml" },
+        { name: "TMX-Karte", file_type: 1, iconclass: "img_file-xml", language: "xml", suffix: ".tmx" },
+        { name: "TSX-Tileset", file_type: 1, iconclass: "img_file-xml", language: "xml", suffix: ".tsx" },
+        { name: "CSV-Datei", file_type: 1, iconclass: "img_file-csv", language: "csv", suffix: ".csv" },
+        { name: "Markup", file_type: 1, iconclass: "img_file-md", language: "md", suffix: ".md" },
+        { name: "PNG-Bild", file_type: 1, iconclass: "img_file", language: "text", suffix: ".png" },
+        { name: "JPEG-Bild", file_type: 1, iconclass: "img_file", language: "text", suffix: ".jpg" },
+        { name: "JPEG-Bild", file_type: 1, iconclass: "img_file", language: "text", suffix: ".jpeg" },
+        { name: "GIF-Bild", file_type: 1, iconclass: "img_file", language: "text", suffix: ".gif" },
+        { name: "WebP-Bild", file_type: 1, iconclass: "img_file", language: "text", suffix: ".webp" },
+        { name: "Fragment-Shader", file_type: 1, iconclass: "img_file-text", language: "glsl", suffix: ".frag" },
+        { name: "Vertex-Shader", file_type: 1, iconclass: "img_file-text", language: "glsl", suffix: ".vert" },
+        { name: "GLSL-Shader", file_type: 1, iconclass: "img_file-text", language: "glsl", suffix: ".glsl" },
+        { name: "Assembler-Quelltext", file_type: 0, iconclass: "img_file-assembly", language: ProgrammingLanguageData.ByAssembly.monacoLanguageSelector, suffix: "." + ProgrammingLanguageData.ByAssembly.fileEndingWithOutDot },
+        { name: "Python-Quelltext", file_type: 0, iconclass: "img_file-python", language: ProgrammingLanguageData.Python.monacoLanguageSelector, suffix: "." + ProgrammingLanguageData.Python.fileEndingWithOutDot }
     ];
 
     static fileTypeToIconClass(file_type: number): string {

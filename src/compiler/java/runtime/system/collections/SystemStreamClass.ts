@@ -15,7 +15,7 @@ export class SystemStreamClass extends ObjectClass {
         { type: "method", signature: "long count()", java: SystemStreamClass.prototype._mj$count$long$ },
         { type: "method", signature: "void forEach(Consumer<? super T> action)", java: SystemStreamClass.prototype._mj$forEach$void$Consumer },
         { type: "method", signature: "Stream<T> filter(Predicate<? super T> predicate)", java: SystemStreamClass.prototype._mj$filter$Stream$Predicate },
-        { type: "method", signature: "<R> Stream<R> map(Function<? super T, R> mapper)", java: SystemStreamClass.prototype._mj$map$Stream$Function },
+        { type: "method", signature: "<R> Stream<R> map(Function<? super T, ? extends R> mapper)", java: SystemStreamClass.prototype._mj$map$Stream$Function },
 
     ]
 

@@ -1,4 +1,3 @@
-import { Executable } from "../../../common/Executable.ts";
 import { Program } from "../../../common/interpreter/Program.ts";
 import { JavaExecutable } from "../../JavaExecutable.ts";
 import { TypeResolver } from "../../TypeResolver/TypeResolver.ts";
@@ -8,10 +7,12 @@ import { JavaReplCodeGenerator } from "./JavaReplCodeGenerator.ts";
 import { JavaReplCompiledModule } from "./JavaReplCompiledModule.ts";
 import { JavaReplParser } from "./JavaReplParser.ts";
 
+export type ProgramAndModule = { module: JavaReplCompiledModule, program: Program | undefined };
+
 export class JavaReplCompiler {
 
     compile(code: string, symbolTable: JavaSymbolTable, executable: JavaExecutable, withToStringCall: boolean, isStandalone: boolean)
-        :{module: JavaReplCompiledModule, program: Program | undefined} {
+        : ProgramAndModule {
         let replCompiledModule: JavaReplCompiledModule = new JavaReplCompiledModule(code);
 
         let lexerOutput = new Lexer().lex(code);
@@ -23,41 +24,29 @@ export class JavaReplCompiler {
         let libraryTypestore = executable.libraryModuleManager.typestore;
         let compiledTypesTypestore = executable.getModuleManager().typestore;
 
-        let typeResolver = new TypeResolver(executable.getModuleManager(), executable.libraryModuleManager);
-        typeResolver.dirtyModules = [replCompiledModule];
+        TypeResolver.resolveReplModule(replCompiledModule, executable.getModuleManager(), executable.libraryModuleManager);
 
-        if(typeResolver.resolve()){
+        let replCodeGenerator = new JavaReplCodeGenerator(replCompiledModule, libraryTypestore,
+            compiledTypesTypestore, executable.exceptionTree);
 
-            let replCodeGenerator = new JavaReplCodeGenerator(replCompiledModule, libraryTypestore,
-                compiledTypesTypestore, executable.exceptionTree);
+        if(isStandalone){
+            let stackframe = symbolTable.getStackFrame();
+            stackframe.nextFreePosition = stackframe.numberOfReplLocalVariables;
+            stackframe.numberOfLocalVariables = stackframe.numberOfReplLocalVariables;
 
-            if(isStandalone){
-                let stackframe = symbolTable.getStackFrame();
-                stackframe.nextFreePosition = stackframe.numberOfReplLocalVariables;
-                stackframe.numberOfLocalVariables = stackframe.numberOfReplLocalVariables;
-    
-                symbolTable.identifierToSymbolMap.forEach((symbol, identifier) => {
-                    if (symbol.stackframePosition >= stackframe.nextFreePosition!) {
-                        symbolTable.identifierToSymbolMap.delete(identifier);
-                    }
-                })
-            }
-
-            let program = replCodeGenerator.start(symbolTable, withToStringCall, isStandalone);
-            return {
-                module: replCompiledModule,
-                program: program
-            }
-
+            symbolTable.identifierToSymbolMap.forEach((symbol, identifier) => {
+                if (symbol.stackframePosition >= stackframe.nextFreePosition!) {
+                    symbolTable.identifierToSymbolMap.delete(identifier);
+                }
+            })
         }
 
+        let program = replCodeGenerator.start(symbolTable, withToStringCall, isStandalone);
         return {
             module: replCompiledModule,
-            program: undefined
+            program: program
         }
 
     }
-
-
 
 }

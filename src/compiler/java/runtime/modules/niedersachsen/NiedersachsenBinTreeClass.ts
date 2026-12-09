@@ -5,27 +5,28 @@ import { LibraryDeclarations } from "../../../module/libraries/DeclareType.ts";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
 import { IllegalArgumentExceptionClass } from "../../system/javalang/IllegalArgumentException.ts";
 import { IllegalStateExceptionClass } from "../../system/javalang/IllegalStateException.ts";
+import { NoSuchElementExceptionClass } from "../../system/javalang/NoSuchElementException.ts";
 import { ObjectClass, ObjectClassOrNull, StringClass } from "../../system/javalang/ObjectClassStringClass.ts";
 import { RuntimeExceptionClass } from "../../system/javalang/RuntimeException.ts";
 import { NiedersachsenLang } from "./NiedersachsenLang.ts";
 
 export class NiedersachsenBinTreeClass extends ObjectClass {
     static __javaDeclarations: LibraryDeclarations = [
-        { type: "declaration", package: "nds", signature: "class BinTree", comment: NiedersachsenLang.binTreeClassComment },
+        { type: "declaration", package: "nds", signature: "class BinTree<ContentType>", comment: NiedersachsenLang.binTreeClassComment },
 
         { type: "method", signature: "BinTree()", native: NiedersachsenBinTreeClass.prototype._constructor, comment: NiedersachsenLang.binTreeConstructorComment },
-        { type: "method", signature: "BinTree(Object o)", native: NiedersachsenBinTreeClass.prototype._constructor1, comment: NiedersachsenLang.binTreeConstructorWithContentComment },
+        { type: "method", signature: "BinTree(ContentType content)", native: NiedersachsenBinTreeClass.prototype._constructor1, comment: NiedersachsenLang.binTreeConstructorWithContentComment },
         // { type: "method", signature: "boolean hasItem()", native: NiedersachsenBinTreeClass.prototype._hasItem, comment: NiedersachsenLang.binTreeHasItemComment },
-        { type: "method", signature: "Object getItem()", native: NiedersachsenBinTreeClass.prototype._getItem, comment: NiedersachsenLang.binTreeGetItemComment },
-        { type: "method", signature: "void setItem(Object o)", native: NiedersachsenBinTreeClass.prototype._setItem, comment: NiedersachsenLang.binTreeSetItemComment },
+        { type: "method", signature: "ContentType getItem()", native: NiedersachsenBinTreeClass.prototype._getItem, comment: NiedersachsenLang.binTreeGetItemComment },
+        { type: "method", signature: "void setItem(ContentType content)", native: NiedersachsenBinTreeClass.prototype._setItem, comment: NiedersachsenLang.binTreeSetItemComment },
         // { type: "method", signature: "void deleteItem()", native: NiedersachsenBinTreeClass.prototype._deleteItem, comment: NiedersachsenLang.binTreeDeleteItemComment },
         { type: "method", signature: "boolean isLeaf()", native: NiedersachsenBinTreeClass.prototype._isLeaf, comment: NiedersachsenLang.binTreeIsLeafComment },
         // { type: "method", signature: "boolean hasLeft()", native: NiedersachsenBinTreeClass.prototype._hasLeft, comment: NiedersachsenLang.binTreeHasLeftComment },
         // { type: "method", signature: "boolean hasRight()", native: NiedersachsenBinTreeClass.prototype._hasRight, comment: NiedersachsenLang.binTreeHasLeftComment },
-        { type: "method", signature: "BinTree getLeft()", native: NiedersachsenBinTreeClass.prototype._getLeft, comment: NiedersachsenLang.binTreeGetLeftComment },
-        { type: "method", signature: "BinTree getRight()", native: NiedersachsenBinTreeClass.prototype._getRight, comment: NiedersachsenLang.binTreeGetRightComment },
-        { type: "method", signature: "void setLeft(BinTree b)", native: NiedersachsenBinTreeClass.prototype._setLeft, comment: NiedersachsenLang.binTreeSetLeftComment },
-        { type: "method", signature: "void setRight(BinTree b)", native: NiedersachsenBinTreeClass.prototype._setRight, comment: NiedersachsenLang.binTreeSetRightComment },
+        { type: "method", signature: "BinTree<ContentType> getLeft()", native: NiedersachsenBinTreeClass.prototype._getLeft, comment: NiedersachsenLang.binTreeGetLeftComment },
+        { type: "method", signature: "BinTree<ContentType> getRight()", native: NiedersachsenBinTreeClass.prototype._getRight, comment: NiedersachsenLang.binTreeGetRightComment },
+        { type: "method", signature: "void setLeft(BinTree<ContentType> tree)", native: NiedersachsenBinTreeClass.prototype._setLeft, comment: NiedersachsenLang.binTreeSetLeftComment },
+        { type: "method", signature: "void setRight(BinTree<ContentType> tree)", native: NiedersachsenBinTreeClass.prototype._setRight, comment: NiedersachsenLang.binTreeSetRightComment },
         // { type: "method", signature: "void deleteLeft()", native: NiedersachsenBinTreeClass.prototype._deleteLeft, comment: NiedersachsenLang.binTreeDeleteLeftComment },
         // { type: "method", signature: "void deleteRight()", native: NiedersachsenBinTreeClass.prototype._deleteRight, comment: NiedersachsenLang.binTreeDeleteRightComment },
         { type: "method", signature: "boolean isEmpty()", native: NiedersachsenBinTreeClass.prototype._isEmpty, comment: NiedersachsenLang.binTreeIsEmptyComment },
@@ -105,7 +106,7 @@ export class NiedersachsenBinTreeClass extends ObjectClass {
 
     _getItem() {
         if(this._isEmpty()){
-            throw new IllegalStateExceptionClass(NiedersachsenLang.noContentInBinTreeExceptionMessage());
+            throw new NoSuchElementExceptionClass(NiedersachsenLang.noContentInBinTreeExceptionMessage());
         }
         return this.inhalt;
     }
@@ -129,7 +130,7 @@ export class NiedersachsenBinTreeClass extends ObjectClass {
     _isLeaf() {
 
         if(this._isEmpty()){
-            throw new IllegalStateExceptionClass(NiedersachsenLang.binTreeEmptyIsLeafExceptionMessage());
+            throw new NoSuchElementExceptionClass(NiedersachsenLang.binTreeEmptyIsLeafExceptionMessage());
         }
 
         return this.left?._isEmpty() && this.right?._isEmpty();
@@ -145,14 +146,14 @@ export class NiedersachsenBinTreeClass extends ObjectClass {
 
     _getLeft() {
         if(this._isEmpty()){
-            throw new IllegalStateExceptionClass(NiedersachsenLang.getLeftOnEmptyTreeExceptionMessage());
+            throw new NoSuchElementExceptionClass(NiedersachsenLang.getLeftOnEmptyTreeExceptionMessage());
         }
         return this.left;
     }
 
     _getRight() {
         if(this._isEmpty()){
-            throw new IllegalStateExceptionClass(NiedersachsenLang.getRightOnEmptyTreeExceptionMessage());
+            throw new NoSuchElementExceptionClass(NiedersachsenLang.getRightOnEmptyTreeExceptionMessage());
         }
         return this.right;
     }    

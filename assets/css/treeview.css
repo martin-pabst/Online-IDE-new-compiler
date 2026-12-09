@@ -162,13 +162,14 @@
         border: 1px solid transparent;
     }
 
+    /* colors are set by ThemeManager; fallback: dark theme */
     .jo_treeviewNode.jo_treeview_selected {
-        background-color: var(--file-active);
+        background-color: var(--treeview-selected-background, #114c74c0);
     }
 
     .jo_treeviewNode.jo_treeview_focus {
-        background-color: var(--file-active);
-        border-color: var(--file-active-border);
+        background-color: var(--treeview-selected-background, #114c74c0);
+        border-color: var(--treeview-focus-border, #66b6ecab);
         border-width: 1px;
         border-style: solid;
     }
@@ -179,7 +180,20 @@
 
     .jo_treeviewNode:hover.jo_treeview_focus,
     .jo_treeviewNode:hover.jo_treeview_selected {
-        background-color: var(--file-active-hover);
+        background-color: var(--treeview-selected-hover-background, #2a4658c0);
+    }
+
+    /* after a click on the caption line: selection and focus are kept, but not shown
+       (Treeview.setNewNodesIntoRootFolder) */
+    .jo_treeview_selection_hidden .jo_treeviewNode.jo_treeview_selected,
+    .jo_treeview_selection_hidden .jo_treeviewNode.jo_treeview_focus {
+        background-color: transparent;
+        border-color: transparent;
+    }
+
+    .jo_treeview_selection_hidden .jo_treeviewNode:hover.jo_treeview_selected,
+    .jo_treeview_selection_hidden .jo_treeviewNode:hover.jo_treeview_focus {
+        background-color: #50505057;
     }
 
     .jo_treeviewChildren {

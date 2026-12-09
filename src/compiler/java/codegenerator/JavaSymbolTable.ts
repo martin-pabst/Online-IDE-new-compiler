@@ -1,4 +1,3 @@
-import { SymbolTable } from "typescript";
 import { BaseStackframe, BaseSymbol, BaseSymbolTable, SymbolOnStackframe as SymbolOnStack, SymbolOnStackframe } from "../../common/BaseSymbolTable";
 import { IRange } from "../../common/range/Range";
 import { TokenType } from "../TokenType.ts";
@@ -12,7 +11,6 @@ import { JavaParameter } from "../types/JavaParameter.ts";
 import { StaticNonPrimitiveType } from "../types/StaticNonPrimitiveType.ts";
 import { Visibility } from "../types/Visibility.ts";
 import { JavaLocalVariable } from "./JavaLocalVariable";
-import * as monaco from 'monaco-editor'
 
 
 export type LocalVariableInformation = {
@@ -88,7 +86,9 @@ export class JavaSymbolTable extends BaseSymbolTable {
         let methodContext = this.methodContext;
         if (methodContext != null) {
             let parent: JavaSymbolTable | undefined = this.parent;
-            while (parent && parent.methodContext == methodContext) {
+            // Symbol tables of field initializers and instance initializers of anonymous classes inherit the method
+            // context of the enclosing method. Its local variables are found below (with outerClassLevel + 1).
+            while (parent && parent.methodContext == methodContext && parent.classContext == this.classContext) {
                 symbol = parent.identifierToSymbolMap.get(identifier);
                 if (symbol) {
                     return {
@@ -145,48 +145,6 @@ export class JavaSymbolTable extends BaseSymbolTable {
             st = st.parent;
         }
         return st.stackframe;
-    }
-
-    getLocalVariableCompletionItems(rangeToReplace: monaco.IRange): monaco.languages.CompletionItem[] {
-        let items: monaco.languages.CompletionItem[] = [];
-        this.identifierToSymbolMap.forEach((symbol, identifier) => {
-            items.push({
-                label: symbol.identifier,
-                kind: monaco.languages.CompletionItemKind.Variable,
-                detail: symbol.getDeclaration(),
-                insertText: symbol.identifier,
-                filterText: symbol.identifier,
-                range: rangeToReplace
-            })
-
-            if (symbol.type && symbol.type["dimension"] !== undefined) {
-                let dimension: number = symbol.type["dimension"];
-                items.push({
-                    label: symbol.identifier + "[]".repeat(dimension),
-                    kind: monaco.languages.CompletionItemKind.Variable,
-                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: symbol.getDeclaration(),
-                    insertText: symbol.identifier + this.getArraySnippetEnding(dimension),
-                    filterText: symbol.identifier,
-                    range: rangeToReplace
-                })
-            }
-        })
-
-        if (this.parent) {
-            let newItems = this.parent.getLocalVariableCompletionItems(rangeToReplace).filter(newItem => items.findIndex(item => item.insertText == newItem.insertText) == -1);
-            items = items.concat(newItems);
-        }
-
-        return items;
-    }
-
-    getArraySnippetEnding(dimension: number): string {
-        let snippetEnding: string = ""; 
-        for (let i = 0; i < dimension; i++) {
-            snippetEnding += "[$" + (i + 1) + "]";
-        }
-        return snippetEnding + "$0";
     }
 
 }

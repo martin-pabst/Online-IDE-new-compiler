@@ -27,7 +27,8 @@ export type SettingsType = {
 
     "formatter.forceSpacesAfterIfForWhileDo": "0" | "1" | "no",
 
-    "classDiagram.typeConvention": "java" | "pascal",
+    /** languageDependent: the ClassDiagramProvider of the current language says (ClassDiagramProvider.typeConvention) */
+    "classDiagram.typeConvention": "java" | "pascal" | "languageDependent",
     "classDiagram.background": "transparent" | "white",
     "classDiagram.omitVoidReturnType": "omit" | "show",
     "classDiagram.drawCompositionDiamond": "yes" | "no",
@@ -36,6 +37,9 @@ export type SettingsType = {
     "explorer.workspaceOrder": "user-defined" | "comparator",
     "programmingLanguages.java.enabled": "yes" | "no",
     "programmingLanguages.ByAssembly.enabled": "yes" | "no",
+    "programmingLanguages.ByAssembly.autoIndentation": true | false,
+    "programmingLanguages.ByAssembly.maximumAutoIndentation": "none" | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10,
+    "programmingLanguages.Python.enabled": "yes" | "no",
 
     "compiler.shadowedSymbolErrorLevel": "ignore" | "info" | "warning" | "error",
     "compiler.equalityOperatorForStringsCompares": "values" | "references",
@@ -43,7 +47,9 @@ export type SettingsType = {
     "output.clearOutputAfterWorkspaceChange": "yes" | "no",
 
     "programmingLanguages.ByAssembly.defaultArchitecture": string,
-    "schooladmin.functionality.pruefungen": "enabled" | "disabled"
+    "schooladmin.functionality.pruefungen": "enabled" | "disabled",
+
+    "pruefung.showClassDiagram": "yes" | "no",
 
 }
 
@@ -65,7 +71,7 @@ export var SettingDefaultValues: SettingsType = {
     "editor.stopRunningProgramOnWhenEditingSourcecode": "yes",
 
     "formatter.forceSpacesAfterIfForWhileDo": "1",
-    "classDiagram.typeConvention": "java",
+    "classDiagram.typeConvention": "languageDependent",
     "classDiagram.background": "transparent",
     "classDiagram.omitVoidReturnType": "omit",
     "classDiagram.drawCompositionDiamond": "yes",
@@ -79,10 +85,15 @@ export var SettingDefaultValues: SettingsType = {
     "output.clearOutputAfterWorkspaceChange": "no",
 
     "programmingLanguages.java.enabled": "yes",
-    "programmingLanguages.ByAssembly.enabled": "no",
+    "programmingLanguages.ByAssembly.enabled": "yes",
+    "programmingLanguages.ByAssembly.autoIndentation": true,
+    "programmingLanguages.ByAssembly.maximumAutoIndentation": 8,
+    "programmingLanguages.Python.enabled": "yes",
     "programmingLanguages.ByAssembly.defaultArchitecture": ByArchitecture.getArchitectures()[0].identifier,
-
+    
     "schooladmin.functionality.pruefungen": "enabled",
+
+    "pruefung.showClassDiagram": "yes",
 
 };
 
@@ -96,6 +107,7 @@ export var SettingPrecedenceValues: Partial<{ [key in SettingKey]: SettingPreced
     "editor.contextSensitiveHelp.ParameterHints": "classSchoolUserDefault",
     "schooladmin.functionality.pruefungen": "schoolDefault",
     "compiler.equalityOperatorForStringsCompares": "classSchoolUserDefault",
+    "pruefung.showClassDiagram": "classSchoolUserDefault",
 
 }
 

@@ -1,5 +1,6 @@
 import type { IThrowable } from "../../compiler/common/interpreter/ThrowableType";
 import type { RuntimeExceptionClass } from "../../compiler/java/runtime/system/javalang/RuntimeException";
+import type { TestProgress } from "../../compiler/common/testrunner/TestProgress";
 import { GUIFile } from "../workspace/File";
 import { MainEmbedded } from "./MainEmbedded";
 

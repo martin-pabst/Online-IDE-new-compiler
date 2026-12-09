@@ -1,337 +1,427 @@
 .joeCssFence {
-    --updateButtonBackground: #965c11;
+    --updateButtonBackground: #76521d;
     --updateButtonColor: #ffffff;
-    --createButtonBackground: #22bd14;
+    --createButtonBackground: #4d8d45;
     --createButtonColor: #ffffff;
-    --deleteButtonBackground: #bd1414;
+    --deleteButtonBackground: #a33d3d;
     --deleteButtonColor: #ffffff;
-
-
-    --writeChangesButtonColor: #961a11;
-    --backToButtonColor: #1b8386;
-
-    --fontColorDark: #808080;
-
-    --fileDirtyColor: #ff3030;
-
-    --markAsMergedButtonBackground: #19830f;
+    --writeChangesButtonColor: #a33d3d;
+    --backToButtonColor: #2d6f79;
+    --fontColorDark: #8f9599;
+    --fileDirtyColor: #ff6666;
+    --markAsMergedButtonBackground: #4d8d45;
     --markAsMergedButtonColor: #ffffff;
-
     --mergedDivColor: #89d185;
 
-
     #synchronize-div {
-        overflow: hidden;
+        --jo-sync-panel: var(--backgroundLight);
+        --jo-sync-bg: var(--backgroundDark);
+        --jo-sync-heading: var(--backgroundHeading);
+        --jo-sync-border: var(--slider);
+        --jo-sync-accent: var(--file-active-border, #007fd4);
+        --jo-sync-accent-bg: var(--treeview-selected-background, rgba(0, 127, 212, 0.25));
+        --jo-sync-radius: 6px;
+
         display: flex;
         flex-direction: column;
         z-index: 1000;
-        background-color: var(--backgroundDark);
+        position: absolute;
         top: 0;
         left: 0;
-        position: absolute;
         width: 100%;
         height: 100%;
+        overflow: hidden;
+        color: var(--fontColorNormal);
+        background-color: var(--jo-sync-bg);
+        font-size: 10pt;
     }
 
     #jo_synchro_main_heading {
-        font-size: 20pt;
-        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        min-height: 68px;
+        padding: 10px 16px;
+        box-sizing: border-box;
         color: var(--fontColorNormal);
+        background-color: var(--jo-sync-panel);
+        border-bottom: 1px solid var(--jo-sync-border);
         user-select: none;
-        background-color: var(--backgroundLight);
-        padding: 2px;
-        border-bottom: 2px solid var(--slider);
-        /* background-color: green; */
+    }
+
+    .jo_synchro_titleBlock {
+        min-width: 0;
+        flex: 1;
+    }
+
+    #jo_synchro_main_heading_text {
+        overflow: hidden;
+        color: var(--fontColorLight);
+        font-size: 16pt;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .jo_synchro_subtitle {
+        margin-top: 3px;
+        opacity: 0.7;
     }
 
     #jo_synchro_below_main_heading {
-        flex: 1;
         display: flex;
-        flex-direction: row;
-        /* background-color: blue; */
+        flex: 1;
+        min-height: 0;
     }
 
     #jo_synchro_leftDiv {
-        flex: 5;
         display: flex;
+        flex: 1;
         flex-direction: column;
-        /* background-color: yellow; */
+        min-width: 0;
+        min-height: 0;
     }
 
     #jo_synchro_historyOuterDiv {
-        flex: 1;
         position: relative;
         display: flex;
+        width: 280px;
+        flex-shrink: 0;
         flex-direction: column;
-        border-left: 3px solid var(--slider);
-        padding: 0 5px;
+        min-height: 0;
+        padding: 0;
         box-sizing: border-box;
-        /* background-color: bisque; */
+        background-color: var(--jo-sync-panel);
+        border-left: 1px solid var(--jo-sync-border);
     }
 
-    #jo_synchro_historyHeader, .jo_synchro_fileListHeader {
-        font-size: 10pt;
-        background-color: var(--backgroundHeading);
-        padding: 6px 2px;
-        user-select: none;
+    #jo_synchro_historyHeader,
+    .jo_synchro_fileListHeader {
         display: flex;
-        flex-direction: row;
-        justify-content: space-between;
+        min-height: 34px;
+        padding: 7px 9px;
+        box-sizing: border-box;
         color: var(--fontColorLight);
+        background-color: var(--jo-sync-heading);
+        user-select: none;
+    }
+
+    #jo_synchro_historyHeader {
+        flex-direction: column;
+        gap: 3px;
+        min-height: 62px;
+        border-bottom: 1px solid var(--jo-sync-border);
+    }
+
+    .jo_synchro_historyHint {
+        opacity: 0.62;
+        font-size: 8.5pt;
+        line-height: 1.3;
+    }
+
+    .jo_synchro_fileListHeader {
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    #jo_synchro_historyHeader > .jo_synchro_tabHeading,
+    .jo_synchro_fileListHeader > .jo_synchro_tabHeading {
+        width: fit-content;
+        margin-right: 5px;
+        color: var(--fontColorLight);
+        font-weight: bold;
     }
 
     .jo_synchro_fileListHeaderContainerRight {
         display: flex;
-        flex: 2 0;
+        flex: 2 1 0;
         flex-direction: column;
+        min-height: 0;
+        overflow: visible;
+        background-color: var(--jo-sync-heading);
+    }
+
+    .jo_synchro_fileListHeaderContainerRight > .jo_synchro_fileListHeader {
+        flex: 1;
     }
 
     .jo_synchro_commitDialogDiv {
         display: flex;
         flex-direction: column;
-        padding: 5px;
-        background-color: var(--backgroundHeading);
+        padding: 10px;
+        background-color: var(--jo-sync-panel);
+        border-top: 1px solid var(--jo-sync-border);
+        box-shadow: 0 5px 20px rgba(0, 0, 0, 0.3);
     }
 
     .jo_synchro_commitDialogCaption {
-        margin-bottom: 5px;
+        margin-bottom: 7px;
+        color: var(--fontColorLight);
+        font-weight: bold;
     }
 
     .jo_synchro_commitDialogTextarea {
-        height: 60px;
-        overflow: auto;
-        background-color: black;
-        color: white;
+        height: 68px;
+        padding: 7px;
+        resize: vertical;
+        color: var(--fontColorLight);
+        background-color: var(--jo-sync-bg);
+        border: 1px solid var(--jo-sync-border);
+        border-radius: 4px;
+        outline: none;
+    }
+
+    .jo_synchro_commitDialogTextarea:focus {
+        border-color: var(--jo-sync-accent);
     }
 
     .jo_synchro_commitDialogButtonDiv {
         display: flex;
-        flex-direction: row;
-        justify-content: space-evenly;
-        padding: 8px;
-    }
-
-    #jo_synchro_historyHeader>.jo_synchro_tabHeading, .jo_synchro_fileListHeader>.jo_synchro_tabHeading {
-        border-bottom: 1px solid var(--bottomdiv-tabheading-active);
-        width: fit-content;
-        padding-bottom: 8px;
-        margin-right: 5px;
+        justify-content: flex-end;
+        gap: 8px;
+        padding-top: 8px;
     }
 
     #jo_synchro_leftUpper {
-        flex: 2;
         display: flex;
+        flex: 0 0 300px;
         flex-direction: column;
-        /* background-color: gray; */
+        min-height: 210px;
+        max-height: 46%;
+        background-color: var(--jo-sync-bg);
+        border-bottom: 1px solid var(--jo-sync-border);
     }
 
     #jo_synchro_pathDiv {
         display: flex;
-        flex-direction: row;
-        border-top: 2px dotted var(--slider);
-        padding-right: 14px;
-        height: 30px;
         align-items: center;
+        height: 34px;
+        flex-shrink: 0;
+        padding-right: 12px;
+        box-sizing: border-box;
+        background-color: var(--jo-sync-panel);
+        border-top: 1px solid var(--jo-sync-border);
+        border-bottom: 1px solid var(--jo-sync-border);
     }
 
-    #jo_synchro_pathLeftOuterDiv, #jo_synchro_pathRightOuterDiv {
+    #jo_synchro_pathLeftOuterDiv,
+    #jo_synchro_pathRightOuterDiv {
+        min-width: 0;
         overflow: hidden;
     }
 
-    .jo_synchro_otherPath {
-        color: var(--fileDirtyColor);
-    }
-
     .jo_synchro_path {
-        padding: 2px 5px;
+        padding: 2px 9px;
+        overflow: hidden;
+        font-family: Consolas, "Roboto Mono", "Courier New", monospace;
+        font-size: 8.5pt;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
-    .jo_synchro_path_changed {
+    .jo_synchro_path_changed,
+    .jo_synchro_otherPath {
         color: var(--fileDirtyColor);
     }
 
     #jo_synchro_pathButtonsDiv {
         display: flex;
-        flex-direction: row;
         justify-content: center;
     }
 
     #jo_synchro_editor {
-        flex: 4;
         position: relative;
-        /* background-color: lightblue */
+        flex: 1;
+        min-height: 180px;
+        background-color: var(--jo-sync-bg);
     }
 
-    #jo_synchro_editor>.joe_slider {
+    #jo_synchro_editor > .joe_slider {
         top: -4px !important;
+    }
+
+    #jo_synchro_fileListHeaderOuter,
+    #jo_synchro_fileListOuter {
+        display: flex;
     }
 
     #jo_synchro_fileListOuter {
         flex: 1;
-        display: flex;
-        flex-direction: column;
-        /* background-color: lightgreen; */
-        overflow-y: scroll;
+        min-height: 0;
+        overflow-y: auto;
+        background-color: var(--jo-sync-bg);
         user-select: none;
-        max-height: 50vh;
+        scrollbar-color: #5e5e5e var(--jo-sync-bg);
+        scrollbar-width: thin;
     }
 
-    #jo_synchro_fileListHeaderOuter, #jo_synchro_fileListOuter {
-        display: flex;
-        flex-direction: row;
+    #jo_synchro_fileListHeaderOuter {
+        flex-shrink: 0;
+        min-height: 40px;
+        border-bottom: 1px solid var(--jo-sync-border);
     }
 
     .jo_synchro_fileList {
-        flex: 2 0;
+        flex: 2 1 0;
+        min-width: 0;
     }
 
     .jo_synchro_scrollbarPlaceholder {
-        flex: 0 0 13px;
-        background-color: var(--backgroundHeading);
+        flex: 0 0 12px;
+        background-color: var(--jo-sync-heading);
     }
 
     .jo_synchro_fileListHeaderCenter {
         display: flex;
-        flex-direction: row;
+        flex: 1 0 0;
+        align-items: center;
         justify-content: space-evenly;
-        flex: 1 0;
-        background-color: var(--backgroundHeading);
-        padding: 4px 0;
-        /* background-color: red; */
+        gap: 5px;
+        padding: 4px;
+        box-sizing: border-box;
+        background-color: var(--jo-sync-heading);
     }
 
-    .jo_synchro_fileListButtonsLeft, .jo_synchro_fileListButtonsRight {
-        flex: 0.5 0;
+    .jo_synchro_fileListButtonsLeft,
+    .jo_synchro_fileListButtonsRight {
         display: flex;
+        flex: 0.5 1 0;
         flex-direction: column;
+        min-width: 82px;
     }
 
     .jo_synchro_fileListButtonsLeft {
-        border-left: 1px solid var(--slider);
+        border-left: 1px solid var(--jo-sync-border);
     }
 
     .jo_synchro_fileListButtonsRight {
-        border-right: 1px solid var(--slider);
-    }
-
-    .jo_synchro_fileList {
-        flex: 2 0;
+        border-right: 1px solid var(--jo-sync-border);
     }
 
     .jo_synchro_workspaceFileDiv {
         display: flex;
-        flex-direction: row;
     }
 
-
     .jo_synchro_markAsMergedButton {
-        background-color: var(--markAsMergedButtonBackground);
+        margin-left: auto;
         color: var(--markAsMergedButtonColor);
+        background-color: var(--markAsMergedButtonBackground);
     }
 
     .jo_synchro_mergedDiv {
+        margin-left: auto;
         color: var(--mergedDivColor);
+        font-size: 8.5pt;
+        font-weight: bold;
     }
 
     #jo_synchro_fileListFooter {
         display: flex;
-        flex-direction: row;
         align-items: center;
         justify-content: center;
-        padding: 0px 10px;
-        /* border-bottom: 2px solid var(--slider); */
+        min-height: 0;
+        padding: 0 10px;
     }
 
     .jo_synchro_button {
         position: relative;
-        border: 1px solid var(--slider);
-        border-radius: 2px;
-        padding: 3px 6px;
-        cursor: pointer;
-        user-select: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
         width: fit-content;
+        min-height: 24px;
         height: fit-content;
+        padding: 3px 7px;
+        box-sizing: border-box;
+        color: var(--fontColorLight);
+        border: 1px solid var(--jo-sync-border);
+        border-radius: var(--jo-sync-radius);
+        cursor: pointer;
+        font-size: 8.5pt;
+        line-height: 1.2;
+        user-select: none;
+        white-space: nowrap;
     }
 
     .jo_synchro_button:hover {
-        filter: brightness(130%);
+        filter: brightness(1.15);
     }
 
     .jo_synchro_button:active {
-        filter: brightness(100%);
+        filter: brightness(0.92);
     }
 
     #jo_synchro_buttonsTopRight {
         display: flex;
-        flex-direction: row;
-        position: absolute;
-        right: 5px;
-        top: 5px;
+        flex-shrink: 0;
     }
 
     #jo_synchro_exitButton {
-        background-color: var(--speedcontrol-grip);
-        color: var(--fontColorLight);
+        min-height: 30px;
+        padding: 5px 12px;
+        color: #21170b;
+        background-color: #d08a2a;
+        border-color: #b9741d;
         font-size: 10pt;
     }
 
     #jo_synchro_writeChangesButton {
+        color: white;
         background-color: var(--writeChangesButtonColor);
-        font-size: 10pt;
-        margin-right: 10px;
+        border-color: #7f2f2f;
+        font-size: 9pt;
+        margin-left: 4px;
     }
 
     .jo_synchro_backToButton {
-        background-color: var(--backToButtonColor);
         color: white;
-        font-size: 10pt;
-        margin-right: 10px;
+        background-color: var(--backToButtonColor);
+        border-color: #245860;
+        font-size: 9pt;
+        margin-left: 4px;
     }
 
     .jo_synchro_arrowLeft {
-        padding-left: 16px;
+        padding-left: 20px;
     }
 
-    .jo_synchro_arrowLeft:before {
-        content: " ";
+    .jo_synchro_arrowLeft::before {
+        content: "←";
         position: absolute;
-        top: 3px;
-        left: 0px;
-        width: 16px;
-        height: 16px;
-        background-repeat: no-repeat;
-        background-image: url('data:image/svg+xml,%3C%3Fxml version="1.0" encoding="UTF-8" standalone="no"%3F%3E%3Csvg xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns%23" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns%23" xmlns:svg="http://www.w3.org/2000/svg" xmlns="http://www.w3.org/2000/svg" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" inkscape:version="1.0 (4035a4fb49, 2020-05-01)" sodipodi:docname="my-arrow-left-dark.svg" id="svg4" version="1.1" viewBox="0 0 11 11"%3E%3Cmetadata id="metadata10"%3E%3Crdf:RDF%3E%3Ccc:Work rdf:about=""%3E%3Cdc:format%3Eimage/svg+xml%3C/dc:format%3E%3Cdc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage" /%3E%3Cdc:title%3E%3C/dc:title%3E%3C/cc:Work%3E%3C/rdf:RDF%3E%3C/metadata%3E%3Cdefs id="defs8" /%3E%3Csodipodi:namedview inkscape:current-layer="svg4" inkscape:window-maximized="1" inkscape:window-y="-9" inkscape:window-x="-9" inkscape:cy="5.3277471" inkscape:cx="4.071905" inkscape:zoom="47.761846" showgrid="false" id="namedview6" inkscape:window-height="1001" inkscape:window-width="1920" inkscape:pageshadow="2" inkscape:pageopacity="0" guidetolerance="10" gridtolerance="10" objecttolerance="10" borderopacity="1" bordercolor="%23666666" pagecolor="%23ffffff" /%3E%3Cpath d="M 3.5917969 2.8828125 L 0.72851562 5.3300781 L 3.5917969 7.9804688 L 4.3066406 7.3691406 L 2.7421875 5.8828125 L 9.8203125 5.8828125 L 9.8203125 4.8417969 L 2.7304688 4.8417969 L 4.3066406 3.4941406 L 3.5917969 2.8828125 z " style="fill:%23cccccc;stroke-width:0.999999" id="path2" /%3E%3C/svg%3E%0A');
+        top: 50%;
+        left: 5px;
+        transform: translateY(-50%);
+        font-size: 11pt;
+        line-height: 1;
     }
 
     .jo_synchro_arrowRight {
-        padding-right: 16px;
+        padding-right: 20px;
     }
 
-    .jo_synchro_arrowRight:after {
-        content: " ";
+    .jo_synchro_arrowRight::after {
+        content: "→";
         position: absolute;
-        top: 3px;
-        right: 0px;
-        width: 16px;
-        height: 16px;
-        background-repeat: no-repeat;
-        background-image: url('data:image/svg+xml,%3C%3Fxml version="1.0" encoding="UTF-8" standalone="no"%3F%3E%3Csvg xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns%23" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns%23" xmlns:svg="http://www.w3.org/2000/svg" xmlns="http://www.w3.org/2000/svg" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" inkscape:version="1.0 (4035a4fb49, 2020-05-01)" sodipodi:docname="my-arrow-right-dark.svg" id="svg4" version="1.1" viewBox="0 0 11 11"%3E%3Cmetadata id="metadata10"%3E%3Crdf:RDF%3E%3Ccc:Work rdf:about=""%3E%3Cdc:format%3Eimage/svg+xml%3C/dc:format%3E%3Cdc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage" /%3E%3Cdc:title%3E%3C/dc:title%3E%3C/cc:Work%3E%3C/rdf:RDF%3E%3C/metadata%3E%3Cdefs id="defs8" /%3E%3Csodipodi:namedview inkscape:current-layer="svg4" inkscape:window-maximized="1" inkscape:window-y="-9" inkscape:window-x="-9" inkscape:cy="5.3277471" inkscape:cx="4.071905" inkscape:zoom="47.761846" showgrid="false" id="namedview6" inkscape:window-height="1001" inkscape:window-width="1920" inkscape:pageshadow="2" inkscape:pageopacity="0" guidetolerance="10" gridtolerance="10" objecttolerance="10" borderopacity="1" bordercolor="%23666666" pagecolor="%23ffffff" /%3E%3Cpath d="M 6.9570312,2.8828125 9.8203125,5.3300781 6.9570312,7.9804688 6.2421875,7.3691406 7.8066406,5.8828125 H 0.72851562 V 4.8417969 H 7.8183593 L 6.2421875,3.4941406 Z" style="fill:%23cccccc;stroke-width:0.999999" id="path2" /%3E%3C/svg%3E%0A');
+        top: 50%;
+        right: 5px;
+        transform: translateY(-50%);
+        font-size: 11pt;
+        line-height: 1;
     }
 
     .jo_synchro_listDiv {
-        height: 28px;
-        min-height: 28px;
-        border-bottom: 1px dotted var(--slider);
         display: flex;
-        flex-direction: row;
         align-items: center;
+        height: 31px;
+        min-height: 31px;
+        box-sizing: border-box;
+        border-bottom: 1px solid var(--jo-sync-border);
         cursor: pointer;
     }
 
     .jo_synchro_buttonDiv {
-        display: flex;
-        flex-direction: row;
-        align-items: center;
+        justify-content: center;
         width: 100%;
     }
 
@@ -344,25 +434,34 @@
     }
 
     .jo_synchro_5px_spacer {
-        height: 4px;
         width: 5px;
+        height: 4px;
     }
 
     .jo_synchro_filename {
-        padding: 1px 5px;
+        display: flex;
+        align-items: center;
+        min-width: 0;
+        padding: 1px 8px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
-    .jo_dirty>.jo_synchro_filename {
-        color: var(--fileDirtyColor);
-    }
-
-    .jo_synchro_withChanges {
+    .jo_dirty > .jo_synchro_filename {
         color: var(--fileDirtyColor);
     }
 
     .jo_synchro_fileVersion {
+        margin-left: 4px;
+        overflow: hidden;
         color: var(--fontColorDark);
-        padding-left: 5px;
+        font-size: 8.5pt;
+        text-overflow: ellipsis;
+    }
+
+    .jo_synchro_withChanges {
+        color: var(--fileDirtyColor);
     }
 
     .jo_synchro_hoverLine {
@@ -370,85 +469,178 @@
     }
 
     .jo_synchro_hoverActiveLine {
-        filter: brightness(130%);
+        filter: brightness(1.2);
     }
 
     .jo_synchro_activeLine {
-        background-color: var(--file-active);
+        background-color: var(--jo-sync-accent-bg);
     }
 
-    div.jo_synchro_activeLine.jo_synchro_hoverLine {
+    .jo_synchro_activeLine.jo_synchro_hoverLine {
         background-color: var(--file-active-hover);
     }
 
-    .jo_synchro_commitButton, .jo_synchro_updateButton {
-        background-color: var(--updateButtonBackground);
+    .jo_synchro_commitButton,
+    .jo_synchro_updateButton {
         color: var(--updateButtonColor);
+        background-color: var(--updateButtonBackground);
+        border-color: #654512;
     }
 
     .jo_synchro_createButton {
-        background-color: var(--createButtonBackground);
         color: var(--createButtonColor);
+        background-color: var(--createButtonBackground);
+        border-color: #3b7134;
     }
 
     .jo_synchro_deleteButton {
-        background-color: var(--deleteButtonBackground);
         color: var(--deleteButtonColor);
+        background-color: var(--deleteButtonBackground);
+        border-color: #7f2f2f;
     }
 
     #historyScrollDiv {
         flex: 1;
         width: 100%;
-        overflow: auto;
-        max-height: calc(100vh - 90px);
+        min-height: 0;
+        padding: 8px;
+        box-sizing: border-box;
+        overflow-y: auto;
+        scrollbar-color: #5e5e5e var(--jo-sync-bg);
+        scrollbar-width: thin;
     }
 
     .jo_synchro_historyElement {
         width: 100%;
-        border-bottom: 1px solid var(--slider);
+        margin-bottom: 7px;
+        padding: 9px 10px;
+        box-sizing: border-box;
+        background-color: var(--jo-sync-bg);
+        border: 1px solid var(--jo-sync-border);
+        border-radius: var(--jo-sync-radius);
         cursor: pointer;
         user-select: none;
     }
 
     .jo_synchro_historyElement:hover {
-        background-color: var(--file-hover);
+        background-color: var(--backgroundSelected);
+        border-color: #5a5a5a;
     }
-
-    .jo_synchro_historyElement:active {
-        filter: brightness(130%);
-    }
-
 
     .jo_synchro_historyElement.active {
-        background-color: var(--file-active);
-    }
-
-    .jo_synchro_historyElement.active:hover {
-        background-color: var(--file-active-hover);
+        background-color: var(--jo-sync-accent-bg);
+        border-color: var(--jo-sync-accent);
     }
 
     .jo_synchro_historyElementLine1 {
         display: flex;
-        flex-direction: line;
-        width: 100%;
+        align-items: baseline;
         justify-content: space-between;
+        gap: 8px;
+        width: 100%;
+    }
+
+    .jo_synchro_he_version {
+        flex-shrink: 0;
+        color: var(--fontColorLight);
+        font-weight: bold;
+    }
+
+    .jo_synchro_he_name {
+        overflow: hidden;
+        opacity: 0.8;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .jo_synchro_historyElementLine2 {
-        width: 100%;
+        margin-top: 4px;
         color: var(--fontColorDark);
+        font-size: 8.5pt;
     }
 
     .jo_synchro_historyElementLine3 {
-        width: 100%;
-        font-size: 70%;
+        margin-top: 6px;
+        color: var(--fontColorNormal);
+        font-size: 8.5pt;
+        line-height: 1.35;
+        overflow-wrap: anywhere;
     }
 
     #synchronize-div [draggable=true] {
-        cursor: move;
+        cursor: grab;
     }
 
     .jo_synchro_dragZone {
-        background-color: #648b0980
+        background-color: var(--jo-sync-accent-bg);
+        outline: 2px dashed var(--jo-sync-accent);
+        outline-offset: -4px;
+    }
+
+    @media (max-width: 1050px) {
+        #jo_synchro_historyOuterDiv {
+            width: 230px;
+        }
+
+        #jo_synchro_leftUpper {
+            flex-basis: 260px;
+            max-height: 42%;
+        }
+
+        .jo_synchro_fileListButtonsLeft,
+        .jo_synchro_fileListButtonsRight {
+            min-width: 68px;
+        }
+    }
+
+    @media (max-width: 760px) {
+        #jo_synchro_main_heading {
+            align-items: flex-start;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        #jo_synchro_main_heading_text {
+            white-space: normal;
+        }
+
+        #jo_synchro_below_main_heading {
+            flex-direction: column;
+        }
+
+        #jo_synchro_leftDiv {
+            flex: 1;
+            min-height: 0;
+        }
+
+        #jo_synchro_leftUpper {
+            flex-basis: 210px;
+            max-height: 42%;
+        }
+
+        #jo_synchro_historyOuterDiv {
+            width: 100%;
+            height: 190px;
+            flex-shrink: 0;
+            border-top: 1px solid var(--jo-sync-border);
+            border-left: 0;
+        }
+
+        #jo_synchro_historyHeader {
+            min-height: 42px;
+        }
+
+        #historyScrollDiv {
+            display: flex;
+            gap: 7px;
+            overflow-x: auto;
+            overflow-y: hidden;
+        }
+
+        .jo_synchro_historyElement {
+            width: 220px;
+            flex-shrink: 0;
+            margin-bottom: 0;
+        }
     }
 }

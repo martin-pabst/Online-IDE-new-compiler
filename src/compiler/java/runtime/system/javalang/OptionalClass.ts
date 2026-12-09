@@ -14,7 +14,7 @@ export class OptionalClass extends ObjectClass {
         {type: "declaration", signature: "class Optional<T>" , comment: JRC.optionalClassComment},
         { type: "method", signature: "private Optional()", native: OptionalClass.prototype._nconstructor},
 
-        {type: "method", signature: "public static Optional<T> empty()", java: OptionalClass._mj$empty$Optional$ , comment: JRC.optionalEmptyComment},
+        {type: "method", signature: "public static <T> Optional<T> empty()", java: OptionalClass._mj$empty$Optional$ , comment: JRC.optionalEmptyComment},
         {type: "method", signature: "public boolean equals(Object o)", java: OptionalClass.prototype._mj$equals$boolean$Object , comment: JRC.optionalEqualsComment},
         {type: "method", signature: "public boolean isEmpty()", java: OptionalClass.prototype._mj$isEmpty$boolean$ , comment: JRC.optionalIsEmptyComment},
         {type: "method", signature: "public <U> Optional<U> map(Function<T,U> f)", java: OptionalClass.prototype._mj$map$Optional$Function , comment: JRC.optionalMapComment},

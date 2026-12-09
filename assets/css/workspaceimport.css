@@ -29,4 +29,400 @@
     .jo_workspaceimport_dropzone_inner {
         color: lightblue;
     }
+
+    #dialog.jo_repositoryImport {
+        align-items: stretch;
+        justify-content: center;
+        padding: 28px;
+        box-sizing: border-box;
+        color: var(--fontColorNormal);
+        background-color: var(--backgroundDark);
+    }
+
+    #dialog.jo_repositoryImport > div:first-child,
+    #dialog.jo_repositoryImport .dialog-footer {
+        display: none;
+    }
+
+    #dialog.jo_repositoryImport .dialog-main {
+        width: min(860px, 100%);
+        max-height: calc(100vh - 56px);
+        margin: auto;
+        padding: 18px;
+        box-sizing: border-box;
+        overflow-y: auto;
+        color: var(--fontColorNormal);
+        background-color: var(--backgroundLight);
+        border: 1px solid var(--slider);
+        border-radius: 8px;
+        box-shadow: 0 12px 42px rgba(0, 0, 0, 0.35);
+        scrollbar-color: #5e5e5e var(--backgroundDark);
+        scrollbar-width: thin;
+    }
+
+    #dialog.jo_repositoryImport .dialog-main > div,
+    #dialog.jo_repositoryImport .dialog-main > input,
+    #dialog.jo_repositoryImport .dialog-main > section,
+    #dialog.jo_repositoryImport .dialog-main > aside {
+        margin-bottom: 0;
+    }
+
+    #dialog.jo_repositoryImport .dialog-heading {
+        color: var(--fontColorLight);
+        font-size: 18pt;
+        line-height: 1.2;
+    }
+
+    #dialog.jo_repositoryImport .jo_repo_importSubtitle {
+        margin: 5px 0 18px;
+        opacity: 0.72;
+    }
+
+    #dialog.jo_repositoryImport .jo_repo_importStep {
+        margin-top: 12px;
+        padding: 14px;
+        background-color: var(--backgroundDark);
+        border: 1px solid var(--slider);
+        border-radius: 6px;
+    }
+
+    #dialog.jo_repositoryImport .jo_repo_importStepHeading {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        color: var(--fontColorLight);
+        font-size: 11.5pt;
+        font-weight: bold;
+    }
+
+    #dialog.jo_repositoryImport .jo_repo_importStepNumber {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        flex-shrink: 0;
+        border-radius: 50%;
+        color: white;
+        background-color: var(--file-active-border, #007fd4);
+        font-size: 9pt;
+    }
+
+    #dialog.jo_repositoryImport .jo_repo_importDescription {
+        margin: 8px 0 13px 33px;
+        opacity: 0.75;
+        line-height: 1.45;
+    }
+
+    #dialog.jo_repositoryImport #repository-import-file {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        opacity: 0;
+    }
+
+    #dialog.jo_repositoryImport .jo_repo_importPicker {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin-left: 33px;
+        padding: 7px 12px;
+        color: var(--fontColorLight);
+        background-color: var(--backgroundHeading);
+        border: 1px solid var(--slider);
+        border-radius: 5px;
+        cursor: pointer;
+    }
+
+    #dialog.jo_repositoryImport .jo_repo_importPicker:hover {
+        filter: brightness(1.12);
+    }
+
+    #dialog.jo_repositoryImport .jo_repo_importUploadIcon {
+        color: var(--file-active-border, #007fd4);
+        font-size: 14pt;
+        font-weight: bold;
+        line-height: 1;
+    }
+
+    #dialog.jo_repositoryImport .jo_workspaceimport_dropzone {
+        margin: 12px 0 0 33px;
+        padding: 28px 18px;
+        background-color: var(--backgroundLight);
+        border: 2px dashed var(--slider);
+        border-radius: 8px;
+        text-align: center;
+        transition: border-color 0.1s, background-color 0.1s;
+    }
+
+    #dialog.jo_repositoryImport .jo_workspaceimport_dropzone.jo_repo_dragActive {
+        background-color: var(--treeview-selected-background, rgba(0, 127, 212, 0.25));
+        border-color: var(--file-active-border, #007fd4);
+    }
+
+    #dialog.jo_repositoryImport .jo_workspaceimport_dropzone_inner {
+        margin-top: 8px;
+        color: var(--file-active-border, #007fd4);
+        font-size: 9pt;
+        overflow-wrap: anywhere;
+    }
+
+    #dialog.jo_repositoryImport .dialog-input {
+        width: calc(100% - 33px);
+        margin: 0 0 0 33px;
+        padding: 7px 8px;
+        box-sizing: border-box;
+        color: var(--fontColorLight);
+        background-color: var(--backgroundLight);
+        border: 1px solid var(--slider);
+        border-radius: 4px;
+        outline: none;
+    }
+
+    #dialog.jo_repositoryImport .dialog-input:focus {
+        border-color: var(--file-active-border, #007fd4);
+    }
+
+    #dialog.jo_repositoryImport .dialog-buttonRow {
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 16px;
+    }
+
+    #dialog.jo_repositoryImport .dialog-buttonRow button {
+        min-width: 104px;
+        margin: 0 !important;
+        padding: 7px 13px;
+        color: white;
+        border: 1px solid transparent;
+        border-radius: 5px;
+        font-size: 10pt;
+    }
+
+    #dialog.jo_repositoryImport .dialog-buttonRow button:first-child {
+        background-color: var(--speedcontrol-grip, #588555) !important;
+    }
+
+    #dialog.jo_repositoryImport .jo_repo_importHint {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        margin-top: 16px;
+        padding: 10px 12px;
+        background-color: var(--treeview-selected-background, rgba(0, 127, 212, 0.18));
+        border: 1px solid rgba(0, 127, 212, 0.55);
+        border-radius: 6px;
+        line-height: 1.45;
+    }
+
+    #dialog.jo_repositoryImport .jo_repo_importHintIcon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        flex-shrink: 0;
+        border-radius: 50%;
+        color: white;
+        background-color: var(--file-active-border, #007fd4);
+        font-family: Georgia, "Times New Roman", serif;
+        font-weight: bold;
+    }
+
+    #importRepo-div.jo_repositoryImport {
+        align-items: stretch;
+        justify-content: center;
+        padding: 18px;
+        color: var(--fontColorNormal);
+        background-color: var(--backgroundDark);
+    }
+
+    #importRepo-div.jo_repositoryImport > div:first-child,
+    #importRepo-div.jo_repositoryImport .dialog-footer {
+        display: none;
+    }
+
+    #importRepo-div.jo_repositoryImport .dialog-main {
+        display: flex;
+        width: min(900px, 100%);
+        max-height: 100%;
+        margin: 0 auto;
+        padding: 18px;
+        box-sizing: border-box;
+        flex-direction: column;
+        overflow-y: auto;
+        background-color: var(--backgroundLight);
+        border: 1px solid var(--slider);
+        border-radius: 8px;
+    }
+
+    #importRepo-div.jo_repositoryImport .dialog-main > div,
+    #importRepo-div.jo_repositoryImport .dialog-main > input,
+    #importRepo-div.jo_repositoryImport .dialog-main > section,
+    #importRepo-div.jo_repositoryImport .dialog-main > aside {
+        margin-bottom: 0;
+    }
+
+    #importRepo-div.jo_repositoryImport .dialog-heading {
+        color: var(--fontColorLight);
+        font-size: 18pt;
+    }
+
+    #importRepo-div.jo_repositoryImport .jo_repo_importSubtitle {
+        margin: 5px 0 16px;
+        opacity: 0.72;
+    }
+
+    #importRepo-div.jo_repositoryImport .jo_repo_importStep {
+        margin-top: 12px;
+        padding: 14px;
+        background-color: var(--backgroundDark);
+        border: 1px solid var(--slider);
+        border-radius: 6px;
+    }
+
+    #importRepo-div.jo_repositoryImport .jo_repo_importStepHeading {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        color: var(--fontColorLight);
+        font-size: 11.5pt;
+        font-weight: bold;
+    }
+
+    #importRepo-div.jo_repositoryImport .jo_repo_importStepNumber,
+    #importRepo-div.jo_repositoryImport .jo_repo_importHintIcon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        flex-shrink: 0;
+        border-radius: 50%;
+        color: white;
+        background-color: var(--file-active-border, #007fd4);
+        font-size: 9pt;
+    }
+
+    #importRepo-div.jo_repositoryImport .jo_repo_importHintIcon {
+        font-family: Georgia, "Times New Roman", serif;
+        font-weight: bold;
+    }
+
+    #importRepo-div.jo_repositoryImport .jo_repo_importDescription {
+        margin: 8px 0 13px 33px;
+        opacity: 0.75;
+        line-height: 1.45;
+    }
+
+    #importRepo-div.jo_repositoryImport #repository-import-file {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        opacity: 0;
+    }
+
+    #importRepo-div.jo_repositoryImport .jo_repo_importPicker {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin-left: 33px;
+        padding: 7px 12px;
+        color: var(--fontColorLight);
+        background-color: var(--backgroundHeading);
+        border: 1px solid var(--slider);
+        border-radius: 5px;
+        cursor: pointer;
+    }
+
+    #importRepo-div.jo_repositoryImport .jo_workspaceimport_dropzone {
+        margin: 12px 0 0 33px;
+        padding: 25px 18px;
+        background-color: var(--backgroundLight);
+        border: 2px dashed var(--slider);
+        border-radius: 8px;
+        text-align: center;
+    }
+
+    #importRepo-div.jo_repositoryImport .jo_workspaceimport_dropzone.jo_repo_dragActive {
+        background-color: var(--treeview-selected-background, rgba(0, 127, 212, 0.25));
+        border-color: var(--file-active-border, #007fd4);
+    }
+
+    #importRepo-div.jo_repositoryImport .jo_workspaceimport_dropzone_inner {
+        margin-top: 8px;
+        color: var(--file-active-border, #007fd4);
+        font-size: 9pt;
+        overflow-wrap: anywhere;
+    }
+
+    #importRepo-div.jo_repositoryImport .dialog-input {
+        width: calc(100% - 33px);
+        margin-left: 33px;
+        padding: 7px 8px;
+        box-sizing: border-box;
+        color: var(--fontColorLight);
+        background-color: var(--backgroundLight);
+        border: 1px solid var(--slider);
+        border-radius: 4px;
+    }
+
+    #importRepo-div.jo_repositoryImport .dialog-buttonRow {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 16px;
+    }
+
+    #importRepo-div.jo_repositoryImport .dialog-buttonRow button {
+        min-width: 104px;
+        width: fit-content;
+        margin: 0 !important;
+        padding: 7px 13px;
+        color: white;
+        border: 1px solid transparent;
+        border-radius: 5px;
+        font-size: 10pt;
+    }
+
+    #importRepo-div.jo_repositoryImport .dialog-buttonRow button:first-child {
+        background-color: var(--speedcontrol-grip, #588555) !important;
+    }
+
+    #importRepo-div.jo_repositoryImport .jo_repo_importHint {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        margin-top: 16px;
+        padding: 10px 12px;
+        background-color: var(--treeview-selected-background, rgba(0, 127, 212, 0.18));
+        border: 1px solid rgba(0, 127, 212, 0.55);
+        border-radius: 6px;
+        line-height: 1.45;
+    }
+
+    @media (max-width: 640px) {
+        #dialog.jo_repositoryImport {
+            padding: 12px;
+        }
+
+        #dialog.jo_repositoryImport .dialog-main {
+            max-height: calc(100vh - 24px);
+            padding: 14px;
+        }
+
+        #dialog.jo_repositoryImport .jo_repo_importDescription,
+        #dialog.jo_repositoryImport .jo_repo_importPicker,
+        #dialog.jo_repositoryImport .jo_workspaceimport_dropzone,
+        #dialog.jo_repositoryImport .dialog-input {
+            margin-left: 0;
+            width: 100%;
+        }
+
+        #dialog.jo_repositoryImport .dialog-input {
+            width: 100%;
+        }
+    }
 }

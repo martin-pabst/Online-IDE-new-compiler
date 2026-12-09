@@ -85,7 +85,7 @@ import { ConsoleClass } from "./additional/ConsoleClass.ts";
 import { FilesClass } from "./additional/FilesClass.ts";
 import { GamepadClass } from "./additional/GamepadClass.ts";
 import { InputClass } from "./additional/InputClass.ts";
-import { InputMismatchExceptionClass, InputStreamClass, NoSuchElementExceptionClass, ScannerClass } from "./additional/ScannerClass.ts";
+import { InputMismatchExceptionClass, InputStreamClass, ScannerClass } from "./additional/ScannerClass.ts";
 import { KeyClass } from "./additional/KeyClass.ts";
 import { KeyListenerInterface } from "./additional/KeyListenerInterface.ts";
 import { MathToolsClass } from "./additional/MathToolsClass.ts";
@@ -107,6 +107,7 @@ import { IteratorInterface } from "./collections/IteratorInterface.ts";
 import { LinkedListClass } from "./collections/LinkedListClass.ts";
 import { ListInterface } from "./collections/ListInterface.ts";
 import { MapInterface } from "./collections/MapInterface.ts";
+import { PriorityQueueClass } from "./collections/PriorityQueueClass.ts";
 import { QueueInterface } from "./collections/QueueInterface.ts";
 import { SetInterface } from "./collections/SetInterface.ts";
 import { StackClass } from "./collections/StackClass.ts";
@@ -124,6 +125,7 @@ import { ExceptionClass } from "./javalang/ExceptionClass.ts";
 import { IllegalMonitorStateExceptionClass } from "./javalang/IllegalMonitorSateExceptionClass.ts";
 import { IndexOutOfBoundsExceptionClass } from "./javalang/IndexOutOfBoundsExceptionClass.ts";
 import { LocalDateTimeClass } from "./javalang/LocalDateTimeClass.ts";
+import { DateTimeFormatterClass } from "./javalang/DateTimeFormatterClass.ts";
 import { MathClass } from "./javalang/MathClass.ts";
 import { MethodOfDestroyedGOExceptionClass } from "./javalang/MethodOfDestroyedGOExceptionClass.ts";
 import { NullPointerExceptionClass } from "./javalang/NullPointerExceptionClass.ts";
@@ -157,6 +159,7 @@ import { IntegerClass } from "./primitiveTypes/wrappers/IntegerClass";
 import { LongClass } from "./primitiveTypes/wrappers/LongClass.ts";
 import { NumberClass } from "./primitiveTypes/wrappers/NumberClass";
 import { ShortClass } from "./primitiveTypes/wrappers/ShortClass.ts";
+import { ByteClass } from "./primitiveTypes/wrappers/ByteClass.ts";
 import { Sprite3dClass } from "../graphics/3d/FastSprite/Sprite3dClass.ts";
 import { ClassClass } from "./ClassClass.ts";
 import { Icosahedron3dClass } from "../graphics/3d/Icosahedron3dClass.ts";
@@ -165,6 +168,9 @@ import { StreamInterface } from "./collections/StreamInterface.ts";
 import { SystemStreamClass } from "./collections/SystemStreamClass.ts";
 import { PredicateInterface } from "./functional/PredicateInterface.ts";
 import { IllegalArgumentExceptionClass } from "./javalang/IllegalArgumentException.ts";
+import { IllegalFormatExceptionClass } from "./javalang/IllegalFormatExceptionClass.ts";
+import { NumberFormatExceptionClass } from "./javalang/NumberFormatExceptionClass.ts";
+import { StringFormatHelper } from "./javalang/StringFormatHelper.ts";
 import { IllegalStateExceptionClass } from "./javalang/IllegalStateException.ts";
 import { BaseWorldClass } from "../graphics/BaseWorldClass.ts";
 import { Line3Class } from "../graphics/3d/Line3Class.ts";
@@ -175,6 +181,10 @@ import { MqttHandlerInterface } from "../network/mqtt/MqttHandler.ts";
 import { MqttClientClass } from "../network/mqtt/MqttClientClass.ts";
 import { CloneableInterface } from "./javalang/CloneableInterface.ts";
 import { CloneNotSupportedExceptionClass } from "./javalang/CloneNotSupportedExceptionClass.ts";
+import { NoSuchElementExceptionClass } from "./javalang/NoSuchElementException.ts";
+import { ConcurrentModificationExceptionClass } from "./javalang/ConcurrentModificationException.ts";
+import { UnsupportedOperationExceptionClass } from "./javalang/UnsupportedOperationException.ts";
+import { ExecutableInterface } from "./javalang/ExecutableInterface.ts";
 
 export class SystemModule extends JavaLibraryModule {
 
@@ -198,6 +208,10 @@ export class SystemModule extends JavaLibraryModule {
 
         ColorClass._initPredefinedColors();
 
+        // String.format/formatted delegate to StringFormatHelper; injected here to avoid an import cycle
+        // ObjectClassStringClass -> Formatter -> exception classes -> ObjectClassStringClass
+        StringClass.formatImplementation = StringFormatHelper.format;
+
         this.classesInterfacesEnums.push(
             ComparableInterface, ComparatorInterface,
 
@@ -207,7 +221,7 @@ export class SystemModule extends JavaLibraryModule {
             CloneableInterface,
 
             //additional system classes
-            KeyClass, LocalDateTimeClass, DayOfWeekEnum, PositionClass, BigIntegerClass,
+            KeyClass, DateTimeFormatterClass, LocalDateTimeClass, DayOfWeekEnum, PositionClass, BigIntegerClass,
             ConsoleClass, Vector2Class, MathToolsClass, PrintStreamClass, SystemClass, IOClass,
             GamepadClass, KeyListenerInterface, SystemToolsClass, InputClass, SoundClass, FilesClass,
             InputStreamClass, ScannerClass,
@@ -215,21 +229,21 @@ export class SystemModule extends JavaLibraryModule {
             // Functional
             ConsumerInterface, BiConsumerInterface, FunctionInterface, PredicateInterface,
 
-            NumberClass, IntegerClass, LongClass, FloatClass, DoubleClass, ShortClass, BooleanClass, CharacterClass,  // boxed primitive types
+            NumberClass, IntegerClass, LongClass, FloatClass, DoubleClass, ShortClass, ByteClass, BooleanClass, CharacterClass,  // boxed primitive types
 
             OptionalClass,
 
             MathClass, RandomClass, DecimalFormatClass,
-            ThrowableClass, ExceptionClass, RuntimeExceptionClass, IllegalArgumentExceptionClass, ArithmeticExceptionClass, NullPointerExceptionClass,
+            ThrowableClass, ExceptionClass, RuntimeExceptionClass, IllegalArgumentExceptionClass, IllegalFormatExceptionClass, NumberFormatExceptionClass, ArithmeticExceptionClass, NullPointerExceptionClass,
             ClassCastExceptionClass, IndexOutOfBoundsExceptionClass, IllegalMonitorStateExceptionClass,
             EmptyStackExceptionClass, IllegalStateExceptionClass,
-            CloneNotSupportedExceptionClass, NoSuchElementExceptionClass, InputMismatchExceptionClass,
+            CloneNotSupportedExceptionClass, NoSuchElementExceptionClass, InputMismatchExceptionClass, ConcurrentModificationExceptionClass, UnsupportedOperationExceptionClass,
 
             // Collections
             IteratorInterface, IterableInterface, CollectionInterface, ListInterface, ArrayListClass, CopyOnWriteArrayListClass,
 
             CollectionsClass,
-            QueueInterface, DequeInterface, LinkedListClass,
+            QueueInterface, DequeInterface, LinkedListClass, PriorityQueueClass,
             SetInterface, MapInterface, HashMapClass, HashSetClass,
             VectorClass, StackClass,
             StreamInterface, SystemStreamClass,
@@ -242,6 +256,7 @@ export class SystemModule extends JavaLibraryModule {
             TimerClass,
 
             // Assertions
+            ExecutableInterface,
             AssertionsClass,
 
             // HttpClient

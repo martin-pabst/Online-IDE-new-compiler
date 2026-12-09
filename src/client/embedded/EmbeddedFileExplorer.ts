@@ -118,7 +118,7 @@ export class EmbeddedFileExplorer {
         }
 
         this.treeview.captionLineAddIconButton(
-            "img_image-upload-dark", "right", () => this.uploadAssets(), EmbeddedMessages.UploadAsset()
+            "img_image-upload", "right", () => this.uploadAssets(), EmbeddedMessages.UploadAsset()
         );
 
     }
@@ -139,9 +139,10 @@ export class EmbeddedFileExplorer {
     getUniqueFilename(): string {
         let newFileName = EmbeddedMessages.NewFileName();
 
+        let suffix = "." + (this.main.getCurrentProgrammingLanguage()?.fileEndingWithOutDot ?? "java");
         let i = 0;
-        let name: string = newFileName + " " + i + ".java";
-        while (this.treeview.nodes.some(node => node.caption == (name = newFileName + " " + i + ".java"))) {
+        let name: string = newFileName + " " + i + suffix;
+        while (this.treeview.nodes.some(node => node.caption == (name = newFileName + " " + i + suffix))) {
             i++;
         }
 
@@ -200,7 +201,7 @@ export class EmbeddedFileExplorer {
      * need not be typed: `addCostume("held", "assets/actor/held.png")`.
      */
     private addCopyPathButton(node: TreeviewNode<ExplorerEntry, number | string>, path: () => string) {
-        node.addIconButton("img_copy-dark", () => this.copyPath(path()).then(copied => {
+        node.addIconButton("img_copy", () => this.copyPath(path()).then(copied => {
             if (!copied) return;
             node.setRightPartOfCaptionErrors(EmbeddedMessages.PathCopied());
             setTimeout(() => node.setRightPartOfCaptionErrors(""), 1500);
@@ -403,7 +404,7 @@ export class EmbeddedFileExplorer {
         for (let node of this.treeview.nodes.filter(node1 => !node1.isRootNode() && !isLinked(node1.externalObject))) {
             let startButton = node.getIconButtonByTag("Start");
             let file = node.externalObject as GUIFile;
-            if (!startButton) startButton = node.addIconButton("img_start-dark", () => {
+            if (!startButton) startButton = node.addIconButton("img_start", () => {
                 this.main.onStartFileClicked(file);
             }, "Starte das in dieser Datei enthaltene Hauptprogramm", true);
             startButton.tag = "Start";

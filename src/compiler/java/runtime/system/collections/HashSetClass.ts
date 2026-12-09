@@ -10,6 +10,7 @@ import { CollectionInterface } from "./CollectionInterface.ts";
 import { internalHash } from "./internalHash.ts";
 import { IteratorInterface } from "./IteratorInterface.ts";
 import { SystemCollection } from "./SystemCollection.ts";
+import { SystemStreamClass } from "./SystemStreamClass.ts";
 
 
 export class HashSetClass extends ObjectClass {
@@ -34,6 +35,7 @@ export class HashSetClass extends ObjectClass {
         { type: "method", signature: "int size()", java: HashSetClass.prototype._mj$size$int$, comment: JRC.collectionSizeComment },
         { type: "method", signature: "Object[] toArray()", java: HashSetClass.prototype._mj$toArray$Object_I$, comment: JRC.collectionToArrayComment },
         { type: "method", signature: "<T> T[] toArray(T[] a)", java: HashSetClass.prototype._mj$toArray$T_I$T_I, comment: JRC.collectionToArrayComment2 },
+        { type: "method", signature: "Stream<E> stream()", java: HashSetClass.prototype._mj$stream$Stream$, comment: JRC.collectionStreamComment },
 
         // from Set
         // { type: "method", signature: "boolean contains(E element)", java: HashSetClass.prototype._mj$contains$boolean$E, comment: JRC.setContainsComment },
@@ -143,17 +145,16 @@ export class HashSetClass extends ObjectClass {
 
     };
 
+    /**
+     * @returns true if set contained element
+     */
+    _remove(element: ObjectClassOrNull): boolean {
+        let key = element == null ? null : internalHash(element);
+        return this.map.delete(key);
+    }
+
     _mj$remove$boolean$E(t: Thread, callback: CallbackFunction, element: ObjectClassOrNull) {
-        if (element == null) {
-            let oldValue = this.map.get(null);
-            t.s.push(typeof oldValue == "undefined");
-            this.map.delete(null);
-        } else {
-            let hashCode = internalHash(element);
-            let oldValue = this.map.get(hashCode);
-            t.s.push(typeof oldValue == "undefined");
-            this.map.delete(hashCode);
-        }
+        t.s.push(this._remove(element));
         if (callback) callback();
         return;
 
@@ -165,7 +166,7 @@ export class HashSetClass extends ObjectClass {
         }
 
         if (collection instanceof SystemCollection) {
-            collection.getElements().forEach(element => this._mj$remove$boolean$E(t, undefined, element));
+            collection.getElements().forEach(element => this._remove(element));
             t.s.push(true);
             if (callback) callback();
             return;
@@ -174,7 +175,7 @@ export class HashSetClass extends ObjectClass {
         collection._mj$toArray$Object_I$(t, () => {
             let newElements = t.s.pop();
             if (newElements != null && Array.isArray(newElements)) {
-                newElements.forEach(element => this._mj$remove$boolean$E(t, undefined, element));
+                newElements.forEach(element => this._remove(element));
                 t.s.push(true);
                 if (callback) callback();
             }
@@ -198,6 +199,11 @@ export class HashSetClass extends ObjectClass {
     _mj$toArray$T_I$T_I(t: Thread, callback: CallbackFunction, templateArray: any) {
         this._mj$toArray$Object_I$(t, callback);
     };
+
+    _mj$stream$Stream$(t: Thread, callback: CallbackFunction) {
+        t.s.push(new SystemStreamClass(this.toArray()));
+        if (callback) callback();
+    }
 
 
     _mj$size$int$(t: Thread, callback: CallbackFunction) {
@@ -265,23 +271,7 @@ export class HashSetClass extends ObjectClass {
         let keys: ObjectClass[] = [];
         this.map.forEach((v, k) => keys.push(v));
 
-        if(keys.length == 0){
-            t.s.push("[]");
-            if(callback) callback();
-            return;
-        }
-        let element = keys[0];
-        if(typeof element == "object" || Array.isArray(element) || element == null){
-            t._arrayOfObjectsToString(keys, () => {
-                t.s.push(new StringClass(t.s.pop()));
-                if(callback) callback();
-            })
-            return;
-        } else {
-            t.s.push(new StringClass(t._primitiveElementOrArrayToString(keys)));
-            if(callback) callback();
-            return;
-        }
+        t._collectionToString(keys, callback);
     }
 
 }

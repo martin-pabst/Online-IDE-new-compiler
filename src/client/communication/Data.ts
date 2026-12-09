@@ -7,6 +7,14 @@ export type BaseResponse = {
     message: string;
 }
 
+export type EnrolToClassRequest = {
+    key: string;
+}
+
+export type EnrolToClassResponse = BaseResponse & {
+    className?: string;
+}
+
 export type GuiState = {
     helperHistory: {
         newWorkspaceHelperDone: boolean,
@@ -222,6 +230,7 @@ export type LoginResponse = {
     schoolSettings: string, // settings for school; serialized SettingValues
     vidis_id_token?: string,
     penaltyTimeInSeconds: number,
+    isProduction: boolean
 }
 
 export type LogoutRequest = {
@@ -238,7 +247,9 @@ export type SendUpdatesRequest = {
     owner_id: number,
     userId: number,
     currentWorkspaceId: number,
-    getModifiedWorkspaces: boolean
+    getModifiedWorkspaces: boolean,
+    logout?: boolean,
+    gui_state?: string
 }
 
 export type SendUpdatesResponse = {

@@ -30,3 +30,11 @@ String[] method_array(String[] param) {
 String[] method_varargs(String... param) {
   	return param;
 }
+/**::
+ * Lambda functions as varargs arguments get the element type of the varargs parameter
+ * { "expectedOutput": "a\nb\n" }
+ */
+Util.runAll(() -> println("a"), () -> println("b"));
+class Util {
+   static void runAll(Runnable... rs) { for (Runnable r : rs) r.run(); }
+}

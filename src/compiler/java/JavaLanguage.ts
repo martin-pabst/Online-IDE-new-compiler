@@ -4,6 +4,7 @@ import { ProgrammingLanguage } from "../common/programminglanguage/ProgrammingLa
 import { ColorProvider as JavaColorProvider } from "../common/monacoproviders/ColorProvider";
 import { ErrorMarker } from "../common/monacoproviders/ErrorMarker";
 import { JavaCompiler } from "./JavaCompiler";
+import { JavaClassDiagramProvider } from "./classdiagram/JavaClassDiagramProvider.ts";
 import { JavaCompletionItemProvider } from "./monacoproviders/JavaCompletionItemProvider";
 import { JavaDefinitionProvider } from "./monacoproviders/JavaDefinitionProvider";
 import { JavaFormatter } from "./monacoproviders/JavaFormatter";
@@ -17,7 +18,7 @@ import { JavaSymbolAndMethodMarker } from "./monacoproviders/JavaSymbolAndMethod
 import { JavaCodeActionProvider } from "./monacoproviders/quickfix/JavaCodeActionProvider.ts";
 import { JavaRepl as JavaRepl } from "./parser/repl/JavaRepl";
 import * as monaco from 'monaco-editor'
-import { JUnitTestrunner } from "../common/testrunner/JUnitTestrunner.ts";
+import { JUnitTestFramework } from "./testrunner/JUnitTestFramework.ts";
 import { JavaLibraryManager } from "./runtime/JavaLibraryManager.ts";
 import { LibraryManager } from "../common/programminglanguage/LibraryManager.ts";
 import { DebuggerType } from "../common/debugger/Debugger.ts";
@@ -30,8 +31,6 @@ import type { Dialog } from "../../client/main/gui/Dialog.ts";
 export class JavaLanguage extends ProgrammingLanguage {
 
     private static instance: JavaLanguage;
-
-    private jUnitTestrunner: JUnitTestrunner;
 
     private libraryManager: LibraryManager = new JavaLibraryManager();
 
@@ -57,13 +56,11 @@ export class JavaLanguage extends ProgrammingLanguage {
         this.registerCompiler(main, compiler);
         this.registerRepl(main, repl);
         this.registerSettings(main, settings)
+        this.registerTestFramework(main, new JUnitTestFramework(main));
+        this.registerClassDiagramProvider(main, new JavaClassDiagramProvider(compiler));
 
         JavaOnDidTypeProvider.configureEditor(main.getMainEditor());
         new JavaSymbolAndMethodMarker(main);
-
-        if (main.getBottomDiv()?.jUnitTab.bodyDiv) {
-            this.jUnitTestrunner = new JUnitTestrunner(main, main.getBottomDiv().jUnitTab.bodyDiv);
-        }
 
     }
 
@@ -304,11 +301,9 @@ export class JavaLanguage extends ProgrammingLanguage {
         if (bottomDiv) {
             bottomDiv.jUnitTab?.setVisible(true);
             bottomDiv.disassemblerTab?.setVisible(true);
-            bottomDiv.console?.tab?.setVisible(true);
         }
         let rightDiv = main.getRightDiv();
         if (rightDiv) {
-            rightDiv.classDiagramTab?.setVisible(true);
             rightDiv.memoryTab?.setVisible(false);
         }
         main.getInterpreter().showTriangleAtProgramPointer = true;
@@ -328,17 +323,10 @@ export class JavaLanguage extends ProgrammingLanguage {
         if (bottomDiv) {
             bottomDiv.jUnitTab?.setVisible(false);
             bottomDiv.disassemblerTab?.setVisible(false);
-            bottomDiv.console?.tab?.setVisible(false);
-        }
-        let rightDiv = main.getRightDiv();
-        if (rightDiv) {
-            rightDiv.classDiagramTab?.setVisible(false);
         }
     }
 
     public beforeWorkspaceChange(main: IMain) {
-        this.jUnitTestrunner.clearOutput();
-        this.jUnitTestrunner.clearTree();
     }
 
     getLibraryManager(): LibraryManager {
@@ -387,10 +375,6 @@ export class JavaLanguage extends ProgrammingLanguage {
         }
 
         return librariesChanged;
-    }
-
-    getTestRunner(): JUnitTestrunner {
-        return this.jUnitTestrunner;
     }
 
 }

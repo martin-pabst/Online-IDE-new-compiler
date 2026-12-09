@@ -96,3 +96,63 @@ class B {
       println("B: " + y);
    }
 }
+
+/**::
+ * Qualified this (Outer.this) in inner classes, anonymous classes and lambda functions
+ * { "expectedOutput": "1 2 2\nouter inner\n1 2 3\nouter inner 3\n10\n" }
+ */
+new QualifiedOuter().test();
+
+class QualifiedOuter {
+   int x = 1;
+   String name() { return "outer"; }
+   class Inner {
+      int x = 2;
+      String name() { return "inner"; }
+      void show() {
+         println(QualifiedOuter.this.x + " " + Inner.this.x + " " + this.x);
+         println(QualifiedOuter.this.name() + " " + Inner.this.name());
+         Runnable r = new Runnable() {
+            int x = 3;
+            public void run() {
+               println(QualifiedOuter.this.x + " " + Inner.this.x + " " + this.x);
+               Runnable r2 = () -> println(QualifiedOuter.this.name() + " " + Inner.this.name() + " " + this.x);
+               r2.run();
+               QualifiedOuter.this.x = 10;
+            }
+         };
+         r.run();
+         println(QualifiedOuter.this.x);
+      }
+   }
+   void test() { new Inner().show(); }
+}
+
+/**::
+ * this inside a lambda function denotes the enclosing object
+ */
+new LambdaThis().m();
+
+interface ThisSupplier { Object get(); }
+
+class LambdaThis {
+   int x = 3;
+   void m() {
+      ThisSupplier s = () -> this;
+      assertTrue(s.get() == this, "this in lambda function");
+      Runnable r = () -> assertEquals(3, this.x, "field access via this in lambda function");
+      r.run();
+   }
+}
+
+/**::
+ * Qualified this is only possible inside the named class and if there is an enclosing object
+ * { "expectedCompilationErrors": [{"id": "qualifiedThisInStaticContext", "line": 7}, {"id": "qualifiedThisInStaticContext", "line": 9}, {"id": "qualifiedThisNotEnclosingClass", "line": 10}] }
+ */
+class QualifiedErrors {
+   static class Nested {
+      void m() { Object o = QualifiedErrors.this; }
+   }
+   static void s() { Object o = QualifiedErrors.this; }
+   void n() { Object o = String.this; }
+}

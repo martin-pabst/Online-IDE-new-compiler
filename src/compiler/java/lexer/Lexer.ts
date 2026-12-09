@@ -362,7 +362,7 @@ export class Lexer {
                         this.next();
                         return;
                     } else if (this.isDigit(this.nextChar, 10) && !
-                        ([TokenType.identifier, TokenType.integerLiteral, TokenType.floatLiteral, TokenType.charLiteral, TokenType.rightBracket, TokenType.rightSquareBracket].indexOf(this.nonSpaceLastTokenType!) >= 0)
+                        ([TokenType.identifier, TokenType.integerLiteral, TokenType.longConstant, TokenType.floatLiteral, TokenType.doubleConstant, TokenType.charLiteral, TokenType.rightBracket, TokenType.rightSquareBracket].indexOf(this.nonSpaceLastTokenType!) >= 0)
                     ) {
                         this.lexNumber();
                         return;
@@ -417,6 +417,18 @@ export class Lexer {
                         return;
                     }
 
+                case TokenType.colon:
+                    if (this.nextChar == ':') {     // method reference, e.g. String::length
+                        this.pushToken(TokenType.doubleColon, '::');
+                        this.next();
+                        this.next();
+                        return;
+                    } else {
+                        this.pushToken(TokenType.colon, ':');
+                        this.next();
+                        return;
+                    }
+
                 case TokenType.assignment:
                     if (this.nextChar == '=') {
                         this.pushToken(TokenType.equal, '==');
@@ -442,7 +454,7 @@ export class Lexer {
                         return;
                     }
                     else if (this.isDigit(this.nextChar, 10) && !
-                        ([TokenType.identifier, TokenType.integerLiteral, TokenType.floatLiteral, TokenType.stringLiteral, TokenType.rightBracket, TokenType.rightSquareBracket].indexOf(this.nonSpaceLastTokenType!) >= 0)
+                        ([TokenType.identifier, TokenType.integerLiteral, TokenType.longConstant, TokenType.floatLiteral, TokenType.doubleConstant, TokenType.stringLiteral, TokenType.rightBracket, TokenType.rightSquareBracket].indexOf(this.nonSpaceLastTokenType!) >= 0)
                     ) {
                         this.lexNumber();
                         return;
@@ -898,14 +910,15 @@ export class Lexer {
         let exponent: number = 0;
         let base: string = "";
 
-        if (this.currentChar == "L") {
+        if (this.currentChar == "L" || this.currentChar == "l") {
             base = this.input.substring(posStart, this.pos);
             tt = TokenType.longConstant;
             this.next();
         } else {
 
+            // as in java, floating point literals without suffix (1.5, 1e10) are double values, 1.5f is a float value
             if (this.currentChar == ".") {
-                tt = TokenType.floatLiteral;
+                tt = TokenType.doubleConstant;
 
                 this.next();
                 while (this.isDigit(this.currentChar, 10)) {
@@ -924,12 +937,14 @@ export class Lexer {
             posStart = this.pos;
 
             //@ts-ignore
-            if (this.currentChar == "e") {
+            if (radix == 10 && (this.currentChar == "e" || this.currentChar == "E")) {
+                // literal with exponent is a floating point literal (e.g. 1e10 is a double value)
+                tt = TokenType.doubleConstant;
                 this.next();
                 let posExponentStart: number = this.pos;
 
                 //@ts-ignore
-                if (this.currentChar == '-') {
+                if (this.currentChar == '-' || this.currentChar == '+') {
                     this.next();
                 }
 
@@ -943,9 +958,8 @@ export class Lexer {
                 exponent = Number.parseInt(exponentString);
             }
 
-            if (this.currentChar == 'd' || this.currentChar == 'f') {
-                tt = TokenType.floatLiteral;
-                if (this.currentChar == 'd') tt = TokenType.doubleConstant;
+            if (this.currentChar == 'd' || this.currentChar == 'D' || this.currentChar == 'f' || this.currentChar == 'F') {
+                tt = (this.currentChar == 'f' || this.currentChar == 'F') ? TokenType.floatLiteral : TokenType.doubleConstant;
                 this.next();
                 if (radix != 10) {
                     this.pushError(JCM.wrongFloatConstantBegin(), this.pos - posStart, "error", this.line, this.column - (this.pos - posStart));
@@ -955,12 +969,12 @@ export class Lexer {
 
 
         let value: number = (tt == TokenType.integerLiteral || tt == TokenType.longConstant)
-            ? Number.parseInt(base, radix) : Number.parseFloat(base);
+            ? Number.parseInt(base, radix) : Number.parseFloat(exponent != 0 ? base + "e" + exponent : base);
         // Java: a hexadecimal, octal or binary int literal names the 32 bits, so
         // 0xffffffff is -1 and 0x80000000 is Integer.MIN_VALUE
         if (tt == TokenType.integerLiteral && radix != 10) value = value | 0;
         value *= sign;
-        if (exponent != 0) value *= Math.pow(10, exponent);
+        if (tt == TokenType.floatLiteral) value = Math.fround(value);
 
         this.pushToken(tt, value, line, column, this.line, this.column);
 
@@ -982,7 +996,7 @@ export class Lexer {
 
     lexAnnotation() {
         let line = this.line;
-        let column = this.column - 1;
+        let column = this.column;
         let posStart = this.pos;
 
         this.next(); // consume @

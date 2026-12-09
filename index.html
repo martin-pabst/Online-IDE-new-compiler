@@ -8,7 +8,7 @@
     <meta name='viewport' content='width=device-width, initial-scale=1, maximum-scale=1.0, minimal-ui'>
 
     <!-- VIDIS -->
-    <script src="https://repo.vidis.schule/repository/vidis-cdn/latest/vidisLogin.umd.js"></script>
+    <script src="https://repo.vidis.schule/repository/vidis-cdn/latest/vidisLogin.umd.js" crossorigin="anonymous"></script>
 
     <script type="module" src="/src/client/main/IDEStarter.ts"></script>
 </head>
@@ -50,6 +50,24 @@
             <div></div>
             <div> <a style="color: rgb(94, 136, 159)" href="https://www.learnj.de/1213/doku.php?id=anhang:assembler:start" target="_blank">Neu: Maschinenspracheprogrammierung in der Online-IDE</a></div>
         </div> -->
+        <!-- Kasten "Neu" links oben -->
+        <div id="jo_login_news" class="silent" style="display: none">
+            <div class="jo_login_news_heading">Neu in der Online-IDE:</div>
+            <a class="jo_login_news_item" href="https://www.learnj.de/1213/doku.php?id=anhang:assembler:start" target="_blank">
+                <img class="jo_login_news_icon" src="assets/icons/dark/workspace-assembly.svg" alt="">
+                <span class="jo_login_news_text">
+                    <span class="jo_login_news_title">Maschinensprache</span>
+                    <span class="jo_login_news_subtitle">Doku auf learnj.de/1213</span>
+                </span>
+            </a>
+            <a class="jo_login_news_item" href="https://www.python-ide.de" target="_blank">
+                <img class="jo_login_news_icon" src="assets/icons/dark/workspace-python.svg" alt="">
+                <span class="jo_login_news_text">
+                    <span class="jo_login_news_title">Python <span class="jo_login_news_beta">ALPHA</span></span>
+                    <span class="jo_login_news_subtitle">Doku auf python-ide.de</span>
+                </span>
+            </a>
+        </div>
         <a class="isidigitaldiv silent" style="display: none" href="https://www.bildungspakt-bayern.de/isi-preistraeger-2022-gy-ingolstadt/"
             target="_blank">
             <img class="isidigitalimg" src="assets/graphics/isi_digital_2022.png"
@@ -68,7 +86,6 @@
             </div>
         </div>
         <div id="versionDiv" class="versionDiv"></div>
-        <div class="versionDiv silent" style="display: none"><a target="_blank" href="https://www.learnj.de/1213/doku.php?id=anhang:assembler:start">Neu: Maschinenspracheprogrammierung in der Online-IDE</a></div>
         <div id="login-spinner" class="jo_login_div">
             <img src="assets/graphics/ball-triangle.svg">
         </div>
@@ -133,7 +150,7 @@
                 size="S" cookie="false"></vidis-login> -->
             <div class="silent" style="display: none">
                 <!-- <a href="https://aai-test.vidis.schule/auth/realms/vidis/protocol/openid-connect/auth?client_id=online-ide-o&response_type=code&scope=openid&redirect_uri=https://online-ide.de/vidisRedirect">VIDIS-Test</a> -->
-                <a href="https://aai.vidis.schule/auth/realms/vidis/protocol/openid-connect/auth?client_id=online-ide-o&response_type=code&scope=openid&redirect_uri=https://online-ide.de/vidisRedirect">VIDIS-Prod</a> 
+                <a href="https://aai.vidis.schule/auth/realms/vidis/protocol/openid-connect/auth?client_id=online-ide-o&response_type=code&scope=openid&redirect_uri=https://online-ide.de/vidisRedirect">VIDIS-Prod (Test)</a> 
             </div>
             <div id="login-datenschutz">
                 <a href="https://www.learnj.de/doku.php?id=ide:datenschutzerklaerung"
@@ -172,10 +189,10 @@
                         </div>
                         <div class="languageElement jo_button jo_active" title ="Auswahl der Sprache" style="margin-left: 10px"></div>
                         <div id="buttonUserSettings" title="Benutzereinstellungen" 
-                            class="img_user jo_button jo_active"></div>
+                            class="img_user-outline jo_button jo_active"></div>
                         <span id="menupanel-username" style="user-select: none"></span>
                         <div id="buttonLogout" title="Logout" style="margin-left: 8px"
-                            class="img_disconnect-dark jo_button jo_active"></div>
+                            class="img_disconnect jo_button jo_active"></div>
                     </div>
                     <div id="diffEditor"></div>
                     <div id="editor">
@@ -204,8 +221,10 @@
 
     <div id="synchronize-div" style="display: none;"></div>
     <div id="createRepo-div"></div>
+    <div id="repositoryManager-div" tabindex="-1"></div>
     <div id="updateRepo-div"></div>
     <div id="checkoutRepo-div"></div>
+    <div id="importRepo-div"></div>
     <div id="spritemanager-div"></div>
 
     <div id="dialog">

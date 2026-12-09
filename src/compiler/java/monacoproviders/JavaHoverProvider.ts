@@ -8,6 +8,7 @@ import { Range } from "../../common/range/Range.ts";
 import { JavaLanguage } from "../JavaLanguage.ts";
 import { JavaLocalVariable } from "../codegenerator/JavaLocalVariable.ts";
 import { ReplReturnValue } from "../../common/repl/ReplReturnValue.ts";
+import type { JavaRepl } from "../parser/repl/JavaRepl.ts";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType.ts";
 import { JavaField } from "../types/JavaField.ts";
 import { JavaMethod } from "../types/JavaMethod.ts";
@@ -184,7 +185,7 @@ export class JavaHoverProvider extends BaseMonacoProvider {
 
         if (state == SchedulerState.paused) {
 
-            let repl = main.getRepl();
+            let repl = <JavaRepl>main.getRepl();
 
             let identifier: string | undefined = this.widenDeclaration(model, position, symbol?.identifier);
 

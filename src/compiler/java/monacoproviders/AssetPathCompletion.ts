@@ -99,7 +99,7 @@ export function builtinCompletions(kind: "image" | "sound", typed: string, posit
 export function assetPaths(main: IMain): string[] {
     const paths = new Set<string>(main.getAssetFiles?.() ?? []);
     const workspace = main.getCurrentWorkspace?.();
-    for (const file of workspace?.getFiles() ?? []) {
+    for (const file of workspace?.getFiles?.() ?? []) {
         if (file.isFolder || /\.(java|md)$/i.test(file.name)) continue;
         paths.add([...workspace.getPath(file), file.name].join("/"));
     }

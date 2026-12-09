@@ -6,24 +6,30 @@ import { Diagram, DiagramUnitCm } from "../Diagram.js";
 import { ClassBox, SerializedClassBox } from "./ClassBox.js";
 import { DiagramArrow } from "./DiagramArrow.js";
 import { RoutingInput, RoutingOutput } from "./Router.js";
-import { IJavaClass, JavaClass } from '../../../../../compiler/java/types/JavaClass.js';
-import { IJavaInterface, JavaInterface } from '../../../../../compiler/java/types/JavaInterface.js';
-import { JavaCompiledModule } from '../../../../../compiler/java/module/JavaCompiledModule.js';
-import { ClassDiagramHelper } from './ClassDiagramHelper.js';
+import type { ClassDiagramClass } from '../../../../../compiler/common/classdiagram/ClassDiagramProvider.js';
+import { LayoutEdge, LayoutNode, placeBoxes } from './ClassDiagramLayout.js';
 import type { Main } from '../../../Main.js';
-import RouterWorker from './Router?worker';
+import RouterWorker from './RouterWorker?worker';
 
 import "/assets/css/diagram.css";
 import { ajaxAsync, csrfToken } from '../../../../communication/AjaxHelper.js';
 import { ClassDiagramMessages } from './ClassDiagramMessages.js';
 
 
+/** Arrow from source to dest: subclass to superclass or interface, part to whole. */
+type ClassRelation = { source: ClassBox, dest: ClassBox, arrowType: string };
+
 type ClassBoxes = {
     active: ClassBox[],
     inactive: ClassBox[],
     displaySystemClasses: boolean,
     parametersWithTypes: boolean,
-    allArrowsBlack: boolean
+    allArrowsBlack: boolean,
+    /**
+     * True as soon as the ClassDiagramProvider has returned the workspace's classes in this session: then the
+     * inactive boxes are boxes of deleted classes, which aren't stored any more.
+     */
+    classesKnown?: boolean
 };
 
 export type SerializedClassDiagram = {
@@ -32,6 +38,12 @@ export type SerializedClassDiagram = {
     parametersWithTypes: boolean
 }
 
+/**
+ * Class diagram of the current workspace (tab in the right div). This is the language-agnostic part; the classes
+ * come from the ClassDiagramProvider of the current programming language. Each workspace has its own boxes:
+ * active ones (of existing classes) and inactive ones (of classes that don't exist any more, or of a stored
+ * diagram whose classes haven't been compiled yet), so that a class keeps its box and position.
+ */
 export class ClassDiagram extends Diagram {
 
     classBoxesRepository: { [workspaceId: number]: ClassBoxes } = {};
@@ -48,8 +60,16 @@ export class ClassDiagram extends Diagram {
     distanceFromRectangles = 2;
     slotDistance = 2;
 
+    /** distance between automatically placed class boxes */
+    boxGapCm = 1.6;
+
     dirty: boolean = false;
     routingWorker: Worker;
+
+    /**
+     * Counts the calls of drawDiagram, so that results of outdated calls are discarded
+     */
+    drawDiagramCounter: number = 0;
 
     basecolors: string[] = ["#0075dc", "#993f00", "#005c31", "#ff5005", "#2bce48",
         "#0000ff", "#ffa405", '#ffa8bb', '#740aff', '#990000', '#ff0000'];
@@ -77,6 +97,12 @@ export class ClassDiagram extends Diagram {
             let allArrowsBlack = that.currentClassBoxes.allArrowsBlack || false;
             openContextMenu([
                 {
+                    caption: ClassDiagramMessages.arrangeAutomatically(),
+                    callback: () => {
+                        that.arrangeAutomatically();
+                    }
+                },
+                {
                     caption: displaysSystemClasses ? ClassDiagramMessages.hideSystemClasses() : ClassDiagramMessages.showSystemClasses(),
                     callback: () => {
                         that.currentClassBoxes.displaySystemClasses = !displaysSystemClasses;
@@ -87,7 +113,6 @@ export class ClassDiagram extends Diagram {
                     caption: parametersWithTypes ? ClassDiagramMessages.hideParameters() : ClassDiagramMessages.showParameters(),
                     callback: () => {
                         that.currentClassBoxes.parametersWithTypes = !parametersWithTypes;
-                        that.currentClassBoxes.active.forEach((cb) => { cb.hashedSignature = -1 });
                         that.drawDiagram(that.currentWorkspace, false);
                     }
                 },
@@ -161,12 +186,18 @@ export class ClassDiagram extends Diagram {
         });
     }
 
+    setVisible(visible: boolean) {
+        this.$htmlElement.css('display', visible ? '' : 'none');
+    }
+
+
     duplicateSerializedClassDiagram(oldWorkspaceId: number, newWorkspaceId: number) {
         let classBoxesSrc: ClassBoxes = this.classBoxesRepository[oldWorkspaceId];
         if (!classBoxesSrc) return;
 
         let classBoxesDest: ClassBoxes = {
-            inactive: classBoxesSrc.active.map(cb => cb.copy()).concat(classBoxesSrc.inactive.map(cb => cb.copy())),
+            inactive: (classBoxesSrc.classesKnown ? classBoxesSrc.active : classBoxesSrc.active.concat(classBoxesSrc.inactive))
+                .map(cb => cb.copy()),
             active: [],
             displaySystemClasses: classBoxesSrc.displaySystemClasses,
             parametersWithTypes: classBoxesSrc.parametersWithTypes,
@@ -179,6 +210,7 @@ export class ClassDiagram extends Diagram {
     }
 
     clearAfterLogout() {
+        this.drawDiagramCounter++;
         this.classBoxesRepository = {};
         this.arrows.forEach((arrow) => { arrow.remove(); });
         jQuery(this.svgElement).find(':not(.centerRectangle)').remove();
@@ -195,8 +227,11 @@ export class ClassDiagram extends Diagram {
         }
 
         for (let workspaceId in this.classBoxesRepository) {
-            let classBox = this.classBoxesRepository[workspaceId];
-            for (let cb of classBox.active) {
+            let classBoxes = this.classBoxesRepository[workspaceId];
+            // Inactive boxes belong to deleted classes, except in workspaces whose classes haven't been known
+            // in this session yet: there all boxes are inactive (stored diagram) and have to be kept.
+            let boxesToKeep = classBoxes.classesKnown ? classBoxes.active : classBoxes.active.concat(classBoxes.inactive);
+            for (let cb of boxesToKeep) {
                 let cbs = cb.serialize();
                 cbs.workspaceId = Number.parseInt(workspaceId);
                 scd.classBoxes.push(cbs);
@@ -209,7 +244,8 @@ export class ClassDiagram extends Diagram {
 
     deserialize(serializedClassDiagram: SerializedClassDiagram) {
 
-        serializedClassDiagram.classBoxes = serializedClassDiagram.classBoxes.filter(cb => ["Class", "Object"].indexOf(cb.className) === -1);
+        // older versions showed boxes of Java's system classes Class and Object
+        serializedClassDiagram.classBoxes = serializedClassDiagram.classBoxes.filter(cb => !(cb.isSystemClass && ["Class", "Object"].indexOf(cb.className) >= 0));
 
         for (let cb of serializedClassDiagram.classBoxes) {
             let classBoxes: ClassBoxes = this.classBoxesRepository[cb.workspaceId];
@@ -284,93 +320,71 @@ export class ClassDiagram extends Diagram {
 
     }
 
-    drawDiagram(workspace: Workspace, onlyUpdateIdentifiers: boolean) {
+    /**
+     * Shows the classes of the workspace, which the current programming language's ClassDiagramProvider returns.
+     * Classes that had a box before keep it (see findBoxes); new classes get one and are placed
+     * automatically, but only if the diagram is visible.
+     * @param onlyUpdateIdentifiers true if the diagram isn't visible: boxes are assigned to the classes, but
+     * neither the size of the diagram nor the arrows are updated.
+     */
+    async drawDiagram(workspace: Workspace, onlyUpdateIdentifiers: boolean) {
 
         if (workspace == null) return;
         this.currentWorkspace = workspace;
-        this.currentClassBoxes = this.switchToWorkspace(workspace);
+        let classBoxes = this.currentClassBoxes = this.switchToWorkspace(workspace);
+
+        let drawDiagramCounter = ++this.drawDiagramCounter;
+
+        let provider = this.main.getCurrentProgrammingLanguage()?.getClassDiagramProvider(this.main);
+        if (provider == null) return;
+
+        let classes: ClassDiagramClass[] | undefined;
+        try {
+            classes = await provider.getClasses(workspace, { withSystemClasses: classBoxes.displaySystemClasses });
+        } catch (e) {
+            console.error("Error while collecting the classes of the class diagram", e);
+            return;
+        }
+
+        // classes undefined: workspace isn't compiled yet
+        if (classes == null || drawDiagramCounter != this.drawDiagramCounter) return;
+
+        classBoxes.classesKnown = true;
 
         let newClassBoxes: ClassBox[] = [];
+        let newClassesToDraw: ClassDiagramClass[] = [];
 
-        let anyTypelistThere: boolean = false;
-        let newClassesToDraw: (JavaClass | JavaInterface)[] = [];
-        let usedSystemClasses: Set<JavaClass | JavaInterface> = new Set();
-        let classDiagramHelper = new ClassDiagramHelper();
-
-        for (let file of workspace.getFiles()) {
-            let module = <JavaCompiledModule>this.main.getCompiler().findModuleByFile(file);
-            if (!module) continue;
-
-            let typeList = module.types;
-            if (typeList == null) continue;
-            anyTypelistThere = true;
-
-
-
-            typeList.filter((type) => {
-                return (type instanceof JavaClass ||
-                    type instanceof JavaInterface) && !type.isMainClass
-            }).forEach((klass: JavaClass | JavaInterface) => {
-                let cb: ClassBox = this.findAndEnableClass(klass, this.currentClassBoxes, newClassesToDraw);
-                if (cb != null) newClassBoxes.push(cb);
-                if (klass instanceof JavaClass) {
-                    classDiagramHelper.registerUsedSystemClasses(klass, usedSystemClasses);
-                }
-            });
-        }
-
-        // recursively register system classes that are used by other system classes
-        let inspectedUsedSystemClasses: Set<JavaClass | JavaInterface>;
-        inspectedUsedSystemClasses = new Set();
-
-        while (inspectedUsedSystemClasses.size < usedSystemClasses.size) {
-            let typesToInspect = usedSystemClasses.difference(inspectedUsedSystemClasses);
-            inspectedUsedSystemClasses = new Set(usedSystemClasses);
-
-            for (let usc of typesToInspect) {
-                if (usc instanceof JavaClass) {
-                    classDiagramHelper.registerUsedSystemClasses(usc, usedSystemClasses);
-                }
+        let boxes = this.findBoxes(classes, classBoxes);
+        classes.forEach((diagramClass, i) => {
+            let found = boxes[i];
+            if (found == null) {
+                newClassesToDraw.push(diagramClass);
+                return;
             }
-        }
-
-        if (this.currentClassBoxes.displaySystemClasses) {
-            for (let usc of usedSystemClasses) {
-                let cb: ClassBox = this.findAndEnableClass(usc, this.currentClassBoxes, newClassesToDraw);
-                if (cb != null) newClassBoxes.push(cb);
+            found.box.attachToClass(diagramClass);
+            if (found.wasInactive) {
+                found.box.show();
+                found.box.active = true;
+                this.dirty = true;
             }
-        }
+            newClassBoxes.push(found.box);
+        });
 
-        this.dirty = this.dirty || newClassesToDraw.length > 0;
-
-        for (let klass of newClassesToDraw) {
-            if(!(klass instanceof IJavaClass) && !(klass instanceof IJavaInterface)) continue;
-
-            let cb = new ClassBox(this, Math.random() * 10 * DiagramUnitCm, Math.random() * 10 * DiagramUnitCm, klass);
-
-            cb.renderLines();
-
-            let freePos = this.findFreeSpace(newClassBoxes, cb.widthCm, cb.heightCm, this.minDistance);
-
-            cb.moveTo(freePos.x, freePos.y, true);
-
-            newClassBoxes.push(cb);
-
-        }
-
-        if (newClassesToDraw.length > 0) {
+        // The size of a class box can't be measured while the diagram is hidden (getBBox() returns 0), so new
+        // classes get their boxes when it is shown (RightDiv: classDiagramTab.onShow redraws it).
+        if (newClassesToDraw.length > 0 && this.$htmlElement.is(':visible')) {
+            this.dirty = true;
+            this.placeNewClassBoxes(newClassBoxes, newClassesToDraw);
             this.adjustSizeAndElements(newClassBoxes);
         }
 
-        if (!anyTypelistThere) return;
-
-        for (let cb of this.currentClassBoxes.active) {
+        for (let cb of classBoxes.active) {
             cb.hide();
             cb.active = false;
-            this.currentClassBoxes.inactive.push(cb);
+            classBoxes.inactive.push(cb);
         }
 
-        this.currentClassBoxes.active = newClassBoxes;
+        classBoxes.active = newClassBoxes;
 
         if (!onlyUpdateIdentifiers) {
             this.adjustClassDiagramSize();
@@ -421,7 +435,9 @@ export class ClassDiagram extends Diagram {
                                 colorIndex++;
                                 if (colorIndex > that.colors.length - 1) colorIndex = 0;
                             } else {
+                                // color of the arrow it ends on (known in a later pass if that one ends on another arrow)
                                 arrow.color = arrowIdentifierToColorMap[arrow.endsOnArrowWithIdentifier];
+                                if (arrow.color != null) arrowIdentifierToColorMap[arrow.identifier] = arrow.color;
                             }
                         }
                     });
@@ -466,98 +482,126 @@ export class ClassDiagram extends Diagram {
             routingInput.rectangles.push(cb.getRoutingRectangle());
         });
 
-        let classDiagramHelper = new ClassDiagramHelper();
-        classBoxes.active.forEach((cb) => {
-
-            if (cb.klass instanceof JavaClass) {
-                if (cb.klass.getExtends() != null) {
-                    let cb1 = this.findClassbox(classDiagramHelper.getTypeWithoutGenerics(cb.klass.getExtends()), classBoxes.active);
-                    if (cb1 != null) {
-                        this.drawArrwow(cb, cb1, "inheritance", routingInput);
-                    }
-                }
-                for (let intf of cb.klass.getImplements()) {
-                    let cb1 = this.findClassbox(classDiagramHelper.getTypeWithoutGenerics(intf), classBoxes.active);
-                    if (cb1 != null) {
-                        this.drawArrwow(cb, cb1, "realization", routingInput);
-                    }
-                }
-                for (let cd of classDiagramHelper.getCompositeData(cb.klass)) {
-                    let cb1 = this.findClassbox(cd.klass, classBoxes.active);
-                    if (cb1 != null) {
-                        this.drawArrwow(cb1, cb, "composition", routingInput);
-                    }
-                }
-
-            }
-
-        });
-
+        for (let relation of this.getRelations(classBoxes.active)) {
+            routingInput.arrows.push({
+                arrowType: relation.arrowType,
+                sourceRectangleIndex: classBoxes.active.indexOf(relation.source),
+                destRectangleIndex: classBoxes.active.indexOf(relation.dest),
+                destinationIdentifier: relation.dest.className,
+                identifier: relation.source.className + "(" + relation.arrowType + ")" + relation.dest.className
+            });
+        }
 
         return routingInput;
 
     }
 
-    drawArrwow(cb1: ClassBox, cb2: ClassBox, arrowType: string, routingInput: RoutingInput) {
-
-        let rect1 = cb1.getRoutingRectangle();
-        let rect2 = cb2.getRoutingRectangle();
-
-        let classBoxes = this.classBoxesRepository[this.currentWorkspaceId];
-
-        routingInput.arrows.push({
-            arrowType: arrowType,
-
-            destRectangleIndex: classBoxes.active.indexOf(cb2),
-
-            sourceRectangleIndex: classBoxes.active.indexOf(cb1),
-
-            destinationIdentifier: cb2.className,
-            identifier: cb1.className + "(extends)" + cb2.className
-        });
-
-    }
-
-    findClassbox(klass: IJavaClass | IJavaInterface, classBoxes: ClassBox[]): ClassBox {
+    /**
+     * Arrows between the given class boxes: from subclass to superclass or interface, from part to whole
+     * (composition), see ClassDiagramRelation. Each one only once.
+     */
+    getRelations(classBoxes: ClassBox[]): ClassRelation[] {
+        let relations: ClassRelation[] = [];
+        let add = (source: ClassBox, dest: ClassBox, arrowType: string) => {
+            if (source == null || dest == null) return;
+            if (relations.some(r => r.source == source && r.dest == dest && r.arrowType == arrowType)) return;
+            relations.push({ source, dest, arrowType });
+        };
 
         for (let cb of classBoxes) {
-            if (cb.klass == klass) return cb;
+            for (let relation of cb.diagramClass?.relations ?? []) {
+                let target = this.findClassbox(relation.target, classBoxes);
+                if (relation.type == "composition") {
+                    add(target, cb, relation.type);
+                } else {
+                    add(cb, target, relation.type);
+                }
+            }
+        }
+        return relations;
+    }
+
+    /**
+     * Creates the boxes of new classes and places them (see ClassDiagramLayout). Existing boxes keep their
+     * position.
+     */
+    placeNewClassBoxes(classBoxes: ClassBox[], newClasses: ClassDiagramClass[]) {
+        let newBoxes: ClassBox[] = newClasses.map(diagramClass => new ClassBox(this, 0, 0, diagramClass));
+        this.layoutBoxes(classBoxes.concat(newBoxes), newBoxes);
+        classBoxes.push(...newBoxes);
+    }
+
+    /**
+     * Places all boxes of the current workspace's classes anew (menu item "Automatisch anordnen"), as if they
+     * were new boxes (see ClassDiagramLayout).
+     */
+    arrangeAutomatically() {
+        let classBoxes = this.currentClassBoxes;
+        if (classBoxes == null || classBoxes.active.length == 0) return;
+
+        this.layoutBoxes(classBoxes.active, classBoxes.active);
+        this.dirty = true;
+        this.adjustClassDiagramSize();
+        this.updateArrows();
+    }
+
+    /**
+     * Moves the boxesToPlace (a subset of allBoxes) to positions computed by ClassDiagramLayout; the other boxes
+     * keep their position.
+     */
+    private layoutBoxes(allBoxes: ClassBox[], boxesToPlace: ClassBox[]) {
+        let nodes: LayoutNode[] = allBoxes.map(cb => ({
+            left: cb.leftCm, top: cb.topCm, width: cb.widthCm, height: cb.heightCm, placed: !boxesToPlace.includes(cb)
+        }));
+        let edges: LayoutEdge[] = this.getRelations(allBoxes).map(r => ({
+            source: allBoxes.indexOf(r.source), dest: allBoxes.indexOf(r.dest), type: r.arrowType
+        }));
+        placeBoxes(nodes, edges, { margin: this.marginCm, gapX: this.boxGapCm, gapY: this.boxGapCm, raster: DiagramUnitCm });
+
+        boxesToPlace.forEach(cb => {
+            let node = nodes[allBoxes.indexOf(cb)];
+            cb.moveTo(node.left, node.top, true);
+        });
+    }
+
+    findClassbox(diagramClass: ClassDiagramClass, classBoxes: ClassBox[]): ClassBox {
+
+        for (let cb of classBoxes) {
+            if (cb.diagramClass == diagramClass) return cb;
         }
 
         return null;
 
     }
 
-    findAndEnableClass(klass: JavaClass | JavaInterface, classBoxes: ClassBoxes, newClassesToDraw: (JavaClass | JavaInterface)[]): ClassBox {
-        let i = 0;
-        while (i < classBoxes.active.length) {
-            let k = classBoxes.active[i];
-            if (k.className == klass.identifier || k.hasSignatureAndFileOf(klass)) {
-                k.attachToClass(klass);
-                classBoxes.active.splice(i, 1);
-                return k;
-            }
-            i++;
+    /**
+     * Finds the existing box of each class and removes it from classBoxes.active/inactive: first the boxes of
+     * classes with the same name, then, for the remaining classes, a remaining box of a class in the same file
+     * with the same signature (renamed class, see ClassBox.hasSignatureAndFileOf). Active boxes are preferred to
+     * inactive ones (classes deleted before, or boxes of the stored diagram). Undefined for classes without box.
+     */
+    findBoxes(classes: ClassDiagramClass[], classBoxes: ClassBoxes): ({ box: ClassBox, wasInactive: boolean } | undefined)[] {
+        let result: ({ box: ClassBox, wasInactive: boolean } | undefined)[] = classes.map(() => undefined);
+
+        let matchers: ((box: ClassBox, diagramClass: ClassDiagramClass) => boolean)[] = [
+            (box, diagramClass) => box.className == diagramClass.identifier,
+            (box, diagramClass) => box.hasSignatureAndFileOf(diagramClass)
+        ];
+
+        for (let matches of matchers) {
+            classes.forEach((diagramClass, i) => {
+                if (result[i] != null) return;
+                for (let list of [classBoxes.active, classBoxes.inactive]) {
+                    let index = list.findIndex(box => matches(box, diagramClass));
+                    if (index >= 0) {
+                        result[i] = { box: list.splice(index, 1)[0], wasInactive: list == classBoxes.inactive };
+                        return;
+                    }
+                }
+            });
         }
 
-        i = 0;
-        while (i < classBoxes.inactive.length) {
-            let k = classBoxes.inactive[i];
-            if (k.className == klass.identifier || k.hasSignatureAndFileOf(klass)) {
-                classBoxes.inactive.splice(i, 1);
-                k.klass = klass;
-                k.renderLines();
-                k.show();
-                k.active = true;
-                this.dirty = true;
-                return k;
-            }
-            i++;
-        }
-
-        newClassesToDraw.push(klass);
-
-        return null;
+        return result;
     }
 
     clear() {

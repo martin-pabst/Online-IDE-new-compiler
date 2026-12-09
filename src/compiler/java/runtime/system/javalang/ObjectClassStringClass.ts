@@ -9,6 +9,8 @@ import { JCM } from "../../../language/JavaCompilerMessages.ts";
 import { IPrimitiveTypeWrapper } from "../primitiveTypes/wrappers/IPrimitiveTypeWrapper.ts";
 import type { ClassClass } from "../ClassClass.ts";
 import { JavaTypeWithInstanceInitializer } from "../../../types/JavaTypeWithInstanceInitializer.ts";
+import { compareTo, compareToIgnoreCase } from "../../../../../tools/StringTools.ts";
+import { doubleToString, floatToString } from "../primitiveTypes/JavaNumberToString.ts";
 
 export type ObjectClassOrNull = ObjectClass | null;
 
@@ -286,11 +288,20 @@ export class StringClass extends ObjectClass implements IPrimitiveTypeWrapper {
         { type: "method", signature: `public static string valueOf(char c)`, native: StringClass.prototype._valueOf, template: `("" + §1)`, comment: JRC.stringValueOfComment },
         { type: "method", signature: `public static string valueOf(int i)`, native: StringClass.prototype._valueOf, template: `("" + §1)`, comment: JRC.stringValueOfComment },
         { type: "method", signature: `public static string valueOf(long l)`, native: StringClass.prototype._valueOf, template: `("" + §1)`, comment: JRC.stringValueOfComment },
-        { type: "method", signature: `public static string valueOf(float f)`, native: StringClass.prototype._valueOf, template: `("" + §1)`, comment: JRC.stringValueOfComment },
-        { type: "method", signature: `public static string valueOf(double d)`, native: StringClass.prototype._valueOf, template: `("" + §1)`, comment: JRC.stringValueOfComment },
+        { type: "method", signature: `public static string valueOf(float f)`, native: StringClass.prototype._valueOfFloat, comment: JRC.stringValueOfComment },
+        { type: "method", signature: `public static string valueOf(double d)`, native: StringClass.prototype._valueOfDouble, comment: JRC.stringValueOfComment },
         { type: "method", signature: `public static string valueOf(char[] data)`, native: StringClass.prototype._valueOfCharArray, comment: JRC.stringValueOfComment },
         { type: "method", signature: `public static String valueOf(Object o)`, java: StringClass.prototype._mj$valueOfObject$String$Object, comment: JRC.stringValueOfComment },
+        { type: "method", signature: `public static String format(String format, Object... args)`, java: StringClass._mj$format$String$String$Object_I, comment: JRC.stringFormatComment },
+        { type: "method", signature: `public final String formatted(Object... args)`, java: StringClass.prototype._mj$formatted$String$Object_I, comment: JRC.stringFormattedComment },
     ];
+
+    /**
+     * Implementation of String.format/formatted, injected by SystemModule (see StringFormatHelper).
+     * A direct import of Formatter here would create an import cycle
+     * ObjectClass -> Formatter -> exception classes -> ObjectClass.
+     */
+    static formatImplementation: (t: Thread, format: string, args: any[] | null | undefined, callback: (result: string) => void) => void;
 
     public value: string;
 
@@ -440,16 +451,38 @@ export class StringClass extends ObjectClass implements IPrimitiveTypeWrapper {
         if (otherString === null) {
             throw new t.classes["NullPointerException"](JRC.stringCompareToNullpointerException());
         }
-        t.s.push(this.value.localeCompare(otherString.value));
+        t.s.push(compareTo(this.value, otherString.value));
         if (callback) callback();
+    }
+
+    /**
+     * Implementation of compareTo for primitive strings: generated code calls it
+     * via the template of compareTo in PrimitiveStringClass.
+     */
+    static compareStrings(t: Thread, s1: string, s2: string): number {
+        if (s2 == null) {
+            throw new t.classes["NullPointerException"](JRC.stringCompareToNullpointerException());
+        }
+        return compareTo(s1, s2);
     }
 
     _mj$compareToIgnoreCase$int$T(t: Thread, callback: CallbackFunction, otherString: StringClass) {
         if (otherString === null) {
             throw new t.classes["NullPointerException"](JRC.stringCompareToNullpointerException());
         }
-        t.s.push(this.value.localeCompare(otherString.value, undefined, { sensitivity: 'accent' }));
+        t.s.push(compareToIgnoreCase(this.value, otherString.value));
         if (callback) callback();
+    }
+
+    /**
+     * Implementation of compareToIgnoreCase for primitive strings: generated code calls it
+     * via the template of compareToIgnoreCase in PrimitiveStringClass.
+     */
+    static compareStringsIgnoreCase(t: Thread, s1: string, s2: string): number {
+        if (s2 == null) {
+            throw new t.classes["NullPointerException"](JRC.stringCompareToNullpointerException());
+        }
+        return compareToIgnoreCase(s1, s2);
     }
 
     _nHashCode() {
@@ -465,6 +498,14 @@ export class StringClass extends ObjectClass implements IPrimitiveTypeWrapper {
         return "" + v;
     }
 
+    _valueOfFloat(f: number) {
+        return floatToString(f);
+    }
+
+    _valueOfDouble(d: number) {
+        return doubleToString(d);
+    }
+
     _valueOfCharArray(v: string[]) {
         if (v == null) return "";
         return v.join('');
@@ -473,6 +514,19 @@ export class StringClass extends ObjectClass implements IPrimitiveTypeWrapper {
     _mj$valueOfObject$String$Object(t: Thread, o: ObjectClassOrNull) {
         if (o == null) return 'null';
         o._mj$toString$String$(t, () => {
+        });
+    }
+
+    static _mj$format$String$String$Object_I(t: Thread, format: StringClass, args: ObjectClassOrNull[]) {
+        StringClass.formatImplementation(t, format == null ? null : format.value, args, (result) => {
+            t.s.push(new StringClass(result));
+        });
+    }
+
+    _mj$formatted$String$Object_I(t: Thread, callback: CallbackFunction, args: ObjectClassOrNull[]) {
+        StringClass.formatImplementation(t, this.value, args, (result) => {
+            t.s.push(new StringClass(result));
+            if (callback) callback();
         });
     }
 }

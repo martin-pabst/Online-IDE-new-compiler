@@ -20,7 +20,8 @@ import { SynchronizationManager } from "../repository/synchronize/RepositorySync
 import { RepositoryCheckoutManager } from "../repository/update/RepositoryCheckoutManager.js";
 import { RepositoryCreateManager } from "../repository/update/RepositoryCreateManager.js";
 import { RepositorySettingsManager } from "../repository/update/RepositorySettingsManager.js";
-import { SpriteManager } from "../spritemanager/SpriteManager.js";
+import { RepositoryManager } from "../repository/RepositoryManager.js";
+import { SpriteManager } from "../spritemanager/gui/SpriteManager.js";
 import { GUIFile } from '../workspace/File.js';
 import { InconsistencyFixer } from "../workspace/InconsistencyFixer.js";
 import { Workspace } from "../workspace/Workspace.js";
@@ -44,6 +45,7 @@ import { MainBase } from "./MainBase.js";
 import { PruefungManagerForStudents } from './pruefung/PruefungManagerForStudents.js';
 import { CompilerFile } from '../../compiler/common/module/CompilerFile.js';
 import { Disassembler } from '../../compiler/common/disassembler/Disassembler.js';
+import { TestRunner } from '../../compiler/common/testrunner/TestRunner.js';
 import { ExceptionMarker } from '../../compiler/common/interpreter/ExceptionMarker.js';
 import { IPosition } from '../../compiler/common/range/Position.js';
 import * as monaco from 'monaco-editor'
@@ -54,6 +56,7 @@ import { ProgrammingLanguageManager } from '../../compiler/common/programminglan
 import { Repl } from '../../compiler/common/repl/Repl.js';
 import { Debugger } from '../../compiler/common/debugger/Debugger.js';
 import { AssemblyLanguageDebugger } from '../../compiler/assembly/debugger/AssemblyLanguageDebugger.js';
+import { PythonDebugger } from '../../compiler/python/debugger/PythonDebugger.js';
 
 
 export class Main implements MainBase {
@@ -75,6 +78,7 @@ export class Main implements MainBase {
     repositoryCreateManager: RepositoryCreateManager;
     repositoryUpdateManager: RepositorySettingsManager;
     repositoryCheckoutManager: RepositoryCheckoutManager;
+    repositoryManager: RepositoryManager;
 
     pruefungManagerForStudents: PruefungManagerForStudents;
 
@@ -87,6 +91,7 @@ export class Main implements MainBase {
     debugger: Debugger;
 
     disassembler: Disassembler;
+    testRunner: TestRunner;
 
     bottomDiv: BottomDiv;
 
@@ -112,6 +117,8 @@ export class Main implements MainBase {
 
     guiState: GuiState;
 
+    isProduction: boolean = false;
+
     showFile(file?: CompilerFile): void {
         if (!file || !(file instanceof GUIFile)) return;
         this.projectExplorer.setFileActive(<GUIFile>file);
@@ -119,6 +126,10 @@ export class Main implements MainBase {
 
     getDisassembler(): Disassembler | undefined {
         return this.disassembler;
+    }
+
+    getTestRunner(): TestRunner | undefined {
+        return this.testRunner;
     }
 
     addWorkspace(ws: Workspace): void {
@@ -161,6 +172,10 @@ export class Main implements MainBase {
 
     getBottomDiv(): BottomDiv {
         return this.bottomDiv;
+    }
+
+    getThemeManager(): ThemeManager {
+        return this.themeManager;
     }
 
     getActionManager(): ActionManager {
@@ -231,7 +246,7 @@ export class Main implements MainBase {
 
         jQuery(window).trigger('resize');
 
-        this.themeManager = new ThemeManager(<HTMLDivElement>jQuery('.joeCssFence')[0]);
+        this.themeManager = new ThemeManager(jQuery('.joeCssFence')[0]);
         this.themeManager.switchTheme("dark");
 
         let breakpointManager = new BreakpointManager(this);
@@ -258,6 +273,8 @@ export class Main implements MainBase {
         */
         ProgrammingLanguageManager.getInstance().registerMain(this, errorMarker);
 
+        this.testRunner = new TestRunner(this, this.bottomDiv.jUnitTab.bodyDiv);
+
         this.disassembler = new Disassembler(this.bottomDiv.disassemblerTab.bodyDiv, this);
 
         this.programControlButtons = new ProgramControlButtons(jQuery('#controls'), this.interpreter, this.actionManager);
@@ -277,6 +294,8 @@ export class Main implements MainBase {
             this.repositoryUpdateManager.initGUI();
             this.repositoryCheckoutManager = new RepositoryCheckoutManager(this);
             this.repositoryCheckoutManager.initGUI();
+            this.repositoryManager = new RepositoryManager(this, this.repositoryUpdateManager, this.repositoryCheckoutManager);
+            this.repositoryManager.initGUI();
 
         }
 
@@ -293,15 +312,27 @@ export class Main implements MainBase {
 
         }, 200);
 
-        jQuery(window).on('unload', async function () {
+        // pagehide is more reliable than unload (mobile, bfcache); unload stays as fallback. Both are guarded to run only once.
+        let leavingPageHandled = false;
+        let handleLeavingPage = () => {
+            if (leavingPageHandled) return;
 
             if (navigator.sendBeacon && that.user != null) {
-                await that.networkManager.sendUpdatesAsync(false, true);
+                leavingPageHandled = true;
+                // Not awaited on purpose: the beacon is queued synchronously, anything after an await might not run anymore.
+                that.networkManager.sendUpdatesAsync(false, true);
                 that.interpreter.eventManager.fire("resetRuntime");
 
                 PushClientManager.getInstance().close();
             }
+        };
 
+        window.addEventListener('pagehide', handleLeavingPage);
+        jQuery(window).on('unload', handleLeavingPage);
+
+        // The session has been ended by the beacon, so a page restored from the bfcache needs a fresh login.
+        window.addEventListener('pageshow', (event) => {
+            if (event.persisted) location.reload();
         });
 
 
@@ -330,11 +361,16 @@ export class Main implements MainBase {
 
         // this can wait => give the main thread time to do its chores:
         setTimeout(() => {
-            let errors = this.bottomDiv?.errorManager?.showErrors(this.currentWorkspace);
-            this.projectExplorer.renderErrorCount(this.currentWorkspace, errors);
+            this.refreshErrorDisplay();
             this.drawClassDiagrams(!this.rightDiv.isClassDiagramActive());
         }, 20);
 
+    }
+
+    refreshErrorDisplay(): void {
+        if (!this.currentWorkspace) return;
+        let errors = this.bottomDiv?.errorManager?.showErrors(this.currentWorkspace);
+        this.projectExplorer.renderErrorCount(this.currentWorkspace, errors);
     }
 
 
@@ -425,7 +461,9 @@ export class Main implements MainBase {
         if (positionOrRange["startLineNumber"]) positionOrRange = Range.getStartPosition(<IRange>positionOrRange);
         if (setCursor) this.getMainEditor().setPosition(<IPosition>positionOrRange)
         this.getMainEditor().revealPositionInCenterIfOutsideViewport(<IPosition>positionOrRange);
-        this.getMainEditor().focus();
+        // only if the user wants to go to this position (link clicked). The program pointer is shown many times
+        // per second at low speed and must not take the keyboard focus away from the output area.
+        if (setCursor) this.getMainEditor().focus();
     }
 
     markFilesAsStartable(files: GUIFile[], active: boolean) {
@@ -433,7 +471,7 @@ export class Main implements MainBase {
     }
 
     onStartFileClicked(file: GUIFile) {
-        this.interpreter.start(file);
+        this.interpreter.startWhenCompiled(file);
     }
 
     hideDebugger(): void {
@@ -454,6 +492,8 @@ export class Main implements MainBase {
         this.language?.disable(this);
         this.language = language;
         this.language.enable(this);
+        this.bottomDiv?.console?.adaptToRepl(this.getRepl());
+        this.rightDiv?.adaptClassDiagramToLanguage(this.language);
 
         this.getCompiler()?.eventManager?.on('compilationFinishedWithNewExecutable', this.onCompilationFinishedWithNewExecutable, this);
         this.getCompiler()?.eventManager?.on('compilationFinished', this.onCompilationFinished, this);
@@ -467,6 +507,9 @@ export class Main implements MainBase {
                 break;
             case "assembly":
                 this.debugger = new AssemblyLanguageDebugger(this.debuggerDiv, !this.isEmbedded(), this);
+                break;
+            case "python":
+                this.debugger = new PythonDebugger(this.debuggerDiv, !this.isEmbedded(), this);
                 break;
         }
 

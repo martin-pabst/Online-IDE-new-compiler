@@ -25,3 +25,5 @@ dist-ssr
 upload*.cmd
 .cache/
 cdn-preview/
+/package-lock.json
+/.playwright-mcp

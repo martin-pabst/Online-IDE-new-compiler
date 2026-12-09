@@ -16,7 +16,7 @@ export class StreamInterface extends InterfaceClass {
         { type: "method", signature: "long count()", java: StreamInterface.prototype._mj$count$long$ },
         { type: "method", signature: "void forEach(Consumer<? super T> action)", java: StreamInterface.prototype._mj$forEach$void$Consumer },
         { type: "method", signature: "Stream<T> filter(Predicate<? super T> predicate)", java: StreamInterface.prototype._mj$filter$Stream$Predicate },
-        { type: "method", signature: "<R> Stream<R> map(Function<? super T, R> mapper)", java: StreamInterface.prototype._mj$map$Stream$Function },
+        { type: "method", signature: "<R> Stream<R> map(Function<? super T, ? extends R> mapper)", java: StreamInterface.prototype._mj$map$Stream$Function },
 
     ]
 

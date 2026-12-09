@@ -35,6 +35,10 @@
         letter-spacing: 0px;
     }
 
+    .jo_junitTestrunnerLeft>.jo_treeview_outer {
+        height: 100%;
+    }
+
     .jo_junitTestrunnerRight {
         position: relative;
         height: 100%;
@@ -83,6 +87,11 @@
 
     .jo_junitActual {
         color: var(--junit-actual-color);
+    }
+
+    /* messages may have several lines (e.g. pytest's explanation of a failed assert) */
+    .jo_junitDetails, .jo_junitExpected, .jo_junitActual {
+        white-space: pre-wrap;
     }
 
     .jo_junitCaption {

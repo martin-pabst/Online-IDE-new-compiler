@@ -11,7 +11,7 @@ import { IssueReporter } from "./IssueReporter.js";
 import * as monaco from 'monaco-editor'
 import { GuiMessages } from "./language/GuiMessages.js";
 import { SettingsGUI } from "../../settings/SettingsGUI.js";
-import { ImportRepositoryGUI } from "./ImportRepositoryGUI.js";
+import { UserMenuMessages } from "./language/GUILanguage.js";
 
 
 declare var BUILD_DATE: string;
@@ -197,26 +197,13 @@ export class MainMenu {
                     }
                 },
                 {
-                    identifier: GuiMessages.Repository(), subMenu: {
+                    identifier: GuiMessages.Resources(), subMenu: {
                         items: [
                             {
                                 identifier: GuiMessages.ConfigureOwnRepositories(),
-                                action: () => { this.main.repositoryUpdateManager.show(null) }
+                                action: () => { this.main.repositoryManager.show() }
                             },
-                            {
-                                identifier: GuiMessages.Checkout(),
-                                action: () => { this.main.repositoryCheckoutManager.show(null) }
-                            },
-                            {
-                                identifier: GuiMessages.importRepository(),
-                                action: () => { new ImportRepositoryGUI(this.main).show(); }
-                            },
-                        ]
-                    }
-                },
-                {
-                    identifier: GuiMessages.Sprites(), subMenu: {
-                        items: [
+                            { identifier: "-" },
                             {
                                 identifier: GuiMessages.AddOwnSprites(),
                                 action: () => { this.main.spriteManager.show() }
@@ -237,15 +224,11 @@ export class MainMenu {
                                 identifier: GuiMessages.VideoTutorials(),
                                 link: "https://www.learnj.de/doku.php?id=api:ide_manual:start"
                             },
+                            { identifier: "-" },
                             {
                                 identifier: GuiMessages.JavaTutorial(),
                                 link: "https://www.learnj.de/doku.php"
                             },
-                            // {
-                            //     identifier: "Materialien für Lehrkräfte",
-                            //     link: "servlet/teachers/index.html"
-                            // },
-                            { identifier: "-" },
                             {
                                 identifier: GuiMessages.APIDoc(),
                                 link: "https://www.learnj.de/doku.php?id=api:documentation:start"
@@ -256,6 +239,24 @@ export class MainMenu {
                                 //link: "https://www.learnj.de/doku.php?id=api:documentation:start"
                                 link: serverURL + "api_documentation.html?csrfToken=" + csrfToken + "&lang=" + language
                             },
+                            { identifier: "-" },
+                            {
+                                identifier: GuiMessages.PythonTutorial(),
+                                link: "https://www.python-ide.de/doku.php"
+                            },
+                            { identifier: "-" },
+                            {
+                                identifier: GuiMessages.AssemblerTutorial(),
+                                link: "https://www.learnj.de/1213/doku.php?id=rechner:assembler:start"
+                            },
+                            {
+                                identifier: GuiMessages.AssemblerDoku(),
+                                link: "https://www.learnj.de/1213/doku.php?id=anhang:assembler:start"
+                            },
+                            // {
+                            //     identifier: "Materialien für Lehrkräfte",
+                            //     link: "servlet/teachers/index.html"
+                            // },
                             { identifier: "-" },
                             {
                                 identifier: GuiMessages.Shortcuts(),
@@ -339,9 +340,14 @@ export class MainMenu {
                     action: async () => {
                         let response = await ajaxAsync("servlet/getSingleUseSessionToken", {}) as GetSingleUseSessionTokenResponse;
                         if (response.success) {
-                        // window.open(serverURL + "administration_mc.html?" + SINGLEUSETOKEN + "=" + response.singleUseSessionToken + "&lang=" + language);
-                        window.open("https://teacherbackend.online-ide.de?" + SINGLEUSETOKEN + "=" + response.singleUseSessionToken + "&lang=" + language);
-                        // window.open("http://localhost:3001?" + SINGLEUSETOKEN + "=" + response.singleUseSessionToken + "&lang=" + language);
+                            if(this.main.isProduction){
+
+                                let url = window.location.origin.replace("www.", ""). replace("https://", "https://teacherbackend.");
+
+                                window.open(url + "?" + SINGLEUSETOKEN + "=" + response.singleUseSessionToken + "&lang=" + language);
+                            } else {
+                                window.open("http://localhost:3001?" + SINGLEUSETOKEN + "=" + response.singleUseSessionToken + "&lang=" + language);
+                            }
                         }
                     }
                 }

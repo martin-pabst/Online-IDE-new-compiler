@@ -1,6 +1,5 @@
 import jQuery from 'jquery';
 import { ZoomControl } from "./ZoomControl.js";
-import { Point } from "./classdiagram/Router.js";
 import { DiagramElement } from "./DiagramElement.js";
 import { MainBase } from "../../MainBase.js";
 import { preventTouchDefault } from '../../../../tools/HtmlTools.js';
@@ -22,7 +21,6 @@ export class Diagram {
 
     inlineStyles: { [selector: string]: { [key: string]: string } } = {};
     marginCm = 1;
-    minDistance = 2.0;
     minWidthHeightCm = 10;
     widthCm = this.minWidthHeightCm;
     heightCm = this.minWidthHeightCm;
@@ -240,60 +238,5 @@ export class Diagram {
         this.style.textContent = s;
 
     }
-
-    findFreeSpace(elements: DiagramElement[], width: number, height: number, minDistance: number): Point {
-
-        let radius = 0;
-        let fertig: boolean = false;
-        let xCm = 0;
-        let yCm = 0;
-        while(!fertig){
-
-            let y = radius;
-            let x = 0;
-            for(x = 0; x <= radius; x++){
-                xCm = this.marginCm + x * DiagramUnitCm;
-                yCm = this.marginCm + y * DiagramUnitCm;
-                if(this.isFree(elements, width, height, xCm, yCm, minDistance)){
-                    fertig = true;
-                    break;
-                }
-            }
-            if(fertig) break;
-            x--;
-            for(y = 0; y <= radius - 1; y++){
-                xCm = this.marginCm + x * DiagramUnitCm;
-                yCm = this.marginCm + y * DiagramUnitCm;
-                if(this.isFree(elements, width, height, xCm, yCm, minDistance)){
-                    fertig = true;
-                    break;
-                }
-            }
-
-            radius += 2;
-
-        }
-
-        return {x: xCm, y: yCm};
-
-    }
-
-    isFree(elements: DiagramElement[], widthCm: number, heightCm: number, leftCm: number, topCm: number, minDistance: number):boolean {
-
-        for(let element of elements){
-
-            let insideX = Math.abs(element.leftCm + element.widthCm/2 - leftCm - widthCm/2)
-                       <= (element.widthCm + widthCm)/2 + minDistance;
-
-            let insideY = Math.abs(element.topCm + element.heightCm/2 - topCm - heightCm/2) <= (element.heightCm + heightCm)/2 + minDistance;
-
-            if(insideX && insideY) return false;
-
-        }
-
-        return true;
-
-    }
-
 
 }
