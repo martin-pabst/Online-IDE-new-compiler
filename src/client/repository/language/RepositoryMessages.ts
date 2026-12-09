@@ -481,6 +481,11 @@ export class RepositorySettingsMessages {
         'de': 'Ich bin mir sicher: löschen!',
         'en': "I'm sure: delete!"
     });
+
+    static deleteRepositoriesFailed = (details: string) => lm({
+        'de': 'Einige Repositories konnten nicht gelöscht werden:\n' + details,
+        'en': 'Some repositories could not be deleted:\n' + details
+    });
     
     static changesNotSaved = (repoName: string) => lm({
         'de': 'Deine Änderungen am Repository ' + repoName + ' wurden nicht gespeichert.',

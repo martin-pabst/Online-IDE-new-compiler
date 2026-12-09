@@ -42,6 +42,7 @@ export class RepositorySettingsManager {
 
     workspace: Workspace;
     repositoryInfo: RepositoryInfo;
+    selectionAnchor: HTMLDivElement = null;
 
     constructor(public main: Main) {
     }
@@ -239,24 +240,53 @@ export class RepositorySettingsManager {
     }
 
     deleteRepository(repInfo: RepositoryInfo) {
+        this.deleteRepositories([repInfo]);
+    }
 
-        let that = this;
-        let request: DeleteRepositoryRequest = { repository_id: repInfo.id };
-        ajax('deleteRepository', request, () => {
-            that.showRepositoryList();
-            let workspaces = that.main.workspaceList.filter((ws) => {return ws.repository_id == repInfo.id});
-            for(let ws of workspaces){
-                ws.repository_id = null;
-                let node = this.main.projectExplorer.workspaceTreeview.findNodeByElement(ws);
-                node.iconClass = ws.getIconClass();
-                ws.renderSynchronizeButton(node);
+    private deleteRepositories(repositories: RepositoryInfo[]) {
+        let errors: string[] = [];
+
+        let deleteNext = (index: number) => {
+            if (index >= repositories.length) {
+                this.showRepositoryList();
+                if (errors.length > 0) {
+                    alert(RepositorySettingsMessages.deleteRepositoriesFailed(errors.join("\n")));
+                }
+                return;
             }
-        });
 
+            let repository = repositories[index];
+            let request: DeleteRepositoryRequest = { repository_id: repository.id };
+            ajax('deleteRepository', request, () => {
+                let workspaces = this.main.workspaceList.filter((ws) => ws.repository_id == repository.id);
+                for (let ws of workspaces) {
+                    ws.repository_id = null;
+                    let node = this.main.projectExplorer.workspaceTreeview.findNodeByElement(ws);
+                    node.iconClass = ws.getIconClass();
+                    ws.renderSynchronizeButton(node);
+                }
+                deleteNext(index + 1);
+            }, (message) => {
+                errors.push(repository.name + ": " + message);
+                deleteNext(index + 1);
+            });
+        };
+
+        deleteNext(0);
+    }
+
+    private getSelectedRepositories(): RepositoryInfo[] {
+        let repositories: RepositoryInfo[] = [];
+        this.$repoListDiv.find('.updateRepo-repoListItem.active').each((_index, element) => {
+            let repository = jQuery(element).data('repoInfo');
+            if (repository != null) repositories.push(repository);
+        });
+        return repositories;
     }
 
     showRepositoryList() {
-        this.emptyRepositoryInfo();
+        this.selectionAnchor = null;
+        this.clearRepositoryDetails();
         let grlq: GetRepositoryListRequest = {
             onlyOwnRepositories: true
         }
@@ -277,13 +307,10 @@ export class RepositorySettingsManager {
                 return;
             }
             that.$repoCount.text(String(response.repositories.length));
-            that.$emptyState.hide();
-            that.$settingsDiv.show();
-            that.$userlistDiv.closest('.jo_repo_usersCard').show();
 
             response.repositories.sort((a, b) => {
-                let nameA = a.name.toUpperCase();
-                let nameB = b.name.toUpperCase();
+                let nameA = a.name?.toUpperCase();
+                let nameB = b.name?.toUpperCase();
                 if(nameA == null){
                     return -1;
                 }
@@ -314,8 +341,9 @@ export class RepositorySettingsManager {
                 $div.append($info, $deleteDiv);
                 this.$repoListDiv.append($div);
                 $div.on('click', (e) => {
-                    that.selectRepository($div, repInfo);
+                    that.selectRepository($div, repInfo, e);
                 })
+                $div.attr('aria-selected', 'false');
                 $div.data('repoInfo', repInfo);
                 if (firstRepInfo == null) {
                     firstRepInfo = repInfo;
@@ -331,7 +359,9 @@ export class RepositorySettingsManager {
                         caption: RepositorySettingsMessages.sureDelete(),
                         color: "#ff6060",
                         callback: () => {
-                            that.deleteRepository(repInfo);
+                            let selectedRepositories = that.getSelectedRepositories();
+                            let repositories = $div.hasClass('active') ? selectedRepositories : [repInfo];
+                            that.deleteRepositories(repositories);
                         }
                     }], ev.pageX + 2, ev.pageY + 2);
                     ev.stopPropagation();
@@ -363,43 +393,75 @@ export class RepositorySettingsManager {
         this.$userlistDiv.closest('.jo_repo_usersCard').hide();
         this.$saveButton.hide();
         this.$exportButton.hide();
+        this.$saveButton.parent().show();
         this.$emptyState.find('.jo_repo_cardTitle').text(title);
         this.$emptyState.find('.jo_repo_detailEmptyHint').text(hint);
         this.$emptyState.show();
     }
 
-    selectRepository($repoDiv: JQuery<HTMLDivElement>, repInfo: RepositoryInfo) {
-        this.repositoryInfo = repInfo;
+    selectRepository($repoDiv: JQuery<HTMLDivElement>, repInfo: RepositoryInfo, event?: JQuery.ClickEvent) {
+        if (this.$saveButton.is(":visible") && this.repositoryInfo != null) {
+            alert(RepositorySettingsMessages.changesNotSaved(this.repositoryInfo.name));
+        }
+
+        let items = <HTMLDivElement[]>this.$repoListDiv.find('.updateRepo-repoListItem').toArray();
+        let clickedItem = $repoDiv[0];
+        let keepExistingSelection = event != null && (event.ctrlKey || event.metaKey);
+
+        if (event?.shiftKey && this.selectionAnchor != null && items.indexOf(this.selectionAnchor) >= 0) {
+            let anchorIndex = items.indexOf(this.selectionAnchor);
+            let clickedIndex = items.indexOf(clickedItem);
+            if (clickedIndex >= 0) {
+                if (!keepExistingSelection) {
+                    items.forEach(item => item.classList.remove('active'));
+                }
+                for (let i = Math.min(anchorIndex, clickedIndex); i <= Math.max(anchorIndex, clickedIndex); i++) {
+                    items[i].classList.add('active');
+                }
+            }
+        } else if (keepExistingSelection) {
+            clickedItem.classList.toggle('active');
+            this.selectionAnchor = clickedItem;
+        } else {
+            items.forEach(item => item.classList.remove('active'));
+            clickedItem.classList.add('active');
+            this.selectionAnchor = clickedItem;
+        }
+
+        items.forEach(item => item.setAttribute('aria-selected', String(item.classList.contains('active'))));
+
+        let selectedRepositories = this.getSelectedRepositories();
+        if (selectedRepositories.length != 1) {
+            this.clearRepositoryDetails();
+            return;
+        }
+
+        this.repositoryInfo = selectedRepositories[0];
         this.$emptyState.hide();
         this.$settingsDiv.show();
         this.$userlistDiv.closest('.jo_repo_usersCard').show();
+        this.$saveButton.parent().show();
 
         this.emptyRepositoryInfo();
-        if (this.$saveButton.is(":visible")) {
-            let selectedItem = this.$repoListDiv.find('.active').first();
-            let repoData: RepositoryInfo = <any>selectedItem.data('repoInfo');
-            if (repoData) {
-                alert(RepositorySettingsMessages.changesNotSaved(repoData.name));
-            }
-        }
-
         this.$saveButton.hide();
-        this.$repoListDiv.find('.updateRepo-repoListItem').removeClass('active');
-        $repoDiv.addClass('active');
         this.$exportButton.show();
-        this.$repoName.val(repInfo.name);
-        this.$repoDescription.val(repInfo.description);
-        this.$repoPublishedTo.val(repInfo.published_to);
-        this.$settingsSecretRead.text(repInfo.secret_read == null ? "--------" : repInfo.id + "T" + repInfo.secret_read);
-        this.$settingsSecretWrite.text(repInfo.secret_write == null ? "--------" : repInfo.id + "T" + repInfo.secret_write);
+        this.$repoName.val(this.repositoryInfo.name);
+        this.$repoDescription.val(this.repositoryInfo.description);
+        this.$repoPublishedTo.val(this.repositoryInfo.published_to);
+        this.$settingsSecretRead.text(this.repositoryInfo.secret_read == null ? "--------" : this.repositoryInfo.id + "T" + this.repositoryInfo.secret_read);
+        this.$settingsSecretWrite.text(this.repositoryInfo.secret_write == null ? "--------" : this.repositoryInfo.id + "T" + this.repositoryInfo.secret_write);
 
         this.$repoOwner.empty();
         this.$userlistDiv.children().not('.updateRepo-userlistheading').remove();
 
-        let req: GetRepositoryUserListRequest = { repository_id: repInfo.id };
+        let selectedRepositoryId = this.repositoryInfo.id;
+        let selectedRepository = this.repositoryInfo;
+        let req: GetRepositoryUserListRequest = { repository_id: selectedRepositoryId };
         let that = this;
 
         ajax('getRepositoryUserList', req, (response: GetRepositoryUserListResponse) => {
+            let selectedRepositories = that.getSelectedRepositories();
+            if (selectedRepositories.length != 1 || selectedRepositories[0].id != selectedRepositoryId) return;
 
             response.repositoryUserList.forEach(userData => {
 
@@ -427,25 +489,36 @@ export class RepositorySettingsManager {
                 return se;
             });
 
-            if(!response.repositoryUserList.some(user => user.user_id == repInfo.owner_id)){
+            if(!response.repositoryUserList.some(user => user.user_id == selectedRepository.owner_id)){
                 selectedItems.push({
-                    caption: `${repInfo.owner_name} (${repInfo.owner_username})`,
+                    caption: `${selectedRepository.owner_name} (${selectedRepository.owner_username})`,
                     object: {
-                        user_id: repInfo.owner_id,
-                        username: repInfo.owner_username,
+                        user_id: selectedRepository.owner_id,
+                        username: selectedRepository.owner_username,
                         firstName: "",
                         lastName: "",
                         klasse: "",
                         canWrite: true
                     },
-                    value: repInfo.owner_id + ""
+                    value: selectedRepository.owner_id + ""
                 })
             }
 
-            setSelectItems(that.$repoOwner, selectedItems, repInfo.owner_id + "")
+            setSelectItems(that.$repoOwner, selectedItems, selectedRepository.owner_id + "")
 
         });
 
+    }
+
+    private clearRepositoryDetails() {
+        this.repositoryInfo = null;
+        this.emptyRepositoryInfo();
+        this.$settingsDiv.hide();
+        this.$userlistDiv.closest('.jo_repo_usersCard').hide();
+        this.$emptyState.hide();
+        this.$saveButton.hide();
+        this.$saveButton.parent().hide();
+        this.$exportButton.hide();
     }
 
     emptyRepositoryInfo() {
@@ -466,8 +539,8 @@ export class RepositorySettingsManager {
 
         let that = this;
 
-        let selectedItem = this.$repoListDiv.find('.active').first();
-        let repoData: RepositoryInfo = <any>selectedItem.data('repoInfo');
+        let repoData = this.repositoryInfo;
+        if (repoData == null) return;
 
         let name: string = <string>this.$repoName.val();
         let owner: RepositoryUser = getSelectedObject(this.$repoOwner);
