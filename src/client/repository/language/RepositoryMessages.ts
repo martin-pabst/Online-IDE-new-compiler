@@ -100,6 +100,11 @@ export class RepoSMessages {
         'de': 'Workspace mit Repository synchronisieren',
         'en': 'Synchronize Workspace with repository'
     });
+
+    static synchronizeSubtitle = () => lm({
+        'de': 'Vergleiche den Workspace mit dem Repository, übernimm Änderungen und verwalte Versionen.',
+        'en': 'Compare the workspace with the repository, merge changes and manage versions.'
+    });
     
     static backToCoding = () => lm({
         'de': 'Zurück zum Programmieren',
@@ -110,10 +115,20 @@ export class RepoSMessages {
         'de': 'History:',
         'en': 'History:'
     });
+
+    static historyHint = () => lm({
+        'de': 'Eine Version anklicken oder auf eine Seite ziehen, um sie zu vergleichen.',
+        'en': 'Click a version or drag it to either side to compare it.'
+    });
     
     static repositoryCurrentVersion = () => lm({
         'de': 'Repository (aktuelle Version):',
         'en': 'Repository (current version):'
+    });
+
+    static repositoryCurrentVersionWithAccess = (writable: boolean) => lm({
+        'de': 'Repository (aktuelle Version · ' + (writable ? 'Schreibzugriff' : 'nur Lesezugriff') + '):',
+        'en': 'Repository (current version · ' + (writable ? 'write access' : 'read-only') + '):'
     });
     
     static showOwnWorkspace = () => lm({
