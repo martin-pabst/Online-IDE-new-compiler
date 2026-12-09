@@ -280,10 +280,10 @@ export class GuiMessages {
         "fr": "Retour à la ligne automatique activé/désactivé",
     })
 
-    static Repository = () => lm({
-        "de": "Repository",
-        "en": "Repository",
-        "fr": "Dépôt",
+    static Resources = () => lm({
+        "de": "Ressourcen",
+        "en": "Resources",
+        "fr": "Ressources",
     })
 
     static ConfigureOwnRepositories = () => lm({
@@ -303,12 +303,6 @@ export class GuiMessages {
         'en': `Import repository from file ...`,
     });
     
-
-    static Sprites = () => lm({
-        "de": "Sprites",
-        "en": "Sprites",
-        "fr": "Sprites",
-    })
 
     static AddOwnSprites = () => lm({
         "de": "Spritesheet ergänzen ...",

@@ -197,18 +197,13 @@ export class MainMenu {
                     }
                 },
                 {
-                    identifier: GuiMessages.Repository(), subMenu: {
+                    identifier: GuiMessages.Resources(), subMenu: {
                         items: [
                             {
                                 identifier: GuiMessages.ConfigureOwnRepositories(),
                                 action: () => { this.main.repositoryManager.show() }
                             },
-                        ]
-                    }
-                },
-                {
-                    identifier: GuiMessages.Sprites(), subMenu: {
-                        items: [
+                            { identifier: "-" },
                             {
                                 identifier: GuiMessages.AddOwnSprites(),
                                 action: () => { this.main.spriteManager.show() }
