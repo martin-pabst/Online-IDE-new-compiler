@@ -60,6 +60,48 @@ export class HelpMessages {
         'en': 'Download (for AI-prompt)',
         'fr': 'Télécharger (pour AI-prompt)'
     });
+
+    static apiDocSubtitle = () => lm({
+        'de': 'Klassen, Interfaces, Enums und ihre Java-Schnittstellen durchsuchen.',
+        'en': 'Browse classes, interfaces, enums and their Java interfaces.',
+        'fr': 'Parcourez les classes, interfaces, énumérations et leurs interfaces Java.'
+    });
+
+    static apiDocLibrary = () => lm({
+        'de': 'Zusätzliche Bibliothek',
+        'en': 'Additional library',
+        'fr': 'Bibliothèque supplémentaire'
+    });
+
+    static apiDocSearch = () => lm({
+        'de': 'Typ suchen',
+        'en': 'Search type',
+        'fr': 'Rechercher un type'
+    });
+
+    static apiDocSearchPlaceholder = () => lm({
+        'de': 'z. B. String oder Sprite',
+        'en': 'e.g. String or Sprite',
+        'fr': 'p. ex. String ou Sprite'
+    });
+
+    static apiDocNoMatches = () => lm({
+        'de': 'Keine passenden Typen gefunden.',
+        'en': 'No matching types found.',
+        'fr': 'Aucun type correspondant.'
+    });
+
+    static apiDocChooseType = () => lm({
+        'de': 'Typ auswählen',
+        'en': 'Select a type',
+        'fr': 'Sélectionnez un type'
+    });
+
+    static apiDocChooseTypeHint = () => lm({
+        'de': 'Wähle links einen Typ, um Konstruktoren, Methoden und Attribute anzuzeigen.',
+        'en': 'Select a type on the left to view constructors, methods and fields.',
+        'fr': 'Sélectionnez un type à gauche pour afficher les constructeurs, méthodes et champs.'
+    });
     
 
     static apiDocMainHeading = () => lm({

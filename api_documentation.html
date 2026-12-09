@@ -11,36 +11,58 @@
 </head>
 
 <body class="joeCssFence">
-
-    <div id="outer">
-        <div id="outer-heading">
-            <div id="mainHeading">
-                <div id="mainHeadingCaption"></div>
-                <div id="libraryChooserDiv">
+    <div id="api-doc">
+        <header id="api-header">
+            <div class="api-titleBlock">
+                <h1 id="mainHeadingCaption"></h1>
+                <div id="api-subtitle"></div>
+            </div>
+            <div id="api-headerActions">
+                <label id="libraryChooserDiv">
+                    <span id="libraryChooserCaption"></span>
                     <select id="libraryChooserSelect"></select>
-                </div>
+                </label>
+                <button id="api-downloadButton" type="button"></button>
             </div>
-        </div>
-        <div id="outer-bottom">
-            <div id="menu">
-                <div>
-                    <div class="jo_menu-heading" id="classesHeading"></div>
-                    <div id="classes"></div>
-                    <div class="jo_menu-heading" id="interfacesHeading"></div>
-                    <div id="interfaces"></div>
-                    <div class="jo_menu-heading" id="enumsHeading"></div>
-                    <div id="enums"></div>
+        </header>
+        <div id="api-body">
+            <aside id="menu">
+                <label id="api-searchLabel">
+                    <span id="api-searchCaption"></span>
+                    <input id="api-search" type="search" autocomplete="off">
+                </label>
+                <div id="api-typeList" class="jo_scrollable">
+                    <section class="api-typeGroup" data-kind="class">
+                        <div class="api-groupHeading">
+                            <span id="classesHeading"></span>
+                            <span class="api-count" id="classesCount"></span>
+                        </div>
+                        <div id="classes"></div>
+                    </section>
+                    <section class="api-typeGroup" data-kind="interface">
+                        <div class="api-groupHeading">
+                            <span id="interfacesHeading"></span>
+                            <span class="api-count" id="interfacesCount"></span>
+                        </div>
+                        <div id="interfaces"></div>
+                    </section>
+                    <section class="api-typeGroup" data-kind="enum">
+                        <div class="api-groupHeading">
+                            <span id="enumsHeading"></span>
+                            <span class="api-count" id="enumsCount"></span>
+                        </div>
+                        <div id="enums"></div>
+                    </section>
+                    <div id="api-emptySearch"></div>
                 </div>
-            </div>
-            <div id="main">
+            </aside>
+            <main id="main">
                 <div id="main-heading"></div>
-                <div id="main-body"></div>
-            </div>
+                <div id="main-body" class="jo_scrollable"></div>
+            </main>
         </div>
     </div>
     <div style="display: none;" id="editordiv"></div>
-
-
 </body>
 
 </html>
