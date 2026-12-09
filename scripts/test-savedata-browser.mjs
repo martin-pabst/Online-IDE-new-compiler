@@ -177,12 +177,27 @@ try {
         }
         await page.keyboard.press('r');
         await waitForGame(state => state.coins === 0);
-        await page.keyboard.down('ArrowRight');
-        await waitForGame(state => state.playerX >= 110);
-        await page.keyboard.up('ArrowRight');
-        await page.keyboard.down('ArrowUp');
+        // Steer onto the coin in short steps. Holding a key until a position is
+        // reached overshoots on a busy machine (the game moves on while the
+        // position is polled), and the player then passes the coin by.
+        async function steer(axis, target) {
+            const deadline = Date.now() + 15000;
+            for (;;) {
+                const state = await gameState();
+                if (state.coins >= 1) return;
+                const offset = target - (axis === 'x' ? state.playerX : state.playerY);
+                if (Math.abs(offset) <= 6) return;
+                if (Date.now() > deadline) throw new Error('Timed out steering to the coin: ' + JSON.stringify(state));
+                const key = axis === 'x' ? (offset > 0 ? 'ArrowRight' : 'ArrowLeft') : (offset > 0 ? 'ArrowUp' : 'ArrowDown');
+                await page.keyboard.down(key);
+                await new Promise(resolve => setTimeout(resolve, Math.min(200, Math.abs(offset) * 3)));
+                await page.keyboard.up(key);
+            }
+        }
+        const start = await gameState();
+        await steer('x', start.coinX);
+        await steer('y', start.coinY);
         await waitForGame(state => state.coins >= 1);
-        await page.keyboard.up('ArrowUp');
         await page.keyboard.press('s');
         // The key event can still be queued while busy is false. Observe the
         // committed save before reading it, rather than treating that initial
@@ -202,7 +217,7 @@ try {
             version: 1, coins: slot * 10, playerX: -180, playerY: -60, coinX: 120, coinY: 0,
         })), 'saving slot 3 preserves slots 1 and 2');
         const saved = demoSaves[2];
-        assert.ok(saved.coins >= 1 && saved.coins < 30, 'actual gameplay and save controls overwrite only the selected slot');
+        assert.ok(saved.coins >= 1 && saved.coins < 30, 'actual gameplay and save controls overwrite only the selected slot: ' + JSON.stringify(saved));
         await page.waitForFunction(() => window.scratchTest.snapshot().renderer === 1);
         const canvas = await page.locator('#graphics canvas').boundingBox();
         assert.ok(canvas?.width > 0 && canvas?.height > 0, 'demo canvas must be visible: ' + JSON.stringify(await page.evaluate(() => ({
