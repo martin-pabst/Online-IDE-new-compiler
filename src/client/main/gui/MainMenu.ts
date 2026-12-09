@@ -208,7 +208,6 @@ export class MainMenu {
                                 identifier: GuiMessages.AddOwnSprites(),
                                 action: () => { this.main.spriteManager.show() }
                             },
-                            { identifier: "-" },
                             {
                                 identifier: GuiMessages.SpriteCatalogue(),
                                 link: serverURL + "spriteLibrary.html?csrfToken=" + csrfToken + "&lang=" + language
