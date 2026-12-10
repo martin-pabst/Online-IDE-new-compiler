@@ -156,22 +156,22 @@ export class SpriteLibraryPage {
                     h("div", { class: "jo_sl_libraryDescription", text: M.spriteLibraryDescriptionFor(library.name) })
                 )
             );
-            item.addEventListener("click", () => this.#selectLibrary(library));
+            item.addEventListener("click", () => this.#selectLibrary(library, item));
             this.#libraryList.append(item);
         }
     }
 
-    #selectLibrary(library: LibraryInfo) {
+    #selectLibrary(library: LibraryInfo, item: HTMLButtonElement) {
         this.#currentLibrary = library;
         this.#selectedSprite = undefined;
-        this.#renderSidebar();
+        this.#libraryList.querySelectorAll<HTMLButtonElement>(".jo_sl_libraryItem").forEach(candidate => {
+            let selected = candidate == item;
+            candidate.classList.toggle("jo_sl_selected", selected);
+            candidate.setAttribute("aria-selected", String(selected));
+        });
         this.#renderMain();
         this.#renderDetails();
-        requestAnimationFrame(() => {
-            this.#fitAllPreviews();
-            let selected = this.#libraryList.querySelector<HTMLButtonElement>(".jo_sl_selected");
-            selected?.scrollIntoView({ block: "center" });
-        });
+        requestAnimationFrame(() => this.#fitAllPreviews());
     }
 
     #renderMain() {
