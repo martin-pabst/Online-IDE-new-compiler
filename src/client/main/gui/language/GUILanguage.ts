@@ -716,14 +716,24 @@ export class ViewModeControllerMessages {
 }
 
 export class WorkspaceSettingsDialogMessages {
-    static workspaceSettings = (workspaceName: string) => lm({
-        'de': 'Einstellungen zum Workspace ' + workspaceName,
-        'en': 'Settings for workspace ' + workspaceName
+    static workspaceSettingsHeading = () => lm({
+        'de': 'Workspace-Einstellungen',
+        'en': 'Workspace settings'
+    });
+
+    static workspaceSettingsDescription = (workspaceName: string) => lm({
+        'de': 'Sprache und sprachspezifische Optionen für „' + workspaceName + '“',
+        'en': 'Language and language-specific options for “' + workspaceName + '”'
+    });
+
+    static programmingLanguage = () => lm({
+        'de': 'Programmiersprache',
+        'en': 'Programming language'
     });
 
     static usedLibraries = () => lm({
-        'de': 'A. Verwendete Bibliotheken',
-        'en': 'A. Used libraries'
+        'de': 'Verwendete Bibliotheken',
+        'en': 'Used libraries'
     });
 
     static cancel = () => lm({

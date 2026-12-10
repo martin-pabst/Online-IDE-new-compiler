@@ -329,19 +329,39 @@ export class RepocheckoutManagerMessages {
 }
 
 export class RepositoryCreateManagerMessages {
+    static createRepository = () => lm({
+        'de': 'Repository erstellen',
+        'en': 'Create repository'
+    });
+
+    static repositoryDetails = () => lm({
+        'de': 'Repository-Details',
+        'en': 'Repository details'
+    });
+
+    static create = () => lm({
+        'de': 'Erstellen',
+        'en': 'Create'
+    });
+
+    static cancel = () => lm({
+        'de': 'Abbrechen',
+        'en': 'Cancel'
+    });
+
     static nameOfRepository = () => lm({
-        'de': 'Name des Repositorys:',
-        'en': 'Name of repository:'
+        'de': 'Name des Repositorys',
+        'en': 'Name of repository'
     });
     
     static description = () => lm({
-        'de': 'Beschreibung:',
-        'en': 'Description:'
+        'de': 'Beschreibung',
+        'en': 'Description'
     });
     
     static publishedFor = () => lm({
-        'de': 'Veröffentlicht für:',
-        'en': 'Published for:'
+        'de': 'Veröffentlicht für',
+        'en': 'Published for'
     });
     
     static privateRepository = () => lm({
@@ -365,8 +385,8 @@ export class RepositoryCreateManagerMessages {
     });
     
     static createRepositoryAndConnectToWorkspace = (name: string) => lm({
-        'de': 'Repository anlegen und mit Workspace ' + name + ' verknüpfen:',
-        'en': 'Create repository and connect to workspace ' + name
+        'de': 'Repository anlegen und mit Workspace „' + name + '“ verknüpfen',
+        'en': 'Create a repository and connect it to workspace “' + name + '”'
     });
     
 }

@@ -1,18 +1,15 @@
 import jQuery from 'jquery';
 import { getSelectedObject, makeDiv, SelectItem, setSelectItems } from "../../../tools/HtmlTools.js";
-import { RepositoryUser } from "../../communication/Data.js";
 import { Main } from "../../main/Main.js";
 import { Workspace } from "../../workspace/Workspace.js";
 import { RepositoryCreateManagerMessages } from '../language/RepositoryMessages.js';
-
-
-
 
 export class RepositoryCreateManager {
 
     guiReady: boolean = false;
 
     $mainHeading: JQuery<HTMLDivElement>;
+    $mainHeadingSubtitle: JQuery<HTMLDivElement>;
     $settingsDiv: JQuery<HTMLElement>;
 
     $repoName: JQuery<HTMLInputElement>;
@@ -34,31 +31,55 @@ export class RepositoryCreateManager {
         this.guiReady = true;
         let that = this;
         let $updateDiv = jQuery('#createRepo-div');
+        $updateDiv.addClass('jo_repo_view');
 
-        $updateDiv.append(this.$mainHeading = makeDiv('', "createUpdateRepo-mainHeading"));
+        this.$mainHeading = makeDiv('', "createUpdateRepo-mainHeading");
+        let $titleBlock = makeDiv("", "jo_repo_titleBlock");
+        $titleBlock.append(makeDiv("", "jo_repo_title", RepositoryCreateManagerMessages.createRepository()));
+        $titleBlock.append(this.$mainHeadingSubtitle = makeDiv("", "jo_repo_subtitle"));
+        this.$mainHeading.append($titleBlock);
+        $updateDiv.append(this.$mainHeading);
 
-        $updateDiv.append(this.$settingsDiv = makeDiv('', "createUpdateRepo-settingsDiv"));
+        let $content = makeDiv("createRepo-content", "jo_repo_createContent jo_repo_scrollable");
+        $updateDiv.append($content);
 
-        this.$settingsDiv.append(jQuery(`<div class="createUpdateRepo-settingsLabel">${RepositoryCreateManagerMessages.nameOfRepository()}</div>`));
-        this.$settingsDiv.append(this.$repoName = jQuery(`<input type="text" class="createUpdateRepo-inputcolumn"></input>`));
+        this.$settingsDiv = makeDiv('', "createUpdateRepo-settingsDiv jo_repo_card jo_repo_createCard");
+        $content.append(this.$settingsDiv);
+        this.$settingsDiv.append(makeDiv('', 'jo_repo_cardTitle',
+            RepositoryCreateManagerMessages.repositoryDetails()));
 
-        this.$settingsDiv.append(jQuery(`<div class="createUpdateRepo-settingsLabel">${RepositoryCreateManagerMessages.description()}</div>`));
-        this.$settingsDiv.append(this.$repoDescription = jQuery(`<textarea class="createUpdateRepo-inputcolumn" style="min-height: 4em"></textarea>`));
+        let $nameLabel = jQuery('<label class="createUpdateRepo-settingsLabel" for="createRepo-name"></label>')
+            .text(RepositoryCreateManagerMessages.nameOfRepository());
+        this.$repoName = jQuery('<input id="createRepo-name" type="text" class="createUpdateRepo-inputcolumn">');
+        this.$settingsDiv.append($nameLabel, this.$repoName);
 
-        this.$settingsDiv.append(jQuery(`<div class="createUpdateRepo-settingsLabel">${RepositoryCreateManagerMessages.publishedFor()}</div>`));
-        this.$settingsDiv.append(this.$repoPublishedTo = jQuery(`<select class="createUpdateRepo-inputcolumn"></select>`));
+        let $descriptionLabel =
+            jQuery('<label class="createUpdateRepo-settingsLabel" for="createRepo-description"></label>')
+                .text(RepositoryCreateManagerMessages.description());
+        this.$repoDescription =
+            jQuery('<textarea id="createRepo-description" class="createUpdateRepo-inputcolumn" rows="4"></textarea>');
+        this.$settingsDiv.append($descriptionLabel, this.$repoDescription);
 
-        let $buttonDiv = makeDiv("createRepo-buttonDiv");
+        let $publishedToLabel =
+            jQuery('<label class="createUpdateRepo-settingsLabel" for="createRepo-publishedTo"></label>')
+                .text(RepositoryCreateManagerMessages.publishedFor());
+        this.$repoPublishedTo =
+            jQuery('<select id="createRepo-publishedTo" class="createUpdateRepo-inputcolumn"></select>');
+        this.$settingsDiv.append($publishedToLabel, this.$repoPublishedTo);
 
-        $buttonDiv.append(this.$createButton = makeDiv("", "jo_synchro_button", "Repository erstellen", { "background-color": "var(--createButtonBackground)", "color": "var(--createButtonColor)" }));
-        this.$createButton.on("click", () => { that.createButtonClicked() })
+        let $buttonDiv = makeDiv("createRepo-buttonDiv", "jo_repo_actionbar");
+        this.$cancelButton = jQuery(
+            '<button type="button" class="jo_repo_button jo_repo_button_default"></button>'
+        ).text(RepositoryCreateManagerMessages.cancel());
+        this.$createButton = jQuery(
+            '<button type="button" class="jo_repo_button jo_repo_button_primary"></button>'
+        ).text(RepositoryCreateManagerMessages.create());
 
-        $buttonDiv.append(this.$cancelButton = makeDiv("", "jo_synchro_button", "Abbrechen", { "background-color": "var(--cancelButtonBackground)", "color": "var(--cancelButtonColor)" }));
-        this.$cancelButton.on("click", () => { that.cancelButtonClicked() })
+        this.$createButton.on("click", () => { that.createButtonClicked() });
+        this.$cancelButton.on("click", () => { that.cancelButtonClicked() });
+        $buttonDiv.append(this.$cancelButton, this.$createButton);
 
         $updateDiv.append($buttonDiv);
-
-
     }
 
     show(workspace: Workspace) {
@@ -94,23 +115,19 @@ export class RepositoryCreateManager {
             that.hide();
         });
 
+        window.setTimeout(() => {
+            this.$repoName[0].focus();
+            this.$repoName[0].select();
+        }, 0);
     }
 
     initCreateMode(workspace: Workspace) {
-        let user = this.main.user;
-
-        let userInfo: RepositoryUser = {
-            firstName: user.rufname,
-            lastName: user.familienname,
-            username: user.username,
-            user_id: user.id,
-            canWrite: true,
-            klasse: ""
-        }
-
-        this.$mainHeading.text(RepositoryCreateManagerMessages.createRepositoryAndConnectToWorkspace(workspace.name));
+        this.$mainHeadingSubtitle.text(
+            RepositoryCreateManagerMessages.createRepositoryAndConnectToWorkspace(workspace.name)
+        );
         this.$createButton.show();
         this.$repoName.val(workspace.name);
+        this.$repoDescription.val("");
     }
 
     hide() {
