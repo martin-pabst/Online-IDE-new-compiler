@@ -52,7 +52,8 @@ body.joeCssFence {
         padding: 0.6em 0.7em;
         font-size: 11pt;
         border-radius: 12px;
-        background: linear-gradient(150deg, #1b2d78 0%, #0f1a52 100%);
+        /* background: linear-gradient(150deg, #1b2d78 0%, #0f1a52 100%); */
+        background: #1b2d78;
         border: 1px solid rgba(120, 150, 255, 0.35);
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
     }

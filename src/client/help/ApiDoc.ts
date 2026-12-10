@@ -201,13 +201,18 @@ export class ApiDoc {
     filterTypes() {
         let search = (<string>jQuery('#api-search').val()).trim().toLocaleLowerCase();
         let visibleCount = 0;
+        let visibleGroupCounts = new Map<HTMLElement, number>();
         for (let [type, item] of this.typeItems) {
             let visible = search.length == 0 || type.identifier.toLocaleLowerCase().includes(search);
             item.toggle(visible);
-            if (visible) visibleCount++;
+            if (visible) {
+                visibleCount++;
+                let group = item.closest('.api-typeGroup').get(0);
+                if (group) visibleGroupCounts.set(group, (visibleGroupCounts.get(group) ?? 0) + 1);
+            }
         }
         for (let group of jQuery('.api-typeGroup')) {
-            let visible = jQuery(group).find('.jo_menu-class:visible').length;
+            let visible = visibleGroupCounts.get(group) ?? 0;
             jQuery(group).toggle(visible > 0);
             jQuery(group).find('.api-count').text(String(visible));
         }
