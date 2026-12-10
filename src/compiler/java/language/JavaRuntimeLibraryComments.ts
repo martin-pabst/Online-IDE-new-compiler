@@ -1546,6 +1546,16 @@ export class JRC {
         "en": "Makes the turtle (NOT the lines drawn by it) turn counterclockwise by given angle in Degrees. If you want to rotate all lines drawn by the turtle, then use method rotate instead.",
     })
 
+    static TurtleLeftComment = () => lm({
+        "de": "Dreht die Turtle um den angegebenen Winkel gegen den Uhrzeigersinn. Entspricht turn(angle).",
+        "en": "Turns the turtle counterclockwise by the given angle. Equivalent to turn(angle).",
+    })
+
+    static TurtleRightComment = () => lm({
+        "de": "Dreht die Turtle um den angegebenen Winkel im Uhrzeigersinn. Entspricht turn(-angle).",
+        "en": "Turns the turtle clockwise by the given angle. Equivalent to turn(-angle).",
+    })
+
     static TurtlePenUpComment = () => lm({
         "de": "Bewirkt, dass die Turtle beim Gehen ab jetzt nicht mehr zeichnet.",
         "en": "After this method call the turtle will stop drawing when it walks.",
@@ -1594,6 +1604,26 @@ export class JRC {
     static TurtleMoveToComment = () => lm({
         "de": "Bewirkt, dass die Turtle zum Punkt (x, y) geht.",
         "en": "Makes Turtle walk to position (x, y).",
+    })
+
+    static TurtleSetPosComment = () => lm({
+        "de": "Setzt die Turtle auf die Position (x, y), ohne eine Spur zu zeichnen.",
+        "en": "Moves the turtle to position (x, y) without drawing a line.",
+    })
+
+    static TurtleDotComment = () => lm({
+        "de": "Zeichnet an der aktuellen Position einen mit der Stiftfarbe gefüllten Kreis mit dem angegebenen Durchmesser.",
+        "en": "Draws a circle filled with the pen color at the current position using the given diameter.",
+    })
+
+    static TurtleStartPathComment = () => lm({
+        "de": "Startet an der aktuellen Turtleposition einen Pfad, der später mit fillPath() gefüllt werden kann.",
+        "en": "Starts a path at the turtle's current position that can later be filled with fillPath().",
+    })
+
+    static TurtleFillPathComment = () => lm({
+        "de": "Schließt den mit startPath() begonnenen Pfad und füllt die entstehende Figur mit der Füllfarbe.",
+        "en": "Closes the path started with startPath() and fills the resulting shape with the fill color.",
     })
 
     static TurtleGetTurtleAngleComment = () => lm({

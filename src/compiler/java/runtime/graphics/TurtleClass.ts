@@ -20,6 +20,26 @@ export type LineElement = {
     lineWidth: number
 }
 
+type TurtlePathPoint = {
+    x: number,
+    y: number
+}
+
+type FilledPathPart = {
+    points: TurtlePathPoint[],
+    fillColor: number | null,
+    fillAlpha: number,
+    closingLineColor: number | null,
+    closingLineAlpha: number,
+    closingLineWidth: number
+}
+
+type DotElement = TurtlePathPoint & {
+    diameter: number,
+    color: number | null,
+    alpha: number
+}
+
 export class TurtleClass extends FilledShapeClass {
     static __javaDeclarations: LibraryDeclarations = [
         { type: "declaration", signature: "class Turtle extends FilledShape", comment: JRC.TurtleClassComment },
@@ -29,6 +49,8 @@ export class TurtleClass extends FilledShapeClass {
         { type: "method", signature: "Turtle(double x, double y, boolean showTurtle)", java: TurtleClass.prototype._cj$_constructor_$Turtle$double$double, comment: JRC.TurtleConstructorComment2 },
         { type: "method", signature: "final Turtle forward(double length)", native: TurtleClass.prototype._forward, comment: JRC.TurtleForwardComment },
         { type: "method", signature: "final void turn(double angleInDeg)", native: TurtleClass.prototype._turn, comment: JRC.TurtleTurnComment },
+        { type: "method", signature: "final void left(double angleInDeg)", native: TurtleClass.prototype._left, comment: JRC.TurtleLeftComment },
+        { type: "method", signature: "final void right(double angleInDeg)", native: TurtleClass.prototype._right, comment: JRC.TurtleRightComment },
         { type: "method", signature: "final void penUp()", template: `§1.penIsDown = false;`, comment: JRC.TurtlePenUpComment },
         { type: "method", signature: "final void penDown()", template: `§1.penIsDown = true;`, comment: JRC.TurtlePenDownComment },
         { type: "method", signature: "final void closeAndFill(boolean closeAndFill)", native: TurtleClass.prototype._closeAndFill, comment: JRC.TurtleCloseAndFillComment },
@@ -41,6 +63,10 @@ export class TurtleClass extends FilledShapeClass {
         { type: "method", signature: "final double getX()", template: `§1.getPosition().x`, comment: JRC.TurtleGetXComment },
         { type: "method", signature: "final double getY()", template: `§1.getPosition().y`, comment: JRC.TurtleGetYComment },
         { type: "method", signature: "final Turtle moveTo(double x, double y)", native: TurtleClass.prototype._moveTo, comment: JRC.TurtleMoveToComment },
+        { type: "method", signature: "final Turtle setPos(double x, double y)", native: TurtleClass.prototype._setPos, comment: JRC.TurtleSetPosComment },
+        { type: "method", signature: "final Turtle dot(double diameter)", native: TurtleClass.prototype._dot, comment: JRC.TurtleDotComment },
+        { type: "method", signature: "final Turtle startPath()", native: TurtleClass.prototype._startPath, comment: JRC.TurtleStartPathComment },
+        { type: "method", signature: "final Turtle fillPath()", native: TurtleClass.prototype._fillPath, comment: JRC.TurtleFillPathComment },
 
         { type: "method", signature: "final double getTurtleAngle()", native: TurtleClass.prototype._getTurtleAngleDeg, comment: JRC.TurtleGetTurtleAngleComment },
 
@@ -55,6 +81,9 @@ export class TurtleClass extends FilledShapeClass {
     static type: NonPrimitiveType;
 
     lineElements: LineElement[] = [];
+    filledPathParts: FilledPathPart[] = [];
+    dots: DotElement[] = [];
+    activePath?: TurtlePathPoint[];
     turtleAngleDeg: number = 0; // in Rad
 
     isFilled: boolean = false;
@@ -62,6 +91,8 @@ export class TurtleClass extends FilledShapeClass {
     //@ts-ignore
     turtle!: PIXI.Graphics;             // If you change this identifier then you have to change corresponding declaration in class ShapeClass
     lineGraphic!: PIXI.Graphics;
+    filledPathGraphic!: PIXI.Graphics;
+    detailGraphic!: PIXI.Graphics;
 
     xSum: number = 0;
     ySum: number = 0;
@@ -110,9 +141,15 @@ export class TurtleClass extends FilledShapeClass {
 
             this.world.app!.stage.addChild(this.container);
 
+            this.filledPathGraphic = new PIXI.Graphics();
+            this.container.addChild(this.filledPathGraphic);
+
             this.lineGraphic = new PIXI.Graphics();
             this.container.addChild(this.lineGraphic);
             this.lineGraphic.moveTo(xStart, yStart);
+
+            this.detailGraphic = new PIXI.Graphics();
+            this.container.addChild(this.detailGraphic);
 
             this.turtle = new PIXI.Graphics();
             this.container.addChild(this.turtle);
@@ -147,6 +184,7 @@ export class TurtleClass extends FilledShapeClass {
     }
 
     _setShowTurtle(show: boolean) {
+        this.showTurtle = show;
         this.turtle.visible = show;
     }
 
@@ -158,6 +196,14 @@ export class TurtleClass extends FilledShapeClass {
         }
         let lastLineElement: LineElement = this.lineElements[this.lineElements.length - 1];
         this.moveTurtleTo(lastLineElement.x, lastLineElement.y, this.turtleAngleDeg);
+    }
+
+    _left(angleDeg: number) {
+        this._turn(angleDeg);
+    }
+
+    _right(angleDeg: number) {
+        this._turn(-angleDeg);
     }
 
     _setAngle(angleDeg: number) {
@@ -220,10 +266,19 @@ export class TurtleClass extends FilledShapeClass {
                 this.moveTurtleTo(this.newTurtleX, this.newTurtleY, this.turtleAngleDeg);
             }, 100);
         }
+        this.recordPathPosition(newLineElement);
         return this;
     }
 
     _moveTo(x: number, y: number) {
+        return this.setPosition(x, y);
+    }
+
+    _setPos(x: number, y: number) {
+        return this.setPosition(x, y);
+    }
+
+    private setPosition(x: number, y: number) {
         let newLineElement: LineElement = {
             x: x,
             y: y,
@@ -233,12 +288,63 @@ export class TurtleClass extends FilledShapeClass {
         }
 
         this.lineElements.push(newLineElement);
+        this.angleHasChanged = true;
+        this.recordPathPosition(newLineElement);
+        this.newTurtleX = newLineElement.x;
+        this.newTurtleY = newLineElement.y;
+        this.newAngleDeg = this.turtleAngleDeg;
 
         this.hitPolygonDirty = true;
         this.initialHitPolygonDirty = true;
         this.calculateCenter();
+
         this.moveTurtleTo(newLineElement.x, newLineElement.y, this.turtleAngleDeg);
         return this;
+    }
+
+    _dot(diameter: number) {
+        if (diameter > 0 && this.borderColor != null) {
+            let position = this.getPosition();
+            this.dots.push({
+                x: position.x,
+                y: position.y,
+                diameter: diameter,
+                color: this.borderColor,
+                alpha: this.borderAlpha
+            });
+            this.render();
+        }
+        return this;
+    }
+
+    _startPath() {
+        let position = this.getPosition();
+        this.activePath = [{ x: position.x, y: position.y }];
+        return this;
+    }
+
+    _fillPath() {
+        if (this.activePath) {
+            if (this.activePath.length > 1) {
+                this.filledPathParts.push({
+                    points: this.activePath,
+                    fillColor: this.fillColor ?? null,
+                    fillAlpha: this.fillAlpha,
+                    closingLineColor: this.borderColor ?? null,
+                    closingLineAlpha: this.borderAlpha,
+                    closingLineWidth: this.borderWidth
+                });
+                this.render();
+            }
+            this.activePath = undefined;
+        }
+        return this;
+    }
+
+    private recordPathPosition(position: TurtlePathPoint) {
+        if (this.activePath) {
+            this.activePath.push({ x: position.x, y: position.y });
+        }
     }
 
 
@@ -328,6 +434,9 @@ export class TurtleClass extends FilledShapeClass {
         if (y == null) y = lastLineElement.y;
 
         this.lineElements = [];
+        this.filledPathParts = [];
+        this.dots = [];
+        this.activePath = undefined;
 
         this.lineElements.push({
             x: x,
@@ -336,6 +445,9 @@ export class TurtleClass extends FilledShapeClass {
             alpha: 1,
             lineWidth: 1
         });
+        this.newTurtleX = x;
+        this.newTurtleY = y;
+        this.newAngleDeg = angle ?? this.turtleAngleDeg;
         this.calculateCenter();
 
         this.hitPolygonInitial = [];
@@ -397,6 +509,8 @@ export class TurtleClass extends FilledShapeClass {
 
         if (!this.container.getBounds().containsPoint(x, y)) return false;
 
+        if (this.containsPointInExtraGeometry(x, y)) return true;
+
         if (this.hitPolygonInitial == null) return true;
 
         if (this.hitPolygonDirty) this.transformHitPolygon();
@@ -406,6 +520,29 @@ export class TurtleClass extends FilledShapeClass {
         } else {
             return streckenzugEnthältPunkt(this.hitPolygonTransformed, { x: x, y: y });
         }
+    }
+
+    private containsPointInExtraGeometry(x: number, y: number): boolean {
+        let point = new PIXI.Point(x, y);
+        this.getWorldTransform().applyInverse(point, point);
+
+        for (let part of this.filledPathParts) {
+            if (part.fillColor != null && polygonEnthältPunkt(part.points, point)) return true;
+            if (part.closingLineColor != null && part.points.length > 1) {
+                let first = part.points[0];
+                let last = part.points[part.points.length - 1];
+                if (abstandPunktZuStrecke(last, first, point) <= part.closingLineWidth / 2) return true;
+            }
+        }
+
+        for (let dot of this.dots) {
+            let dx = point.x - dot.x;
+            let dy = point.y - dot.y;
+            let radius = dot.diameter / 2;
+            if (dot.color != null && dx * dx + dy * dy <= radius * radius) return true;
+        }
+
+        return false;
     }
 
     public borderContainsPointExcludingLastLineElement(x: number, y: number, color: number = -1): boolean {
@@ -500,8 +637,18 @@ export class TurtleClass extends FilledShapeClass {
     _mj$copy$Turtle$(t: Thread, callback: CallbackFunction) {
         let copy = new TurtleClass();
         copy._cj$_constructor_$Turtle$double$double(t, callback, this.lineElements[0].x, this.lineElements[0].y, this.showTurtle);
+        copy.lineElements = this.lineElements.map(element => ({ ...element }));
+        copy.filledPathParts = this.filledPathParts.map(part => ({
+            ...part,
+            points: part.points.map(point => ({ ...point }))
+        }));
+        copy.dots = this.dots.map(dot => ({ ...dot }));
+        copy.activePath = this.activePath?.map(point => ({ ...point }));
         copy.turtleAngleDeg = this.turtleAngleDeg;
-        copy.lineElements = this.lineElements.slice();
+        copy.isFilled = this.isFilled;
+        copy.penIsDown = this.penIsDown;
+        copy.showTurtle = this.showTurtle;
+        copy.turtle.visible = this.showTurtle;
         copy.copyFrom(this);
         copy.render();
         t.s.push(copy);
@@ -579,7 +726,52 @@ export class TurtleClass extends FilledShapeClass {
 
         g.closePath();
 
+        this.renderFilledPathParts();
+        this.renderDetails();
+
     };
+
+    private renderFilledPathParts() {
+        let g = this.filledPathGraphic;
+        if (!g) return;
+        g.clear();
+
+        for (let part of this.filledPathParts) {
+            if (part.points.length < 2 || part.fillColor == null) continue;
+            g.moveTo(part.points[0].x, part.points[0].y);
+            for (let i = 1; i < part.points.length; i++) {
+                g.lineTo(part.points[i].x, part.points[i].y);
+            }
+            g.closePath();
+            g.fill({ color: part.fillColor, alpha: part.fillAlpha });
+        }
+    }
+
+    private renderDetails() {
+        let g = this.detailGraphic;
+        if (!g) return;
+        g.clear();
+
+        for (let part of this.filledPathParts) {
+            if (part.points.length < 2 || part.closingLineColor == null) continue;
+            let first = part.points[0];
+            let last = part.points[part.points.length - 1];
+            g.moveTo(last.x, last.y);
+            g.lineTo(first.x, first.y);
+            g.stroke({
+                width: part.closingLineWidth,
+                color: part.closingLineColor,
+                alpha: part.closingLineAlpha,
+                alignment: 0.5
+            });
+        }
+
+        for (let dot of this.dots) {
+            if (dot.color == null) continue;
+            g.circle(dot.x, dot.y, dot.diameter / 2);
+            g.fill({ color: dot.color, alpha: dot.alpha });
+        }
+    }
 
 
     _mj$toString$String$(t: Thread, callback: CallbackParameter) {

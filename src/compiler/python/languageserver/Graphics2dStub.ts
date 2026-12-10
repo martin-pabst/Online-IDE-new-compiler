@@ -565,6 +565,10 @@ class Turtle(FilledShape):
         ${j(JRC.TurtleForwardComment)}
     def turn(self, angle_in_deg: float) -> Self:
         ${j(JRC.TurtleTurnComment)}
+    def left(self, angle_in_deg: float) -> Self:
+        ${j(JRC.TurtleLeftComment)}
+    def right(self, angle_in_deg: float) -> Self:
+        ${j(JRC.TurtleRightComment)}
     def set_angle(self, angle: float) -> Self:
         ${t("Setzt die Blickrichtung der Turtle (in Grad, 0: rechts, 90: oben).", "Sets the heading of the turtle (degrees, 0: right, 90: up).")}
     def get_turtle_angle(self) -> float:
@@ -580,7 +584,15 @@ class Turtle(FilledShape):
     def clear(self) -> None:
         ${j(JRC.TurtleClearComment)}
     def move_to(self, x: float, y: float) -> Self:
-        ${j(JRC.TurtleMoveToComment)}
+        ${t("Bewegt die Turtle zu (x, y). Dabei wird entsprechend dem Stiftstatus gezeichnet oder nicht.", "Moves the turtle to (x, y), drawing according to the pen state.")}
+    def set_pos(self, x: float, y: float) -> Self:
+        ${j(JRC.TurtleSetPosComment)}
+    def dot(self, diameter: float) -> Self:
+        ${j(JRC.TurtleDotComment)}
+    def start_path(self) -> Self:
+        ${j(JRC.TurtleStartPathComment)}
+    def fill_path(self) -> Self:
+        ${j(JRC.TurtleFillPathComment)}
     def get_x(self) -> float:
         ${j(JRC.TurtleGetXComment)}
     def get_y(self) -> float:
