@@ -15,7 +15,7 @@ import { GUIFile } from '../../workspace/File.js';
 import { WorkspaceExporter } from '../../workspace/WorkspaceImporterExporter.js';
 import { SchedulerState } from "../../../compiler/common/interpreter/SchedulerState.js";
 import { GuiMessages } from './language/GuiMessages.js';
-import { AccordionMessages, ProjectExplorerMessages } from './language/GUILanguage.js';
+import { ProjectExplorerMessages } from './language/GUILanguage.js';
 import { TreeviewAccordion } from '../../../tools/components/treeview/TreeviewAccordion.js';
 import { DragKind, Treeview, TreeviewContextMenuItem } from '../../../tools/components/treeview/Treeview.js';
 import { IconButtonComponent } from '../../../tools/components/IconButtonComponent.js';
@@ -29,6 +29,7 @@ import { ProgrammingLanguageManager } from '../../../compiler/common/programming
 import { ProgrammingLanguage } from '../../../compiler/common/programminglanguage/ProgrammingLanguage.js';
 import { ProgrammingLanguageData } from '../../../compiler/common/programminglanguage/ProgrammingLanguageData.js';
 import { ByArchitecture } from '../../../compiler/assembly/byassembly/ByArchitecture.js';
+import { AccordionMessages } from '../../../tools/components/treeview/AccordionMessages.js';
 
 
 export class ProjectExplorer {
