@@ -9,7 +9,7 @@ import { scratchStageTransitioning, setActiveScratchStage, transitionToScratchSt
 import { currentScratchStage, desktopOnly, desktopOnlyValue } from "./ScratchUnsupported";
 import { isMusicPlaying, playMusic, setMusicVolume, stopMusic } from "./ScratchMusic";
 import { getMusicGroupVolume, getSoundGroupVolume, setSoundGroupVolume } from "./ScratchSounds";
-import { getFrameSmoothing, isPixelArt, isSmoothPixelArt, setFrameSmoothing, setPixelArt } from "./ScratchPixelArt";
+import { getFrameSmoothing, getPenResolution, isPixelArt, isSmoothPixelArt, setFrameSmoothing, setPenResolution, setPixelArt } from "./ScratchPixelArt";
 import { SRC } from "./ScratchLibraryComments";
 import { scratchBrowserVersion } from './ScratchCompatibility';
 import { ScratchGameClock, scratchGameClock } from './ScratchGameClock';
@@ -88,6 +88,8 @@ export class ScratchWindowClass extends ObjectClass {
         { type: "method", signature: "static boolean isSmoothPixelArt()", native: ScratchWindowClass.isSmoothPixelArtStatic, comment: SRC.windowIsSmoothPixelArtComment },
         { type: "method", signature: "static void useFrameSmoothing(double percent)", native: ScratchWindowClass.useFrameSmoothing, comment: SRC.windowUseFrameSmoothingComment },
         { type: "method", signature: "static double getFrameSmoothing()", native: ScratchWindowClass.getFrameSmoothing, comment: SRC.windowGetFrameSmoothingComment },
+        { type: "method", signature: "static void usePenResolution(double pixelsPerStagePixel)", native: ScratchWindowClass.usePenResolution, comment: SRC.windowUsePenResolutionComment },
+        { type: "method", signature: "static double getPenResolution()", native: ScratchWindowClass.getPenResolution, comment: SRC.windowGetPenResolutionComment },
         { type: "method", signature: "static void useSplashLogo(string path)", native: ScratchWindowClass.useSplashLogo, comment: SRC.windowUseSplashLogoComment },
     ];
 
@@ -288,6 +290,14 @@ export class ScratchWindowClass extends ObjectClass {
      */
     static useFrameSmoothing(percent: number) { setFrameSmoothing(percent); }
     static getFrameSmoothing(): number { return getFrameSmoothing(); }
+
+    /**
+     * 7.3's sharper pens. The browser draws pens as vector graphics at the
+     * canvas's resolution, so they are as sharp as the screen already; the
+     * value is kept and reported (1 in pixel art), as on the desktop.
+     */
+    static usePenResolution(pixelsPerStagePixel: number) { setPenResolution(pixelsPerStagePixel); }
+    static getPenResolution(): number { return getPenResolution(); }
     static useSplashLogo(path: string) {
         ScratchWindowClass.splashLogo = path;
         desktopOnly("Window.useSplashLogo()");

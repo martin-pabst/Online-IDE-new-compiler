@@ -121,7 +121,7 @@ export class BitmapClass extends ShapeClass {
                 if (!texture) throw new Error("The response is not a supported image");
                 const sprite = new PIXI.Sprite(texture);
                 try {
-                    const extracted = this.world.app.renderer.extract.pixels(sprite);
+                    const extracted = this.world.app.renderer.extract.pixels({ target: sprite, resolution: 1 });
                     this.left = left;
                     this.top = top;
                     this.anzahlX = extracted.width;

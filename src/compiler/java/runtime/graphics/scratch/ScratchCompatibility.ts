@@ -458,9 +458,19 @@ export const scratchBrowserMembers = [
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
   {
+    "id": "Pen/isErasing",
+    "status": "awaiting-browser-support",
+    "reason": "Some desktop overloads are not declared by the browser. See the missing signatures in the compatibility contract."
+  },
+  {
     "id": "Pen/setColor",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Pen/setErasing",
+    "status": "awaiting-browser-support",
+    "reason": "Some desktop overloads are not declared by the browser. See the missing signatures in the compatibility contract."
   },
   {
     "id": "Pen/setLayer",

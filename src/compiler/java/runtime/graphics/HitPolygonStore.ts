@@ -30,7 +30,7 @@ export class HitPolygonStore {
 
     private static getPolygon(sprite: PIXI.Sprite, worldHelper: IWorld): Punkt[] {
         let renderer = <PIXI.Renderer>worldHelper.app.renderer;
-        let pixels = renderer.extract.pixels(sprite).pixels;
+        let pixels = renderer.extract.pixels({ target: sprite, resolution: 1 }).pixels;
         let w = sprite.width;
         let h = sprite.height;
 

@@ -258,7 +258,8 @@ export class ScratchCostumes {
         let bounds = whole;
         const sprite = new PIXI.Sprite(texture);
         try {
-            const { pixels, width, height } = renderer.extract.pixels(sprite);
+            // one sample per costume pixel, whatever the renderer's resolution
+            const { pixels, width, height } = renderer.extract.pixels({ target: sprite, resolution: 1 });
             let minX = width, minY = height, maxX = -1, maxY = -1;
             for (let y = 0; y < height; y++) {
                 const row = y * width * 4;

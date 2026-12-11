@@ -239,14 +239,17 @@ export class WorldClass extends BaseWorldClass implements IWorld, GraphicSystem,
         if (rect.width == 0 || rect.height == 0) rect = this.graphicsDiv!.parentElement!.getBoundingClientRect();
 
         // Scratch for Java 7's display modes: pixel art scales by whole numbers
-        // and keeps its pixels square; smooth pixel art fills the output and is
-        // drawn at the output's resolution, so it moves without stepping whole
-        // stage pixels. Both are off unless a program asks (ScratchPixelArt).
+        // and keeps its pixels square, drawn at stage resolution and scaled up
+        // crisp; otherwise (smooth pixel art and the normal mode) the world is
+        // drawn at the output's resolution in device pixels, so costumes, pens
+        // and texts stay sharp on big and high-density screens, as the desktop
+        // renderer draws its world at the letterbox's resolution. Pixel art is
+        // off unless a program asks (ScratchPixelArt).
         const pixelArt = isPixelArt(), smoothPixelArt = isSmoothPixelArt();
         let scale = Math.min(rect.width / width, rect.height / height);
         if (pixelArt && !smoothPixelArt && scale >= 1) scale = Math.floor(scale);
-        const resolution = pixelArt && smoothPixelArt
-            ? Math.max(1, scale * (globalThis.devicePixelRatio || 1)) : 1;
+        const resolution = pixelArt && !smoothPixelArt
+            ? 1 : Math.max(1, scale * (globalThis.devicePixelRatio || 1));
         this.app?.renderer.resize(width, height, resolution);
 
         let newCanvasWidth = Math.min(width * scale, rect.width);

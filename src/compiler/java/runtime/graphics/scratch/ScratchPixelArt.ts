@@ -29,6 +29,17 @@ export function setFrameSmoothing(percent: number) {
     frameSmoothing = Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : 0;
 }
 
+/**
+ * Window.usePenResolution: pen pixels per stage pixel, 1 to 4. The browser's
+ * pens are vector graphics drawn at the canvas's resolution, so they are
+ * always as sharp as the screen; the value is kept and reported as asked.
+ */
+let penResolution = 1;
+export function getPenResolution(): number { return pixelArt ? 1 : penResolution; }
+export function setPenResolution(pixelsPerStagePixel: number) {
+    penResolution = Number.isFinite(pixelsPerStagePixel) ? Math.max(1, Math.min(4, pixelsPerStagePixel)) : 1;
+}
+
 export function isSmoothPixelArt(): boolean {
     return smoothPixelArt;
 }
@@ -60,7 +71,7 @@ export function resetPixelArtOnEveryRun(interpreter: Interpreter) {
     // an interpreter without events (as in some tests) has no runs to tell apart
     if (!interpreter?.eventManager || watchedInterpreters.has(interpreter)) return;
     watchedInterpreters.add(interpreter);
-    interpreter.eventManager.on("resetRuntime", () => { setPixelArt(false); setFrameSmoothing(0); });
+    interpreter.eventManager.on("resetRuntime", () => { setPixelArt(false); setFrameSmoothing(0); setPenResolution(1); });
 }
 
 function applySampling(source: PIXI.TextureSource) {

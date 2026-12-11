@@ -111,8 +111,10 @@ export class ScratchTransitionView {
     private readonly uniforms: PIXI.UniformGroup;
 
     constructor(private readonly renderer: PIXI.Renderer, width: number, height: number, body: string) {
-        this.from = PIXI.RenderTexture.create({ width, height, resolution: 1 });
-        this.to = PIXI.RenderTexture.create({ width, height, resolution: 1 });
+        // at the screen's resolution, as the stages are drawn outside a transition
+        const resolution = renderer.resolution || 1;
+        this.from = PIXI.RenderTexture.create({ width, height, resolution });
+        this.to = PIXI.RenderTexture.create({ width, height, resolution });
         this.uniforms = new PIXI.UniformGroup({
             progress: { value: 0, type: "f32" },
             resolution: { value: new Float32Array([width, height]), type: "vec2<f32>" },

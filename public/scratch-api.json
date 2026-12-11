@@ -4730,6 +4730,13 @@
         "returns": "double"
       },
       {
+        "name": "getPenResolution",
+        "constructor": false,
+        "static": true,
+        "parameters": [],
+        "returns": "double"
+      },
+      {
         "name": "getSoundVolume",
         "constructor": false,
         "static": false,
@@ -4945,6 +4952,15 @@
         "constructor": false,
         "static": true,
         "parameters": [],
+        "returns": "void"
+      },
+      {
+        "name": "usePenResolution",
+        "constructor": false,
+        "static": true,
+        "parameters": [
+          "double"
+        ],
         "returns": "void"
       },
       {
@@ -19798,6 +19814,13 @@
         "returns": "double"
       },
       {
+        "name": "getPenResolution",
+        "constructor": false,
+        "static": true,
+        "parameters": [],
+        "returns": "double"
+      },
+      {
         "name": "getSoundVolume",
         "constructor": false,
         "static": false,
@@ -20013,6 +20036,15 @@
         "constructor": false,
         "static": true,
         "parameters": [],
+        "returns": "void"
+      },
+      {
+        "name": "usePenResolution",
+        "constructor": false,
+        "static": true,
+        "parameters": [
+          "double"
+        ],
         "returns": "void"
       },
       {

@@ -61,7 +61,7 @@ export class ScratchWorkspaceAssets {
             }
 
             if (mime.startsWith("image/")) {
-                loads.push(this.texture(dataUrl).then(
+                loads.push(this.texture(dataUrl, densityOf(path)).then(
                     texture => { this.textures.set(path, texture); },
                     e => console.warn(`Scratch: could not load image '${path}'`, e)));
             } else if (mime.startsWith("audio/") || mime === "application/ogg") {
@@ -98,15 +98,19 @@ export class ScratchWorkspaceAssets {
         return this.fonts.get(normalize(path));
     }
 
-    private static texture(dataUrl: string): Promise<PIXI.Texture> {
-        let pending = this.textureCache.get(dataUrl);
+    private static texture(dataUrl: string, density: number = 1): Promise<PIXI.Texture> {
+        const key = density === 1 ? dataUrl : density + "x:" + dataUrl;
+        let pending = this.textureCache.get(key);
         if (!pending) {
-            pending = PIXI.Assets.load<PIXI.Texture>({ src: dataUrl, loadParser: "loadTextures" }).then(texture => {
+            // a data URL has no file name: `@2x` comes from the workspace path,
+            // as PIXI reads it off a URL (Scratch for Java's picture density)
+            pending = PIXI.Assets.load<PIXI.Texture>({ src: dataUrl, loadParser: "loadTextures",
+                data: { resolution: density } }).then(texture => {
                 if (!texture) throw new Error("The file is not a supported image");
                 return trackTexture(texture);
             });
-            this.textureCache.set(dataUrl, pending);
-            pending.catch(() => this.textureCache.delete(dataUrl));
+            this.textureCache.set(key, pending);
+            pending.catch(() => this.textureCache.delete(key));
         }
         return pending;
     }
@@ -157,4 +161,13 @@ function audioFormat(mime: string, path: string): string | undefined {
     }
     const extension = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase();
     return extension;
+}
+
+/**
+ * Image pixels per costume pixel a file's name declares: `hero@2x.png` has 2,
+ * `hero.png` 1, as Scratch for Java's Costume.densityOf reads it.
+ */
+export function densityOf(path: string): number {
+    const m = /@(\d+(?:\.\d+)?)x\.[A-Za-z0-9]+$/.exec(path);
+    return m ? parseFloat(m[1]) : 1;
 }

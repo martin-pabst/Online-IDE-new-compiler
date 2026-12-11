@@ -2517,6 +2517,14 @@ export class SRC {
         "de": "Gibt die Frame-Blendzeit in Sekunden zurück",
         "en": "Returns the frame smoothing in seconds",
     });
+    static windowUsePenResolutionComment = () => lm({
+        "de": "Wie viele Pixel Stift-Zeichnungen pro Bühnenpixel haben (1 bis 4); im Browser sind Stifte immer bildschirmscharf",
+        "en": "How many pixels pen drawings keep per stage pixel (1 to 4); in the browser pens are always as sharp as the screen",
+    });
+    static windowGetPenResolutionComment = () => lm({
+        "de": "Gibt die Stift-Pixel pro Bühnenpixel zurück (1 bei Pixelgrafik)",
+        "en": "Returns pen pixels per stage pixel (1 in pixel art)",
+    });
 
     static tiledShowLayerComment = () => lm({
         "de": "Zeichnet die Ebene der Karte auf die angegebene Ebene der Bühne",

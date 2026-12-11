@@ -532,7 +532,7 @@ export class SpriteClass extends ShapeClass {
 
     #getPixels() {
         let renderer = <PIXI.Renderer>this.world.app.renderer;
-        this.pixels = renderer.extract.pixels(this.container).pixels;
+        this.pixels = renderer.extract.pixels({ target: this.container, resolution: 1 }).pixels;
     }
 
     _getPixelColor(x: number, y: number): number {
