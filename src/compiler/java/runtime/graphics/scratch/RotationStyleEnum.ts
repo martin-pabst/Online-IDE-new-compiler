@@ -9,8 +9,10 @@ import { SRC } from "./ScratchLibraryComments";
  *  - LEFT_RIGHT: only mirror horizontally (never rotate)
  *  - DONT:       never change the visual orientation
  *  - ALL_AROUND: rotate freely (default)
+ *  - ALL_AROUND_UPRIGHT: rotate freely, but mirrored while pointing left so
+ *    the costume's top stays up (things that aim, drawn pointing right)
  */
-export enum RotationStyle { LEFT_RIGHT, DONT, ALL_AROUND }
+export enum RotationStyle { LEFT_RIGHT, DONT, ALL_AROUND, ALL_AROUND_UPRIGHT }
 
 export class RotationStyleEnum extends EnumClass {
     static __javaDeclarations: LibraryDeclarations = [
@@ -23,5 +25,6 @@ export class RotationStyleEnum extends EnumClass {
         new RotationStyleEnum("LEFT_RIGHT", RotationStyle.LEFT_RIGHT),
         new RotationStyleEnum("DONT", RotationStyle.DONT),
         new RotationStyleEnum("ALL_AROUND", RotationStyle.ALL_AROUND),
+        new RotationStyleEnum("ALL_AROUND_UPRIGHT", RotationStyle.ALL_AROUND_UPRIGHT),
     ];
 }

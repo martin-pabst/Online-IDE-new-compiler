@@ -795,6 +795,18 @@
       "expectedDiagnostics": []
     },
     {
+      "id": "Pixels/save#0",
+      "member": "Pixels/save",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  Pen myPen = new Pen();\n  myStage.add(myPen);\n  myPen.setColor(new Color(0, 120, 255));\n  myPen.setSize(20);\n  myPen.setPosition(-200, -50);\n  myPen.down();\n  myPen.setPosition(0, 80);\n  myPen.setPosition(200, -50);\n  myPen.up();\n  try {\n    Pixels.of(myStage).save(\"drawings/my-drawing.png\");\n    System.out.println(\"Saved drawings/my-drawing.png\");\n  } catch (IOException e) {\n    System.out.println(\"Could not save the drawing: \" + e.getMessage());\n  }\n  while (true) {}\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
       "id": "Polygon/addPoint#0",
       "member": "Polygon/addPoint",
       "runnable": true,
@@ -2145,7 +2157,7 @@
       "files": [
         {
           "name": "Example.java",
-          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  Sprite mySprite = new Sprite(\"slime\", \"slimeBlue\");\n  myStage.add(mySprite);\n  mySprite.changeX(-80);\n  mySprite.changeY(30);\n  mySprite.say(\"Rotation: \" + mySprite.getDirection());\n  myStage.waitSeconds(1);\n  mySprite.setDirection(45);\n  mySprite.say(\"All-Around: \" + mySprite.getDirection());\n  myStage.waitSeconds(1);\n  mySprite.setRotationStyle(RotationStyle.DONT);\n  mySprite.setDirection(180);\n  mySprite.say(\"Don't: \" + mySprite.getDirection());\n  myStage.waitSeconds(1);\n  mySprite.setRotationStyle(RotationStyle.LEFT_RIGHT);\n  mySprite.setDirection(200);\n  mySprite.say(\"LEFT-RIGHT: \" + mySprite.getDirection());\n  myStage.waitSeconds(1);\n}\n"
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  Sprite mySprite = new Sprite(\"slime\", \"slimeBlue\");\n  myStage.add(mySprite);\n  mySprite.changeX(-80);\n  mySprite.changeY(30);\n  mySprite.say(\"Rotation: \" + mySprite.getDirection());\n  myStage.waitSeconds(1);\n  mySprite.setDirection(45);\n  mySprite.say(\"All-Around: \" + mySprite.getDirection());\n  myStage.waitSeconds(1);\n  mySprite.setRotationStyle(RotationStyle.DONT);\n  mySprite.setDirection(180);\n  mySprite.say(\"Don't: \" + mySprite.getDirection());\n  myStage.waitSeconds(1);\n  mySprite.setRotationStyle(RotationStyle.LEFT_RIGHT);\n  mySprite.setDirection(200);\n  mySprite.say(\"LEFT-RIGHT: \" + mySprite.getDirection());\n  myStage.waitSeconds(1);\n  mySprite.setRotationStyle(RotationStyle.ALL_AROUND_UPRIGHT);\n  mySprite.setDirection(240);\n  mySprite.say(\"All-Around Upright: \" + mySprite.getDirection());\n  myStage.waitSeconds(1);\n}\n"
         }
       ],
       "expectedDiagnostics": []

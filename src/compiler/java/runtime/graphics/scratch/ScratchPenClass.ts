@@ -1,3 +1,4 @@
+import { destroyPenLayerChild, eraseFromLayers } from "./ScratchPenEraser";
 import * as PIXI from "pixi.js";
 import { CallbackParameter } from "../../../../common/interpreter/CallbackParameter";
 import { Thread } from "../../../../common/interpreter/Thread";
@@ -53,6 +54,8 @@ export class ScratchPenClass extends ObjectClass {
         { type: "method", signature: "Vector2 getPosition()", native: ScratchPenClass.prototype._getPosition, comment: SRC.penGetPositionComment },
         { type: "method", signature: "void stamp()", native: ScratchPenClass.prototype._stamp, comment: SRC.penStampComment },
         { type: "method", signature: "void eraseAll()", native: ScratchPenClass.prototype._eraseAll, comment: SRC.penEraseAllComment },
+        { type: "method", signature: "void setErasing(boolean erasing)", native: ScratchPenClass.prototype._setErasing, comment: SRC.penSetErasingComment },
+        { type: "method", signature: "boolean isErasing()", native: ScratchPenClass.prototype._isErasing, comment: SRC.penIsErasingComment },
     ];
 
     static type: NonPrimitiveType;
@@ -75,6 +78,8 @@ export class ScratchPenClass extends ObjectClass {
     /** Transparency from 0 (opaque) to 100 (invisible), as in Scratch. */
     private transparency: number = 0;
     private penLayer: Layer = Layer.BACKGROUND;
+    /** 7.3's eraser mode: lines and dots take paint away from the pen's layer (see ScratchPenEraser). */
+    private erasing: boolean = false;
     /** Set when the pen belongs to a sprite, so stamp() knows what to print. */
     sprite?: { _stamp(): void, _stampForeground(): void, isUI?(): boolean, stage?: object };
     /**
@@ -105,6 +110,7 @@ export class ScratchPenClass extends ObjectClass {
         this.size = other.size;
         this.transparency = other.transparency;
         this.penLayer = other.penLayer;
+        this.erasing = other.erasing;
         if (other.penDown) this._down(); else this._up();
     }
 
@@ -123,6 +129,7 @@ export class ScratchPenClass extends ObjectClass {
         copy.size = this.size;
         copy.transparency = this.transparency;
         copy.penLayer = this.penLayer;
+        copy.erasing = this.erasing;
         if (this.penDown) copy._down(); else copy._up();
         return copy;
     }
@@ -178,11 +185,31 @@ export class ScratchPenClass extends ObjectClass {
      * the full size, so on its own a point is the smaller of the two.
      */
     private drawDot(x: number, y: number) {
+        const p = this.toScreen(x, y);
+        if (this.erasing) {
+            this.erase(g => g.circle(p.x, p.y, this.size / 4).fill({ color: 0xffffff, alpha: this.alpha() }));
+            return;
+        }
         const layer = this.getLayer();
         if (!layer) return;
-        const p = this.toScreen(x, y);
         layer.circle(p.x, p.y, this.size / 4).fill({ color: this.colorInt, alpha: this.alpha() });
     }
+
+    /** The canvases this pen's layer is made of here, back to front: on the desktop they are one. */
+    private canvasLayers(): (PIXI.Container | undefined)[] {
+        const name = this.containerName();
+        return name === "pen"
+            ? [scratchLayerOf(this, "pen"), scratchLayerOf(this, "backgroundStamps")]
+            : [scratchLayerOf(this, name)];
+    }
+
+    private erase(stroke: (g: PIXI.Graphics) => void) {
+        if (!this.world?.app?.renderer) return;
+        eraseFromLayers(this.world.app.renderer as PIXI.Renderer, this.canvasLayers(), stroke);
+    }
+
+    _setErasing(erasing: boolean) { this.erasing = !!erasing; }
+    _isErasing(): boolean { return this.erasing; }
 
     _getColor(): ScratchColorClass { return this.color; }
     _setColorObj(color: ScratchColorClass) {
@@ -249,7 +276,11 @@ export class ScratchPenClass extends ObjectClass {
     }
 
     _setPosition(x: number, y: number) {
-        if (this.penDown) {
+        if (this.penDown && this.erasing) {
+            const a = this.toScreen(this.px, this.py), b = this.toScreen(x, y);
+            this.erase(g => g.moveTo(a.x, a.y).lineTo(b.x, b.y)
+                .stroke({ width: this.size, color: 0xffffff, alpha: this.alpha(), cap: "round", join: "round" }));
+        } else if (this.penDown) {
             const layer = this.getLayer();
             if (layer) {
                 const a = this.toScreen(this.px, this.py);
@@ -271,7 +302,7 @@ export class ScratchPenClass extends ObjectClass {
     _eraseAll() {
         const container = scratchLayerOf(this, this.containerName());
         if (container) {
-            for (const child of container.children.slice()) child.destroy();
+            for (const child of container.removeChildren()) destroyPenLayerChild(child);
         } else {
             this.getLayer()?.clear();
         }

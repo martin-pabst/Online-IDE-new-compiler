@@ -37,6 +37,7 @@ export class ScratchPixelsClass extends ObjectClass {
         { type: "method", signature: "int getHeight()", native: ScratchPixelsClass.prototype._getHeight, comment: SRC.pixelsGetHeightComment },
         { type: "method", signature: "Color getColor(int x, int y)", native: ScratchPixelsClass.prototype._getColor, comment: SRC.pixelsGetColorComment },
         { type: "method", signature: "int getArgb(int x, int y)", native: ScratchPixelsClass.prototype._getArgb, comment: SRC.pixelsGetArgbComment },
+        { type: "method", signature: "void save(string imagePath)", native: ScratchPixelsClass.prototype._save, comment: SRC.pixelsSaveComment },
     ];
     static type: NonPrimitiveType;
 
@@ -153,5 +154,45 @@ export class ScratchPixelsClass extends ObjectClass {
 
     _getColor(x: number, y: number): ScratchColorClass {
         return ScratchColorClass._fromARGB(this._getArgb(x, y));
+    }
+
+    /**
+     * Upstream writes a PNG file. A page cannot write into the project's
+     * folder, so the browser downloads the PNG under the path's file name, and
+     * the picture is under that path for the rest of the run: Pixels.of(path)
+     * and addCostume(path) read back what was saved, as on the desktop.
+     */
+    _save(imagePath: string) {
+        if (!imagePath) throw new RuntimeExceptionClass("Pixels.save braucht einen Pfad / needs a path");
+        const canvas = this.toCanvas();
+        if (!canvas) return;
+        ScratchCostumes.rememberSaved(imagePath, PIXI.Texture.from(canvas));
+        const link = document.createElement("a");
+        link.download = imagePath.substring(Math.max(imagePath.lastIndexOf("/"), imagePath.lastIndexOf("\\")) + 1) || "pixels.png";
+        link.href = canvas.toDataURL("image/png");
+        link.style.display = "none";
+        document.body?.appendChild(link);
+        link.click();
+        link.remove();
+    }
+
+    /** The pixels on a 2D canvas, straight colours as a PNG holds them; undefined without a DOM. */
+    toCanvas(): HTMLCanvasElement | undefined {
+        if (typeof document === "undefined") return undefined;
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, this.width);
+        canvas.height = Math.max(1, this.height);
+        const context = canvas.getContext("2d");
+        if (!context) return undefined;
+        const image = context.createImageData(canvas.width, canvas.height);
+        for (let i = 0; i < this.width * this.height; i++) {
+            const c = this.argb[i];
+            image.data[i * 4] = (c >> 16) & 0xff;
+            image.data[i * 4 + 1] = (c >> 8) & 0xff;
+            image.data[i * 4 + 2] = c & 0xff;
+            image.data[i * 4 + 3] = (c >>> 24) & 0xff;
+        }
+        context.putImageData(image, 0, 0);
+        return canvas;
     }
 }

@@ -1,3 +1,4 @@
+import { clearBakedPenLayer } from "./ScratchPenEraser";
 import { ScratchSoundPlaybackClass } from "./ScratchSoundPlaybackClass";
 import * as PIXI from "pixi.js";
 import { CallbackParameter } from "../../../../common/interpreter/CallbackParameter";
@@ -250,6 +251,7 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
             if (firstStageOfRun) {
                 beginScratchProgram(interpreter);
                 resetPixelArtOnEveryRun(interpreter);
+                ScratchCostumes.forgetSavedOnEveryRun(interpreter);
                 resetMusicOnEveryRun(interpreter);
                 resetActionsOnEveryRun(interpreter);
                 // relative image and sound paths start from the project folder
@@ -732,6 +734,8 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
         for (const marks of this.scratchLayers?.pen.children ?? []) {
             if (marks instanceof PIXI.Graphics) marks.clear();
         }
+        // and what erasing pens baked into a picture (ScratchPenEraser)
+        clearBakedPenLayer(this.scratchLayers?.pen);
         for (const name of ["backgroundStamps", "foregroundStamps", "uiStamps"] as const) {
             clearScratchStampLayer(this.scratchLayers?.[name]);
         }

@@ -31,6 +31,35 @@ export class ScratchCostumes {
     private static externalTextures: Map<string, Promise<PIXI.Texture>> = new Map();
     // the same images once they have arrived, for the synchronous lookups
     private static loadedTextures: Map<string, PIXI.Texture> = new Map();
+    // pictures saved by Pixels.save during this run, by path
+    private static savedTextures: Map<string, PIXI.Texture> = new Map();
+
+    /** Pixels.save: the picture is under `path` from now on, until the run ends. */
+    static rememberSaved(path: string, texture: PIXI.Texture) {
+        const key = normalizeSavedPath(path);
+        const old = this.savedTextures.get(key);
+        this.savedTextures.set(key, texture);
+        // a sprite may still wear the old picture: it is let go of with the run
+        if (old) this.retiredSaved.push(old);
+    }
+
+    private static retiredSaved: PIXI.Texture[] = [];
+
+    private static watched = new WeakSet<object>();
+
+    /** Every run starts without the pictures the one before saved (Pixels.save). */
+    static forgetSavedOnEveryRun(interpreter: { eventManager?: { on(name: string, f: () => void): void } }) {
+        if (!interpreter?.eventManager || this.watched.has(interpreter)) return;
+        this.watched.add(interpreter);
+        interpreter.eventManager.on("resetRuntime", () => this.forgetSaved());
+    }
+
+    /** A new run starts without the last run's saved pictures. */
+    static forgetSaved() {
+        for (const t of [...this.savedTextures.values(), ...this.retiredSaved]) t.destroy(true);
+        this.savedTextures.clear();
+        this.retiredSaved = [];
+    }
     // "sheet/frame" (lower-cased) -> the way that built-in is drawn facing, for
     // the ones the atlas says do not face right
     private static drawnFacing: Map<string, number> = new Map();
@@ -74,6 +103,9 @@ export class ScratchCostumes {
      * does on the desktop.
      */
     static getTexture(name: string): PIXI.Texture | undefined {
+        // a picture this run saved there (Pixels.save) wins, as the file it overwrote would
+        const saved = this.savedTextures.get(normalizeSavedPath(name));
+        if (saved) return saved;
         const own = ScratchWorkspaceAssets.getTexture(name);
         if (own) return own;
 
@@ -302,4 +334,9 @@ export function assetNameFromPath(path: string): string {
     const file = path.substring(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
     const dot = file.lastIndexOf(".");
     return dot > 0 ? file.substring(0, dot) : file;
+}
+
+/** Saved pictures are found by their path as given, without a leading "./" or slashes the other way. */
+function normalizeSavedPath(path: string): string {
+    return path.replace(/\\/g, "/").replace(/^(\.\/)+/, "");
 }

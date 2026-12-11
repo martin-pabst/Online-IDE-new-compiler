@@ -970,6 +970,14 @@ export class SRC {
         "de": "Löscht alles Gezeichnete",
         "en": "Wipes away everything that has been drawn",
     });
+    static penSetErasingComment = () => lm({
+        "de": "Schaltet den Radierer ein oder aus: Linien und Punkte des Stifts entfernen dann Gezeichnetes und Abdrücke von seiner Ebene",
+        "en": "Turns the eraser on or off: the pen's lines and dots then remove drawings and stamps from its layer",
+    });
+    static penIsErasingComment = () => lm({
+        "de": "Gibt zurück, ob der Stift radiert",
+        "en": "Returns whether the pen erases instead of drawing",
+    });
     static penAddedToStageComment = () => lm({
         "de": "Wird aufgerufen, wenn der Stift der Bühne hinzugefügt wird",
         "en": "Called when the pen is added to the stage",
@@ -2559,6 +2567,10 @@ export class SRC {
     static pixelsGetArgbComment = () => lm({
         "de": "Gibt den Bildpunkt als gepackte ARGB-Zahl zurück",
         "en": "Returns the pixel as a packed ARGB number",
+    });
+    static pixelsSaveComment = () => lm({
+        "de": "Speichert die Bildpunkte als PNG-Datei; im Browser wird sie heruntergeladen und ist bis zum Programmende unter diesem Pfad lesbar",
+        "en": "Saves the pixels as a PNG file; in the browser it is downloaded and readable under that path until the program ends",
     });
     static gifRecorderSnapshotComment = () => lm({
         "de": "Nimmt einen einzelnen Rahmen auf",

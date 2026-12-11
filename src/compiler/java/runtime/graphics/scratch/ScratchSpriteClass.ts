@@ -567,9 +567,8 @@ export class ScratchSpriteClass extends ShapeClass {
         const content = texture
             ? ScratchCostumes.contentBounds(texture, this.world?.app?.renderer)
             : { x: 0, y: 0, width: size.w, height: size.h };
-        // a LEFT_RIGHT sprite facing left shows its costume mirrored, as applyState does
-        const mirrored = this.rotationStyle === RotationStyle.LEFT_RIGHT
-            && this.direction > 180 && this.direction < 360;
+        // a LEFT_RIGHT or upright sprite facing left shows its costume mirrored, as applyState does
+        const mirrored = this.isMirrored();
         // mirrored about the rotation center, which then sits as far from the
         // right edge as it did from the left
         const center = this.rotationCenterOf(size.w, size.h);
@@ -581,7 +580,7 @@ export class ScratchSpriteClass extends ShapeClass {
         const bottom = top + content.height * scaleY;
 
         // LEFT_RIGHT and DONT keep the costume upright, exactly as getHitbox does
-        const degrees = this.rotationStyle === RotationStyle.ALL_AROUND ? this.direction - 90 : 0;
+        const degrees = this.drawnRotation();
         const radians = degrees * Math.PI / 180;
         const cos = Math.cos(radians), sin = Math.sin(radians);
         let anchorRight = -Infinity, anchorLeft = Infinity, anchorTop = Infinity;
@@ -683,6 +682,25 @@ export class ScratchSpriteClass extends ShapeClass {
         return this.ownHeight > 0 && h > 0 ? this.ownHeight / h : this.size / 100;
     }
 
+    /** Upstream's isMirrored: LEFT_RIGHT and ALL_AROUND_UPRIGHT show the costume mirrored while facing left. */
+    protected isMirrored(): boolean {
+        return (this.rotationStyle === RotationStyle.LEFT_RIGHT || this.rotationStyle === RotationStyle.ALL_AROUND_UPRIGHT)
+            && this.direction > 180 && this.direction < 360;
+    }
+
+    /**
+     * Upstream's drawnRotation, in degrees: ALL_AROUND turns with the direction;
+     * ALL_AROUND_UPRIGHT, mirrored while facing left, turns half a turn more so
+     * the costume's top stays up; LEFT_RIGHT and DONT do not turn.
+     */
+    protected drawnRotation(): number {
+        if (this.rotationStyle === RotationStyle.ALL_AROUND) return this.direction - 90;
+        if (this.rotationStyle === RotationStyle.ALL_AROUND_UPRIGHT) {
+            return this.isMirrored() ? this.direction - 270 : this.direction - 90;
+        }
+        return 0;
+    }
+
     protected applyState() {
         if (!this.container || this.container.destroyed) return;
         const W = this.world.width, H = this.world.height;
@@ -691,12 +709,8 @@ export class ScratchSpriteClass extends ShapeClass {
         const scaleX = this.scaleMagnitudeX();
         const scaleY = this.scaleMagnitudeY();
 
-        let sxScale = scaleX, syScale = scaleY, rotDeg = 0;
-        if (this.rotationStyle === RotationStyle.ALL_AROUND) {
-            rotDeg = this.direction - 90;
-        } else if (this.rotationStyle === RotationStyle.LEFT_RIGHT) {
-            if (this.direction > 180 && this.direction < 360) sxScale = -scaleX; // facing left
-        }
+        const sxScale = this.isMirrored() ? -scaleX : scaleX, syScale = scaleY;
+        const rotDeg = this.drawnRotation();
 
         const m = new PIXI.Matrix();
         m.scale(sxScale, syScale);

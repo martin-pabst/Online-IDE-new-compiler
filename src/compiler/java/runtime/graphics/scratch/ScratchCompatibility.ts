@@ -459,8 +459,8 @@ export const scratchBrowserMembers = [
   },
   {
     "id": "Pen/isErasing",
-    "status": "awaiting-browser-support",
-    "reason": "Some desktop overloads are not declared by the browser. See the missing signatures in the compatibility contract."
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
   {
     "id": "Pen/setColor",
@@ -469,8 +469,8 @@ export const scratchBrowserMembers = [
   },
   {
     "id": "Pen/setErasing",
-    "status": "awaiting-browser-support",
-    "reason": "Some desktop overloads are not declared by the browser. See the missing signatures in the compatibility contract."
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
   {
     "id": "Pen/setLayer",
@@ -529,6 +529,11 @@ export const scratchBrowserMembers = [
   },
   {
     "id": "Pixels/of",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Pixels/save",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
@@ -2173,6 +2178,11 @@ export const scratchBrowserMembers = [
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
   {
+    "id": "Window/getPenResolution",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
     "id": "Window/getSoundVolume",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
@@ -2296,6 +2306,11 @@ export const scratchBrowserMembers = [
     "id": "Window/useFullScreen",
     "status": "desktop-only",
     "reason": "The embedded browser output uses its enclosing page; this desktop window option only reports a limitation."
+  },
+  {
+    "id": "Window/usePenResolution",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
   {
     "id": "Window/usePixelArt",
