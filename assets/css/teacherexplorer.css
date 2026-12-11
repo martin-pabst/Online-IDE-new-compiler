@@ -1,0 +1,24 @@
+/* TeacherExplorer.ts */
+.joeCssFence {
+
+    .joe_teacherExplorerClassButtons {
+        display: flex;
+        flex-direction: row;
+        flex: 1;
+        line-height: 14px;
+        align-items: center;
+    }
+
+    .joe_teacherExplorerClassButtons>.joe_toggleButton {
+        margin-right: 6px;
+    }
+
+    .joe_pruefung_klasse {
+        color: rgb(211, 137, 53);
+    }
+
+    .joe_pruefung_name {
+        color: var(--fontColorNormal);
+    }
+
+}

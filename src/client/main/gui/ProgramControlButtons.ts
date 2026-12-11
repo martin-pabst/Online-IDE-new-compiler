@@ -1,3 +1,4 @@
+import '/assets/css/programcontrolbuttons.css';
 import jQuery from 'jquery';
 
 import { SpeedControl } from "./SpeedControl.js";

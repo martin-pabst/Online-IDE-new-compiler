@@ -1,0 +1,250 @@
+/* Login page and "please wait" overlay of index.html (Login.ts); more rules for the login page are in editorStatic.css */
+.joeCssFence {
+
+    #bitteWarten>div>div {
+        font-size: 32px;
+        color: var(--fontColorLight);
+    }
+
+    #login {
+        height: 100%;
+        overflow: auto;
+    }
+
+    #login,
+    #bitteWarten {
+        z-index: 1010;
+        position: absolute;
+        min-height: 100%;
+        width: 100%;
+        background-color: var(--backgroundDark);
+        display: flex;
+        flex-direction: column;
+    }
+
+    #bitteWarten {
+        justify-content: center;
+    }
+
+    #login {
+        display: none;
+    }
+
+    #login>.jo_login_div,
+    #bitteWarten>.jo_login_div {
+        width: 100%;
+        display: flex;
+        justify-content: center;
+        flex-direction: row;
+    }
+
+    #login-footer {
+        font-size: 12pt;
+        z-index: 10;
+        display: flex;
+        flex-direction: row;
+        justify-content: space-between;
+        position: absolute;
+        bottom: 0px;
+        padding-bottom: 10px;
+        left: 0;
+        width: 100%;
+        background-color: var(--backgroundBeta);
+    }
+
+    #login-datenschutz {
+        margin-right: 20px;
+    }
+
+    #login-datenschutz>a {
+        color: lightblue !important;
+        padding-right: 20px;
+    }
+
+    #login-spinner {
+        height: 60px;
+    }
+
+    #login-spinner>img {
+        margin-top: 20px;
+        height: 40px;
+        display: none;
+    }
+
+    #login-center {
+        position: relative;
+        width: 25em;
+        height: 10em;
+        background-color: var(--backgroundDark);
+        border: 2px solid var(--slider);
+        border-radius: 10px;
+        padding: 2em;
+    }
+
+    #login-center>input {
+        width: 14em;
+        background-color: var(--backgroundSelected) !important;
+        border: 1px solid var(--slider) !important;
+        color: var(--fontColorNormal) !important;
+        font-size: 20px !important;
+        padding-left: 3px;
+        margin-bottom: 1em;
+    }
+
+    #login-center>input::placeholder {
+        color: rgb(104, 130, 170);
+        opacity: 0.5;
+    }
+
+    #login-button {
+        position: absolute;
+        border-radius: 5px;
+        right: 2em;
+        bottom: 1em;
+        height: 2em;
+        line-height: 2em;
+        font-size: 20px;
+        background-color: var(--loginButtonBackground);
+        padding: 0 0.5em 0 0.5em;
+        user-select: none;
+        -ms-user-select: none;
+        border: 1px solid var(--slider);
+        color: var(--loginButtonFontColor);
+        cursor: pointer;
+    }
+
+    #login-message {
+        position: absolute;
+        left: 2em;
+        bottom: 4em;
+        height: 2em;
+        width: 14em;
+        line-height: 1em;
+        user-select: none;
+        -ms-user-select: none;
+        color: var(--loginMessageColor);
+    }
+
+    #login-button:hover {
+        background-color: var(--loginButtonHover);
+    }
+
+    #login-button:active {
+        transform: scale(1.2);
+    }
+
+    #login-center>#login-button.jo_active {
+        background-color: var(--loginButtonActive);
+    }
+
+    .isidigitaldiv {
+        z-index: 1;
+    }
+
+    .isidigitalimg:hover {
+        transform: scale(1.03);
+    }
+
+    .isidigitalimg {
+        position: absolute;
+        right: 3%;
+        top: 3%;
+        width: 25vw;
+    }
+
+    /*
+        Info-Buttons on start page
+    */
+
+    .jo_infodiv {
+        box-sizing: border-box;
+        width: 100%;
+        padding: 0 20px 20px 20px;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .jo_infodiv_line {
+        width: 100%;
+        display: flex;
+        flex-wrap: wrap;
+        flex-direction: row;
+        justify-content: center;
+    }
+
+    .jo_infodiv_box {
+        position: relative;
+        width: 16em;
+        height: 8em;
+        padding: 6px;
+        border-radius: 5px;
+        background-color: rgb(192, 204, 228);
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        margin: 10px;
+        cursor: pointer;
+    }
+
+    .jo_infodiv_box:hover {
+        filter: brightness(110%);
+        box-shadow: 0px 0px 16px 4px rgba(255, 255, 255, 0.4);
+    }
+
+    .jo_infodiv_box:active {
+        transform: scale(1.05);
+    }
+
+    .jo_infodiv_box>img.jo_infobox_leftimage {
+        width: 4em;
+    }
+
+    .jo_infodiv_box>img.jo_infobox_forkme {
+        position: absolute;
+        width: 100px;
+        left: 0px;
+        top: 0px;
+    }
+
+    .jo_infodiv_box>div {
+        font-size: 20pt;
+        flex: 1;
+        text-align: center;
+        color: darkslategrey;
+        user-select: none;
+    }
+
+    .jo_infodiv_line>a {
+        text-decoration: none;
+    }
+
+    #jo_testuser-login-button {
+        background-color: #59a15d;
+    }
+
+    #jo_video_button {
+        background-color: #c02424;
+    }
+
+    #jo_testlogins {
+        background-color: rgb(202, 202, 62);
+    }
+
+    #jo_learnj {
+        background-color: rgb(85, 85, 219);
+        color: white;
+    }
+
+    #jo_learnj>div {
+        color: white;
+    }
+
+    #jo_embedded_ide {
+        background-color: rgb(194, 150, 70);
+    }
+
+    #jo_moodle_mebis {
+        background-color: rgb(214, 214, 214);
+    }
+
+}

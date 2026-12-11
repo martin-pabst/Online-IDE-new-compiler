@@ -1,3 +1,4 @@
+import '/assets/css/speedcontrol.css';
 import jQuery from 'jquery';
 import { Interpreter } from '../../../compiler/common/interpreter/Interpreter.js';
 import { convertPxToNumber } from '../../../tools/HtmlTools.js';

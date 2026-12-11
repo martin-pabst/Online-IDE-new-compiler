@@ -1,0 +1,164 @@
+/* Errors tab of the bottom panel (ErrorManager.ts) */
+.joeCssFence {
+
+    .jo_error-file {
+        flex-shrink: 0;
+        border: 1px solid color-mix(in srgb, var(--fontColorNormal) 16%, transparent);
+        border-radius: 4px;
+        overflow: hidden;
+        margin: 0;
+    }
+
+    .jo_error-filename {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        min-height: 25px;
+        padding: 3px 9px;
+        box-sizing: border-box;
+        color: var(--fontColorLight);
+        background: color-mix(in srgb, var(--error-filename) 18%, transparent);
+        border-bottom: 1px solid color-mix(in srgb, var(--fontColorNormal) 14%, transparent);
+        font-weight: 400;
+        font-size: 13px;
+        line-height: 18px;
+    }
+
+    .jo_error-filename:last-child {
+        border-bottom: 0;
+    }
+
+    .jo_error-filenameText {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .jo_error-fileCount {
+        min-width: 1.15em;
+        padding: 0 0.2em;
+        border: 1px solid transparent;
+        border-radius: 0;
+        color: var(--fontColorNormal);
+        background: #303030;
+        text-align: center;
+        font-size: 0.85em;
+        font-weight: 400;
+        line-height: 15px;
+        opacity: 0.45;
+        cursor: pointer;
+    }
+
+    .jo_error-fileCount.jo_selected {
+        opacity: 1;
+        background: var(--treeview-selected-background, #114c74c0);
+        border-color: var(--treeview-focus-border, #66b6ecab);
+    }
+
+    .jo_error-fileCount:hover,
+    .jo_error-fileCount.jo_selected:hover {
+        opacity: 1;
+        background: var(--treeview-selected-hover-background, #2a4658c0);
+    }
+
+    .jo_error-fileCount:focus-visible {
+        outline: 1px solid var(--fontColorLight);
+        outline-offset: 1px;
+    }
+
+    /* jo_error-filter-${level} */
+    .jo_error-filter-error {
+        color: var(--reveal-errorline-background);
+    }
+
+    .jo_error-filter-warning {
+        color: var(--reveal-warningline-background);
+    }
+
+    .jo_error-filter-info {
+        color: var(--reveal-infoline-background);
+    }
+
+    .jo_error-line {
+        display: grid;
+        grid-template-columns: 4.8em 6.5em minmax(0, 1fr);
+        align-items: baseline;
+        column-gap: 3px;
+        min-height: 22px;
+        padding: 2px 8px;
+        box-sizing: border-box;
+        font-size: 13px;
+        line-height: 18px;
+        cursor: pointer;
+        outline: none;
+        user-select: none;
+        -ms-user-select: none;
+        border-bottom: 1px solid color-mix(in srgb, var(--fontColorNormal) 8%, transparent);
+    }
+
+    .jo_error-line:last-child {
+        border-bottom: 0;
+    }
+
+    .jo_error-line.jo_active {
+        background-color: var(--error-line-ative);
+    }
+
+    .jo_error-line:hover {
+        background-color: var(--file-hover);
+    }
+
+    .jo_error-line.jo_active:hover {
+        background-color: var(--treeview-selected-hover-background);
+    }
+
+    .jo_error-line:focus-visible {
+        box-shadow: inset 0 0 0 1px var(--bottomdiv-tabheading-active);
+    }
+
+    .jo_error-position {
+        color: var(--error-position);
+        background: var(--error-position-background);
+        border-radius: 3px;
+        padding: 0 4px;
+        justify-self: start;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    .jo_error-severity {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    .jo_error-severity::before {
+        content: "";
+        width: 0.55em;
+        height: 0.55em;
+        flex: 0 0 auto;
+        border-radius: 50%;
+        background: currentColor;
+    }
+
+    .jo_error-text {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .jo_warning_category {
+        color: var(--reveal-warningline-background);
+    }
+
+    .jo_info_category {
+        color: var(--reveal-infoline-background);
+    }
+
+    .jo_error_category {
+        color: var(--reveal-errorline-background);
+    }
+
+}

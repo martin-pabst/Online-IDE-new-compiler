@@ -1,0 +1,66 @@
+/* Main menu bar of the Online-IDE (MainMenu.ts); .jo_menuitemdivider is shared with the context menu and stays in editor.css */
+.joeCssFence {
+
+    #mainmenu {
+        display: flex;
+        position: relative;
+        height: 30px;
+        background-color: var(--backgroundHeading);
+        border-bottom: 1px solid var(--slider);
+        box-sizing: border-box;
+        color: var(--fontColorNormal);
+        font-family: 'Roboto', sans-serif;
+        font-size: 10pt;
+    }
+
+    .jo_mainmenuitem {
+        padding: 7px 8px;
+        box-sizing: border-box;
+        user-select: none;
+        -ms-user-select: none;
+    }
+
+    .jo_mainmenuitem:hover {
+        background-color: var(--scrollbar-thumb-hover);
+    }
+
+    .jo_submenu {
+        display: none;
+        position: absolute;
+        background-color: var(--backgroundLight);
+        padding: 4px 0;
+        box-shadow: 0px 2px 5px 1px rgba(0, 0, 0, 0.75);
+        color: var(--fontColorNormal);
+        font-family: 'Roboto', sans-serif;
+        font-size: 10pt;
+        z-index: 10;
+    }
+
+    .jo_submenu>div,
+    .jo_submenu>a {
+        padding: 5px 8px;
+        min-width: 80px;
+        user-select: none;
+        -ms-user-select: none;
+    }
+
+    .jo_submenu>div:hover,
+    .jo_submenu>a:hover {
+        background-color: var(--submenu-hover);
+        color: var(--submenu-color);
+    }
+
+    .jo_submenu>div:active,
+    .jo_submenu>a:active {
+        font-weight: bold;
+    }
+
+    .jo_menu_version {
+        color: #808080;
+    }
+
+    .jo_menuitem_nohover {
+        background-color: unset !important;
+    }
+
+}

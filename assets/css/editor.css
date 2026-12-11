@@ -40,21 +40,6 @@
     box-sizing: border-box;
 }
 
-
-@keyframes jo_warning_lamp {
-    0% {
-        filter: opacity(0)
-    }
-
-    50% {
-        filter: opacity(1)
-    }
-
-    100% {
-        filter: opacity(0)
-    }
-}
-
 .joeCssFence {
     --breakpoint-size: 10px;
     --breakpoint-radius: 10px;
@@ -159,252 +144,7 @@
         color: var(--renameInput-color) !important;
     }
 
-    .isidigitaldiv {
-        z-index: 1;
-    }
-
-    .isidigitalimg:hover {
-        transform: scale(1.03);
-    }
-
-    .isidigitalimg {
-        position: absolute;
-        right: 3%;
-        top: 3%;
-        width: 25vw;
-    }
-
-    /* .jo_parenthesis_warning {
-        visibility: hidden;
-        user-select: none;
-        position: absolute;
-        right: 10px;
-        bottom: 10px;
-        width: 60px;
-        height: 80px;
-        background-color: transparent;
-    }
-
-    .jo_parenthesis_warning>.jo_pw_heading {
-        user-select: none;
-        position: relative;
-        top: 3px;
-        text-align: center;
-        z-index: 2;
-        color: rgb(116, 29, 29);
-        font-size: 40px;
-    }
-
-    .jo_parenthesis_warning>.jo_pw_undo {
-        position: relative;
-        z-index: 2;
-        left: 22px;
-        top: 15px;
-    } */
-
-    /* .jo_parenthesis_warning>.jo_warning_light {
-        background-image: url("../graphics/Warnlampe_css.png");
-        position: absolute;
-        z-index: 1;
-        width: 100%;
-        height: 100%;
-        background-size: contain;
-        background-repeat: no-repeat;
-        top: 0;
-        left: 0;
-        animation-name: jo_warning_lamp;
-        animation-duration: 800ms;
-        animation-iteration-count: infinite;
-    } */
-
-    #bitteWarten>div>div {
-        font-size: 32px;
-        color: var(--fontColorLight);
-    }
-
-    #login {
-        height: 100%;
-        overflow: auto;
-    }
-
-    /* Login */
-    #login,
-    #bitteWarten {
-        z-index: 1010;
-        position: absolute;
-        min-height: 100%;
-        width: 100%;
-        background-color: var(--backgroundDark);
-        display: flex;
-        flex-direction: column;
-    }
-
-    #bitteWarten {
-        justify-content: center;
-    }
-
-    #login-heading {
-        z-index: 10;
-        text-align: center;
-        font-size: 400%;
-        margin-top: 40px;
-    }
-
-    #login-footer {
-        font-size: 12pt;
-        z-index: 10;
-        display: flex;
-        flex-direction: row;
-        justify-content: space-between;
-        position: absolute;
-        bottom: 0px;
-        padding-bottom: 10px;
-        left: 0;
-        width: 100%;
-        background-color: var(--backgroundBeta);
-    }
-
-
-    #login-datenschutz {
-        margin-right: 20px;
-    }
-
-    #login-datenschutz>a {
-        color: lightblue !important;
-        padding-right: 20px;
-    }
-
-    #login-spinner {
-        height: 60px;
-    }
-
-    #login-spinner>img {
-        margin-top: 20px;
-        height: 40px;
-        display: none;
-    }
-
-    #login {
-        display: none;
-    }
-
-    #jo_login_new {
-        position: absolute;
-        top: 3%;
-        left: 3%;
-        width: 30%;
-        z-index: 100;
-        color: rgb(151, 151, 151);
-    }
-
-    #jo_login_new>ul {
-        font-size: 80%;
-        padding-inline-start: 0;
-        margin-block-start: 0.2em;
-    }
-
-    #jo_login_new>div {
-        font-size: 120%;
-    }
-
-    #jo_login_new>ul a:link {
-        color: rgb(94, 136, 159);
-    }
-
-    #jo_login_new>ul a:hover {
-        filter: brightness(150%);
-    }
-
-    #jo_login_new>ul a:visited {
-        color: rgb(94, 136, 159);
-        filter: brightness(50%);
-    }
-
-    #login>.jo_login_div,
-    #bitteWarten>.jo_login_div {
-        width: 100%;
-        display: flex;
-        justify-content: center;
-        flex-direction: row;
-    }
-
-
-    #login-center {
-        position: relative;
-        width: 25em;
-        height: 10em;
-        background-color: var(--backgroundDark);
-        border: 2px solid var(--slider);
-        border-radius: 10px;
-        padding: 2em;
-    }
-
-    #login-center>input {
-        width: 14em;
-        background-color: var(--backgroundSelected) !important;
-        border: 1px solid var(--slider) !important;
-        color: var(--fontColorNormal) !important;
-        font-size: 20px !important;
-        padding-left: 3px;
-        margin-bottom: 1em;
-    }
-
-    #login-center>input::placeholder {
-        color: rgb(104, 130, 170);
-        opacity: 0.5;
-    }
-
-    #login-button {
-        position: absolute;
-        border-radius: 5px;
-        right: 2em;
-        bottom: 1em;
-        height: 2em;
-        line-height: 2em;
-        font-size: 20px;
-        background-color: var(--loginButtonBackground);
-        padding: 0 0.5em 0 0.5em;
-        user-select: none;
-        -ms-user-select: none;
-        border: 1px solid var(--slider);
-        color: var(--loginButtonFontColor);
-        cursor: pointer;
-    }
-
-
-    #login-message {
-        position: absolute;
-        left: 2em;
-        bottom: 4em;
-        height: 2em;
-        width: 14em;
-        line-height: 1em;
-        user-select: none;
-        -ms-user-select: none;
-        color: var(--loginMessageColor);
-    }
-
-    #login-button:hover {
-        background-color: var(--loginButtonHover);
-    }
-
-    #login-button:active {
-        transform: scale(1.2);
-    }
-
-    #login-center>#login-button.jo_active {
-        background-color: var(--loginButtonActive);
-    }
-
-    .jo_gif_animation {
-        z-index: 0;
-        position: absolute;
-        filter: brightness(0.3);
-        border-radius: 20px;
-        box-shadow: 0 0 20px 20px var(--backgroundDark);
-    }
-
-    /* Main */
+    /* Layout of the Online-IDE (index.html) */
 
     #main {
         width: 100%;
@@ -442,54 +182,6 @@
         position: relative;
     }
 
-    /* .editor-widget {
-        min-width: 300px;
-    } */
-
-    .jo_leftpanelinner {
-        width: 100%;
-        height: 100%;
-        display: flex;
-        flex-direction: column;
-    }
-
-    .jo_leftpanelcaption {
-        position: relative;
-        display: flex;
-        background-color: var(--backgroundHeading);
-        font-weight: 900;
-        font-size: 12px;
-        width: 100%;
-        height: 24px;
-        line-height: 24px !important;
-        padding-left: 3px;
-        box-sizing: border-box;
-        cursor: pointer;
-        user-select: none;
-        overflow: hidden;
-        white-space: nowrap;
-        -webkit-user-select: none;
-        user-select: none;
-
-        text-overflow: ellipsis;
-        overflow: hidden;
-    }
-
-    .jo_leftpanelcaption>.jo_captiontext {
-        white-space: nowrap;
-        text-overflow: ellipsis;
-        overflow: hidden;
-        flex: 1;
-    }
-
-    .jo_leftpanelcaption>.jo_actions {
-        display: flex;
-        position: relative;
-        top: 4px;
-        right: 3px;
-        margin-left: 10px;
-    }
-
     .jo_button:hover {
         filter: brightness(150%);
         cursor: pointer;
@@ -501,44 +193,6 @@
 
     .jo_button:not(.jo_active) {
         filter: grayscale();
-    }
-
-
-    .jo_addfile {
-        background-image: url('data:image/svg+xml,%3Csvg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"%3E%3Cpath fill-rule="evenodd" clip-rule="evenodd" d="M7 3H4V0H3V3H0V4H3V7H4V4H7V3ZM13.9 4.6L10.5 1.1L10.2 1H5V2H9V6H13V13H4V8H3V13.5L3.5 14H9H13.5L14 13.5V5L13.9 4.6ZM12.9032 5L10 2V5H12.9032Z" fill="%23C5C5C5"/%3E%3C/svg%3E%0A');
-        /*img(add-file-dark.svg)*/
-    }
-
-
-    .jo_leftpanelcaption>.jo_expandIcon {
-        content: url('data:image/svg+xml,%3Csvg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"%3E%3Cpath fill-rule="evenodd" clip-rule="evenodd" d="M10.0719 7.99999L5.71461 12.3573L6.33333 12.976L11 8.30935V7.69063L6.33333 3.02396L5.71461 3.64268L10.0719 7.99999Z" fill="white"/%3E%3C/svg%3E%0A');
-        /*img(tree-collapsed-hc.svg)*/
-        position: relative;
-        margin-right: 2px;
-        background-repeat: no-repeat;
-    }
-
-    .jo_leftpanelcaption.jo_expanded>.jo_expandIcon {
-        content: url('data:image/svg+xml,%3Csvg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"%3E%3Cpath fill-rule="evenodd" clip-rule="evenodd" d="M7.97602 10.0719L12.3333 5.71461L12.952 6.33333L8.28538 11L7.66666 11L3 6.33333L3.61872 5.71461L7.97602 10.0719Z" fill="white"/%3E%3C/svg%3E%0A');
-        /*img(tree-expanded-hc.svg)*/
-        position: relative;
-        margin-right: 2px;
-        background-repeat: no-repeat;
-    }
-
-    .jo_leftpanelcaption.jo_fixed>.jo_expandIcon {
-        content: " ";
-    }
-
-    .jo_projectexplorerdiv {
-        display: none;
-        overflow-y: auto;
-        overflow-x: hidden;
-        height: 0px;
-    }
-
-    .jo_leftpanelcaption.jo_expanded+.jo_projectexplorerdiv {
-        display: block;
     }
 
     #editoranderrors {
@@ -569,22 +223,9 @@
         z-index: 100;
     }
 
-    #view-mode .jo_pressed.img_presentation-mode {
-        border: 1px dashed #33ac1b;
-    }
-
-    #view-mode .jo_pressed.img_monitor-mode {
-        border: 1px dashed #b1daa9;
-    }
-
-    #view-mode {
-        margin-right: 24px !important;
-    }
-
     #debugpanel>div {
         margin: 0 2px;
     }
-
 
     #editor,
     #diffEditor {
@@ -600,15 +241,6 @@
         border-top: 1px solid var(--slider);
         box-sizing: border-box;
     }
-
-    #errors {
-        padding: 2px 4px;
-        font-size: 10pt;
-        font-family: 'Consolas', 'Roboto Mono', monospace;
-        font-weight: 500;
-    }
-
-
 
     .jo_scrollable::-webkit-scrollbar {
         width: 14px;
@@ -627,72 +259,11 @@
         background-color: var(--scrollbar-thumb-active);
     }
 
-    #mainmenu {
-        display: flex;
-        position: relative;
-        height: 30px;
-        background-color: var(--backgroundHeading);
-        border-bottom: 1px solid var(--slider);
-        box-sizing: border-box;
-        color: var(--fontColorNormal);
-        font-family: 'Roboto', sans-serif;
-        font-size: 10pt;
-    }
-
-    .jo_mainmenuitem {
-        padding: 7px 8px;
-        box-sizing: border-box;
-        user-select: none;
-        -ms-user-select: none;
-    }
-
-    .jo_mainmenuitem:hover {
-        background-color: var(--scrollbar-thumb-hover);
-    }
-
-    .jo_submenu {
-        display: none;
-        position: absolute;
-        background-color: var(--backgroundLight);
-        padding: 4px 0;
-        box-shadow: 0px 2px 5px 1px rgba(0, 0, 0, 0.75);
-        color: var(--fontColorNormal);
-        font-family: 'Roboto', sans-serif;
-        font-size: 10pt;
-        z-index: 10;
-    }
-
-    .jo_submenu>div,
-    .jo_submenu>a {
-        padding: 5px 8px;
-        min-width: 80px;
-        user-select: none;
-        -ms-user-select: none;
-    }
-
-    .jo_submenu>div:hover,
-    .jo_submenu>a:hover {
-        background-color: var(--submenu-hover);
-        color: var(--submenu-color);
-    }
-
-    .jo_submenu>div:active,
-    .jo_submenu>a:active {
-        font-weight: bold;
-    }
-
+    /* shared by the main menu and the context menu */
     .jo_menuitemdivider {
         border-bottom: 1px solid var(--menuitemsdivider);
         margin: 6px 10px;
         padding: 0 !important;
-    }
-
-    .jo_menu_version {
-        color: #808080;
-    }
-
-    .jo_menuitem_nohover {
-        background-color: unset !important;
     }
 
     .jo_inplaceeditor {
@@ -700,181 +271,12 @@
         border: 1px solid var(--inplace-editor);
     }
 
-    .jo_error-file {
-        flex-shrink: 0;
-        border: 1px solid color-mix(in srgb, var(--fontColorNormal) 16%, transparent);
-        border-radius: 4px;
-        overflow: hidden;
-        margin: 0;
-    }
-
-    .jo_error-filename {
-        display: flex;
-        align-items: center;
-        gap: 7px;
-        min-height: 25px;
-        padding: 3px 9px;
-        box-sizing: border-box;
-        color: var(--fontColorLight);
-        background: color-mix(in srgb, var(--error-filename) 18%, transparent);
-        border-bottom: 1px solid color-mix(in srgb, var(--fontColorNormal) 14%, transparent);
-        font-weight: 400;
-        font-size: 13px;
-        line-height: 18px;
-    }
-
-    .jo_error-filename:last-child {
-        border-bottom: 0;
-    }
-
-    .jo_error-filenameText {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .jo_error-fileCount {
-        min-width: 1.15em;
-        padding: 0 0.2em;
-        border: 1px solid transparent;
-        border-radius: 0;
-        color: var(--fontColorNormal);
-        background: #303030;
-        text-align: center;
-        font-size: 0.85em;
-        font-weight: 400;
-        line-height: 15px;
-        opacity: 0.45;
-        cursor: pointer;
-    }
-
-    .jo_error-fileCount.jo_selected {
-        opacity: 1;
-        background: var(--treeview-selected-background, #114c74c0);
-        border-color: var(--treeview-focus-border, #66b6ecab);
-    }
-
-    .jo_error-fileCount:hover,
-    .jo_error-fileCount.jo_selected:hover {
-        opacity: 1;
-        background: var(--treeview-selected-hover-background, #2a4658c0);
-    }
-
-    .jo_error-fileCount:focus-visible {
-        outline: 1px solid var(--fontColorLight);
-        outline-offset: 1px;
-    }
-
-    .jo_error-filter-error {
-        color: var(--reveal-errorline-background);
-    }
-
-    .jo_error-filter-warning {
-        color: var(--reveal-warningline-background);
-    }
-
-    .jo_error-filter-info {
-        color: var(--reveal-infoline-background);
-    }
-
-    .jo_error-line {
-        display: grid;
-        grid-template-columns: 4.8em 6.5em minmax(0, 1fr);
-        align-items: baseline;
-        column-gap: 3px;
-        min-height: 22px;
-        padding: 2px 8px;
-        box-sizing: border-box;
-        font-size: 13px;
-        line-height: 18px;
-        cursor: pointer;
-        outline: none;
-        user-select: none;
-        -ms-user-select: none;
-        border-bottom: 1px solid color-mix(in srgb, var(--fontColorNormal) 8%, transparent);
-    }
-
-    .jo_error-line:last-child {
-        border-bottom: 0;
-    }
-
-    .jo_error-line.jo_active {
-        background-color: var(--error-line-ative);
-    }
-
-    .jo_error-line:hover {
-        background-color: var(--file-hover);
-    }
-
-    .jo_error-line.jo_active:hover {
-        background-color: var(--treeview-selected-hover-background);
-    }
-
-    .jo_error-line:focus-visible {
-        box-shadow: inset 0 0 0 1px var(--bottomdiv-tabheading-active);
-    }
-
-    .jo_error-position {
-        color: var(--error-position);
-        background: var(--error-position-background);
-        border-radius: 3px;
-        padding: 0 4px;
-        justify-self: start;
-        font-variant-numeric: tabular-nums;
-        white-space: nowrap;
-    }
-
-    .jo_error-severity {
-        display: flex;
-        align-items: center;
-        gap: 5px;
-        font-weight: 600;
-        white-space: nowrap;
-    }
-
-    .jo_error-severity::before {
-        content: "";
-        width: 0.55em;
-        height: 0.55em;
-        flex: 0 0 auto;
-        border-radius: 50%;
-        background: currentColor;
-    }
-
-    .jo_error-text {
-        min-width: 0;
-        overflow-wrap: anywhere;
-    }
-
-    .jo_revealError {
-        background-color: var(--reveal-error);
-    }
+    /* decorations in the editor */
 
     .jo_revealErrorLine {
         background: var(--reveal-errorline-background);
         width: 5px !important;
         margin-left: 3px;
-    }
-
-    .jo_revealErrorWholeLine {
-        background: var(--reveal-error-whole-line);
-    }
-
-    .jo_warning_category {
-        color: var(--reveal-warningline-background);
-    }
-
-    .jo_info_category {
-        color: var(--reveal-infoline-background);
-    }
-
-    .jo_error_category {
-        color: var(--reveal-errorline-background);
-    }
-
-    .jo_revealWarning {
-        background-color: var(--reveal-warning);
     }
 
     .jo_revealWarningLine {
@@ -883,27 +285,11 @@
         margin-left: 3px;
     }
 
-    .jo_revealWarningWholeLine {
-        background: var(--reveal-warning-whole-line);
-    }
-
-    .jo_revealInfo {
-        background-color: var(--reveal-info);
-    }
-
     .jo_revealInfoLine {
         background: var(--reveal-infoline-background);
         width: 5px !important;
         margin-left: 3px;
     }
-
-    .jo_revealInfoWholeLine {
-        background: var(--reveal-info-whole-line);
-    }
-
-
-
-
 
     .jo_revealProgramPointer {
         background-color: var(--reveal-programpointer);
@@ -920,54 +306,6 @@
         width: 10px;
         display: inline-block;
         height: 14px;
-    }
-
-    .jo_yellowLightBulb {
-        border-left-style: solid;
-        border-left-width: 5px;
-    }
-
-    .jo_yellowLightBulb:before {
-        content: " ";
-        width: 32px;
-        height: 32px;
-        background-image: url('data:image/svg+xml,%3C%3Fxml version="1.0" encoding="UTF-8" standalone="no"%3F%3E%3Csvg xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns%23" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns%23" xmlns:svg="http://www.w3.org/2000/svg" xmlns="http://www.w3.org/2000/svg" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" sodipodi:docname="lightbulb-uni-yellow.svg" id="svg1162" version="1.1" fill="none" viewBox="0 0 16 26" height="16" width="16"%3E%3Cmetadata /%3E%3Cpath style="fill:%23d4d400;fill-opacity:1" id="path1160" d="M11.6708 8.65806C11.3319 8.9916 11.0716 9.36278 10.8886 9.77172C10.7105 10.1792 10.621 10.6219 10.621 11.1009V12.7012C10.621 12.8807 10.5872 13.0503 10.5189 13.2091C10.4513 13.3661 10.3586 13.5038 10.2407 13.6213C10.1228 13.7388 9.98464 13.8311 9.82723 13.8984C9.66806 13.9663 9.49806 14 9.31823 14H7.71205C7.53223 14 7.36223 13.9663 7.20306 13.8984C7.04564 13.8311 6.90753 13.7388 6.78961 13.6213C6.67168 13.5038 6.57895 13.3661 6.51141 13.2091C6.44311 13.0503 6.40927 12.8807 6.40927 12.7012V11.1009C6.40927 10.622 6.31772 10.1795 6.13553 9.77209C5.95683 9.36336 5.69832 8.99156 5.35953 8.65806C4.92468 8.22903 4.58896 7.75003 4.35361 7.22134C4.11756 6.69107 4 6.11672 4 5.49953C4 5.08664 4.05342 4.68802 4.16048 4.30397C4.26728 3.92089 4.41907 3.56286 4.61595 3.23018C4.81257 2.89377 5.04777 2.58911 5.32146 2.31641C5.59503 2.04383 5.89858 1.80953 6.23195 1.61364C6.56979 1.41764 6.93146 1.2662 7.31578 1.15983C7.70106 1.0532 8.10094 1 8.51514 1C8.92934 1 9.32923 1.0532 9.71451 1.15983C10.0988 1.2662 10.458 1.41739 10.7918 1.61351C11.1294 1.80938 11.4351 2.0437 11.7088 2.31641C11.9825 2.5891 12.2177 2.89376 12.4143 3.23016C12.6112 3.56285 12.763 3.92088 12.8698 4.30397C12.9769 4.68802 13.0303 5.08664 13.0303 5.49953C13.0303 6.11672 12.9127 6.69107 12.6767 7.22134C12.4413 7.75003 12.1056 8.22903 11.6708 8.65806ZM9.62162 10.5H7.40867V12.7012C7.40867 12.7823 7.4372 12.8512 7.49888 12.9127C7.56058 12.9741 7.63007 13.0028 7.71205 13.0028H9.31823C9.40022 13.0028 9.46971 12.9741 9.5314 12.9127C9.59309 12.8512 9.62162 12.7823 9.62162 12.7012V10.5Z" clip-rule="evenodd" fill-rule="evenodd" /%3E%3C/svg%3E%0A');
-        background-size: cover;
-        background-position-x: 2px;
-        position: absolute;
-        left: -16px;
-        top: 0;
-    }
-
-    .jo_borderLeftError {
-        border-left-color: var(--reveal-errorline-background);
-    }
-
-    .jo_borderLeftWarning {
-        border-left-color: var(--reveal-warningline-background);
-    }
-
-    .jo_borderLeftInfo {
-        border-left-color: var(--reveal-infoline-background);
-    }
-
-    .jo_yellowLightBulb:hover {
-        /* filter: brightness(300%); */
-        cursor: pointer;
-    }
-
-    .jo_yellowLightBulb:active {
-        filter: brightness(200%);
-    }
-
-    .jo_message {
-        font-size: 10pt;
-        font-family: 'Consolas', 'Roboto Mono', monospace;
-        padding: 2px;
-    }
-
-    #interpretermessage {
-        border-top: 1px solid --slider;
     }
 
     .jo_revealSyntaxElement {
@@ -1011,59 +349,6 @@
         background: var(--margin-breakpoint-mousedown);
     }
 
-    .jo_start-test-button {
-        position: relative;
-        top: 2px;
-        margin-left: 2px;
-    }
-
-    /* Speed control */
-    .jo_speedcontrol-outer {
-        position: relative;
-        width: 100px;
-        height: 20px;
-        margin-left: 8px !important;
-    }
-
-    .jo_speedcontrol-bar {
-        position: absolute;
-        height: 6px;
-        top: 7px;
-        width: 100%;
-        background-color: var(--speedcontrol-bar);
-    }
-
-    .jo_speedcontrol-grip {
-        position: absolute;
-        cursor: pointer;
-        height: 20px;
-        top: 0px;
-        width: 8px;
-        left: 0px;
-        background-color: var(--speedcontrol-grip);
-    }
-
-    .jo_speedcontrol-grip:hover {
-        background-color: var(--speedcontrol-grip-hover);
-    }
-
-    .jo_speedcontrol-grip:active {
-        transform: scale(1.2);
-    }
-
-    .jo_speedcontrol-display {
-        display: none;
-        position: absolute;
-        font-size: 12px;
-        left: 50%;
-        transform: translateX(-50%);
-        top: 150%;
-        padding: 5px;
-        white-space: nowrap;
-        background-color: var(--speedcontrol-display-background);
-        border: 1px solid var(--speedcontrol-display-border);
-    }
-
     .jo_editorTooltip {
         background-color: var(--editorTooltip-background);
         border: 1px solid var(--editorTooltip-border);
@@ -1077,290 +362,15 @@
         font-weight: 500;
     }
 
-    .jo_editButton {
-        position: absolute;
-        width: 32px;
-        height: 32px;
-        background-image: url('data:image/svg+xml,%3Csvg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"%3E%3Cpath fill-rule="evenodd" clip-rule="evenodd" d="M2.40706 15L1 13.5929L3.35721 9.46781L3.52339 9.25025L11.7736 1L13.2321 1L15 2.76791V4.22636L6.74975 12.4766L6.53219 12.6428L2.40706 15ZM2.40706 13.5929L6.02053 11.7474L14.2708 3.49714L12.5029 1.72923L4.25262 9.97947L2.40706 13.5929Z" fill="%23C5C5C5"/%3E%3Cpath fill-rule="evenodd" clip-rule="evenodd" d="M5.64645 12.3536L3.64645 10.3536L4.35355 9.64648L6.35355 11.6465L5.64645 12.3536Z" fill="%23C5C5C5"/%3E%3C/svg%3E%0A');
-        /*img(edit-dark.svg)*/
-        background-size: cover;
-        z-index: 1;
-        right: 20px;
-        top: 4px;
-    }
-
-    .jo_editButton:hover {
-        filter: brightness(150%);
-    }
-
-    .jo_editButton:active {
-        transform: scale(1.2);
-    }
-
-    .jo_hover-contents span,
-    .jo_parameter-hints-widget span,
-    .jo_parameter-hints-widget p {
-        font-size: 12pt !important;
-        line-height: 12pt !important;
-    }
-
     .jo_inline-image {
         display: inline-block;
         position: relative;
         top: 3px;
     }
 
-    .jo_monaco-editor-hover .jo_monaco-tokenized-source {
-        word-break: normal !important;
-    }
-
-    .monaco-editor-hover code {
-        /* border-radius: 3px;
-        padding: 0 0.4em; */
-        color: var(--fontColorNormal);
-        box-shadow: none !important;
-        border: none !important;
-    }
-
     .jo_editorFontSize {
         font-size: 13px;
         line-height: 14px;
-    }
-
-    .jo_additionalButtons {
-        display: flex;
-        flex-direction: row;
-        position: absolute;
-        right: 24px;
-        margin-top: 2px;
-    }
-
-    /*
-        Info-Buttons on start page
-    */
-
-    .jo_infodiv {
-        box-sizing: border-box;
-        width: 100%;
-        padding: 0 20px 20px 20px;
-        display: flex;
-        flex-direction: column;
-    }
-
-    .jo_infodiv_line {
-        width: 100%;
-        display: flex;
-        flex-wrap: wrap;
-        flex-direction: row;
-        justify-content: center;
-    }
-
-    .jo_infodiv_box {
-        position: relative;
-        width: 16em;
-        height: 8em;
-        padding: 6px;
-        border-radius: 5px;
-        background-color: rgb(192, 204, 228);
-        display: flex;
-        flex-direction: row;
-        align-items: center;
-        margin: 10px;
-        cursor: pointer;
-        /* box-shadow: 0px 0px 16px 4px rgba(255, 255, 255, 0.134); */
-    }
-
-    .jo_infodiv_box:hover {
-        filter: brightness(110%);
-        box-shadow: 0px 0px 16px 4px rgba(255, 255, 255, 0.4);
-    }
-
-    .jo_infodiv_box:active {
-        transform: scale(1.05);
-    }
-
-    .jo_infodiv_box>img.jo_infobox_leftimage {
-        width: 4em;
-    }
-
-    .jo_infodiv_box>img.jo_infobox_forkme {
-        position: absolute;
-        width: 100px;
-        left: 0px;
-        top: 0px;
-    }
-
-    .jo_infodiv_box>div {
-        font-size: 20pt;
-        flex: 1;
-        text-align: center;
-        color: darkslategrey;
-        user-select: none;
-    }
-
-    .jo_infodiv_line>a {
-        text-decoration: none;
-    }
-
-    #jo_testuser-login-button {
-        background-color: #59a15d;
-    }
-
-    #jo_video_button {
-        background-color: #c02424;
-    }
-
-    #jo_testlogins {
-        background-color: rgb(202, 202, 62);
-    }
-
-    #jo_learnj {
-        background-color: rgb(85, 85, 219);
-        color: white;
-    }
-
-    #jo_learnj>div {
-        color: white;
-    }
-
-    #jo_embedded_ide {
-        background-color: rgb(194, 150, 70);
-    }
-
-    #jo_moodle_mebis {
-        background-color: rgb(214, 214, 214);
-    }
-
-    /* graphical controls */
-    .graphical_controls {
-        overflow: visible;
-        width: 0;
-        height: 0;
-    }
-
-    .joe_toggleButton {
-        font-weight: normal;
-        color: white;
-        border: 1px solid #808080;
-        height: fit-content;
-        padding: 1px 3px;
-    }
-
-    .joe_toggleButton.checked {
-        background-color: rgb(65, 161, 41);
-    }
-
-    .joe_toggleButton:not(.checked) {
-        background-color: #404040;
-        color: #b0b0b0;
-    }
-
-    .joe_toggleButton:hover {
-        border-color: #ccc;
-        color: #fff;
-    }
-
-    .joe_toggleButton:not(.active) {
-        filter: opacity(0.5);
-    }
-
-
-    .joe_teacherExplorerClassButtons {
-        display: flex;
-        flex-direction: row;
-        flex: 1;
-        line-height: 14px;
-        align-items: center;
-    }
-
-    .joe_teacherExplorerClassButtons>.joe_toggleButton {
-        margin-right: 6px;
-    }
-
-
-    .joe_guiButton {
-        font-weight: normal;
-        color: #ddd;
-        border: 1px solid #808080;
-        height: fit-content;
-        padding: 1px 3px;
-        cursor: pointer;
-        user-select: none;
-    }
-
-    .joe_guiButton:hover {
-        border-color: #ccc;
-    }
-
-    .joe_guiButton:active {
-        color: #fff;
-    }
-
-    .joe_guiButton:not(.active) {
-        filter: opacity(0.5) grayscale();
-    }
-
-    .joe_pruefung_state {
-        font-weight: bold;
-        color: rgb(65, 161, 41);
-    }
-
-    .joe_pruefung_klasse {
-        color: rgb(211, 137, 53);
-    }
-
-    .joe_pruefung_name {
-        color: var(--fontColorNormal);
-    }
-
-    .joe_pruefung_preview_img {
-        display: inline-block;
-        position: relative;
-        top: 3px;
-    }
-
-    .joe_pruefung_studentStateList {
-        display: grid;
-        grid-template-columns: 1fr 10px 1fr 30px 1fr 10px 1fr;
-    }
-
-    .joe_pruefung_not_connected {
-        color: rgb(255, 136, 0);
-    }
-
-    .joe_pruefung_connected {
-        color: rgb(78, 238, 30);
-    }
-
-    .joe_pruefung_clock_before_caption {
-        width: 25px !important;
-        height: 25px !important;
-        margin-right: 10px;
-        display: inline-block;
-        background-size: contain;
-    }
-
-    .joe_pruefung_timerbar {
-        position: absolute;
-        right: 0;
-        top: 5px;
-    }
-
-    .joe_pruefung_timerspan {
-        height: 5px;
-        width: 30px;
-        background-color: rgb(85, 85, 219);
-        display: inline-block;
-        margin-right: 2px;
-    }
-
-    .joe_pruefungfolder {
-        font-weight: bold;
-        color: #d13737;
-    }
-
-    .jo_pruefung_settings {
-        margin-top: 0px !important;
     }
 
 }

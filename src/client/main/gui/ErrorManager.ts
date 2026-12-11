@@ -1,3 +1,4 @@
+import '/assets/css/errormanager.css';
 import { Workspace } from "../../workspace/Workspace.js";
 import { Main } from "../Main.js";
 import { MainBase } from "../MainBase.js";

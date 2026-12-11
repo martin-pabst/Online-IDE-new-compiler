@@ -63,14 +63,6 @@ export class ErrorMarker {
         }
     }
 
-    getBorderLeftClassName(errorLevel: ErrorLevel): string {
-        switch (errorLevel) {
-            case "error": return "jo_borderLeftError";
-            case "warning": return "jo_borderLeftWarning";
-            case "info": return "jo_borderLeftInfo";
-        }
-    }
-
     getMinimapColor(errorLevel: ErrorLevel): string {
         switch (errorLevel) {
             case "error": return "#bc1616";

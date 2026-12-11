@@ -1,3 +1,4 @@
+import '/assets/css/login.css';
 import jQuery from 'jquery';
 import { ajax } from "../communication/AjaxHelper.js";
 import { getUserDisplayName, LoginRequest, LoginResponse, LogoutRequest, UserData, type Application } from "../communication/Data.js";

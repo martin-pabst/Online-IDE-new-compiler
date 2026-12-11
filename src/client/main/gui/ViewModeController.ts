@@ -1,3 +1,4 @@
+import '/assets/css/viewmodecontroller.css';
 import jQuery from 'jquery';
 import { ViewMode } from "../../communication/Data";
 import { Main } from "../Main";

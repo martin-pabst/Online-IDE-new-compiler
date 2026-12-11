@@ -1,0 +1,16 @@
+/* Buttons for normal/presentation/monitor mode (ViewModeController.ts) */
+.joeCssFence {
+
+    #view-mode {
+        margin-right: 24px !important;
+    }
+
+    #view-mode .jo_pressed.img_presentation-mode {
+        border: 1px dashed #33ac1b;
+    }
+
+    #view-mode .jo_pressed.img_monitor-mode {
+        border: 1px dashed #b1daa9;
+    }
+
+}

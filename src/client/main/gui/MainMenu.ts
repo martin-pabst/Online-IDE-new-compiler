@@ -1,3 +1,4 @@
+import '/assets/css/mainmenu.css';
 import { Main } from "../Main.js";
 import { UserData, type GetSingleUseSessionTokenResponse } from "../../communication/Data.js";
 import { PasswordChanger } from "./UserMenu.js";
