@@ -53,7 +53,7 @@ export class PushClientLongPollingStrategy extends PushClientStrategy {
             }).then((response) => {
                 
                 let timeSinceOpenedMs = Math.round(performance.now() - this.timeOpened);
-                if (response.status != 200) {
+                if (response.status != 200 && response.status != 502 && response.status != 504) {
                     console.log(`Long-polling listener got http-status: ${response.status} (${response.statusText})`);
                     if (timeSinceOpenedMs + 4000 < this.serverTimeoutMs) this.serverTimeoutMs = timeSinceOpenedMs + 4000;
                 }
@@ -72,7 +72,7 @@ export class PushClientLongPollingStrategy extends PushClientStrategy {
                         this.reopen(reopenInMs, false);
                         break;
                     case 401:
-                        console.log("PushClientLongPollingStrategy: Got http status code 401, -> trying again in reopenInMs ms.");
+                        console.log("PushClientLongPollingStrategy: Got http status code 401, -> trying again in " + reopenInMs + " ms.");
                         this.reopen(reopenInMs, false);
                         break;
                     default:
