@@ -13,6 +13,22 @@
         margin-right: 6px;
     }
 
+    /* selected button looks like a selected node of the treeview (treeview.css) */
+    .joe_teacherExplorerClassButtons>.joe_toggleButton.checked {
+        background-color: var(--treeview-selected-background, #114c74c0);
+        border-color: var(--treeview-focus-border, #66b6ecab);
+    }
+
+    /* home button (shown while a student's workspaces are displayed): shining green home icon */
+    .jo_iconButton.img_home.joe_teacherExplorerHomeButton {
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath fill='%2342f554' d='m 3.1864407,13.881356 h 3.4237288 v -4 H 9.220339 v 3.932204 h 3.525424 V 8.3559323 h 2.101695 L 8.0338983,2.1186442 1.1525423,8.322034 h 1.8983051 z'/%3E%3C/svg%3E");
+        filter: drop-shadow(0 0 1.5px #1fd13a80);
+    }
+
+    .jo_iconButton.img_home.joe_teacherExplorerHomeButton:hover {
+        filter: brightness(130%) drop-shadow(0 0 2px #42f554) drop-shadow(0 0 4px #1fd13a);
+    }
+
     .joe_pruefung_klasse {
         color: rgb(211, 137, 53);
     }

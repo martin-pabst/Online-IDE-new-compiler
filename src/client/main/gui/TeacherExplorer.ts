@@ -86,6 +86,7 @@ export class TeacherExplorer {
             }, ProjectExplorerMessages.displayOwnWorkspaces()
         )
 
+        this.homeButton.divElement.classList.add("joe_teacherExplorerHomeButton");
         this.homeButton.setVisible(false);
 
 
