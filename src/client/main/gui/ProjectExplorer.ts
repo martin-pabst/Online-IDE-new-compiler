@@ -261,6 +261,7 @@ export class ProjectExplorer {
             (file: GUIFile) => {
                 if (!file.isFolder) {
                     this.setFileActive(file);
+                    this.main.getBottomDiv()?.errorManager?.moveCurrentFileToTop();
                     if (this.main.currentWorkspace.settings?.language == ProgrammingLanguageData.ByAssembly.name) {
                         this.main.getCompiler().forceRecompilation();
                     }
@@ -926,7 +927,6 @@ export class ProjectExplorer {
             this.main.getInterpreter().onFileSelected();
 
         }
-
 
     }
 

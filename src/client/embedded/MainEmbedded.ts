@@ -370,6 +370,7 @@ export class MainEmbedded implements MainBase {
         file.restoreViewState(this.getMainEditor());
 
         this.disassembler?.disassemble();
+        this.bottomDiv?.errorManager?.moveCurrentFileToTop();
 
     }
 

@@ -14,6 +14,7 @@ import { Module } from '../../compiler/common/module/Module.js';
 import { TreeviewNode } from '../../tools/components/treeview/TreeviewNode.js';
 import { GuiMessages } from '../main/gui/language/GuiMessages.js';
 import { ProgrammingLanguageData } from '../../compiler/common/programminglanguage/ProgrammingLanguageData.js';
+import { ErrorLevel } from '../../compiler/common/Error.js';
 
 
 export class Workspace extends CompilerWorkspace {
@@ -39,6 +40,7 @@ export class Workspace extends CompilerWorkspace {
     comment?: string;
 
     private files: GUIFile[] = [];
+    errorDisplayLevelByFile: Map<GUIFile, ErrorLevel> = new Map();
 
     currentlyOpenFile: GUIFile;
     saved: boolean = true;
