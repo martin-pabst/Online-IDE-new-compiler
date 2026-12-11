@@ -8,8 +8,12 @@ import { NonPrimitiveType } from "./types/NonPrimitiveType.ts";
 import { Error } from "../common/Error.ts";
 import { KlassObjectRegistry } from "../common/interpreter/StepFunction.ts";
 import { EmptyRange } from "../common/range/Range.ts";
+import { TokenType } from "./TokenType.ts";
+import type { ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTInterfaceDefinitionNode, TypeScope } from "./parser/AST.ts";
 import { Executable } from "../common/Executable.ts";
 
+
+type TypeDeclarationNode = ASTClassDefinitionNode | ASTEnumDefinitionNode | ASTInterfaceDefinitionNode;
 
 export class JavaExecutable extends Executable {
     
@@ -23,26 +27,45 @@ export class JavaExecutable extends Executable {
         public exceptionTree: ExceptionTree
     ) {
         super(classObjectRegistry, globalErrors, exceptionTree);
-        this.#setupStaticInitializationSequence(globalErrors);
-        this.#setupDIInitializationSequence();
+        const declarations = this.#typeDeclarations();
+        this.#setupStaticInitializationSequence(declarations, globalErrors);
+        this.#setupDIInitializationSequence(declarations);
     }
     
     public getModuleManager(): JavaModuleManager {
         return this.moduleManager;
     }
 
-    #setupStaticInitializationSequence(errors: Error[]) {
-        const classesToInitialize: NonPrimitiveType[] = [];
+    /**
+     * Declarations of the classes, interfaces and enums of the modules without errors, nested types included (outer
+     * types before inner types). Anonymous classes have neither static initializers nor @Instance annotations.
+     */
+    #typeDeclarations(): TypeDeclarationNode[] {
+        const declarations: TypeDeclarationNode[] = [];
+        const collect = (scope: TypeScope) => {
+            for (const node of scope.innerTypes) {
+                if (node.isAnonymousInnerType || !node.resolvedType) continue;
+                declarations.push(node);
+                collect(node);
+            }
+        };
+
+        for (const module of this.moduleManager.getModules()) {
+            if (module.ast && !module.hasErrors()) collect(module.ast);
+        }
+
+        return declarations;
+    }
+
+    /**
+     * Static initializers of all types: a static initializer which reads static fields of other types runs after their
+     * static initializers (see TermCodeGenerator.registerStaticFieldRead), otherwise they run in the order of
+     * declaration.
+     */
+    #setupStaticInitializationSequence(declarations: TypeDeclarationNode[], errors: Error[]) {
+        const classesToInitialize: NonPrimitiveType[] = declarations.map(node => node.resolvedType!);
 
         this.staticInitializationSequence = [];
-
-        for (const module of this.moduleManager.getModules().filter(m => !m.hasErrors())) {
-            if (!module.ast) continue;
-            for (const cdef of module.ast.innerTypes) {
-                if (cdef.resolvedType)
-                    classesToInitialize.push(cdef.resolvedType);
-            }
-        }
 
         let done: boolean = false;
         while (!done && classesToInitialize.length > 0) {
@@ -82,62 +105,41 @@ export class JavaExecutable extends Executable {
         }
     }
 
-    #setupDIInitializationSequence() {
-        const diTypes: NonPrimitiveType[] = [];
+    /**
+     * Programs which create the objects of the classes annotated with @Instance("name"). They run after the static
+     * initializers. An object is created after the objects which get injected into its fields (@Inject("name")):
+     * DIValidator reports cyclic dependencies.
+     */
+    #setupDIInitializationSequence(declarations: TypeDeclarationNode[]) {
+        const diDeclarations = declarations.filter(node => (node.resolvedType!.diInitializer?.stepsSingle.length ?? 0) > 0);
+        const byInstanceName = new Map(diDeclarations.map(node => [node.resolvedType!.diInstanceName, node]));
 
-        for (const module of this.moduleManager.getModules().filter(m => !m.hasErrors())) {
-            if (!module.ast) continue;
-            for (const cdef of module.ast.innerTypes) {
-                const type = cdef.resolvedType;
-                if (type && type.diInitializer && type.diInitializer.stepsSingle.length > 0) {
-                    diTypes.push(type);
-                }
+        const sorted: TypeDeclarationNode[] = [];
+        const visited = new Set<TypeDeclarationNode>();
+
+        const visit = (node: TypeDeclarationNode) => {
+            if (visited.has(node)) return;
+            visited.add(node);
+
+            for (const fieldOrInit of node.fieldsOrInstanceInitializers) {
+                if (fieldOrInit.kind != TokenType.fieldDeclaration) continue;
+                const instanceName = fieldOrInit.annotations?.find(a => a.identifier === "Inject")?.parameter;
+                const injected = instanceName ? byInstanceName.get(instanceName) : undefined;
+                if (injected) visit(injected);
             }
-        }
 
-        // topological sort based on @Inject dependencies among @Instance classes
-        const sorted = this.#topologicalSortDITypes(diTypes);
+            sorted.push(node);
+        };
 
-        for (const type of sorted) {
+        diDeclarations.forEach(visit);
+
+        for (const node of sorted) {
+            const type = node.resolvedType!;
             this.staticInitializationSequence.push({
                 klass: type.runtimeClass!,
                 program: type.diInitializer!
             });
         }
-    }
-
-    #topologicalSortDITypes(diTypes: NonPrimitiveType[]): NonPrimitiveType[] {
-        const nameToType = new Map<string, NonPrimitiveType>();
-        for (const type of diTypes) {
-            if (type.diInstanceName) nameToType.set(type.diInstanceName, type);
-        }
-
-        const sorted: NonPrimitiveType[] = [];
-        const visited = new Set<string>();
-
-        const visit = (type: NonPrimitiveType) => {
-            if (!type.diInstanceName || visited.has(type.diInstanceName)) return;
-            visited.add(type.diInstanceName);
-
-            const module = this.moduleManager.getModules().find(m => m.types.includes(type));
-            if (module?.ast) {
-                const cdef = module.ast.innerTypes.find(c => c.resolvedType === type);
-                if (cdef) {
-                    for (const fieldOrInit of (cdef as any).fieldsOrInstanceInitializers ?? []) {
-                        const injectAnnotation = fieldOrInit.annotations?.find((a: any) => a.identifier === "Inject");
-                        if (injectAnnotation?.parameter) {
-                            const dep = nameToType.get(injectAnnotation.parameter);
-                            if (dep) visit(dep);
-                        }
-                    }
-                }
-            }
-
-            sorted.push(type);
-        };
-
-        for (const type of diTypes) visit(type);
-        return sorted;
     }
 
     hasTests(): boolean {

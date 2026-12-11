@@ -338,7 +338,7 @@ export class CursorContextAnalyzer {
         let last = sig.length - 1;
         let { classContext, methodContext } = info;
 
-        let { blocks, boundary } = this.enclosingBlocks();
+        let { blocks, boundary, outermostBlockIndex } = this.enclosingBlocks();
         let declaration = this.currentDeclaration();
 
         let place: "statement" | "expression" | "classBody";
@@ -346,10 +346,12 @@ export class CursorContextAnalyzer {
         let inFieldInitializer = false;
 
         if (boundary == "class") {
-            // in class body: field initializer or member declaration
-            inFieldInitializer = declaration.some(t => t.tt == TokenType.assignment);
+            // in class body: field initializer or member declaration. Blocks in the class body are array literals of
+            // field initializers (instance initializer blocks are boundaries), the member begins in front of them.
+            let member = blocks.length > 0 ? this.currentDeclaration(outermostBlockIndex) : declaration;
+            inFieldInitializer = member.some(t => t.tt == TokenType.assignment);
             place = inFieldInitializer ? "expression" : "classBody";
-            isStatic = declaration.some(t => t.tt == TokenType.keywordStatic);
+            isStatic = member.some(t => t.tt == TokenType.keywordStatic);
         } else {
             // method body, lambda body, initializer, main program
             place = this.isStatementStart(last) ? "statement" : "expression";
@@ -386,32 +388,49 @@ export class CursorContextAnalyzer {
 
     /**
      * Tokens of the current statement/declaration left of the prefix (since the last ";", "{" or "}")
+     * @param end index of the first significant token which doesn't belong to it (default: all up to the prefix)
      */
-    private currentDeclaration(): Token[] {
+    private currentDeclaration(end: number = this.significant.length): Token[] {
         let sig = this.significant;
-        let i = sig.length - 1;
+        let i = end - 1;
         while (i >= 0 && ![TokenType.semicolon, TokenType.leftCurlyBracket, TokenType.rightCurlyBracket].includes(sig[i].tt)) i--;
-        return sig.slice(i + 1);
+        return sig.slice(i + 1, end);
     }
 
     /**
      * Kinds of the blocks enclosing the cursor (innermost first) up to the enclosing method, lambda function or
      * class body (boundary). boundary is undefined if the cursor is outside of all classes, i.e. in the main program.
+     * outermostBlockIndex: index of the "{" of the outermost of these blocks (-1 if there is none)
      */
-    private enclosingBlocks(): { blocks: BlockKind[], boundary?: Boundary } {
+    private enclosingBlocks(): { blocks: BlockKind[], boundary?: Boundary, outermostBlockIndex: number } {
         let sig = this.significant;
         let blocks: BlockKind[] = [];
         let depth = 0;
+        let outermostBlockIndex = -1;
         for (let i = sig.length - 1; i >= 0; i--) {
             let tt = sig[i].tt;
             if (tt == TokenType.rightCurlyBracket) depth++;
             if (tt != TokenType.leftCurlyBracket) continue;
             if (depth > 0) { depth--; continue; }
             let kind = this.blockKind(i);
-            if (kind == "class" || kind == "method" || kind == "lambda") return { blocks, boundary: kind };
+            if (kind == "class" && outermostBlockIndex >= 0 && this.isInstanceInitializerStart(outermostBlockIndex)) {
+                // the outermost block is an instance initializer block, which is like a method body
+                return { blocks: blocks.slice(0, -1), boundary: "method", outermostBlockIndex: -1 };
+            }
+            if (kind == "class" || kind == "method" || kind == "lambda") return { blocks, boundary: kind, outermostBlockIndex };
             blocks.push(kind);
+            outermostBlockIndex = i;
         }
-        return { blocks };
+        return { blocks, outermostBlockIndex };
+    }
+
+    /**
+     * Is the "{" at index leftCurlyIndex, which is directly inside a class body, the beginning of an instance
+     * initializer block? It is if it begins a member (unlike e.g. the array literal of a field initializer).
+     */
+    private isInstanceInitializerStart(leftCurlyIndex: number): boolean {
+        let before = this.significant[leftCurlyIndex - 1]?.tt;
+        return before == TokenType.semicolon || before == TokenType.rightCurlyBracket || before == TokenType.leftCurlyBracket;
     }
 
     /**

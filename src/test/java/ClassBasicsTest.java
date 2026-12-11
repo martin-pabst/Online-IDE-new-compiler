@@ -1254,3 +1254,195 @@ class FinalB extends FinalA {
         x = 2;
     }
 }
+
+
+/**::
+ * A call of a base class method on super in a constructor is no super(...) call: the implicit super() call and the field initializers still run
+ */
+SuperFooB b = new SuperFooB();
+assertEquals(5, b.x, "base class constructor has run");
+assertEquals(7, b.y, "field initializer has run");
+
+class SuperFooA {
+    int x;
+    SuperFooA() { x = 5; }
+    void foo() { }
+}
+
+class SuperFooB extends SuperFooA {
+    int y = 7;
+    SuperFooB() { super.foo(); }
+}
+
+/**::
+ * A duplicate type declaration doesn't keep the following types from being compiled
+ * { "expectedCompilationErrors": [{"id": "typenameAlreadyInUse", "line": 6}, {"id": "cantAssignValueToLocalVariable", "line": 7}] }
+ */
+class D1 {}
+class D1 {}
+class D2 { void m() { int i = "x"; } }
+
+/**::
+ * Fields of interfaces are implicitly public static final
+ */
+assertEquals(5, ConstantsJ.X, "constant of interface");
+assertEquals(6, new ConstantsK().get(), "constant of implemented interface");
+
+interface ConstantsJ { int X = 5; }
+class ConstantsK implements ConstantsJ { int get() { return X + 1; } }
+
+/**::
+ * Local variables of a static initializer block get slots of their own
+ */
+assertEquals(10, StaticBlockSum.sum, "sum computed in static initializer block");
+assertEquals(3, StaticBlockSum.other, "second static initializer block");
+
+class StaticBlockSum {
+    static int sum;
+    static int other;
+    static { int s = 0; for (int i = 1; i <= 4; i++) s += i; sum = s; }
+    static { int a = 1; int b = 2; other = a + b; }
+}
+
+/**::
+ * Local variables of an instance initializer block don't overwrite the parameters of the constructor
+ */
+InitBlockK k = new InitBlockK(5);
+assertEquals(7, k.a, "instance initializer block");
+assertEquals(5, k.b, "constructor parameter");
+InitBlockK k2 = new InitBlockK(1, 2);
+assertEquals(7, k2.a, "instance initializer block (2nd constructor)");
+assertEquals(3, k2.b, "constructor parameters (2nd constructor)");
+
+class InitBlockK {
+    int a;
+    int b;
+    { int t = 7; a = t; }
+    InitBlockK(int p) { b = p; }
+    InitBlockK(int p, int q) { int r = p + q; b = r; }
+}
+
+
+/**::
+ * Static initializers run in the order of their dependencies, independent of the order of declaration
+ * { "expectedOutput": "5\n6\n7\n" }
+ */
+println(StaticOrderB.b);
+println(StaticOrderA.a);
+println(StaticOrderC.c);
+class StaticOrderB { static int b = new ArrayList<Integer>().size() + 5; }
+class StaticOrderC { static int c; static { c = StaticOrderA.a + 1; } }
+class StaticOrderA { static int a = StaticOrderB.b + 1; }
+
+
+/**::
+ * Standard constructors of a class hierarchy which is declared subclass first
+ * { "expectedOutput": "a1 b2 c3 5\na1 b2 6\n" }
+ */
+StdChainC c = new StdChainC(5);
+println(c.s + " " + c.c + " " + c.v);
+StdChainD d = new StdChainD(6);
+println(d.s + " " + d.v);
+class StdChainD extends StdChainB { }
+class StdChainC extends StdChainB { String c = "c3"; }
+class StdChainB extends StdChainA { String b = "b2"; StdChainB(int v) { super(v); s = s + " " + b; } }
+class StdChainA { String a = "a1"; String s; int v; StdChainA(int v) { this.v = v; s = a; } }
+
+/**::
+ * Standard constructor of a subclass of a parameterized class
+ * { "expectedOutput": "hi 1 2\n" }
+ */
+StdGenericD d = new StdGenericD("hi");
+println(d.t + " " + d.z + " " + d.w);
+class StdGenericBase<T> { T t; int w = 2; StdGenericBase(T t) { this.t = t; } }
+class StdGenericD extends StdGenericBase<String> { int z = 1; }
+
+/**::
+ * toJson and fromJson of a nested class and of a subclass
+ * { "expectedOutput": "3 4\n7\n" }
+ */
+JsonOuter.N n = new JsonOuter.N();
+n.x = 3; n.y = 4;
+JsonOuter.N m = JsonOuter.N.fromJson(n.toJson());
+println(m.x + " " + m.y);
+JsonSub s = new JsonSub();
+s.q = 7;
+JsonSub s2 = JsonSub.fromJson(s.toJson());
+println(s2.q);
+class JsonOuter { static class N { int x; int y; } }
+class JsonSuper { int p; }
+class JsonSub extends JsonSuper { int q; }
+
+/**::
+ * Enum with constructor, field initializer and instance initializer block
+ * { "expectedOutput": "RED 1 10 11\nGREEN 2 10 12\n" }
+ */
+for (Hue c : Hue.values()) println(c + " " + c.n + " " + c.k + " " + c.sum);
+enum Hue {
+    RED(1), GREEN(2);
+    int n;
+    int k = 10;
+    int sum;
+    { sum = k; }
+    private Hue(int n) { this.n = n; sum += n; }
+}
+
+/**::
+ * Constructor calling another one with this(...): the instance initializer runs once, in the called constructor
+ * { "expectedOutput": "6 2 3 1\n" }
+ */
+ThisCallT t = new ThisCallT();
+println(t.x + " " + t.y + " " + t.z + " " + t.initializerRuns);
+class ThisCallT {
+    int x;
+    int y = 2;
+    int z;
+    int initializerRuns;
+    { int q = 3; z = q; initializerRuns++; }
+    ThisCallT() { this(6); }
+    ThisCallT(int x) { this.x = x; }
+}
+
+/**::
+ * Explicit super(...) call whose argument is a lambda function, then the instance initializer
+ * { "expectedOutput": "10 4\n" }
+ */
+SuperLambdaK k = new SuperLambdaK();
+println(k.v + " " + k.w);
+class SuperLambdaJ { int v; SuperLambdaJ(Function<Integer, Integer> f) { v = f.apply(5); } }
+class SuperLambdaK extends SuperLambdaJ { int w = 4; SuperLambdaK() { super(n -> n * 2); } }
+
+/**::
+ * Constants of interfaces as case labels
+ * { "expectedOutput": "two\n" }
+ */
+int a = 2;
+switch (a) {
+    case Consts.ONE: println("one"); break;
+    case Consts.TWO: println("two"); break;
+}
+interface Consts { int ONE = 1; int TWO = 2; }
+
+
+/**::
+ * Enum constructors without visibility modifier are implicitly private
+ * { "expectedOutput": "2 3\n" }
+ */
+println(Size.SMALL.n + " " + Size.LARGE.n);
+enum Size {
+    SMALL(2), LARGE(3);
+    int n;
+    Size(int n) { this.n = n; }
+}
+
+/**::
+ * Enum constructors must not be public or protected
+ * { "expectedCompilationErrors": [{"id": "enumConstructorsMustBePrivate", "line": 9}, {"id": "enumConstructorsMustBePrivate", "line": 10}] }
+ */
+println(Level.LOW);
+enum Level {
+    LOW(1), HIGH("x");
+    int n;
+    public Level(int n) { this.n = n; }
+    protected Level(String s) { n = 0; }
+}

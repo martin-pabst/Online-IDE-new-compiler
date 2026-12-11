@@ -9,15 +9,13 @@ import { JCM } from "../language/JavaCompilerMessages.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { JavaTypeStore } from "../module/JavaTypeStore";
 import { ReplaceTokenQuickfix } from "../monacoproviders/quickfix/ReplaceTokenQuickfix.ts";
-import { ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBinaryNode, ASTBlockNode, ASTBracketNode, ASTBreakNode, ASTCaseNode, ASTContinueNode, ASTDoWhileNode, ASTEnhancedForLoopNode, ASTFirstMainMethodStatementNode, ASTForLoopNode, ASTIfNode, ASTInitialFieldAssignmentInMainProgramNodes, ASTLambdaFunctionDeclarationNode, ASTMethodReferenceNode, ASTLocalVariableDeclaration, ASTLocalVariableDeclarations, ASTMethodCallNode, ASTNode, ASTPrintStatementNode, ASTReturnNode, ASTStatementNode, ASTSwitchCaseNode, ASTSymbolNode, ASTSynchronizedBlockNode, ASTTermNode, ASTThrowNode, ASTTryCatchNode, ASTUnaryPrefixNode, ASTWhileNode } from "../parser/AST";
+import { ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBinaryNode, ASTBlockNode, ASTBreakNode, ASTCaseNode, ASTContinueNode, ASTDoWhileNode, ASTEnhancedForLoopNode, ASTFirstMainMethodStatementNode, ASTForLoopNode, ASTIfNode, ASTInitialFieldAssignmentInMainProgramNodes, ASTLambdaFunctionDeclarationNode, ASTMethodReferenceNode, ASTLocalVariableDeclaration, ASTLocalVariableDeclarations, ASTMethodCallNode, ASTNode, ASTPrintStatementNode, ASTReturnNode, ASTStatementNode, ASTSwitchCaseNode, ASTSymbolNode, ASTSynchronizedBlockNode, ASTTermNode, ASTThrowNode, ASTTryCatchNode, ASTUnaryPrefixNode, ASTWhileNode } from "../parser/AST";
 import { ObjectClass } from "../runtime/system/javalang/ObjectClassStringClass.ts";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType";
-import { TypeVariable } from "../types/TypeVariable.ts";
 import { JavaArrayType } from "../types/JavaArrayType.ts";
-import { ParameterizedClassType, IJavaClass } from "../types/JavaClass.ts";
+import { IJavaClass, JavaClass } from "../types/JavaClass.ts";
 import { JavaEnum } from "../types/JavaEnum.ts";
 import { JavaField } from "../types/JavaField.ts";
-import { ParameterizedInterfaceType, IJavaInterface } from "../types/JavaInterface.ts";
 import { JavaMethod } from "../types/JavaMethod.ts";
 import { JavaType } from "../types/JavaType.ts";
 import { NonPrimitiveType } from "../types/NonPrimitiveType.ts";
@@ -25,12 +23,30 @@ import { at, Code, hook, isEmptyCode, jump, Label, STEP } from "./Code";
 import { combine, Expr, frame, isConstant, statement, term, toStatement } from "./Expr";
 import { ExceptionTree } from "./ExceptionTree.ts";
 import { FlowState } from "./FlowAnalyzer.ts";
+import { classObject, THIS } from "./GeneratedCode.ts";
 import { JavaLocalVariable } from "./JavaLocalVariable";
 import { TermCodeGenerator } from "./TermCodeGenerator";
 import { TypeRelations } from "../types/generics/TypeRelations.ts";
 import { MemberTypes } from "../types/generics/MemberTypes.ts";
 
 export type CodeGenerationMode = "normal" | "repl" | "replStandalone";
+
+/**
+ * Explicit constructor call this(...) or super(...). Only the first statement of a constructor body may be one (the
+ * parser reports others), so a body is checked by its first statement. Calls of methods on this or super (e.g.
+ * super.foo()) are none.
+ * @param statement a statement or a constructor body
+ */
+export function explicitConstructorCall(statement: ASTStatementNode | undefined): "this" | "super" | undefined {
+    if (statement?.kind == TokenType.block) statement = (<ASTBlockNode>statement).statements[0];
+    if (statement?.kind != TokenType.methodCall || (<ASTMethodCallNode>statement).identifier != "") return undefined;
+
+    switch ((<ASTMethodCallNode>statement).nodeToGetObject?.kind) {
+        case TokenType.keywordThis: return "this";
+        case TokenType.keywordSuper: return "super";
+        default: return undefined;
+    }
+}
 
 export abstract class StatementCodeGenerator extends TermCodeGenerator {
 
@@ -104,13 +120,11 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
                 let termSnippet = this.compileTerm(ast);
                 if (termSnippet) snippet = termToCode(termSnippet);
 
-                // explicit super(...)-call in constructor: field initializers and instance initializer blocks follow
-                if (this.snippetsToInsertAfterSuperConstructorCall && ast.kind == TokenType.methodCall &&
-                    (<ASTMethodCallNode>ast).identifier == "" && (<ASTMethodCallNode>ast).nodeToGetObject?.kind == TokenType.keywordSuper) {
-                    if (snippet) {
-                        snippet = [...snippet, ...this.snippetsToInsertAfterSuperConstructorCall];
-                    }
-                    this.snippetsToInsertAfterSuperConstructorCall = undefined;
+                // like in java, the instance initializer runs after the constructor of the base class
+                let classContext = this.currentSymbolTable.classContext;
+                if (snippet && explicitConstructorCall(ast) == "super" && this.currentSymbolTable.methodContext?.isConstructor &&
+                    (classContext instanceof JavaClass || classContext instanceof JavaEnum)) {
+                    snippet = [...snippet, ...this.instanceInitializerCall(classContext)];
                 }
         }
 
@@ -119,6 +133,19 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
 
         return snippet;
 
+    }
+
+    /**
+     * Call of the instance initializer of classContext: the initializers of its instance fields and its instance
+     * initializer blocks, compiled into a program of its own (see MemberCodeGenerator.compileInstanceInitializer).
+     * Constructors call it after the constructor of the base class.
+     */
+    instanceInitializerCall(classContext: JavaClass | JavaEnum): Code {
+        let initializer = classContext.instanceInitializer;
+        if (!initializer) return [];
+
+        let program = this.stepConstant("instanceInitializer", () => initializer);
+        return [program.hook, `${StepParams.stack}.push(${THIS});\n${Helpers.pushProgram}(${program.value});\n`, STEP];
     }
 
     /**
@@ -141,7 +168,7 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
 
     compileFirstMainProgramStatement(arg0: ASTFirstMainMethodStatementNode): Code {
         let klass = this.currentSymbolTable.classContext;
-        return [`${StepParams.stack}.push(${Helpers.classes}.${klass.identifier});\n`];
+        return [`${StepParams.stack}.push(${classObject(klass)});\n`];
     }
 
     compileInitialFieldAssignmentInMainProgram(node: ASTInitialFieldAssignmentInMainProgramNodes): Code | undefined {

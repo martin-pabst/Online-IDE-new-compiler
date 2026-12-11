@@ -4,7 +4,7 @@ import { JCM } from "../language/JavaCompilerMessages.ts";
 import { Token } from "../lexer/Token.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
 import { ReplaceTokenQuickfix } from "../monacoproviders/quickfix/ReplaceTokenQuickfix.ts";
-import { ASTCastNode, ASTClassDefinitionNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTNewObjectNode, ASTSelectArrayElementNode, ASTStatementNode, ASTTermNode, ASTTypeNode, ASTSymbolNode, BinaryOperator, ASTAnonymousClassNode, ASTReturnNode, ASTMethodDeclarationNode, ASTGenericTypeInstantiationNode, ASTArrayTypeNode, ASTArrayLiteralNode, ASTMethodCallNode, ASTBaseTypeNode, ASTThisNode, ASTNodeWithIdentifier, ASTAttributeDereferencingNode, ASTMethodReferenceNode } from "./AST.ts";
+import { ASTCastNode, ASTClassDefinitionNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTNewObjectNode, ASTSelectArrayElementNode, ASTStatementNode, ASTTermNode, ASTTypeNode, ASTSymbolNode, BinaryOperator, ASTAnonymousClassNode, ASTReturnNode, ASTMethodDeclarationNode, ASTGenericTypeInstantiationNode, ASTArrayTypeNode, ASTArrayLiteralNode, ASTMethodCallNode, ASTBaseTypeNode, ASTThisNode, ASTNodeWithIdentifier, ASTAttributeDereferencingNode, ASTMethodReferenceNode, ASTUnaryPrefixNode, ASTBinaryNode } from "./AST.ts";
 import { ASTNodeFactory } from "./ASTNodeFactory.ts";
 import { TokenIterator } from "./TokenIterator.ts";
 
@@ -13,6 +13,28 @@ export abstract class TermParser extends TokenIterator {
     TokenType.multiplicationAssignment, TokenType.divisionAssignment, TokenType.moduloAssignment,
     TokenType.ANDAssigment, TokenType.XORAssigment, TokenType.ORAssigment,
     TokenType.shiftLeftAssigment, TokenType.shiftRightAssigment, TokenType.shiftRightUnsignedAssigment];
+
+    /**
+     * Statement expressions are expressions which may be used as statements:
+     * method calls, object creation, assignments, ++ and -- (and print/println in this java dialect)
+     * see https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.8
+     */
+    static isStatementExpression(term: ASTTermNode): boolean {
+        switch (term.kind) {
+            case TokenType.methodCall:
+            case TokenType.newObject:
+            case TokenType.anonymousClass:
+            case TokenType.plusPlusMinusMinusSuffix:
+            case TokenType.print:       // print(...) and println(...)
+                return true;
+            case TokenType.unaryPrefixOp:
+                let prefixOperator = (<ASTUnaryPrefixNode>term).operator;
+                return prefixOperator == TokenType.plusPlus || prefixOperator == TokenType.minusMinus;
+            case TokenType.binaryOp:
+                return TermParser.assignmentOperators.includes((<ASTBinaryNode>term).operator);
+        }
+        return false;
+    }
 
     static unaryPrefixOperators: TokenType[] = [
         TokenType.plus, TokenType.minus, TokenType.not, TokenType.tilde, TokenType.plusPlus, TokenType.minusMinus
@@ -635,7 +657,6 @@ export abstract class TermParser extends TokenIterator {
         this.nextToken();
         let node = this.parseTerm();
         if (node) {
-            node.parenthesisNeeded = true;
             let range: IRange = {
                 startColumn: startPos.startColumn,
                 startLineNumber: startPos.startLineNumber,
@@ -643,6 +664,12 @@ export abstract class TermParser extends TokenIterator {
                 endLineNumber: this.cct.range.endLineNumber
             }
             this.expect(TokenType.rightBracket, true);
+
+            // Brackets around a lambda function or method reference don't change anything, e.g. (x -> x + 1). Without
+            // them it gets the target type of its context (assignment, argument, cast) as if they weren't there.
+            if (node.kind == TokenType.lambdaOperator || node.kind == TokenType.methodReference) return node;
+
+            node.parenthesisNeeded = true;
             node = this.nodeFactory.buildBracketNode(range, node);
         }
         return node;

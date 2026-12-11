@@ -1,346 +1,195 @@
 import { SettingsStore } from "../../../client/settings/SettingsStore.ts";
-import { Program } from "../../common/interpreter/Program";
-import { Helpers, StepParams } from "../../common/interpreter/StepFunction.ts";
-import { EmptyRange } from "../../common/range/Range.ts";
 import { CompilingProgressManager } from "../CompilingProgressManager.ts";
 import { TokenType } from "../TokenType";
 import { JCM } from "../language/JavaCompilerMessages.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { JavaTypeStore } from "../module/JavaTypeStore";
-import { ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTInterfaceDefinitionNode, ASTStaticInitializerNode, TypeScope } from "../parser/AST";
-import { JsonTool } from "../runtime/network/JsonTool.ts";
-import { SystemModule } from "../runtime/system/SystemModule.ts";
-import { IJavaClass, JavaClass } from "../types/JavaClass.ts";
+import { ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTGlobalNode, ASTInterfaceDefinitionNode, TypeScope } from "../parser/AST";
+import { JavaClass } from "../types/JavaClass.ts";
 import { JavaEnum } from "../types/JavaEnum.ts";
 import { JavaInterface } from "../types/JavaInterface.ts";
-import { JavaMethod } from "../types/JavaMethod.ts";
-import { JavaParameter } from "../types/JavaParameter.ts";
-import { at, Code, link, STEP } from "./Code";
+import { Code } from "./Code";
 import { Expr, statement, term } from "./Expr";
 import { ExceptionTree } from "./ExceptionTree.ts";
-import { FlowAnalyzer } from "./FlowAnalyzer.ts";
+import { classObject, constructorCall, DI_INSTANCES } from "./GeneratedCode.ts";
 import { InnerClassCodeGenerator } from "./InnerClassCodeGenerator.ts";
+import { JavaSymbolTable } from "./JavaSymbolTable.ts";
 
+/**
+ * Declaration of a class, interface or enum of the module together with its type
+ */
+type TypeDeclaration = {
+    node: ASTClassDefinitionNode | ASTEnumDefinitionNode | ASTInterfaceDefinitionNode,
+    type: JavaClass | JavaEnum | JavaInterface
+};
+
+/**
+ * Entry point of the code generator: compiles the types declared in one module. The code generator is split into
+ * the classes of its inheritance chain BinopCastCodeGenerator (operators, casts) → TermCodeGenerator →
+ * StatementCodeGenerator → MemberCodeGenerator (methods, constructors, initializers) → InnerClassCodeGenerator
+ * (anonymous classes, lambda functions) → CodeGenerator (the types of the module).
+ */
 export class CodeGenerator extends InnerClassCodeGenerator {
 
     constructor(module: JavaCompiledModule, libraryTypestore: JavaTypeStore, compiledTypesTypestore: JavaTypeStore,
-        exceptionTree: ExceptionTree, progressManager: CompilingProgressManager,
+        exceptionTree: ExceptionTree, private progressManager: CompilingProgressManager,
         settingsStore?: SettingsStore
     ) {
         super(module, libraryTypestore, compiledTypesTypestore, exceptionTree, settingsStore);
-        this.progressManager = progressManager;
     }
 
     async start() {
         this.module.programsToCompileToFunctions = [];
-        await this.compileClassesEnumsAndInterfaces(this.module.ast);
+
+        const declarations = this.collectTypeDeclarations(this.module.ast, undefined, []);
+
+        // Phases over all types of the module. The instance initializer of a class has to exist before its
+        // constructors are compiled.
+        for (const d of declarations) this.inScopeOf(d, () => this.compileStaticPart(d));
+
+        for (const d of declarations) this.inScopeOf(d, () => this.compileInstancePart(d));
+
+        for (const d of declarations) {
+            for (const methodNode of d.node.methods) {
+                await this.progressManager.interruptIfNeeded();
+                this.inScopeOf(d, () => this.compileMethodDeclaration(methodNode, d.type));
+            }
+        }
 
         if (this.module.hasDependencyInjectionAnnotations) {
-            this.compileDependencyInjectionInstanceInitializersRecursively(this.module.ast);
+            for (const d of declarations) {
+                if (d.type instanceof JavaClass) this.inScopeOf(d, () => this.compileDependencyInjectionInstance(d.node, d.type as JavaClass));
+            }
         }
-        // this.compileMainProgram();
     }
 
+    /**
+     * Declarations of the classes, interfaces and enums of a type scope and of the types nested in them (outer types
+     * before inner types). Each of them gets its symbol table, whose parent is the one of the enclosing type.
+     * Anonymous classes are compiled where they are instantiated (see compileAnonymousInnerClass). Declarations
+     * without type (e.g. duplicates, the error has been reported) are skipped together with the types nested in them.
+     */
+    private collectTypeDeclarations(scope: TypeScope | undefined, parentSymbolTable: JavaSymbolTable | undefined,
+        declarations: TypeDeclaration[]): TypeDeclaration[] {
 
-    async compileClassesEnumsAndInterfaces(typeScope: TypeScope | undefined) {
+        for (const node of scope?.innerTypes ?? []) {
+            const type = node.resolvedType;
+            if (node.isAnonymousInnerType || !type) continue;
 
-        // First compile all static fields and static initializers in all types:
-        // If they can be evaluated to constants, then you can use them in switch...case-statements later on
-        this.compileStaticFieldsAndInitializerAndEnumValuesRecursive(typeScope);
+            node.symbolTable = new JavaSymbolTable(this.module, node.range, false, parentSymbolTable, type);
+            // main class of a module with main program (its static fields are the main program's variables)
+            if (node.kind == TokenType.keywordClass && node.isMainClass && (<ASTGlobalNode>node.parent)?.mainProgramNode) {
+                node.symbolTable.hiddenWhenDebugging = true;
+            }
 
-        this.compileInstanceFieldsInitializersAndStandardConstructorsRecursively(typeScope);
+            declarations.push({ node, type });
+            this.collectTypeDeclarations(node, node.symbolTable, declarations);
+        }
 
-        await this.compileMethodsRecursively(typeScope);
-
+        return declarations;
     }
 
-    compileInstanceFieldsInitializersAndStandardConstructorsRecursively(typeScope: TypeScope | undefined) {
-        if (!typeScope) return;
-
-        for (let cdef of typeScope.innerTypes) {
-            if (cdef.isAnonymousInnerType) continue;     // anonymous inner class
-            if (cdef.kind != TokenType.keywordClass && cdef.kind != TokenType.keywordEnum) continue;
-
-            let type = cdef.resolvedType;
-            if (!type || !cdef.resolvedType) return;
-
-            if (cdef.annotations) {
-                type.setAnnotations(cdef.annotations.map(this.compileAnnotation));
-            }
-
-            if (cdef.symbolTable) {
-                this.pushSymbolTable(cdef.symbolTable);
-            } else {
-                cdef.symbolTable = this.pushAndGetNewSymbolTable(cdef.range, false, type);
-            }
-
-            this.compileInstanceFieldsAndInitializer(cdef, type as JavaClass | JavaEnum);
-
-            this.addDependencyInjectionSnippetsToInstanceInitializer(cdef, type as JavaClass | JavaEnum);
-
-            if (cdef.kind == TokenType.keywordClass) {
-                this.buildStandardConstructors(type as JavaClass);
-                this.insertJsonMethods(type as JavaClass);
-            }
-
-
-            this.compileInstanceFieldsInitializersAndStandardConstructorsRecursively(cdef);
-
+    /**
+     * Compiles inside the scope of the type declaration. Its symbol table is enough: symbol lookup follows the links
+     * to the parent tables.
+     */
+    private inScopeOf<T>(declaration: TypeDeclaration, compile: () => T): T {
+        this.pushSymbolTable(declaration.node.symbolTable!);
+        try {
+            return compile();
+        } finally {
             this.popSymbolTable();
         }
     }
 
-    insertJsonMethods(klass: JavaClass) {
+    /**
+     * Annotations of the type and its static initializer: enum values, initializers of static fields and static
+     * initializer blocks. The static initializer's stack frame holds the local variables of the static initializer
+     * blocks (there is no this).
+     */
+    private compileStaticPart(declaration: TypeDeclaration) {
+        const { node, type } = declaration;
 
-        let hasParameterlessConstructor = klass.methods.filter(m => m.isConstructor && m.parameters.length == 0);
-        let doesExtendSystemClass: boolean = false;
-        let klass1: IJavaClass | undefined = klass.getExtends();
-        while (klass1 != this.objectType) {
-            if (klass1?.module instanceof SystemModule) {
-                doesExtendSystemClass = true;
-                break;
-            }
-            klass1 = klass1.getExtends();
+        if (node.annotations) type.setAnnotations(node.annotations.map(this.compileAnnotation));
+
+        const symbolTable = this.pushAndGetNewSymbolTable(node.range, true);
+        const code: Code = [];
+        if (node.kind == TokenType.keywordEnum) {
+            code.push(...this.compileBody([], undefined, () => this.compileEnumValueConstruction(<JavaEnum>type, node), type));
         }
+        code.push(...this.compileInitializerParts(node, type, true));
+        this.popSymbolTable();
 
-        if (!hasParameterlessConstructor || doesExtendSystemClass) return;
-
-        let toJsonMethod = new JavaMethod("toJson", EmptyRange.instance, this.module);
-        toJsonMethod.hasImplementationWithNativeCallingConvention = true;
-        toJsonMethod.isFinal = true;
-        toJsonMethod.returnParameterType = this.stringType;
-
-        klass.methods.push(toJsonMethod);
-
-        //@ts-ignore
-        klass.runtimeClass!.prototype._mn$toJson$string$ = function () {
-            return new JsonTool().toJson(this);
-        }
-
-        let fromJsonMethod = new JavaMethod("fromJson", EmptyRange.instance, this.module);
-        fromJsonMethod.isStatic = true;
-        fromJsonMethod.parameters.push(new JavaParameter("jsonString", EmptyRange.instance, this.module, this.stringType, true, false, false));
-        fromJsonMethod.returnParameterType = klass;
-        fromJsonMethod.hasImplementationWithNativeCallingConvention = true;
-
-        klass.methods.push(fromJsonMethod);
-
-        //@ts-ignore
-        klass.runtimeClass["_mn$fromJson$" + klass.identifier + "$string"] = function (jsonString: string) {
-            return new JsonTool().fromJson(jsonString, klass);
-        }
-
+        type.staticInitializer = this.buildInitializer(code, symbolTable, "staticInitializer");
+        node.staticInitializer = type.staticInitializer;
     }
 
-    compileStaticFieldsAndInitializerAndEnumValuesRecursive(typeScope: TypeScope | undefined) {
-        if (!typeScope) return;
+    /**
+     * Instance initializer and standard constructors of a class or enum
+     */
+    private compileInstancePart(declaration: TypeDeclaration) {
+        const { node, type } = declaration;
+        if (node.kind == TokenType.keywordInterface || type instanceof JavaInterface) return;
 
-        for (let cdef of typeScope.innerTypes) {
-            if (cdef.isAnonymousInnerType) continue;     // anonymous inner class
-
-            let type = cdef.resolvedType;
-            if (!type || !cdef.resolvedType) return;
-
-            if (cdef.symbolTable) {
-                this.pushSymbolTable(cdef.symbolTable);
-            } else {
-                cdef.symbolTable = this.pushAndGetNewSymbolTable(cdef.range, false, type);
-                //@ts-ignore
-                if ((<ASTClassDefinitionNode>cdef).isMainClass && cdef.parent["mainProgramNode"]) {
-                    cdef.symbolTable.hiddenWhenDebugging = true;
-                }
-
-            }
-
-            this.compileStaticFieldsAndInitializerAndEnumValues(type, cdef);
-
-            this.compileStaticFieldsAndInitializerAndEnumValuesRecursive(cdef);
-
-            this.popSymbolTable();
-        }
+        this.compileInstanceInitializer(node, type);
+        if (type instanceof JavaClass) this.compileStandardConstructors(type);
     }
 
+    /**
+     * Code which creates the enum values: the first part of the static initializer of an enum
+     */
+    private compileEnumValueConstruction(javaEnum: JavaEnum, enumDeclNode: ASTEnumDefinitionNode): Code {
 
-    async compileMethodsRecursively(typeScope: TypeScope | undefined) {
-        if (!typeScope) return;
-
-        for (let cdef of typeScope.innerTypes) {
-            if (cdef.isAnonymousInnerType) continue;     // anonymous inner class
-
-            let type = cdef.resolvedType;
-            if (!type || !cdef.resolvedType) return;
-
-            if (cdef.symbolTable) {
-                this.pushSymbolTable(cdef.symbolTable);
-            } else {
-                cdef.symbolTable = this.pushAndGetNewSymbolTable(cdef.range, false, type);
-            }
-
-            await this.compileMethods(cdef, type, true);
-
-            await this.compileMethodsRecursively(cdef);
-
-            this.popSymbolTable();
-        }
-
-    }
-
-    private compileStaticFieldsAndInitializerAndEnumValues(classContext: JavaClass | JavaEnum | JavaInterface, cdef: ASTClassDefinitionNode | ASTEnumDefinitionNode | ASTInterfaceDefinitionNode) {
-        let staticFieldSnippets: Code = [];
-
-        if (cdef.kind == TokenType.keywordEnum) {
-            this.compileEnumValueConstruction(<JavaEnum>classContext, cdef, staticFieldSnippets);
-        }
-
-
-        for (let fieldOrInitializer of cdef.fieldsOrInstanceInitializers) {
-
-            switch (fieldOrInitializer.kind) {
-                case TokenType.fieldDeclaration:
-                    if (!fieldOrInitializer.isStatic) {
-                        if (classContext instanceof JavaInterface) {
-                            this.pushError(JCM.interfaceFieldsMustBeStatic(), "error", cdef);
-                        }
-                        continue;
-                    }
-                    staticFieldSnippets.push(...this.compileFieldDeclaration(fieldOrInitializer, classContext) ?? []);
-                    break;
-                case TokenType.staticInitializerBlock:
-                    staticFieldSnippets.push(...this.compileStaticInitializerBlock(fieldOrInitializer) ?? []);
-                    break;
-                default:
-                    break;
-            }
-
-        }
-
-
-        classContext.staticInitializer = this.buildInitializer(staticFieldSnippets, "staticInitializer");
-        cdef.staticInitializer = classContext.staticInitializer;
-    }
-
-    compileEnumValueConstruction(javaEnum: JavaEnum, enumDeclNode: ASTEnumDefinitionNode, staticFieldSnippets: Code) {
-
-        staticFieldSnippets.push(`${Helpers.classes}["${javaEnum.identifier}"].values = [];\n`);
+        const enumClass = classObject(javaEnum);
+        const code: Code = [`${enumClass}.values = [];\n`];
 
         let parameterlessConstructor = javaEnum.methods.find(m => m.isConstructor && m.parameters.length == 0);
 
-        let enumValueIndex: number = 0;
-        for (let valueNode of enumDeclNode.valueNodes) {
+        // the ordinal of a value is its position in the declaration, even if a value before it has errors
+        enumDeclNode.valueNodes.forEach((valueNode, ordinal) => {
+            let field = javaEnum.fields.find(f => f.identifier == valueNode.identifier);
+            if (!field) return;
 
             // find suitable constructor and invoke it!
             let callConstructorSnippet: Expr;
             if (valueNode.parameterValues.length > 0 || parameterlessConstructor) {
 
                 let parameterSnippets = <Expr[]>valueNode.parameterValues.map(pv => this.compileTerm(pv));
-                if (parameterSnippets.some(sn => (!sn || !sn.type))) continue; // if there had been an error when compiling parameter values
+                if (parameterSnippets.some(sn => (!sn || !sn.type))) return; // errors in the arguments have been reported
 
-                let constructors = this.searchMethod(javaEnum.identifier, javaEnum, parameterSnippets.map(sn => sn!.type!), true, false, false, enumDeclNode.range);
-
-                let constructor = constructors.best;
+                let constructor = this.searchMethod(javaEnum.identifier, javaEnum, parameterSnippets.map(sn => sn!.type!), true, false, false, valueNode.range).best;
                 if (!constructor) {
-                    this.pushError(JCM.cantFindConstructor(), "error", enumDeclNode);
-                    continue;
+                    this.pushError(JCM.cantFindConstructor(), "error", valueNode);
+                    return;
                 }
 
-                callConstructorSnippet = this.invokeConstructor(parameterSnippets, constructor, javaEnum, valueNode, undefined, valueNode.identifier, enumValueIndex);
+                callConstructorSnippet = this.invokeConstructor(parameterSnippets, constructor, javaEnum, valueNode, undefined, valueNode.identifier, ordinal);
             } else {
-                callConstructorSnippet = term(`new ${Helpers.classes}["${javaEnum.identifier}"]("${valueNode.identifier}", ${enumValueIndex})`);
+                callConstructorSnippet = term(`new ${enumClass}("${valueNode.identifier}", ${ordinal})`);
             }
-            let field = javaEnum.fields.find(f => f.identifier == valueNode.identifier);
-            staticFieldSnippets.push(...statement(callConstructorSnippet,
-                value => `${Helpers.classes}["${javaEnum.identifier}"].values.push(${Helpers.classes}["${javaEnum.identifier}"]["${field.getInternalName()}"] = ${value});\n`, valueNode.range));
-
-            enumValueIndex++;
-        }
-    }
-
-
-
-    compileDependencyInjectionInstanceInitializersRecursively(typeScope: TypeScope | undefined) {
-        if (!typeScope) return;
-
-        for (let cdef of typeScope.innerTypes) {
-            if (cdef.isAnonymousInnerType) continue;
-            if (cdef.kind !== TokenType.keywordClass) continue;
-
-            const type = cdef.resolvedType as JavaClass | undefined;
-            if (!type) continue;
-
-            const instanceAnnotation = cdef.annotations?.find(a => a.identifier === "Instance");
-            if (!instanceAnnotation?.parameter) {
-                this.compileDependencyInjectionInstanceInitializersRecursively(cdef);
-                continue;
-            }
-
-            const instanceName = instanceAnnotation.parameter;
-            const constructor = type.methods.find(m => m.isConstructor && m.parameters.length === 0);
-            if (!constructor) {
-                this.compileDependencyInjectionInstanceInitializersRecursively(cdef);
-                continue;
-            }
-
-            if (cdef.symbolTable) {
-                this.pushSymbolTable(cdef.symbolTable);
-            } else {
-                cdef.symbolTable = this.pushAndGetNewSymbolTable(cdef.range, false, type);
-            }
-
-            const snippets: Code = [];
-            const useNative = constructor.hasImplementationWithNativeCallingConvention;
-
-            if (useNative) {
-                const ctorName = constructor.getInternalName("native");
-                snippets.push(
-                    `if(!${Helpers.classes}.__di_instances) ${Helpers.classes}.__di_instances = {};\n` +
-                    `${Helpers.classes}.__di_instances["${instanceName}"] = ` +
-                    `new ${Helpers.classes}["${type.pathAndIdentifierAsDotSeparatedString}"]().${ctorName}();\n`
-                );
-            } else {
-                const ctorName = constructor.getInternalName("java");
-                snippets.push(
-                    `new ${Helpers.classes}["${type.pathAndIdentifierAsDotSeparatedString}"]().${ctorName}(${StepParams.thread}, undefined);\n`,
-                    ...at(type.identifierRange), STEP,
-                    `if(!${Helpers.classes}.__di_instances) ${Helpers.classes}.__di_instances = {};\n` +
-                    `${Helpers.classes}.__di_instances["${instanceName}"] = ` +
-                    `${StepParams.thread}.s[${StepParams.thread}.s.length - 1];\n` +
-                    `${StepParams.thread}.s.pop();\n`
-                );
-            }
-
-            type.diInstanceName = instanceName;
-            type.diInitializer = this.buildInitializer(snippets, "diInitializer:" + instanceName);
-
-            this.popSymbolTable();
-
-            this.compileDependencyInjectionInstanceInitializersRecursively(cdef);
-        }
-    }
-
-    buildInitializer(code: Code, identifier: string): Program {
-        let program = new Program(this.module, this.currentSymbolTable, identifier);
-        if (code.length > 0) {
-            code.push(`${Helpers.return}();`);
-        }
-        link(code, program, "Initialize " + identifier);
-        return program;
-    }
-
-
-
-
-    compileStaticInitializerBlock(node: ASTStaticInitializerNode): Code | undefined {
-
-        let flowOfEnclosingCode = this.flow;
-        this.flow = new FlowAnalyzer();
-
-        let code = this.compileStatementSequence(node.statements);
-
-        this.flow.end(undefined, this.module.errors);
-        this.flow = flowOfEnclosingCode;
+            code.push(...statement(callConstructorSnippet,
+                value => `${enumClass}.values.push(${enumClass}["${field.getInternalName()}"] = ${value});\n`, valueNode.range));
+        });
 
         return code;
     }
 
+    /**
+     * Program which creates the object of a class annotated with @Instance("name"). The objects are created after the
+     * static initializers have run (see JavaExecutable.setupDIInitializationSequence) and are injected into fields
+     * annotated with @Inject("name") (see MemberCodeGenerator.dependencyInjectionCode).
+     */
+    private compileDependencyInjectionInstance(node: ASTClassDefinitionNode | ASTEnumDefinitionNode | ASTInterfaceDefinitionNode, type: JavaClass) {
+        const instanceName = node.annotations?.find(a => a.identifier === "Instance")?.parameter;
+        const constructor = type.methods.find(m => m.isConstructor && m.parameters.length === 0);
+        if (!instanceName || !constructor) return;     // errors are reported by DIValidator
+
+        const newInstance = constructorCall(`new ${classObject(type)}()`, constructor, [], undefined, type.identifierRange);
+        const code = statement(newInstance, instance =>
+            `if(!${DI_INSTANCES}) ${DI_INSTANCES} = {};\n${DI_INSTANCES}["${instanceName}"] = ${instance};\n`);
+
+        type.diInstanceName = instanceName;
+        type.diInitializer = this.buildInitializer(code, this.currentSymbolTable, "diInitializer:" + instanceName);
+    }
 
 }

@@ -64,7 +64,7 @@ export class ActorClass extends ObjectClass implements IActor {
     */
     _registerListeners(t: Thread) {
         this.actorManager = t.scheduler.interpreter.actorManager;
-        // field isEmpty is set by InnerClassCodeGenerator.compileMethodDeclaration
+        // field isEmpty is set by installJavaStubs (codegenerator/RuntimeClasses.ts)
         if (this._mj$act$void$ != ActorClass.prototype._mj$act$void$ && !this._mj$act$void$["isEmpty"]) {
             this.actorManager.registerActor(this, "act");
         }

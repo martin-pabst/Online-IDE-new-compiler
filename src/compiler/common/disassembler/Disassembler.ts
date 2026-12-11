@@ -295,13 +295,16 @@ export class Disassembler {
         }
     }
 
+    /**
+     * Class of an anonymous class or a lambda function which is instantiated in step (see
+     * InnerClassCodeGenerator.compileLambdaFunction): a lambda function which needs neither the enclosing object
+     * nor local variables of the enclosing method is a single object, created when the step is built.
+     */
     insertLambdaOrInnerClass(step: Step, marginLeft: number) {
-        if(!step.innerClass) return;
-        let klass: Klass = step.innerClass;
-        if (step.lambdaObject) klass = step.lambdaObject.constructor;
+        let klass: Klass = step.lambdaObject ? step.lambdaObject.constructor : step.innerClass!;
 
         let type: NonPrimitiveType = klass.type;
-        let innerclassOrLambdaHeading = step.innerClass ? "Inner class:" : "Lambda object:";
+        let innerclassOrLambdaHeading = step.lambdaObject ? "Lambda object:" : "Inner class:";
 
         this.insertHorizontalLine(1);
 

@@ -135,9 +135,9 @@ export class JCM {
 
     static enumConstructorsMustBePrivate = () => le({
         "id": "enumConstructorsMustBePrivate",
-        "de": "Konstruktoren von enums müssen die Sichtbarkeit private haben.",
-        "en": `Enum constructors must be private.`,
-        "fr": `Les constructeurs d'enums doivent être privés.`,
+        "de": "Konstruktoren von enums haben die Sichtbarkeit private (auch ohne Modifier). public und protected sind nicht erlaubt.",
+        "en": `Enum constructors are private (also without modifier): public and protected aren't allowed.`,
+        "fr": `Les constructeurs d'enums sont privés (même sans modificateur) : public et protected ne sont pas autorisés.`,
     })
 
     static interfaceFieldsMustBeStatic = () => le({
@@ -203,6 +203,13 @@ export class JCM {
         "de": `Da die Oberklasse ${baseClass} keinen parameterlosen Konstruktor hat, muss in jedem Konstruktor einer Unterklasse gleich zu Beginn der Aufruf eines Konstruktors der Oberklasse erfolgen (super(...)).`,
         "en": `Base class ${baseClass} has no constructor without parameters, therefore every constructor of a subclass has to start with a call to a constructor of the base class (super(...)).`,
         "fr": `Puisque la super-classe ${baseClass} n'a pas de constructeur sans paramètres, chaque constructeur d'une sous-classe doit commencer par un appel au constructeur de la super-classe (super(...)).`,
+    })
+
+    static anonymousClassNotPossibleInConsole = () => le({
+        "id": "anonymousClassNotPossibleInConsole",
+        "de": "Anonyme Klassen können in der Konsole nicht verwendet werden. Lambda-Funktionen sind möglich.",
+        "en": "Anonymous classes can't be used in the console. Lambda functions are possible.",
+        "fr": "Les classes anonymes ne peuvent pas être utilisées dans la console. Les fonctions lambda sont possibles.",
     })
 
     static lambdaFunctionHereNotPossible = () => le({

@@ -179,6 +179,61 @@ describe("completion of identifiers", () => {
         expect(r.visibleLabels).toEqual(["zahl"]);
     });
 
+    // The symbol tables of a class's static and instance initializer span the whole class, like those of its methods,
+    // so the innermost table at the cursor has to win.
+    const classWithInitializers = (cursorIn: "static" | "instance" | "method") => `
+            class A {
+               static int x;
+               static {
+                  int staticLocal = 1;
+                  x = staticLocal;${cursorIn == "static" ? "\n                  §" : ""}
+               }
+               int y;
+               {
+                  int instanceLocal = 2;
+                  y = instanceLocal;${cursorIn == "instance" ? "\n                  §" : ""}
+               }
+               void m() {
+                  int methodLocal = 3;
+                  y = methodLocal;${cursorIn == "method" ? "\n                  §" : ""}
+               }
+            }
+        `;
+
+    test("local variable in static initializer block", async () => {
+        let r = await complete(classWithInitializers("static"), { triggerCharacter: null });
+        expectCompletions(r, { contains: ["staticLocal"], notContains: ["instanceLocal", "methodLocal"] });
+    });
+
+    test("local variable in instance initializer block", async () => {
+        let r = await complete(classWithInitializers("instance"), { triggerCharacter: null });
+        expectCompletions(r, { contains: ["instanceLocal"], notContains: ["staticLocal", "methodLocal"] });
+    });
+
+    test("array literal of a field initializer is no instance initializer block", async () => {
+        let r = await complete(`
+            class A {
+               static int k = 3;
+               int[] a = { k, §
+            }
+        `, { triggerCharacter: null });
+        // statement snippets would follow the "{" of an instance initializer block
+        expectCompletions(r, { contains: ["k"], notContains: ["if(){}", "for(){}"] });
+
+        r = await complete(`
+            class A {
+               static int k = 3;
+               int[] a = { k, § };
+            }
+        `, { triggerCharacter: null });
+        expectCompletions(r, { contains: ["k"], notContains: ["if(){}", "for(){}"] });
+    });
+
+    test("local variable in method of class with initializer blocks", async () => {
+        let r = await complete(classWithInitializers("method"), { triggerCharacter: null });
+        expectCompletions(r, { contains: ["methodLocal"], notContains: ["staticLocal", "instanceLocal"] });
+    });
+
     test("local variables declared after the cursor are not offered", async () => {
         let r = await complete(`
             class A {

@@ -1,6 +1,7 @@
 import { BaseSymbol, SymbolOnStackframe } from "../../common/BaseSymbolTable";
 import { CodeReachedAssertion } from "../../common/interpreter/CodeReachedAssertions.ts";
 import { Helpers, StepParams } from "../../common/interpreter/StepFunction";
+import type { Step } from "../../common/interpreter/Step";
 import { EmptyRange, IRange, Range } from "../../common/range/Range";
 import { TokenType, TokenTypeReadable } from "../TokenType";
 import { JCM } from "../language/JavaCompilerMessages.ts";
@@ -20,8 +21,9 @@ import { NonPrimitiveType } from "../types/NonPrimitiveType.ts";
 import { StaticNonPrimitiveType } from "../types/StaticNonPrimitiveType.ts";
 import { Visibility } from "../types/Visibility.ts";
 import { BinopCastCodeGenerator } from "./BinopCastCodeGenerator.ts";
-import { at, Code, jump, Label, STEP } from "./Code";
+import { at, Code, hook, HookOp, jump, Label, STEP } from "./Code";
 import { apply, Build, combine, Expr, frame, isConstant, isPure, isVariableReadOrStable, javaCall, joined, map, parenthesize, template, term, toStack, toStatement } from "./Expr";
+import { classObject, THIS } from "./GeneratedCode.ts";
 import { JavaLocalVariable } from "./JavaLocalVariable";
 import { JavaSymbolTable } from "./JavaSymbolTable";
 import { FlowAnalyzer } from "./FlowAnalyzer.ts";
@@ -126,7 +128,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
     /**
      * Flow analysis of the method body, initializer block or lambda body which is currently compiled. Each of them
-     * gets its own instance (see InnerClassCodeGenerator.compileMethodDeclaration). The REPL uses this default instance.
+     * gets its own instance (see MemberCodeGenerator.compileBody). The REPL uses this default instance.
      */
     flow: FlowAnalyzer = new FlowAnalyzer();
 
@@ -134,9 +136,6 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
     breakStack: Label[] = [];
     continueStack: Label[] = [];
-
-    // field initializers and instance initializer blocks which have to be executed directly after explicit super(...)-call in constructor
-    snippetsToInsertAfterSuperConstructorCall: Code | undefined;
 
     nextArrayLiteralTypeExpected: JavaType[] = [];
 
@@ -414,6 +413,15 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
     }
 
     compileExplicitCast(node: ASTCastNode): Expr | undefined {
+
+        // (Function<Integer, Integer>) n -> n + 1: the cast type is the target type of the lambda function or method
+        // reference, the cast expression has the cast type (JLS §15.16)
+        if (this.isLambdaOrMethodReference(node.objectToCast)) {
+            let targetType = node.castType.resolvedType;
+            if (!targetType) return undefined;
+            let lambda = this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode>node.objectToCast, targetType);
+            return lambda ? { ...lambda, type: targetType, range: node.range } : undefined;
+        }
 
         let objectSnippet = this.compileTerm(node.objectToCast);
 
@@ -723,14 +731,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         parameterValues = this.castParameterValuesAndPackEllipsis(parameterValues, method);
 
-        let classHasOuterType: boolean = (klassType.outerType && !klassType.isStatic) ? true : false;
-
-        let callingConvention: CallingConvention = method.hasImplementationWithNativeCallingConvention && !classHasOuterType ? "native" : "java";
-
-        // if this is no library class: use java calling convention because
-        // new MyClass() could be compiled before standard constructors of MyClass() are built
-        // if new MyClass is part of instanceInitializers of other class.
-        if (method.classEnumInterface != klassType) callingConvention = 'java';
+        let callingConvention: CallingConvention = method.hasImplementationWithNativeCallingConvention ? "native" : "java";
 
         if (!newObjectSnippet) {
             newObjectSnippet = term(`new ${Helpers.classes}["${klassType.pathAndIdentifierAsDotSeparatedString}"](${enumValueIdentifier ? '"' + enumValueIdentifier + '", ' + enumValueIndex : ""})`);
@@ -739,10 +740,8 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         // call javascript constructor and directly thereafter call java constructor
         let template: string = `§1.${method.getRuntimeName(callingConvention)}(`;
 
-        // instantiation of non-static inner class-object?
-        // we can't rely on method.hasOuterClassParameter because this object instantiation
-        // could be before standard constructor methods have been built.
-        if (classHasOuterType) {
+        // non-static inner class: the enclosing object is the invisible first argument
+        if (method.hasOuterClassParameter) {
             let objectType: JavaType | undefined;
             if (objectSnippet) {
                 parameterValues.unshift(objectSnippet);
@@ -778,6 +777,36 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             snippet = javaCall(snippet, true);
         }
         return snippet;
+    }
+
+    /**
+     * Enclosing object which a constructor of a non-static inner class gets as invisible first argument when a
+     * constructor of classContext calls it (this(...), super(...), implicit super() call, standard constructor): the
+     * first of the enclosing objects of this which is an instance of the constructor's enclosing class (JLS §8.8.7.1).
+     * Constructors store their own enclosing object before such calls (see storeOuterObject).
+     */
+    outerObjectForConstructorCall(classContext: NonPrimitiveType, constructor: JavaMethod): string {
+        let requiredType = (<NonPrimitiveType>constructor.classEnumInterface).outerType;
+        let object = THIS;
+        for (let type = classContext.outerType; type; type = type.outerType) {
+            object += "." + Helpers.outerClassAttributeIdentifier;
+            if (!requiredType || this.canCastTo(type, requiredType, "implicit")) break;
+        }
+        return object;
+    }
+
+    private stepConstantCounter: number = 0;
+
+    /**
+     * Value which the code of a step needs at runtime but which can't be written as javascript literal, e.g. a runtime
+     * class or a program: a hook stores it in the step when the step is built (inside step functions, this is the
+     * step). The property gets a number, since one step may need several values with the same name.
+     * @param value called when the step is built
+     * @returns the hook, which has to be part of the step's code, and the expression which reads the value
+     */
+    stepConstant(name: string, value: (step: Step) => any): { hook: HookOp, value: string } {
+        let property = name + this.stepConstantCounter++;
+        return { hook: hook(step => { (<any>step)[property] = value(step); }), value: `this.${property}` };
     }
 
     pushSymbolTable(symbolTable: JavaSymbolTable) {
@@ -1064,7 +1093,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                 this.registerUsagePosition(type, node.range);
     
                 let staticType = type.staticType;
-                return { ...term(`${Helpers.classes}["${type.identifier}"]`, staticType, node.range), stable: true };
+                return { ...term(classObject(type), staticType, node.range), stable: true };
             } else if (type instanceof JavaPackage){
                 this.module.addTypePosition(Range.getEndPosition(node.range), type);
                 this.pushError(JCM.packageCannotBeUsedAsType(type.identifier), "error", node);
@@ -1123,12 +1152,20 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             && !!classContext && TypeRelations.declarationOf(<NonPrimitiveType>classContext) === field.classEnum;
     }
 
-    compileFieldAccess(symbol: BaseSymbol, range: IRange, outerClassLevel: number = 0): Expr | undefined {
-        let field = <JavaField>symbol;
-
+    /**
+     * A static initializer which reads a static field of another type has to run after the static initializer of that
+     * type (see JavaExecutable.setupStaticInitializationSequence).
+     */
+    registerStaticFieldRead(field: JavaField) {
         if (field._isStatic && this.classOfCurrentlyCompiledStaticInitialization) {
             this.classOfCurrentlyCompiledStaticInitialization.staticConstructorsDependOn.set(field.classEnum, true);
         }
+    }
+
+    compileFieldAccess(symbol: BaseSymbol, range: IRange, outerClassLevel: number = 0): Expr | undefined {
+        let field = <JavaField>symbol;
+
+        this.registerStaticFieldRead(field);
 
         // local variable in main program declared at outmost scope is
         // modeled as field in order to be able to reach it inside methods declared in main program.
@@ -1156,8 +1193,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         let snippet: Expr;
 
         if (field._isStatic) {
-            let classIdentifier = field.classEnum.identifier;
-            snippet = term(`${Helpers.classes}["${classIdentifier}"].${fieldName}`, type, range);
+            snippet = term(`${classObject(field.classEnum)}.${fieldName}`, type, range);
             snippet.variableRead = true;
         } else {
             let outerClassPraefix: string = "";
@@ -1377,7 +1413,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         if (!field && objectType instanceof StaticNonPrimitiveType) {
             let innerType = objectType.nonPrimitiveType.innerTypes.find(type => type.identifier == node.attributeIdentifier) as NonPrimitiveType;
-            if (innerType) return { ...term(`${Helpers.classes}["${innerType.pathAndIdentifierAsDotSeparatedString}"]`, innerType.staticType, node.range), stable: true };
+            if (innerType) return { ...term(classObject(innerType), innerType.staticType, node.range), stable: true };
         }
 
         if (!field) {
@@ -1414,12 +1450,12 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
 
         if (field._isStatic) {
-            let classIdentifier = field.classEnum.pathAndIdentifierAsDotSeparatedString;
+            this.registerStaticFieldRead(field);
             if (field.template) {
-                let code = field.template.replace("§1", `${Helpers.classes}["${classIdentifier}"]`);
+                let code = field.template.replace("§1", classObject(field.classEnum));
                 return { ...term(code, field.type, range), isFinalField: field._isFinal };
             } else {
-                return { ...term(`${Helpers.classes}["${classIdentifier}"].${field.getInternalName()}`, field.type, range), lefty: this.isAssignable(field), isFinalField: field._isFinal, variableRead: true };
+                return { ...term(`${classObject(field.classEnum)}.${field.getInternalName()}`, field.type, range), lefty: this.isAssignable(field), isFinalField: field._isFinal, variableRead: true };
             }
         } else {
             let objectTemplate: string = objectSnippet.type instanceof JavaEnum ? `§1` : `(§1 || ${Helpers.throwNPE}(${Helpers.rangeArgs(range)}))`;
@@ -1614,7 +1650,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         if ((<NonPrimitiveType>type).isMainClass) {
             let globalMethod = this.searchGlobalMethod(node.identifier, parameterTypes, node.identifierRange, typeArguments, argumentSnippets);
             if (globalMethod) {
-                let snippet: Expr = { ...term(`${Helpers.classes}["${globalMethod.staticMainClass.identifier}"]`, globalMethod.staticMainClass, node.identifierRange), stable: true };
+                let snippet: Expr = { ...term(classObject(globalMethod.staticMainClass), globalMethod.staticMainClass, node.identifierRange), stable: true };
                 return {
                     methods: { ...methods, best: globalMethod.method, inference: globalMethod.inference },
                     receiver: { ...receiver, snippet, checkObject: noCheck, needsNullCheck: false }
@@ -1739,6 +1775,14 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             isMethodOfOuterType: methodOfOuterType, outerTypeTemplate } = receiver;
 
         parameterValueSnippets = this.castParameterValuesAndPackEllipsis(parameterValueSnippets, method);
+
+        // this(...) or super(...) calling a constructor of a non-static inner class: the enclosing object is the
+        // invisible first argument
+        if (method.isConstructor && method.hasOuterClassParameter) {
+            let outerObject = this.outerObjectForConstructorCall(<NonPrimitiveType>this.currentSymbolTable.classContext, method);
+            parameterValueSnippets.unshift({ ...term(outerObject), stable: true });
+        }
+
         let returnParameterType = method.returnParameterType;
         if (returnParameterType == ThisType.this()) {
             returnParameterType = objectSnippet.type;

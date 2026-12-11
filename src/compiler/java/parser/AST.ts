@@ -76,6 +76,8 @@ export interface ASTNodeWithIdentifier {
 export interface ASTNodeWithModifiers {
     range: IRange,
     visibility: Visibility;
+    /** written in the source code, e.g. enum constructors without visibility modifier are implicitly private */
+    hasVisibilityModifier?: boolean;
     isFinal: boolean;
     isStatic: boolean;
     isAbstract: boolean;

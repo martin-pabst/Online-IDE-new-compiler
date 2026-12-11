@@ -190,3 +190,58 @@ class Sink {
     @Inject
     Source s;
 }
+
+
+/**::
+ * @Instance on a static nested class
+ */
+class Services {
+    @Instance("nestedCounter")
+    static class Counter {
+        int value = 0;
+        void increment() { value++; }
+    }
+}
+
+class CounterUser {
+    @Inject("nestedCounter")
+    Services.Counter c;
+}
+
+CounterUser u1 = new CounterUser();
+CounterUser u2 = new CounterUser();
+u1.c.increment();
+u2.c.increment();
+assertEquals(2, u1.c.value, "@Instance on static nested class");
+
+
+/**::
+ * @Instance objects are created after the static initializers have run, the injected ones first
+ */
+class Registry {
+    static ArrayList<String> names = new ArrayList<>();
+}
+
+@Instance("service")
+class Service {
+    @Inject("repository")
+    Repository r;
+    Service() { Registry.names.add("service"); }
+}
+
+@Instance("repository")
+class Repository {
+    int id;
+    Repository() { Registry.names.add("repository"); id = 7; }
+}
+
+class Client {
+    @Inject("service")
+    Service s;
+}
+
+Client c = new Client();
+assertTrue(c.s.r != null, "dependency of @Instance object is injected");
+assertEquals(7, c.s.r.id, "dependency of @Instance object is constructed");
+assertEquals(2, Registry.names.size(), "both @Instance objects are created once");
+assertEquals("repository", Registry.names.get(0), "injected object is created first");

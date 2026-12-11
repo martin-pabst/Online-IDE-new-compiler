@@ -46,6 +46,12 @@ export class JavaMethod extends BaseSymbol {
     genericTypeParameters: TypeVariable[] = [];
     hasOuterClassParameter: boolean = false;            // constructors of non-static inner classes have invisible first parameter with identifier outerClassAttributeIdentifier
 
+    /**
+     * Only for standard constructors with code of their own (see MemberBuilder.buildStandardConstructorsOf): the
+     * constructor of the base class which they call
+     */
+    superConstructor?: JavaMethod;
+
     template?: string;      // only for library Methods, i.e. Math.sin
 
     constantFoldingFunction?: (...parms: any) => any;

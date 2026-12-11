@@ -162,3 +162,59 @@ class NestedAnonymous {
       l2.run();
    }
 }
+
+
+/**::
+ * Lambda functions and anonymous classes nested in each other read local variables of a method further out
+ * { "expectedOutput": "42\n43\n44\n45\n" }
+ */
+new CaptureHolder().run(42);
+
+class CaptureHolder {
+    void run(int x) {
+        int y = x + 2;
+        Runnable r = new Runnable() {
+            public void run() {
+                int dummy = 7;
+                Function<Integer, Integer> f = (n) -> n + x;
+                println(f.apply(0));
+                Runnable inner = new Runnable() {
+                    public void run() { int dummy2 = 8; println(x + 1); }
+                };
+                inner.run();
+            }
+        };
+        r.run();
+        Function<Integer, Integer> outer = (a) -> {
+            int dummy = 9;
+            Function<Integer, Integer> g = (b) -> b + y;
+            return g.apply(a);
+        };
+        println(outer.apply(0));
+        Runnable twice = () -> {
+            int dummy = 10;
+            Runnable once = () -> println(y + 1);
+            once.run();
+        };
+        twice.run();
+    }
+}
+
+
+/**::
+ * Anonymous class in an instance method: constructor arguments, captured variables and field initializers
+ * { "expectedOutput": "5 7 9\n" }
+ */
+AnonymousTester t = new AnonymousTester();
+t.run(7);
+class AnonymousBase { int b; AnonymousBase(int b) { this.b = b; } String show() { return "" + b; } }
+class AnonymousTester {
+    int nine = 9;
+    void run(int seven) {
+        AnonymousBase x = new AnonymousBase(5) {
+            int f = seven;
+            String show() { return b + " " + f + " " + nine; }
+        };
+        println(x.show());
+    }
+}

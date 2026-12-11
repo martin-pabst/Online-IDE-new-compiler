@@ -72,12 +72,17 @@ export abstract class BaseSymbolTable {
 
     abstract getSymbolsOnStackframeForDebugger(): SymbolOnStackframe[];
 
+    /**
+     * Innermost symbol table which contains position. The ranges of child tables may overlap: e.g. the tables of a
+     * class's static and instance initializer span the whole class, like the tables of the methods' bodies. Then a
+     * table whose range lies inside the range of the best table found so far wins, otherwise the later one.
+     */
     findSymbolTableAtPosition(position: IPosition): BaseSymbolTable | undefined {
         if (!Range.containsPosition(this.range, position)) return undefined;
         let bestTable: BaseSymbolTable = this;
         for (let child of this.childTables) {
             let t1 = child.findSymbolTableAtPosition(position);
-            if (t1) bestTable = t1;
+            if (t1 && (bestTable == this || !Range.strictContainsRange(t1.range, bestTable.range))) bestTable = t1;
         }
 
         return bestTable;

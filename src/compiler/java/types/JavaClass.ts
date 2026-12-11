@@ -57,12 +57,15 @@ export abstract class IJavaClass extends JavaTypeWithInstanceInitializer {
         if (field) return field;
         if (uptoVisibility == TokenType.keywordPrivate) uptoVisibility = TokenType.keywordProtected;
 
-        let baseClass = this.getExtends();
-        if (baseClass) {
-            return baseClass.getField(identifier, uptoVisibility, forceStatic);
-        } else {
-            return undefined;
+        field = this.getExtends()?.getField(identifier, uptoVisibility, forceStatic);
+        if (field) return field;
+
+        // constants of the implemented interfaces (JLS §8.3)
+        for (let implementedInterface of this.getImplements()) {
+            field = implementedInterface.getField(identifier, uptoVisibility, forceStatic);
+            if (field) return field;
         }
+        return undefined;
     }
 
     toString(): string {

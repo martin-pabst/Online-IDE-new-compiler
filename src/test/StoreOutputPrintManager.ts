@@ -13,7 +13,7 @@ export class StoreOutputPrintManager extends IPrintManager {
     }
 
     printIntern(text: string | undefined, withNewline: boolean, color: number | undefined): void {
-        if (!text) return;
+        if (text == null) text = "";    // println() prints a line break, like the IDE's PrintManager
         if (text.startsWith("Execution")) return;
         this.output += text;
         if (withNewline) this.output += "\n";

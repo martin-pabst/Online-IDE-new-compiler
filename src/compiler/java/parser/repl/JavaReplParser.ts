@@ -54,8 +54,19 @@ export class JavaReplParser extends StatementParser {
     parseFieldOrMethodDeclaration(classASTNode: ASTClassDefinitionNode | ASTEnumDefinitionNode | ASTInterfaceDefinitionNode, modifiers: ASTNodeWithModifiers): void {
         throw new Error("Method not implemented.");
     }
+    /**
+     * An anonymous class would have to be declared as type of a module (see TypeResolver), which the console's
+     * statements can't do: error, and the class body is skipped.
+     */
     parseAnonymousInnerClassBody(newObjectNode: ASTNewObjectNode): ASTAnonymousClassNode | undefined {
-        throw new Error("Method not implemented.");
+        this.pushError(JCM.anonymousClassNotPossibleInConsole(), "error", newObjectNode.range);
+        let depth = 0;
+        do {
+            if (this.tt == TokenType.leftCurlyBracket) depth++;
+            if (this.tt == TokenType.rightCurlyBracket) depth--;
+            this.nextToken();
+        } while (depth > 0 && !this.isEnd());
+        return undefined;
     }
 
 

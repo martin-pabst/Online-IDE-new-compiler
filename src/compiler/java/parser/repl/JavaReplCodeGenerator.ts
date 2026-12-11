@@ -3,16 +3,18 @@ import { Helpers } from "../../../common/interpreter/StepFunction.ts";
 import { Code, link, STEP } from "../../codegenerator/Code.ts";
 import { Expr, toStack, toStatement } from "../../codegenerator/Expr.ts";
 import { ExceptionTree } from "../../codegenerator/ExceptionTree.ts";
+import { InnerClassCodeGenerator } from "../../codegenerator/InnerClassCodeGenerator.ts";
 import { JavaSymbolTable } from "../../codegenerator/JavaSymbolTable.ts";
-import { StatementCodeGenerator } from "../../codegenerator/StatementCodeGenerator.ts";
 import { JavaCompiledModule } from "../../module/JavaCompiledModule.ts";
 import { JavaTypeStore } from "../../module/JavaTypeStore.ts";
 import { TokenType } from "../../TokenType.ts";
 import { JavaType } from "../../types/JavaType.ts";
-import { ASTAnonymousClassNode, ASTLambdaFunctionDeclarationNode, ASTMethodReferenceNode, ASTStatementNode } from "../AST.ts";
 
-
-export class JavaReplCodeGenerator extends StatementCodeGenerator {
+/**
+ * Compiles the statements of the console into a program. Lambda functions and method references are compiled like in
+ * programs (anonymous classes are reported by JavaReplParser): their classes aren't types of a module.
+ */
+export class JavaReplCodeGenerator extends InnerClassCodeGenerator {
 
     constructor(module: JavaCompiledModule, libraryTypestore: JavaTypeStore, compiledTypesTypestore: JavaTypeStore,
         exceptionTree: ExceptionTree) {
@@ -71,15 +73,6 @@ export class JavaReplCodeGenerator extends StatementCodeGenerator {
         // program.logAllSteps();
 
         return program;
-    }
-
-
-    compileAnonymousInnerClass(node: ASTAnonymousClassNode): Expr | undefined {
-        throw new Error("Method not implemented.");
-    }
-
-    compileLambdaFunction(node: ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode, expectedType: JavaType | undefined): Expr | undefined {
-        throw new Error("Method not implemented.");
     }
 
 }

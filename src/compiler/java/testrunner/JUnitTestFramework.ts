@@ -5,6 +5,7 @@ import { ExceptionPrinter } from "../../common/interpreter/ExceptionPrinter";
 import { Program } from "../../common/interpreter/Program";
 import { SchedulerState } from "../../common/interpreter/SchedulerState";
 import { Helpers, StepParams } from "../../common/interpreter/StepFunction";
+import { classObject } from "../codegenerator/GeneratedCode";
 import { ThreadState } from "../../common/interpreter/ThreadState";
 import { ProgrammingLanguageData } from "../../common/programminglanguage/ProgrammingLanguageData";
 import { TestFailureHtml } from "../../common/testrunner/TestFailureHtml";
@@ -113,10 +114,10 @@ export class JUnitTestFramework extends TestFramework {
 
         if (method.isStatic) {
             // Static methods have no callback parameter: their stub pushes [class, ...parameters]
-            // onto the stack (see InnerClassCodeGenerator.compileMethodDeclaration). An additional
+            // onto the stack (see installJavaStubs in codegenerator/RuntimeClasses.ts). An additional
             // undefined argument would land on the stack as well and shift the stack base, so that
             // __s[__sb] (the class object) would become undefined inside the test method.
-            let statement1 = `${Helpers.classes}["${klass.identifier}"].${method.getInternalName("java")}(${StepParams.thread});
+            let statement1 = `${classObject(klass)}.${method.getInternalName("java")}(${StepParams.thread});
                               return 1; `;
             program.createAndAddStep(statement1);
         } else {
@@ -127,7 +128,7 @@ export class JUnitTestFramework extends TestFramework {
                 return undefined;
             }
 
-            let statement1 = `new ${Helpers.classes}["${klass.identifier}"]().${parameterlessConstructor.getInternalName("java")}(${StepParams.thread}, () => {});
+            let statement1 = `new ${classObject(klass)}().${parameterlessConstructor.getInternalName("java")}(${StepParams.thread}, () => {});
                               return 1;\n`;
             program.createAndAddStep(statement1);
 

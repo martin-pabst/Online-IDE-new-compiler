@@ -299,6 +299,7 @@ export class ASTNodeFactory {
             identifier: <string>identifier.value,
             identifierRange: identifier.range,
             visibility: modifiers.visibility,
+            hasVisibilityModifier: modifiers.hasVisibilityModifier,
             isFinal: modifiers.isFinal,
             isStatic: modifiers.isStatic,
             isAbstract: modifiers.isAbstract,

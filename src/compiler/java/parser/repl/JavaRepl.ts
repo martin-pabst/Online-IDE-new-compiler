@@ -150,10 +150,14 @@ export class JavaRepl extends Repl {
 
                 if (symbolTable) {
                     let oldNumberOfChildTables = symbolTable.childTables.length;
+                    // classes of lambda functions register as inner types of the class of the paused method
+                    let classContext = symbolTable.classContext;
+                    let oldNumberOfInnerTypes = classContext?.innerTypes.length ?? 0;
 
                     programAndModule = this.replCompiler.compile(statement, symbolTable, <JavaExecutable>interpreter.executable, withToStringCall, false);
 
                     symbolTable.childTables.splice(oldNumberOfChildTables, symbolTable.childTables.length - oldNumberOfChildTables);
+                    classContext?.innerTypes.splice(oldNumberOfInnerTypes);
                 }
 
             }
@@ -286,7 +290,8 @@ export class JavaRepl extends Repl {
             return undefined;
         }
 
-        programAndModule.program.compileToJavascriptFunctions();
+        // the console's program and the programs of its lambda functions
+        programAndModule.module.programsToCompileToFunctions.forEach(program => program.compileToJavascriptFunctions());
         programAndModule.program.isReplProgram = true;
 
         let noProgramIsRunning = [SchedulerState.running, SchedulerState.paused].indexOf(scheduler.state) < 0;

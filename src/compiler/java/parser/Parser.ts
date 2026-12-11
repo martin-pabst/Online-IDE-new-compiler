@@ -236,6 +236,13 @@ export class Parser extends StatementParser {
 
         let tt = this.tt; // preserve "class", "interface", "enum" for switch-case below
 
+        // Member interfaces and enums are implicitly static (JLS §8.5.1, §8.9), member types of interfaces implicitly
+        // public and static (JLS §9.5).
+        if (parent.kind != TokenType.global && (tt == TokenType.keywordInterface || tt == TokenType.keywordEnum
+            || parent.kind == TokenType.keywordInterface)) {
+            modifiers.isStatic = true;
+        }
+
         if (this.expect(Parser.classOrInterfaceOrEnum, true)) {
 
             //let annotation = this.maybeParseAndSkipAnnotation();
@@ -339,6 +346,7 @@ export class Parser extends StatementParser {
         }
 
         this.expect(TokenType.rightCurlyBracket, true);
+        this.setEndOfRange(blockNode);     // symbol table of the block's local variables has this range
 
         classASTNode.fieldsOrInstanceInitializers.push(blockNode);
 
@@ -359,6 +367,7 @@ export class Parser extends StatementParser {
         this.isInStaticContext = isInStaticContextBefore;
 
         this.expect(TokenType.rightCurlyBracket, true);
+        this.setEndOfRange(blockNode);     // symbol table of the block's local variables has this range
 
         classASTNode.fieldsOrInstanceInitializers.push(blockNode);
 
@@ -547,6 +556,7 @@ export class Parser extends StatementParser {
                 case TokenType.keywordPublic:
                     visibilityModifiers.push(this.cct);
                     astNodeWithModifiers.visibility = this.tt;
+                    astNodeWithModifiers.hasVisibilityModifier = true;
                     break;
                 case TokenType.keywordStatic:
                     if (this.lookahead(1).tt == TokenType.leftCurlyBracket) {

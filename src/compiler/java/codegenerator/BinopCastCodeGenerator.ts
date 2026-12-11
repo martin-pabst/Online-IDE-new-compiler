@@ -4,7 +4,6 @@ import { BaseSymbol } from "../../common/BaseSymbolTable.ts";
 import { Error, ErrorLevel } from "../../common/Error";
 import { Helpers, StepParams } from "../../common/interpreter/StepFunction";
 import { IRange } from "../../common/range/Range";
-import { CompilingProgressManager } from "../CompilingProgressManager";
 import { TokenType, TokenTypeReadable } from "../TokenType";
 import { JCM } from "../language/JavaCompilerMessages";
 import { JavaCompiledModule } from "../module/JavaCompiledModule";
@@ -125,8 +124,6 @@ const RIGHT_VALUE = "\u0001right\u0001";
 
 
 export abstract class BinopCastCodeGenerator {
-
-    progressManager!: CompilingProgressManager;
 
     voidType: JavaType;
     booleanType: JavaType;

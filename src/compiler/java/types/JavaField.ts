@@ -24,8 +24,6 @@ export class JavaField extends BaseField {
     internalName?: string;
     template?: string;
 
-    initialValue?: any;
-    initialValueIsConstant: boolean = false;    // enables us to resolve values of final variables as constants
     initializedBeforeConstructor?: boolean;
 
     innerClassCopyOfOuterClassLocalVariable?: JavaLocalVariable;

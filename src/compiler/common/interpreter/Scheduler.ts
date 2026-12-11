@@ -468,9 +468,7 @@ export class Scheduler {
             }
         }
 
-        for (const staticInitStep of executable.staticInitializationSequence) {
-            mainThread.pushProgram(staticInitStep.program);
-        }
+        this.#pushStaticInitializers(mainThread, executable);
 
         this.#externalRuntimeOfMainThread = mainThread.externalRuntime;
 
@@ -508,12 +506,21 @@ export class Scheduler {
         mainThread.pushProgram(program);
         this.#callbackAfterProgramFinished = callback;
 
-        for (let staticInitStep of executable.staticInitializationSequence) {
-            mainThread.pushProgram(staticInitStep.program);
-        }
+        this.#pushStaticInitializers(mainThread, executable);
 
         return mainThread;
 
+    }
+
+    /**
+     * The program pushed last runs first, so the static initializers are pushed in reverse order: the first one of
+     * executable.staticInitializationSequence runs first.
+     */
+    #pushStaticInitializers(thread: Thread, executable: Executable) {
+        const sequence = executable.staticInitializationSequence;
+        for (let i = sequence.length - 1; i >= 0; i--) {
+            thread.pushProgram(sequence[i].program);
+        }
     }
 
     getCurrentThread(): Thread | undefined {

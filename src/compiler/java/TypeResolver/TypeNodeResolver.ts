@@ -278,22 +278,24 @@ export class TypeNodeResolver {
             type = this.ctx.globallyImportedTypes.get(identifier);
         }
 
+        // index of the first identifier after the type found so far: e.g. Inner.Deep inside the class enclosing Inner
+        let i = 1;
+
         if (type) {
-            module.registerTypeUsage(type, typeNode.range);
-            return type;
+            module.registerTypeUsage(type, typeNode.identifiers.length == 1 ? typeNode.range : typeNode.identifiers[0].identifierRange);
+        } else {
+            let typeWithNextIdentifierIndex: { type: JavaType, nextIndex: number } | undefined;
+
+            typeWithNextIdentifierIndex = this.ctx.moduleManager.typestore.getFirstTypeWhichisNoPackage(typeNode.identifiers, module);
+            if (!typeWithNextIdentifierIndex) {
+                typeWithNextIdentifierIndex = this.ctx.libraryModuleManager.typestore.getFirstTypeWhichisNoPackage(typeNode.identifiers, module);
+            }
+            if (typeWithNextIdentifierIndex) {
+                type = typeWithNextIdentifierIndex.type;
+                i = typeWithNextIdentifierIndex.nextIndex;
+            }
         }
 
-        let typeWithNextIdentifierIndex: { type: JavaType, nextIndex: number } | undefined;
-
-        typeWithNextIdentifierIndex = this.ctx.moduleManager.typestore.getFirstTypeWhichisNoPackage(typeNode.identifiers, module);
-        if (!typeWithNextIdentifierIndex) {
-            typeWithNextIdentifierIndex = this.ctx.libraryModuleManager.typestore.getFirstTypeWhichisNoPackage(typeNode.identifiers, module);
-        }
-        if (typeWithNextIdentifierIndex) {
-            type = typeWithNextIdentifierIndex.type;
-        }
-
-        let i = typeWithNextIdentifierIndex ? typeWithNextIdentifierIndex.nextIndex : 1;
         while (i < typeNode.identifiers.length && type) {
             let id = typeNode.identifiers[i];
             if (type instanceof NonPrimitiveType) {

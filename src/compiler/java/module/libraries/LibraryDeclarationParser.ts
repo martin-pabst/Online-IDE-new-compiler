@@ -673,8 +673,6 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
             a.internalName = adecl.nativeIdentifier || identifier;
             a.template = adecl.template;
             if (typeof adecl.constantValue !== "undefined") {
-                a.initialValue = adecl.constantValue;
-                a.initialValueIsConstant = true;
                 klass[a.internalName] = adecl.constantValue;
             }
 
@@ -694,8 +692,6 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
             a._isStatic = true;
             a._isFinal = true;
             a.classEnum = enumType;
-            a.initialValueIsConstant = true;
-            a.initialValue = value;
 
             enumType.fields.push(a);
             klass[a.getInternalName()] = value;

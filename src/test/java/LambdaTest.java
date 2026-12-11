@@ -570,3 +570,66 @@ ArrayList<String> list = new ArrayList<>();
 Object o = String::length;
 list.forEach(list::nonExisting);
 Function<String, Integer> f = list::new;
+
+
+/**::
+ * break and continue inside a lambda body don't jump out of the enclosing loop
+ * { "expectedCompilationErrors": [{"id": "breakNotExpected", "line": 6}, {"id": "continueNotExpected", "line": 7}] }
+ */
+for (int i = 0; i < 3; i++) {
+    Runnable r = () -> { break; };
+    Runnable s = () -> { continue; };
+}
+
+/**::
+ * Loops inside a lambda body inside a loop
+ */
+int total = 0;
+for (int i = 0; i < 3; i++) {
+    Function<Integer, Integer> f = (n) -> {
+        int s = 0;
+        for (int j = 0; j < 10; j++) {
+            if (j == n) break;
+            s += j;
+        }
+        return s;
+    };
+    total += f.apply(4);
+    if (i == 1) break;
+}
+assertEquals(12, total, "break in lambda body leaves the loop in the lambda body");
+
+
+/**::
+ * Casts of lambda functions and method references: the cast type is their target type
+ * { "expectedOutput": "3\n4\n6\n8\n123!\n" }
+ */
+println(((Function<Integer, Integer>) n -> n + 1).apply(2));
+println(((Function<String, Integer>) String::length).apply("abcd"));
+Object o = (Function<Integer, Integer>) (n -> n * 3);
+println(((Function<Integer, Integer>) o).apply(2));
+Runnable r = (() -> println(8));
+r.run();
+ArrayList<Integer> list = new ArrayList<>();
+list.add(1); list.add(2); list.add(3);
+list.forEach((e -> print(e)));
+println("!");
+
+/**::
+ * A lambda function can't be cast to a type which isn't a functional interface
+ * { "expectedCompilationError": {"id": "lambdaFunctionHereNotPossible", "line": 5} }
+ */
+Object o = (String) (x -> x);
+
+
+/**::
+ * Objects of lambda functions are instances of their functional interface (instanceof, casts at runtime)
+ * { "expectedOutput": "true false\n\n5\n" }
+ */
+Function<Integer, Integer> f = n -> n + 1;
+Object o = f;
+print(o instanceof Function);
+println(" " + (o instanceof Runnable));
+println();
+Function<Integer, Integer> g = (Function<Integer, Integer>) o;
+println(g.apply(4));
