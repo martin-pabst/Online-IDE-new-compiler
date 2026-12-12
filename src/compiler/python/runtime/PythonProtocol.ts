@@ -12,6 +12,7 @@
  *  - "basic": neither of them: programs run at full speed, can't be paused and can't read input.
  */
 import { createPygameEventBuffer } from "./pygame/PygameEventQueue";
+import type { FetchResult } from "../../common/debugger/visual/DataFetcher";
 
 export type BlockingMode = "sab" | "jspi" | "basic";
 
@@ -140,7 +141,15 @@ export type DebugRequest =
     /** the user changed a value: the value of expression replaces the value at place edit (DebugVariable.edit) */
     | { id: number, kind: "set", edit: number, expression: string, frame: number }
     /** console statement (see PythonRepl) */
-    | { id: number, kind: "execute", statement: string, frame: number };
+    | { id: number, kind: "execute", statement: string, frame: number }
+    /**
+     * visual debugger (see PythonDataFetcher, ide_visual.py): evaluates the datasource expressions and describes the
+     * objects reachable from their values (FetchResult). reset: forget the values stored by previous requests.
+     */
+    | {
+        id: number, kind: "visualize", frame: number, roots: { key: string, expression: string }[],
+        maxDepth: number | null, maxObjects: number, reset: boolean
+    };
 
 /** Omit for each member of a union type */
 export type DistributiveOmit<T, K extends PropertyKey> = T extends any ? Omit<T, K> : never;
@@ -177,6 +186,8 @@ export interface DebugResponse {
     error?: string;
     /** request "execute": error raised by the statement */
     exception?: ProgramError;
+    /** request "visualize" */
+    visual?: FetchResult;
 }
 
 /** Error of the python program, prepared by ide_runner.py (only lines of project files) */
@@ -281,6 +292,8 @@ export interface RunRequest {
     libraryModules: Record<string, string[]>;
     pauseAtStart: boolean;
     control: ControlState;
+    /** language of the IDE ("de", "en"): messages of the engine, e.g. errors of visualDebugger(...) */
+    languageId?: string;
     /**
      * Sprite libraries of the workspace (user spritesheet, see spritelibrary.py). undefined: unchanged since the
      * engine's previous run, null: none.
@@ -406,6 +419,8 @@ export type FromEngine =
     | { type: "testEvent", runId: number, event: TestEvent }
     | { type: "paused", runId: number, snapshot: PauseSnapshot }
     | { type: "debugResponse", runId: number, response: DebugResponse }
+    /** visualDebugger(...): configuration of the visual debugger (JSON, checked by the engine) */
+    | { type: "visualDebugger", runId: number, configuration: string }
     /** mode "jspi": engine waits for permits (paced mode) at given position */
     | { type: "waitingForPermit", runId: number, file: number, line: number, consumed: number }
     | { type: "resumed", runId: number }

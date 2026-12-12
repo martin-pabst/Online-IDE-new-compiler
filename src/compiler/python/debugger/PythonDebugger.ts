@@ -484,6 +484,7 @@ export class PythonDebugger extends Debugger {
         this.#frame = index;
         this.#showCallstackPosition();
         this.#refresh();
+        this.notifyFrameSelected();
     }
 
     /**

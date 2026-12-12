@@ -6540,6 +6540,20 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
         "de": "Executable ist ein funktionales Interface, das verwendet werden kann, um einen beliebigen generischen Codeblock zu implementieren.",
     })
 
+
+
+    static visualDebuggerClassComment = () => lm({
+        "de": "Konfiguriert den visuellen Debugger (Reiter \"Visualisiert\" im Debugger).",
+        "en": "Configures the visual debugger (tab \"Visualized\" of the debugger).",
+    })
+
+    static visualDebuggerComment = () => lm({
+        "de": "Konfiguriert den visuellen Debugger (Reiter \"Visualisiert\" im Debugger). Der Parameter ist ein JSON-Objekt, z. B. " +
+            "visualDebugger(\"\"\"\n{ \"type\": \"array\", \"expression\": \"zahlen\", \"indices\": [ {\"expression\": \"i\"} ], \"temporaryValues\": [] }\n\"\"\");\n" +
+            "Die Definition kann man mit dem Button \"@\" des visuellen Debuggers in die Zwischenablage kopieren. Der Aufruf hält das Programm nicht an.",
+        "en": "Configures the visual debugger (tab \"Visualized\" of the debugger). The parameter is a JSON object, e.g. " +
+            "visualDebugger(\"\"\"\n{ \"type\": \"array\", \"expression\": \"numbers\", \"indices\": [ {\"expression\": \"i\"} ], \"temporaryValues\": [] }\n\"\"\");\n" +
+            "Button \"@\" of the visual debugger copies the definition to the clipboard. The call doesn't pause the program.",
+    })
+
 }
-
-

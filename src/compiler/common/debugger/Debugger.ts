@@ -5,6 +5,7 @@ import { TreeviewAccordion } from "../../../tools/components/treeview/TreeviewAc
 import { IMain } from "../IMain";
 import { FileTypeManager } from "../module/FileTypeManager";
 import { DebM } from "./DebuggerMessages";
+import type { VisualDebugger } from "./visual/VisualDebugger";
 
 export type DebuggerType = "java" | "assembly" | "python";
 
@@ -12,6 +13,13 @@ export abstract class Debugger {
     protected treeviewAccordion: TreeviewAccordion;
 
     protected fileTreeview: Treeview<GUIFile, number>;
+
+    /**
+     * visual debugger in the tab "Visualized" next to this view (java and python), see DebuggerTabs
+     */
+    visualDebugger?: VisualDebugger;
+
+    #frameSelectionListeners: (() => void)[] = [];
 
     constructor(private debuggerDiv: HTMLDivElement, public main: IMain) {
 
@@ -21,6 +29,17 @@ export abstract class Debugger {
     }
 
     public abstract updateView(): void;
+
+    /**
+     * listener is called when the user selects another frame in the call stack
+     */
+    public addFrameSelectionListener(listener: () => void) {
+        this.#frameSelectionListeners.push(listener);
+    }
+
+    protected notifyFrameSelected() {
+        this.#frameSelectionListeners.forEach(listener => listener());
+    }
 
     public remove(){
         this.treeviewAccordion.remove();

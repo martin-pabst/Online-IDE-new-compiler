@@ -10,6 +10,7 @@ import ideBasePy from "./scripts/ide_base.py?raw";
 import ideDebuggerPy from "./scripts/ide_debugger.py?raw";
 import ideImportsPy from "./scripts/ide_imports.py?raw";
 import ideInspectPy from "./scripts/ide_inspect.py?raw";
+import ideVisualPy from "./scripts/ide_visual.py?raw";
 import idePytestPy from "./scripts/ide_pytest.py?raw";
 import ideRunnerPy from "./scripts/ide_runner.py?raw";
 import idePlotPy from "./scripts/ide_plot.py?raw";
@@ -18,6 +19,7 @@ import spritelibraryPy from "./scripts/spritelibrary.py?raw";
 import systemPy from "./scripts/system.py?raw";
 import { PygameEngineSupport } from "./pygame/PygameEngineSupport";
 import { SystemEngineSupport } from "./system/SystemEngineSupport";
+import { parseConfiguration } from "../../common/debugger/visual/VisualDebuggerConfiguration";
 
 /** the package graphics2d (python modules in ./graphics, see PythonLibraries.ts) */
 const graphics2dModules: Record<string, string> = import.meta.glob<string>("./graphics/*.py",
@@ -63,6 +65,8 @@ export interface EngineResources {
 export class PythonEngine {
 
     #runId: number = -1;
+    /** language of the IDE (messages of visualDebugger) */
+    #languageId: string = "de";
     #files: string[] = [];
 
     // mode "sab":
@@ -216,7 +220,7 @@ export class PythonEngine {
         FS.mkdirTree(PROJECT);
         for (const [module, source] of [["ide_base", ideBasePy], ["ide_inspect", ideInspectPy], ["ide_debugger", ideDebuggerPy],
         ["ide_imports", ideImportsPy], ["ide_runner", ideRunnerPy], ["ide_plot", idePlotPy], ["ide_pygame", idePygamePy],
-        ["ide_pytest", idePytestPy],
+        ["ide_pytest", idePytestPy], ["ide_visual", ideVisualPy],
         // modules for the programs (see PythonLibraries.ts, kind "ide")
         ["spritelibrary", spritelibraryPy], ["system", systemPy]]) {
             FS.writeFile(`${IDE_MODULES}/${module}.py`, source);
@@ -265,6 +269,14 @@ export class PythonEngine {
             testEvent: (eventJson: string) => {
                 this.flush();
                 this.post({ type: "testEvent", runId: this.#runId, event: JSON.parse(eventJson) });
+            },
+            // visualDebugger(dict) (see ide_visual.py): returns the error message if the configuration is invalid
+            visualDebugger: (configurationJson: string) => {
+                const result = parseConfiguration(configurationJson);
+                if (result.error) return this.#languageId == "en" ? result.error.en : result.error.de;
+                this.post({ type: "visualDebugger", runId: this.#runId, configuration: JSON.stringify(result.configuration) });
+                // undefined, not null: pyodide converts null to jsnull, not to None
+                return undefined;
             }
         });
     }
@@ -676,6 +688,7 @@ export class PythonEngine {
 
     #prepare(request: RunRequest) {
         this.#runId = request.runId;
+        if (request.languageId) this.#languageId = request.languageId;
         this.#files = request.files.map(f => f.path);
         this.#control = request.control;
         this.#controlDirty = true;

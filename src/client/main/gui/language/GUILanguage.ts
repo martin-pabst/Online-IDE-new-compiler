@@ -265,9 +265,16 @@ Are you sure?`
         'en': 'Server not reachable!'
     });
 
+    /** caption of the file treeview of a workspace without files */
+    static noFileYet = () => lm({
+        'de': 'Noch keine Datei',
+        'en': 'No file yet'
+    });
+
+    /** text of the (read only) editor if the workspace has no files */
     static noFile = () => lm({
         'de': `Keine Datei vorhanden.
-        
+
 !!!!
 !  !   
 !  !   Hilf mit beim Datenschutz:

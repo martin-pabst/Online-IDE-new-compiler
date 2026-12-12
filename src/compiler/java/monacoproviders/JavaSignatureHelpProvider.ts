@@ -6,6 +6,7 @@ import { JavaRepl } from "../parser/repl/JavaRepl.ts";
 import { JavaArrayType } from "../types/JavaArrayType.ts";
 import { JavaMethod } from "../types/JavaMethod.ts";
 import * as monaco from 'monaco-editor'
+import { ExpressionEditorRegistry } from "../../common/debugger/visual/ExpressionEditorRegistry.ts";
 
 
 export class JavaSignatureHelpProvider extends BaseMonacoProvider implements monaco.languages.SignatureHelpProvider {
@@ -33,7 +34,11 @@ export class JavaSignatureHelpProvider extends BaseMonacoProvider implements mon
 
 
         let onlineIDEConsole = main.getBottomDiv()?.console;
-        if (onlineIDEConsole?.editor?.getModel() == model) {
+        let expressionEditorContext = ExpressionEditorRegistry.get(model);
+        if (expressionEditorContext) {
+            // expression editor of the visual debugger
+            module = expressionEditorContext.compileForCodeAssistance(model.getValue(monaco.editor.EndOfLinePreference.LF, false));
+        } else if (onlineIDEConsole?.editor?.getModel() == model) {
             let text = model.getValue(monaco.editor.EndOfLinePreference.LF, false);
             module = (<JavaRepl>main.getRepl()).compileForCodeAssistance(text);
         } else {

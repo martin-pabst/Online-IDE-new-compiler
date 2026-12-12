@@ -30,6 +30,11 @@ export type CompletionRequest = {
      */
     triggerCharacter?: string,
     isConsole: boolean,
+    /**
+     * The text is a single expression, not statements (expression fields of the visual debugger): no statement
+     * snippets, no "this." at statement start
+     */
+    expressionOnly?: boolean,
     settings: CompletionSettings
 }
 

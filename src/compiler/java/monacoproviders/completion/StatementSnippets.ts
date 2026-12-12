@@ -147,7 +147,7 @@ const snippetDefinitions: SnippetDefinition[] = [
     {
         label: "this", insertText: e => atStatementStart(e) ? "this." : "this", isKeyword: true, inConsole: true,
         detail: MPL.accessToFieldOrMethodOfThisClass, when: e => atStatementOrExpression(e) && !e.context.isStatic,
-        retrigger: "suggest"
+        retrigger: undefined
     },
     {
         label: "super", insertText: "super.", isKeyword: true,

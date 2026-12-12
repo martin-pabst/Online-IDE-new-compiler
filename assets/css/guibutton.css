@@ -17,6 +17,20 @@
         color: #fff;
     }
 
+    .joe_guiButton.joe_guiButton_icon {
+        border: none;
+        padding: 0;
+        width: 16px;
+        height: 16px;
+        background-repeat: no-repeat;
+        background-position: center;
+        opacity: 0.8;
+    }
+
+    .joe_guiButton.joe_guiButton_icon:hover {
+        opacity: 1;
+    }
+
     .joe_guiButton:not(.active){
         filter:opacity(0.5) grayscale();
     }

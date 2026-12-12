@@ -12,6 +12,7 @@ import { ConsoleEntry } from "./ConsoleEntry.js";
 import * as monaco from 'monaco-editor'
 import jQuery from 'jquery';
 import { ConsoleMessages } from "../language/GUILanguage.js";
+import { GUIButton } from "../../../../tools/components/GUIButton.js";
 
 export class MyConsole {
 
@@ -26,6 +27,8 @@ export class MyConsole {
     consoleEntries: ConsoleEntry[] = [];
 
     tab: Tab;
+
+    clearButton?: GUIButton;
 
     errorMarker: ErrorMarker = new ErrorMarker();
 
@@ -72,9 +75,10 @@ export class MyConsole {
         //     style="display: none; margin-right: 8px;"
         //     title="Anweisungen aus der Console in die Zwischenablage kopieren"></div>
 
-        let $consoleClear = jQuery(`<div class="img_clear jo_button jo_active jo_console-clear" alt=""
-             style="display: none; margin-right: 8px;" title="${ConsoleMessages.emptyConsole}"></div>`);
-        this.tabManager.insertIntoRightDiv($consoleClear[0]);
+        // shown only while the console tab is the active tab (see initGUI)
+        this.clearButton = GUIButton.iconButton("img_clear", ConsoleMessages.emptyConsole(),
+            jQuery(this.tabManager.tabheadingRightDiv), () => this.clear());
+        this.clearButton.show(this.tab.isActive());
 
         let $consoleCopy = jQuery(`<div class="img_copy jo_button jo_active jo_console-copy" alt=""
              style="display: none; margin-right: 8px;"
@@ -82,19 +86,12 @@ export class MyConsole {
         this.tabManager.insertIntoRightDiv($consoleCopy[0]);
 
         $consoleTab.on('myshow', () => {
-            $consoleClear.show();
             $consoleCopy.show();
             that.editor.layout();
         });
 
         $consoleTab.on('myhide', () => {
-            $consoleClear.hide();
             $consoleCopy.hide();
-        });
-
-        $consoleClear.on('mousedown', (e) => {
-            e.stopPropagation();
-            that.clear();
         });
 
         $consoleCopy.on('mousedown', (e) => {
@@ -111,7 +108,11 @@ export class MyConsole {
         this.initConsoleClearButton();
 
         this.tab.onShow = () => {
+            this.clearButton?.show(true);
             this.centerEditorVertically();
+        }
+        this.tab.onHide = () => {
+            this.clearButton?.show(false);
         }
 
         // provides the theme colors to the context menu, see comment in Editor.initGUI

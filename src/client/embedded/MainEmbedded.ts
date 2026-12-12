@@ -1,8 +1,9 @@
 import jQuery from "jquery";
 import * as monaco from 'monaco-editor';
 import * as PIXI from 'pixi.js';
-import { AssemblyLanguageDebugger } from "../../compiler/assembly/debugger/AssemblyLanguageDebugger.js";
-import { PythonDebugger } from "../../compiler/python/debugger/PythonDebugger.js";
+// side effect imports: keep the order in which the modules are evaluated (the debugger views are created by DebuggerFactory)
+import "../../compiler/assembly/debugger/AssemblyLanguageDebugger.js";
+import "../../compiler/python/debugger/PythonDebugger.js";
 import { BreakpointManager } from "../../compiler/common/BreakpointManager.js";
 import { Compiler } from "../../compiler/common/Compiler.js";
 import { Debugger } from "../../compiler/common/debugger/Debugger.js";
@@ -24,7 +25,9 @@ import { ProgrammingLanguageManager } from "../../compiler/common/programminglan
 import { IPosition } from "../../compiler/common/range/Position.js";
 import { IRange, Range } from "../../compiler/common/range/Range.js";
 import { Repl } from "../../compiler/common/repl/Repl.js";
-import { JavaDebugger } from "../../compiler/java/debugger/JavaDebugger.js";
+import "../../compiler/java/debugger/JavaDebugger.js";
+import { createDebugger } from "../main/gui/DebuggerFactory.js";
+import type { DebuggerTabs } from "../../compiler/common/debugger/visual/DebuggerTabs.js";
 import { base64ToBytes } from "../../tools/Base64.js";
 import { Slider } from "../../tools/components/Slider.js";
 import { downloadFile, findGetParameter, makeTabs, openContextMenu } from "../../tools/HtmlTools.js";
@@ -104,6 +107,8 @@ export class MainEmbedded implements MainBase {
     $runDiv: JQuery<HTMLElement>;
 
     debugger: Debugger;
+    /** tabs "Symbolic" and "Visualized" around the debugger view (java and python) */
+    debuggerTabs?: DebuggerTabs;
     $debuggerDiv: JQuery<HTMLElement>;
     $alternativeDebuggerDiv: JQuery<HTMLElement>;
 
@@ -771,11 +776,13 @@ export class MainEmbedded implements MainBase {
     hideDebugger() {
         this.$debuggerDiv.hide();
         this.$alternativeDebuggerDiv.show();
+        this.debuggerTabs?.hide();
     }
 
     showDebugger() {
         this.$debuggerDiv.show();
         this.$alternativeDebuggerDiv.hide();
+        this.debuggerTabs?.show();
         this.debugger?.show();
     }
 
@@ -1037,18 +1044,12 @@ export class MainEmbedded implements MainBase {
             let dd = <HTMLDivElement>this.$debuggerDiv[0];
 
             this.debugger?.remove();
+            this.debuggerTabs?.remove();
             dd.innerHTML = "";
-            switch (this.language.getDebuggerType()) {
-                case "java":
-                    this.debugger = new JavaDebugger(dd, !this.isEmbedded(), this);
-                    break;
-                case "assembly":
-                    this.debugger = new AssemblyLanguageDebugger(dd, !this.isEmbedded(), this);
-                    break;
-                case "python":
-                    this.debugger = new PythonDebugger(dd, !this.isEmbedded(), this);
-                    break;
-            }
+            // java and python: tabs "Symbolic" and "Visualized" (visual debugger)
+            let created = createDebugger(this, dd, !this.isEmbedded(), this.language);
+            this.debugger = created.debugger;
+            this.debuggerTabs = created.tabs;
 
             this.debugger.hide();
         }

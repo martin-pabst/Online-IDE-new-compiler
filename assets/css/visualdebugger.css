@@ -1,0 +1,448 @@
+.joeCssFence {
+
+    /* tabs "Symbolic" and "Visualized" around the debugger view (DebuggerTabs) */
+
+    .jo_debuggerTabs {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .jo_debuggerTabs>.jo_tabheadings {
+        flex: 0 0 auto;
+        margin-bottom: 2px;
+    }
+
+    .jo_debuggerTabs>.jo_tabs {
+        flex: 1 1 auto;
+        min-height: 0;
+        height: auto;
+    }
+
+    .jo_debuggerTabBody {
+        width: 100%;
+        overflow: hidden;
+    }
+
+    .jo_symbolicDebugger {
+        width: 100%;
+        height: 100%;
+    }
+
+    /* visual debugger (VisualDebugger) */
+
+    .jo_visualDebugger {
+        flex-direction: column;
+        font-size: 13px;
+        color: var(--fontColorNormal);
+        line-height: normal;
+    }
+
+    /* copy button, header, options and datasource lines: one grid, so that the components of the header and of the
+       lines line up in the columns "label/role" | "type/expression" | settings button | delete button */
+    .jo_vd_configuration {
+        flex: 0 0 auto;
+        display: grid;
+        grid-template-columns: max-content minmax(0, 1fr) auto auto;
+        align-items: center;
+        column-gap: 6px;
+        row-gap: 4px;
+        padding: 4px 6px 0 6px;
+        max-height: 50%;
+        overflow-y: auto;
+        border-bottom: 1px solid var(--slider, #606060);
+    }
+
+    .jo_vd_header,
+    .jo_vd_lines,
+    .jo_vd_line {
+        display: contents;
+    }
+
+    .jo_vd_toolbar,
+    .jo_vd_typeOptions,
+    .jo_vd_lineOptions,
+    .jo_vd_addLine {
+        grid-column: 1 / -1;
+    }
+
+    .jo_vd_headerLabel,
+    .jo_vd_roleSelect {
+        grid-column: 1;
+    }
+
+    .jo_vd_typeSelect,
+    .jo_vd_line>.jo_vd_expression {
+        grid-column: 2;
+    }
+
+    .jo_vd_optionsButton {
+        grid-column: 3;
+    }
+
+    .jo_vd_deleteButton {
+        grid-column: 4;
+    }
+
+    .jo_vd_toolbar {
+        display: flex;
+        flex-direction: row;
+        justify-content: flex-end;
+    }
+
+    .jo_vd_headerLabel {
+        white-space: nowrap;
+        user-select: none;
+    }
+
+    .jo_vd_select {
+        background-color: var(--backgroundDark);
+        color: var(--fontColorNormal);
+        border: 1px solid var(--slider, #606060);
+        border-radius: 3px;
+        height: 24px;
+        font-size: 12px;
+    }
+
+    .jo_vd_select:disabled {
+        opacity: 0.8;
+    }
+
+    .jo_vd_typeSelect,
+    .jo_vd_roleSelect {
+        min-width: 0;
+    }
+
+    .jo_vd_copyButton {
+        flex: 0 0 auto;
+        height: 22px;
+        padding: 0 8px;
+        border-radius: 3px;
+        background-color: #1e88e5;
+        color: #ffffff;
+        font-size: 12px;
+        text-align: center;
+        line-height: 22px;
+        cursor: pointer;
+        user-select: none;
+    }
+
+    .jo_vd_copyButton:hover {
+        background-color: #42a5f5;
+    }
+
+    .jo_vd_copyButton.jo_vd_copied {
+        background-color: #43a047;
+    }
+
+    .jo_vd_typeOptions,
+    .jo_vd_lineOptions {
+        padding: 4px 6px;
+        border: 1px dashed var(--slider, #606060);
+        border-radius: 3px;
+    }
+
+    .jo_vd_optionRow {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 6px;
+        margin: 2px 0;
+    }
+
+    .jo_vd_optionLabel {
+        flex: 0 0 auto;
+        white-space: nowrap;
+        min-width: 110px;
+        user-select: none;
+    }
+
+    .jo_vd_input {
+        flex: 1 1 auto;
+        min-width: 40px;
+        background-color: var(--backgroundDark);
+        color: var(--fontColorNormal);
+        border: 1px solid var(--slider, #606060);
+        border-radius: 3px;
+        height: 20px;
+        font-family: Consolas, "Roboto Mono", monospace;
+        font-size: 12px;
+    }
+
+    .jo_vd_numberInput {
+        flex: 0 0 auto;
+        width: 90px;
+    }
+
+    .jo_vd_colorInput {
+        width: 36px;
+        height: 22px;
+        padding: 0;
+        border: none;
+        background: none;
+    }
+
+    .jo_vd_colorInput:disabled {
+        opacity: 0.4;
+    }
+
+    .jo_vd_expression {
+        min-width: 0;
+        height: 22px;
+        box-sizing: border-box;
+        border: 1px solid var(--slider, #606060);
+        border-radius: 3px;
+        background-color: var(--backgroundDark);
+        cursor: text;
+        overflow: hidden;
+        position: relative;
+    }
+
+    .jo_vd_expression:hover {
+        border-color: var(--fontColorLight);
+    }
+
+    .jo_vd_expression.jo_vd_expressionError {
+        border-color: #f44747;
+        box-shadow: 0 0 0 1px #f44747 inset;
+    }
+
+    .jo_vd_expressionDisplay {
+        padding: 0 4px;
+        line-height: 20px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-family: Consolas, "Roboto Mono", monospace;
+        font-size: 13px;
+    }
+
+    .jo_vd_expressionDisplay>div {
+        display: inline;
+    }
+
+    .jo_vd_placeholder {
+        color: var(--fontColorLight);
+        font-style: italic;
+        opacity: 0.6;
+    }
+
+    .jo_vd_expressionEditor {
+        width: 100%;
+        height: 20px;
+    }
+
+    .jo_vd_addLine {
+        display: flex;
+        justify-content: center;
+        padding: 0 0 4px 0;
+    }
+
+    .jo_vd_addButton {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        border: 1px solid var(--fontColorNormal);
+        text-align: center;
+        line-height: 18px;
+        font-size: 16px;
+        cursor: pointer;
+        user-select: none;
+    }
+
+    .jo_vd_addButton:hover {
+        background-color: var(--backgroundSelected);
+    }
+
+    .jo_vd_panel {
+        flex: 1 1 auto;
+        min-height: 0;
+        position: relative;
+        overflow: auto;
+    }
+
+    .jo_vd_message {
+        padding: 8px;
+        font-size: 12px;
+        white-space: normal;
+    }
+
+    .jo_vd_message:empty {
+        display: none;
+    }
+
+    .jo_vd_placeholderMessage {
+        color: var(--fontColorLight);
+        font-style: italic;
+    }
+
+    .jo_vd_errorText {
+        color: #f44747;
+    }
+
+    .jo_vd_stale {
+        opacity: 0.45;
+    }
+
+    /* array with indices (ArrayRenderer) */
+
+    .jo_vd_arrayContent {
+        position: relative;
+    }
+
+    .jo_vd_cell {
+        position: absolute;
+        box-sizing: border-box;
+        border: 1px solid #000000;
+        text-align: center;
+        line-height: 26px;
+        font-size: 12px;
+        font-family: Consolas, "Roboto Mono", monospace;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        padding: 0 2px;
+        color: #000000;
+    }
+
+    .jo_vd_indexCell {
+        background-color: #dae8fc;
+        border-color: #6c8ebf;
+    }
+
+    .jo_vd_elementCell {
+        background-color: #ffffff;
+    }
+
+    .jo_vd_tempCell {
+        background-color: #ffe6cc;
+        border-color: #d79b00;
+    }
+
+    .jo_vd_nullRow {
+        background-color: transparent;
+        border-style: dashed;
+        border-color: var(--fontColorLight);
+        color: var(--fontColorLight);
+        font-style: italic;
+    }
+
+    .jo_vd_errorCell {
+        border-color: #f44747;
+    }
+
+    .jo_vd_ghost {
+        z-index: 5;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+        pointer-events: none;
+    }
+
+    .jo_vd_arrowGroup {
+        position: absolute;
+        width: 0;
+        height: 0;
+    }
+
+    .jo_vd_arrowSvg {
+        position: absolute;
+        overflow: visible;
+    }
+
+    .jo_vd_arrowSvg path {
+        stroke: var(--fontColorNormal);
+        stroke-width: 1.5;
+        fill: none;
+    }
+
+    .jo_vd_outOfRange .jo_vd_arrowSvg path {
+        stroke: #f44747;
+    }
+
+    .jo_vd_indexLabel {
+        position: absolute;
+        white-space: nowrap;
+        font-size: 12px;
+        line-height: 15px;
+        font-family: Consolas, "Roboto Mono", monospace;
+        color: var(--fontColorNormal);
+    }
+
+    .jo_vd_outOfRange .jo_vd_indexLabel {
+        color: #f44747;
+    }
+
+    .jo_vd_tempLabel {
+        position: absolute;
+        text-align: center;
+        font-size: 12px;
+        line-height: 15px;
+        font-family: Consolas, "Roboto Mono", monospace;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* object graph (ObjectGraphRenderer) */
+
+    .jo_vd_graph {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        height: 100%;
+    }
+
+    .jo_vd_legend {
+        flex: 0 0 auto;
+        padding: 2px 6px;
+        font-size: 11px;
+    }
+
+    .jo_vd_legend:empty {
+        display: none;
+    }
+
+    .jo_vd_legendCaption {
+        margin-right: 4px;
+        user-select: none;
+    }
+
+    .jo_vd_legendChip {
+        display: inline-block;
+        padding: 1px 6px;
+        margin: 1px 3px;
+        border-radius: 8px;
+        color: #000000;
+    }
+
+    .jo_vd_graphCanvas {
+        flex: 1 1 auto;
+        min-height: 150px;
+        position: relative;
+    }
+
+    .jo_vd_graphCanvas .vis-tooltip {
+        position: absolute;
+        visibility: hidden;
+        padding: 4px 6px;
+        white-space: nowrap;
+        font-size: 12px;
+        font-family: Consolas, "Roboto Mono", monospace;
+        color: var(--fontColorNormal);
+        background-color: var(--editorTooltip-background, #252526);
+        border: 1px solid var(--editorTooltip-border, #454545);
+        border-radius: 3px;
+        pointer-events: none;
+        z-index: 10;
+    }
+
+    .jo_vd_tooltipHeading {
+        font-weight: bold;
+    }
+
+    .jo_vd_tooltipStale {
+        font-style: italic;
+        color: var(--fontColorLight);
+    }
+}

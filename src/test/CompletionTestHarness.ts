@@ -16,6 +16,7 @@ import { SnippetParser } from 'monaco-editor/editor/contrib/snippet/browser/snip
 import { SnippetSession } from 'monaco-editor/editor/contrib/snippet/browser/snippetSession.js';
 import { SettingDefaultValues, SettingKey, SettingsType } from "../client/settings/SettingsStore";
 import type { IMain } from "../compiler/common/IMain";
+import { ExpressionEditorRegistry } from "../compiler/common/debugger/visual/ExpressionEditorRegistry";
 import { CompilerFile } from "../compiler/common/module/CompilerFile";
 import { JavaCompiler } from "../compiler/java/JavaCompiler";
 import type { JavaLanguage } from "../compiler/java/JavaLanguage";
@@ -49,7 +50,11 @@ export type CompletionOptions = {
     /**
      * Complete in the console (REPL) instead of the program editor
      */
-    console?: boolean
+    console?: boolean,
+    /**
+     * Complete in an expression field of the visual debugger (single expression, compiled like a console statement)
+     */
+    expressionEditor?: boolean
 }
 
 /**
@@ -138,6 +143,9 @@ export async function complete(codeWithCursor: string, options: CompletionOption
         // the provider recognizes the console by its model and takes the console's module from the repl
         main.getBottomDiv = () => <any>{ console: { editor: { getModel: () => model } } };
         main.getRepl = () => <any>{ compileForCodeAssistance: () => module, getCurrentModule: () => module };
+    }
+    if (options.expressionEditor) {
+        ExpressionEditorRegistry.register(model, { main: main, compileForCodeAssistance: () => module });
     }
     try {
         let list = await provider.provideCompletionItems(model, position, context);

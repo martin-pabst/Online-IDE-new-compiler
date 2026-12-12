@@ -465,6 +465,23 @@ describe("completion of identifiers", () => {
             { contains: ["println", "i"], notContains: ["class", "while(Bedingung){Anweisungen}"] });
     });
 
+    test("expression field of the visual debugger: this without dot, no statements", async () => {
+        let code = `
+            class A {
+               int x;
+               void f() {
+                  th§
+               }
+            }
+        `;
+        expect((await complete(code)).apply("this")).toContain("this.");
+        let r = await complete(code, { expressionEditor: true });
+        expectCompletions(r, { contains: ["this"] });
+        expect(r.apply("this")).not.toContain("this.");
+        expectCompletions(await complete(code, { triggerCharacter: null, expressionEditor: true }),
+            { contains: ["true", "null", "x"], notContains: ["println", "var", "while(Bedingung){Anweisungen}"] });
+    });
+
 });
 
 describe("completion after new and in class headers", () => {

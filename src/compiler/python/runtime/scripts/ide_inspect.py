@@ -9,6 +9,7 @@ ide_debugger.py passes them to the Inspector of the current pause:
   expression e (evaluated in stack frame i) replaces the value at place n
 - {"kind": "execute", "statement": s, "frame": i}: console statement, executed in stack frame i. The response
   holds the value of its last expression (see execute_statement) or the error it raised.
+- {"kind": "visualize", "frame": i, "roots": [...], ...}: data for the visual debugger (see ide_visual.py)
 
 While no program runs, an Inspector of the console's namespace answers these requests (see ide_runner.py): the
 namespace takes the place of the stack frames then.
@@ -124,6 +125,10 @@ class Inspector:
                 response = self._set(int(request["edit"]), str(request["expression"]), int(request.get("frame", 0)))
             elif kind == "execute":
                 response = self._execute(str(request["statement"]), int(request.get("frame", 0)))
+            elif kind == "visualize":
+                # imported here: ide_visual imports this module
+                import ide_visual
+                response = {"visual": ide_visual.visualize(request, *self._scope(int(request.get("frame", 0))))}
             else:
                 response = {"error": f"unknown request {kind}"}
         except Exception as error:

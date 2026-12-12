@@ -176,10 +176,13 @@
     }
 
     #leftpanel {
-        width: 220px;
+        width: 250px;
         background-color: var(--backgroundDark);
         color: var(--fontColorNormal);
         position: relative;
+        border-right: 1px solid var(--slider);
+        /* box-sizing: border-box; */
+
     }
 
     .jo_button:hover {

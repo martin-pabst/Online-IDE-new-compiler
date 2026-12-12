@@ -1,6 +1,6 @@
 .jo_projectexplorer {
     height: 100%;
-    border-right: 1px solid var(--slider);
+    /* border-right: 1px solid var(--slider); */
 }
 
 .jo_explorer_pruefungCaption {

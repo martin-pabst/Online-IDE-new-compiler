@@ -18,6 +18,7 @@ import { JavaModuleManager } from "../../module/JavaModuleManager.ts";
 import { JavaReplCompiler, ProgramAndModule } from "./JavaReplCompiler.ts";
 import { JavaReplValuePresenter } from "./JavaReplValuePresenter.ts";
 import { ReplReturnValue } from "../../../common/repl/ReplReturnValue.ts";
+import type { ProgramState } from "../../../common/interpreter/ProgramState.ts";
 
 export class JavaRepl extends Repl {
 
@@ -141,29 +142,12 @@ export class JavaRepl extends Repl {
             // execute in current thread context
             let currentThread = interpreter.scheduler.getCurrentThread();
             if (interpreter.executable && currentThread && currentThread.programStack.length > 0) {
-
                 let programState = currentThread.programStack[currentThread.programStack.length - 1];
-
-                let debuggerCallstackEntry = new DebuggerCallstackEntry(programState);
-
-                let symbolTable = debuggerCallstackEntry.symbolTable as JavaSymbolTable;
-
-                if (symbolTable) {
-                    let oldNumberOfChildTables = symbolTable.childTables.length;
-                    // classes of lambda functions register as inner types of the class of the paused method
-                    let classContext = symbolTable.classContext;
-                    let oldNumberOfInnerTypes = classContext?.innerTypes.length ?? 0;
-
-                    programAndModule = this.replCompiler.compile(statement, symbolTable, <JavaExecutable>interpreter.executable, withToStringCall, false);
-
-                    symbolTable.childTables.splice(oldNumberOfChildTables, symbolTable.childTables.length - oldNumberOfChildTables);
-                    classContext?.innerTypes.splice(oldNumberOfInnerTypes);
-                }
-
+                programAndModule = this.compileInProgramState(statement, programState, withToStringCall);
             }
         } else {
             // execute in REPL standalone context
-            programAndModule = this.replCompiler.compile(statement, this.standaloneSymbolTable, this.standaloneExecutable, withToStringCall, true);
+            programAndModule = this.compileStandalone(statement, withToStringCall);
         }
 
         if (programAndModule) {
@@ -171,6 +155,44 @@ export class JavaRepl extends Repl {
         }
 
         return programAndModule;
+    }
+
+    /**
+     * Symbol table of the position at which the program of programState continues (innermost block)
+     */
+    static getSymbolTableOfProgramState(programState: ProgramState): JavaSymbolTable | undefined {
+        return new DebuggerCallstackEntry(programState).symbolTable as JavaSymbolTable | undefined;
+    }
+
+    /**
+     * Compiles statement in the context of a frame (program state) of the current program, e.g. a frame selected in
+     * the call stack of the debugger view (used by the visual debugger). Doesn't change getCurrentModule().
+     */
+    compileInProgramState(statement: string, programState: ProgramState, withToStringCall: boolean): ProgramAndModule | undefined {
+        let interpreter = this.getInterpreter();
+        let symbolTable = JavaRepl.getSymbolTableOfProgramState(programState);
+        if (!interpreter.executable || !(interpreter.executable instanceof JavaExecutable) || !symbolTable) return undefined;
+
+        let oldNumberOfChildTables = symbolTable.childTables.length;
+        // classes of lambda functions register as inner types of the class of the paused method
+        let classContext = symbolTable.classContext;
+        let oldNumberOfInnerTypes = classContext?.innerTypes.length ?? 0;
+
+        let programAndModule = this.replCompiler.compile(statement, symbolTable, interpreter.executable, withToStringCall, false);
+
+        symbolTable.childTables.splice(oldNumberOfChildTables, symbolTable.childTables.length - oldNumberOfChildTables);
+        classContext?.innerTypes.splice(oldNumberOfInnerTypes);
+
+        return programAndModule;
+    }
+
+    /**
+     * Compiles statement in the console's standalone context (no program is running). Doesn't change
+     * getCurrentModule().
+     */
+    compileStandalone(statement: string, withToStringCall: boolean): ProgramAndModule | undefined {
+        if (!this.standaloneSymbolTable || !this.standaloneExecutable) return undefined;
+        return this.replCompiler.compile(statement, this.standaloneSymbolTable, this.standaloneExecutable, withToStringCall, true);
     }
 
     executeSynchronously(statement: string): ReplReturnValue {

@@ -140,6 +140,8 @@ export abstract class BinopCastCodeGenerator {
     throwableType: JavaType;
     objectType: JavaClass;
     assertionsType: JavaClass;
+    /** class of the global function visualDebugger(String) */
+    visualDebuggerType: JavaClass;
     /** type of String values which are objects of class StringClass (e.g. local variables) */
     stringNonPrimitiveType: JavaClass;
     iterableType: JavaInterface;
@@ -185,6 +187,7 @@ export abstract class BinopCastCodeGenerator {
         this.objectType = <JavaClass>type("Object");
         this.stringNonPrimitiveType = <JavaClass>type("String");
         this.assertionsType = <JavaClass>type("Assertions");
+        this.visualDebuggerType = <JavaClass>type("VisualDebugger");
         this.iterableType = <JavaInterface>type("Iterable");
         this.iteratorType = <JavaInterface>type("Iterator");
 

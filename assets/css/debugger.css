@@ -14,6 +14,14 @@
 
 .joeCssFence {
 
+    .jo_debugger {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+    }
+
 
 
     /* Debugger */
@@ -50,7 +58,8 @@
         color: var(--fontColorLight);
     }
 
-    .jo_assembly-inmemory-heading, .jo_assembly-assembly-heading,
+    .jo_assembly-inmemory-heading,
+    .jo_assembly-assembly-heading,
     .jo_assembly-statement-description-heading {
         color: var(--debugger-localVariableIdentifier);
         font-weight: bold;
@@ -64,7 +73,8 @@
         padding: 5px;
     }
 
-    .jo_assembly-inmemory-div, .jo_assembly-assembly-div,
+    .jo_assembly-inmemory-div,
+    .jo_assembly-assembly-div,
     .jo_assembly-statement-description-div {
         margin-bottom: 10px;
     }

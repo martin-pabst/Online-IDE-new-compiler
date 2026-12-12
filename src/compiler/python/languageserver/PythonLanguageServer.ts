@@ -1,6 +1,7 @@
 import { createWorkerCrossOriginSafe } from "../../../tools/WorkerTools";
 import { JsonRpcConnection } from "./JsonRpcConnection";
 import { getPythonLibraryStubFiles } from "./PythonLibraryStubs";
+import { BUILTINS_STUB_PATH, getBuiltinsStub } from "./BuiltinsStub";
 import type { LspDiagnostic } from "./LspTypes";
 
 // browser build of basedpyright: one self-contained (classic) worker script, ~18 MB including typeshed.
@@ -126,7 +127,7 @@ export class PythonLanguageServer {
                 }
             },
             initializationOptions: {
-                files: getPythonLibraryStubFiles()
+                files: { ...getPythonLibraryStubFiles(), [BUILTINS_STUB_PATH]: getBuiltinsStub() }
             }
         });
 

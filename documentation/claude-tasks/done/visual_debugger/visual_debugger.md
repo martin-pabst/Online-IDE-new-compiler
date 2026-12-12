@@ -19,14 +19,16 @@ Here a quick mockup:
 
 #### Parts
 From top to bottom you see:
-  * A dropdown to select the visualizer type. Behind this
-    * a small settings button (expander) which opens a panel with the visualizer-wide options (see "Visualizer-wide options" below), collapsed by default,
-    * a button with caption "@"/"copy" (tooltip "Copy visualizer definition to clipboard").
+  * A line with a button with caption "@"/"copy" (tooltip "Copy visualizer definition to clipboard"), right-aligned.
+  * The label "Visualizer:" and a dropdown to select the visualizer type. Behind this
+    * a small settings button (expander) which opens a panel with the visualizer-wide options (see "Visualizer-wide options" below), collapsed by default.
   * One or more lines with datasources containing
-    * a datasource expression
     * a dropdown to select the datasource role in the current visualization. The options of this dropdown depend on the selected visualizer type.
+    * a datasource expression
     * a small settings button (expander) which opens the per-datasource options `caption` (field identifier, one-line input) and `color` (color picker) where the role supports them (see configuration format), collapsed by default.
     * a garbage bin-button to delete the current line (not visible in the first line)
+
+    Label/role dropdowns, type dropdown/expressions and the settings buttons of the visualizer line and all datasource lines line up in columns.
   * A round plus-button to add more datasources
   * The main panel of the visualizer. It contains the visualization of the data. It scrolls horizontally and vertically if the visualization is larger than the panel.
 
@@ -110,7 +112,7 @@ Each time the `DataExtractor` is invoked, it tries to identify the data-fields o
   * **Caption rule** (used for array elements, temporary values and object graph nodes), in this order:
     1. if a caption field identifier applies (see the visualizers) and the object has this field: the value of this field
     2. Java: the result of `toString()` if the object's class (or a user superclass) overrides it; Python: `__str__`/`__repr__` if a user class defines it; library objects (e.g. `ArrayList`, `list`): their toString/repr
-    3. `"---"` (the class name is not shown; it is obvious from the color and the legend)
+    3. `"---"` (the class name is not shown; it is obvious from the color and the legend); object graph nodes show their class name instead of `"---"`
   * Invoking `toString()` (Java) runs user code; it is executed synchronously (like hover/watch, `JavaRepl.executeSynchronously`) with a step limit so that an endless loop in `toString()` can't hang the IDE.
   * Caption field identifiers are plain field/attribute names (no expressions, no paths).
 
@@ -247,13 +249,15 @@ type ObjectGraphWithPointersConfiguration = {
 ```
 Colors are CSS color strings (e.g. `"#ff8000"`, `"orange"`).
 
+Elements of `indices`, `temporaryValues`, `startObjects` and `pointers` may also be strings: a string is the expression of a datasource without options, e.g. `"indices": ["i", {"expression": "j", "dimension": 2}]` or `"startObjects": ["list"], "pointers": ["current", {"expression": "last", "color": "red"}]`. The configuration is normalized to the object form when it is validated, so the GUI and the "copy" button always use objects.
+
 ## Summary of decisions (Q&A of 2026-12-12)
 | Topic | Decision |
 |---|---|
 | Languages / variants | Java + Python; Online-IDE + embedded IDE; assembly unchanged |
 | `caption` | plain field identifier; per start object/pointer it applies only to that object and overrides `captionFieldIdentifier` |
 | `color` | only that object / only the pointer node; other objects colored by class |
-| Caption fallback | caption field → overridden toString/`__str__`/`__repr__` → `"---"` |
+| Caption fallback | caption field → overridden toString/`__str__`/`__repr__` → `"---"` (object graph nodes: class name) |
 | GUI for caption/color/options | small expander per datasource line and after the visualizer dropdown |
 | Containers in object graph | expanded (arrays, lists, maps, dicts); other library objects are leaves |
 | Graph size | `maxDepth` option |

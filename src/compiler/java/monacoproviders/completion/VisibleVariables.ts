@@ -22,12 +22,16 @@ export class VisibleVariables {
         let variables: LocalVariable[] = [];
         let identifiers: Set<string> = new Set();
         let isMainMethod = symbolTable?.methodContext?.isMainMethod() ?? false;
+        let cursorModule = symbolTable?.module;
 
         for (let table = symbolTable; table; table = table.parent) {
+            // console/expression editor of the visual debugger in a paused program: parent tables belong to the
+            // program's module, so their positions can't be compared with the cursor position
+            let sameModule = table.module === cursorModule;
             table.identifierToSymbolMap.forEach((symbol, identifier) => {
                 if (identifiers.has(identifier) || identifier.startsWith("$")) return;
                 if (isMainMethod && identifier == "args") return;
-                if (!VisibleVariables.isDeclaredBefore(symbol, position)) return;
+                if (sameModule && !VisibleVariables.isDeclaredBefore(symbol, position)) return;
                 identifiers.add(identifier);
                 variables.push(symbol);
             })

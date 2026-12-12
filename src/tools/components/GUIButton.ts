@@ -24,6 +24,21 @@ export class GUIButton {
         if(onClick != null) this.onClick(onClick);
     }
 
+    /**
+     * Button which shows only an icon (css class from icons.css, e.g. "img_clear"): no caption, no border, no
+     * background
+     */
+    static iconButton(iconClass: string, title: string, $parent: JQuery<HTMLElement> | undefined, onClick?: () => void): GUIButton {
+        let button = new GUIButton("", $parent, "transparent", onClick);
+        button.$html.addClass(["joe_guiButton_icon", iconClass]);
+        button.$html.attr("title", title);
+        return button;
+    }
+
+    show(visible: boolean = true){
+        this.$html.css("display", visible ? "" : "none");
+    }
+
     onClick(listener: () => void){
         this.listeners.push(listener);
     }

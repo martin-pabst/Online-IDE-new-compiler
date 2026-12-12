@@ -20,6 +20,7 @@ import ide_base
 import ide_ctl
 import ide_debugger
 import ide_imports
+import ide_visual
 from ide_base import PROJECT, before_wait, block, describe_error, flush_output, is_user_file, relative, sleep
 from ide_inspect import Inspector, execute_statement
 
@@ -59,6 +60,8 @@ def _input(prompt="") -> str:
 
 time.sleep = sleep
 builtins.input = _input
+# configures the visual debugger (like print, no import needed)
+builtins.visualDebugger = ide_visual.visual_debugger
 
 # pygame is adapted to the IDE right after it has been imported for the first time (ide_pygame replaces some of its
 # functions). It stays imported for later runs. numpy is only needed for pygame.surfarray (see
@@ -156,6 +159,8 @@ def run(request_json: str):
         return _run(file_paths[request["entry"]], file_paths, bool(request["pauseAtStart"]))
     finally:
         _libraries("end_run")
+        # values kept by the visual debugger (stale references)
+        ide_visual.release()
 
 
 def _exit_status(exit_exception: SystemExit) -> str:

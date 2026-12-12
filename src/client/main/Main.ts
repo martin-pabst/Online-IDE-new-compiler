@@ -1,7 +1,8 @@
 import jQuery from 'jquery';
 import { BreakpointManager } from '../../compiler/common/BreakpointManager.js';
 import { Compiler } from '../../compiler/common/Compiler.js';
-import { JavaDebugger } from '../../compiler/java/debugger/JavaDebugger.js';
+// evaluated early (as before the debugger views were created by DebuggerFactory): the java types have an import cycle
+import '../../compiler/java/debugger/JavaDebugger.js';
 import { Executable } from '../../compiler/common/Executable.js';
 import { ActionManager } from '../../compiler/common/interpreter/ActionManager.js';
 import { GraphicsManager } from '../../compiler/common/interpreter/GraphicsManager.js';
@@ -55,8 +56,8 @@ import { TabletConsoleLog } from '../../tools/TabletConsoleLog.js';
 import { ProgrammingLanguageManager } from '../../compiler/common/programminglanguage/ProgrammingLanguageManager.js';
 import { Repl } from '../../compiler/common/repl/Repl.js';
 import { Debugger } from '../../compiler/common/debugger/Debugger.js';
-import { AssemblyLanguageDebugger } from '../../compiler/assembly/debugger/AssemblyLanguageDebugger.js';
-import { PythonDebugger } from '../../compiler/python/debugger/PythonDebugger.js';
+import { createDebugger } from './gui/DebuggerFactory.js';
+import type { DebuggerTabs } from '../../compiler/common/debugger/visual/DebuggerTabs.js';
 
 
 export class Main implements MainBase {
@@ -89,6 +90,8 @@ export class Main implements MainBase {
     login: Login;
 
     debugger: Debugger;
+    /** tabs "Symbolic" and "Visualized" around the debugger view (java and python) */
+    debuggerTabs?: DebuggerTabs;
 
     disassembler: Disassembler;
     testRunner: TestRunner;
@@ -476,10 +479,15 @@ export class Main implements MainBase {
 
     hideDebugger(): void {
         this.debugger.hide();
+        this.debuggerTabs?.hide();
+        // the debugger view lies inside the tabs, so it doesn't hide this div (it covers the project explorer)
+        this.debuggerDiv.style.display = "none";
         this.projectExplorer.show();
     }
 
     showDebugger(): void {
+        this.debuggerDiv.style.display = "";
+        this.debuggerTabs?.show();
         this.debugger.show();
         this.projectExplorer.hide();
     }
@@ -500,20 +508,15 @@ export class Main implements MainBase {
 
         
         this.debugger?.remove();
+        this.debuggerTabs?.remove();
         this.debuggerDiv.innerHTML = "";
-        switch (this.language.getDebuggerType()) {
-            case "java":
-                this.debugger = new JavaDebugger(this.debuggerDiv, !this.isEmbedded(), this);
-                break;
-            case "assembly":
-                this.debugger = new AssemblyLanguageDebugger(this.debuggerDiv, !this.isEmbedded(), this);
-                break;
-            case "python":
-                this.debugger = new PythonDebugger(this.debuggerDiv, !this.isEmbedded(), this);
-                break;
-        }
+        // java and python: tabs "Symbolic" and "Visualized" (visual debugger)
+        let created = createDebugger(this, this.debuggerDiv, !this.isEmbedded(), this.language);
+        this.debugger = created.debugger;
+        this.debuggerTabs = created.tabs;
 
         this.debugger.hide();
+        this.debuggerDiv.style.display = "none";
 
     }
 

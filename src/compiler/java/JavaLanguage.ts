@@ -249,8 +249,9 @@ export class JavaLanguage extends ProgrammingLanguage {
                     // delimiter: after number because of .\d floats
                     [/[;,.]/, 'delimiter'],
                     // strings
+                    // text block (before the rules for single quotes)
+                    [/"""/, 'string', '@textblock'],
                     [/"([^"\\]|\\.)*$/, 'string.invalid'],
-                    [/"""/, 'string', '@string'],
                     [/"/, 'string', '@string'],
                     // characters
                     [/'[^\\']'/, 'string'],
@@ -282,8 +283,15 @@ export class JavaLanguage extends ProgrammingLanguage {
                     [/[^\\"]+/, 'string'],
                     [/@escapes/, 'string.escape'],
                     [/\\./, 'string.escape.invalid'],
-                    [/"""/, 'string', '@pop'],
                     [/"/, 'string', '@pop']
+                ],
+                // text block (""" ... """): spans several lines, single quotes inside don't end it
+                textblock: [
+                    [/[^\\"]+/, 'string'],
+                    [/@escapes/, 'string.escape'],
+                    [/\\./, 'string.escape.invalid'],
+                    [/"""/, 'string', '@pop'],
+                    [/"/, 'string']
                 ],
 
             },

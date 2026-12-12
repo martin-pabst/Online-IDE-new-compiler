@@ -7,6 +7,7 @@ import type { CompilerFile } from "../../common/module/CompilerFile";
 import type { ProgramPointerPositionInfo } from "../../common/monacoproviders/ProgramPointerManager";
 import type { DebugInfoSource } from "../debugger/DebugInfoSource";
 import { PythonMessages } from "../language/PythonMessages";
+import { currentLanguageId } from "../../../tools/language/LanguageManager";
 import type { PythonModule } from "../PythonModule";
 import type { PythonHost } from "./PythonHost";
 import {
@@ -445,7 +446,8 @@ export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
                 tests: this.testRun?.tests,
                 control: control,
                 userSpritesheet: this.#userSpritesheetForRun(),
-                systemState: systemState
+                systemState: systemState,
+                languageId: currentLanguageId
             }
         });
     }
@@ -654,6 +656,10 @@ export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
                 break;
             case "debugResponse":
                 this.#onDebugResponse(message.response);
+                break;
+            case "visualDebugger":
+                // checked by the engine already (an invalid configuration raises an error in the program)
+                this.main?.getDebugger()?.visualDebugger?.configureFromProgram(message.configuration);
                 break;
             case "resumed":
                 if (this.#state == "paused") this.#state = "running";

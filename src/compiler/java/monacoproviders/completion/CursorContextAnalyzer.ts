@@ -354,7 +354,7 @@ export class CursorContextAnalyzer {
             isStatic = member.some(t => t.tt == TokenType.keywordStatic);
         } else {
             // method body, lambda body, initializer, main program
-            place = this.isStatementStart(last) ? "statement" : "expression";
+            place = this.isStatementStart(last) && !this.request.expressionOnly ? "statement" : "expression";
             isStatic = methodContext ? (methodContext.isStatic || classContext?.kind == "static") : boundary === undefined;
         }
 

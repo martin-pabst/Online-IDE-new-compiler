@@ -7,6 +7,7 @@ import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { JavaRepl } from "../parser/repl/JavaRepl.ts";
 import { resolveDocumentation } from "./completion/CompletionItemFactory.ts";
 import { CompletionRequest } from "./completion/CompletionRequest.ts";
+import { ExpressionEditorRegistry } from "../../common/debugger/visual/ExpressionEditorRegistry.ts";
 import { JavaCompletionService } from "./completion/JavaCompletionService.ts";
 
 /**
@@ -32,11 +33,11 @@ export class JavaCompletionItemProvider extends BaseMonacoProvider implements mo
         let main = this.findMainForModel(model);
         if (!main) return undefined;
 
-        let { module, isConsole } = await this.findModule(main, model);
+        let { module, isConsole, expressionOnly } = await this.findModule(main, model);
         if (!module) return undefined;
 
         let request: CompletionRequest = {
-            module, isConsole,
+            module, isConsole, expressionOnly,
             compiler: <JavaCompiler>main.getCompiler(),
             textUntilCursor: model.getValueInRange({
                 startLineNumber: 1, startColumn: 1, endLineNumber: position.lineNumber, endColumn: position.column
@@ -60,7 +61,14 @@ export class JavaCompletionItemProvider extends BaseMonacoProvider implements mo
         return resolveDocumentation(item);
     }
 
-    private async findModule(main: IMain, model: monaco.editor.ITextModel): Promise<{ module?: JavaCompiledModule, isConsole: boolean }> {
+    private async findModule(main: IMain, model: monaco.editor.ITextModel): Promise<{ module?: JavaCompiledModule, isConsole: boolean, expressionOnly?: boolean }> {
+        // expression editor of the visual debugger: compiled like a console statement
+        let expressionEditorContext = ExpressionEditorRegistry.get(model);
+        if (expressionEditorContext) {
+            let text = model.getValue(monaco.editor.EndOfLinePreference.LF, false);
+            return { module: expressionEditorContext.compileForCodeAssistance(text), isConsole: true, expressionOnly: true };
+        }
+
         let onlineIDEConsole = main.getBottomDiv()?.console;
         if (onlineIDEConsole?.editor?.getModel() == model) {
             let text = model.getValue(monaco.editor.EndOfLinePreference.LF, false);

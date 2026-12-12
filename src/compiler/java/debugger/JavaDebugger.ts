@@ -38,6 +38,9 @@ export class JavaDebugger extends Debugger {
 
     private watchSection: DebuggerWatchSection;
 
+    /** frame selected in the call stack (the visual debugger evaluates its expressions there) */
+    #selectedFrame?: { thread: Thread, programState: ProgramState };
+
     constructor(debuggerDiv: HTMLDivElement, withFileTreeview: boolean, 
         main: IMain) {
         super(debuggerDiv, main);
@@ -160,6 +163,7 @@ export class JavaDebugger extends Debugger {
                 if (topCallstackEntry) {
                     topCallstackEntry.select();
                 }
+                this.notifyFrameSelected();
             }
         }
     }
@@ -196,8 +200,16 @@ export class JavaDebugger extends Debugger {
         this.watchSection.update(thread.scheduler.interpreter)
     }
 
+    /**
+     * Frame selected in the call stack (after each pause/step: the top frame)
+     */
+    public getSelectedFrame(): { thread: Thread, programState: ProgramState } | undefined {
+        return this.#selectedFrame;
+    }
+
     private showCallstack(thread: Thread) {
         this.callstackTreeview.clear();
+        this.#selectedFrame = undefined;
         let programStack = thread.programStack;
         if (programStack.length == 0) return;
 
@@ -210,9 +222,14 @@ export class JavaDebugger extends Debugger {
             node.onClickHandler = (entry) => {
                 this.showVariablesOfProgramState(thread, entry?.programState);
                 this.showCallstackPositionInsideProgram(thread, entry);
+                if (entry?.programState) {
+                    this.#selectedFrame = { thread: thread, programState: entry.programState };
+                    this.notifyFrameSelected();
+                }
             }
             if (i == programStack.length - 1) {
                 node.setSelected(true);
+                this.#selectedFrame = { thread: thread, programState: programState };
             }
         }
 

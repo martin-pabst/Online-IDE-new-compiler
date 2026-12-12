@@ -81,6 +81,7 @@ import { URLEncoder as URLEncoderClass } from "../network/URLEncoderClass.ts";
 import { WebSocketClass } from "../network/WebSocketClass.ts";
 import { WebSocketClientClass } from "../network/WebSocketClientClass.ts";
 import { AssertionsClass } from "../unittests/AssertionsClass.ts";
+import { VisualDebuggerClass } from "./javalang/VisualDebuggerClass.ts";
 import { ConsoleClass } from "./additional/ConsoleClass.ts";
 import { FilesClass } from "./additional/FilesClass.ts";
 import { GamepadClass } from "./additional/GamepadClass.ts";
@@ -255,6 +256,9 @@ export class SystemModule extends JavaLibraryModule {
             // Assertions
             ExecutableInterface,
             AssertionsClass,
+
+            // visual debugger (global function visualDebugger)
+            VisualDebuggerClass,
 
             // HttpClient
             HttpHeaderClass,

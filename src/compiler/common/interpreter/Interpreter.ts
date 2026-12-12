@@ -311,7 +311,9 @@ export class Interpreter {
     }
 
     updateDebugger() {
-        this.main?.getDebugger()?.updateView();
+        let debugger_ = this.main?.getDebugger();
+        debugger_?.updateView();
+        debugger_?.visualDebugger?.onDebuggerViewUpdated();
     }
 
     /**

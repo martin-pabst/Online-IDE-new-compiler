@@ -188,6 +188,7 @@
     .jo_ceValue {
         color: var(--fontColorLight);
         text-overflow: ellipsis;
+        margin-left: 3px;
     }
 
     .jo_ceIdentifier {

@@ -1,0 +1,248 @@
+import type { DataFetcher, FetchedRoot, FetchRequest, FetchResult, VObject, VValue } from "../../../common/debugger/visual/DataFetcher";
+import { shorten } from "../../../common/debugger/visual/DataFetcher";
+import type { IMain } from "../../../common/IMain";
+import type { KlassObjectRegistry } from "../../../common/interpreter/StepFunction";
+import { HashMapClass } from "../../runtime/system/collections/HashMapClass";
+import { HashSetClass } from "../../runtime/system/collections/HashSetClass";
+import { EnumClass } from "../../runtime/system/javalang/EnumClass";
+import { StringClass } from "../../runtime/system/javalang/ObjectClassStringClass";
+import { doubleToString, floatToString } from "../../runtime/system/primitiveTypes/JavaNumberToString";
+import { JavaEvaluationContext, JavaExpressionEvaluator } from "./JavaExpressionEvaluator";
+import { JavaSynchronousRunner } from "./JavaSynchronousRunner";
+
+type QueueEntry = { raw: any, id: string, depth: number, typeHint?: string };
+
+const WRAPPER_TYPES: Record<string, "int" | "float" | "char" | "boolean"> = {
+    "Integer": "int", "Long": "int", "Short": "int", "Byte": "int",
+    "Double": "float", "Float": "float", "Character": "char", "Boolean": "boolean"
+};
+
+/** splits "HashMap<String, List<Integer>>" into ["String", "List<Integer>"] */
+function typeArguments(typeHint: string | undefined): string[] {
+    if (!typeHint) return [];
+    let start = typeHint.indexOf("<");
+    let end = typeHint.lastIndexOf(">");
+    if (start < 0 || end < start) return [];
+    let inner = typeHint.substring(start + 1, end);
+    let result: string[] = [];
+    let depth = 0;
+    let current = "";
+    for (let c of inner) {
+        if (c == "<") depth++;
+        if (c == ">") depth--;
+        if (c == "," && depth == 0) {
+            result.push(current.trim());
+            current = "";
+        } else {
+            current += c;
+        }
+    }
+    if (current.trim() != "") result.push(current.trim());
+    return result;
+}
+
+function elementTypeOfArray(typeHint: string | undefined): string | undefined {
+    if (!typeHint?.endsWith("[]")) return undefined;
+    return typeHint.substring(0, typeHint.length - 2);
+}
+
+/**
+ * DataFetcher for java programs (see DataFetcher.ts): the values are the javascript objects of the running program,
+ * so they are read directly. Expressions and toString() methods are executed synchronously
+ * (JavaExpressionEvaluator, JavaSynchronousRunner).
+ */
+export class JavaDataFetcher implements DataFetcher {
+
+    #evaluator: JavaExpressionEvaluator;
+    /** identity of objects and arrays */
+    #ids: WeakMap<object, string> = new WeakMap();
+    #nextId: number = 1;
+    /** values of the datasource expressions of the last fetch (stale references) */
+    #stored: Map<string, { raw: any, typeHint?: string }> = new Map();
+
+    constructor(private main: IMain, private getContext: () => JavaEvaluationContext | undefined) {
+        this.#evaluator = new JavaExpressionEvaluator(main);
+    }
+
+    getEvaluator(): JavaExpressionEvaluator {
+        return this.#evaluator;
+    }
+
+    releaseReferences(): void {
+        this.#stored.clear();
+    }
+
+    #idOf(object: object): string {
+        let id = this.#ids.get(object);
+        if (!id) {
+            id = "j" + (this.#nextId++);
+            this.#ids.set(object, id);
+        }
+        return id;
+    }
+
+    async fetch(request: FetchRequest): Promise<FetchResult | undefined> {
+        let context = this.getContext();
+        if (!context) return undefined;
+
+        let scheduler = this.main.getInterpreter().scheduler;
+        let runner = new JavaSynchronousRunner(scheduler);
+        let classes: KlassObjectRegistry = context.kind == "frame" ? context.thread.classes : context.repl.standaloneThread.classes;
+
+        let result: FetchResult = { roots: {}, objects: {} };
+        let queue: QueueEntry[] = [];
+        let queued: Set<string> = new Set();
+
+        let toValue = (raw: any, typeHint: string | undefined, depth: number): VValue => {
+            if (raw === null || raw === undefined) return { kind: "null" };
+            switch (typeof raw) {
+                case "number": {
+                    let isFloat = typeHint == "double" || typeHint == "float" || typeHint == "Double" || typeHint == "Float" || !Number.isInteger(raw);
+                    if (isFloat) {
+                        let text = typeHint == "float" || typeHint == "Float" ? floatToString(raw) : doubleToString(raw);
+                        return { kind: "primitive", type: "float", value: raw, text: text };
+                    }
+                    return { kind: "primitive", type: "int", value: raw, text: "" + raw };
+                }
+                case "bigint":
+                    return { kind: "primitive", type: "int", value: Number(raw), text: "" + raw };
+                case "boolean":
+                    return { kind: "primitive", type: "boolean", value: raw, text: "" + raw };
+                case "string":
+                    if (typeHint == "char" || typeHint == "Character") return { kind: "primitive", type: "char", value: raw, text: raw };
+                    return { kind: "primitive", type: "string", value: raw, text: raw == "" ? '""' : raw };
+                case "object":
+                    break;
+                default:
+                    return { kind: "primitive", type: "other", value: String(raw), text: String(raw) };
+            }
+
+            if (raw instanceof StringClass) return toValue(raw.value, "String", depth);
+            if (raw instanceof EnumClass) return { kind: "primitive", type: "other", value: raw.name, text: raw.name };
+            if (raw.constructor?.isPrimitiveTypeWrapper && raw.value !== undefined) {
+                let wrapperType = raw.getType?.()?.identifier;
+                return toValue(raw.value, WRAPPER_TYPES[wrapperType] == "float" ? "double" : WRAPPER_TYPES[wrapperType] ?? typeHint, depth);
+            }
+
+            let id = this.#idOf(raw);
+            if (!queued.has(id)) {
+                queued.add(id);
+                queue.push({ raw: raw, id: id, depth: depth, typeHint: typeHint });
+            }
+            return { kind: "ref", id: id };
+        };
+
+        let toStringOf = (raw: any): string | undefined => {
+            if (typeof raw?._mj$toString$String$ != "function") return undefined;
+            let r = runner.callMethod((t, callback) => raw._mj$toString$String$(t, callback), classes);
+            if (!r.completed) return "⚠ " + r.error;
+            let value = r.value;
+            if (value instanceof StringClass) value = value.value;
+            return value == null ? "null" : shorten("" + value);
+        };
+
+        let textOf = (value: VValue): string => {
+            if (value.kind == "null") return "null";
+            if (value.kind == "primitive") return value.text;
+            let object = result.objects[value.id];
+            return object?.str ?? object?.className ?? "?";
+        };
+
+        // roots
+        for (let root of request.roots) {
+            let fetched: FetchedRoot;
+            let evaluation = this.#evaluator.evaluate(root.expression, context, runner);
+            if (evaluation.ok === true) {
+                let typeHint = evaluation.type.toString();
+                this.#stored.set(root.key, { raw: evaluation.value, typeHint: typeHint });
+                fetched = { value: toValue(evaluation.value, typeHint, 0), stale: false };
+            } else {
+                let stored = this.#stored.get(root.key);
+                fetched = stored
+                    ? { value: toValue(stored.raw, stored.typeHint, 0), error: evaluation.error, stale: true }
+                    : { error: evaluation.error, stale: false };
+            }
+            result.roots[root.key] = fetched;
+        }
+
+        // breadth-first traversal: objects get the smallest depth at which they are reachable
+        let expandedCount = 0;
+        while (queue.length > 0) {
+            let entry = queue.shift()!;
+            let raw = entry.raw;
+            let expanded = (request.maxDepth === undefined || entry.depth <= request.maxDepth) && expandedCount < request.maxObjects;
+            if (expanded) expandedCount++;
+            let object: VObject = { id: entry.id, kind: "object", className: "", isUserClass: false, expanded: expanded };
+            result.objects[entry.id] = object;
+            let childDepth = entry.depth + 1;
+
+            if (Array.isArray(raw)) {
+                object.kind = "array";
+                let elementType = elementTypeOfArray(entry.typeHint);
+                object.className = entry.typeHint ?? "[]";
+                if (expanded) {
+                    object.elements = raw.map(element => toValue(element, elementType, childDepth));
+                }
+                continue;
+            }
+
+            let type = typeof raw.getType == "function" ? raw.getType() : undefined;
+            object.className = type?.identifier ?? raw.constructor?.name ?? "?";
+            let typeArgs = typeArguments(entry.typeHint);
+
+            if (raw instanceof HashMapClass) {
+                object.kind = "map";
+                if (expanded) {
+                    object.entries = Array.from(raw.map.values()).map(entry => ({
+                        key: toValue(entry.k, typeArgs[0], childDepth), keyText: "", value: toValue(entry.v, typeArgs[1], childDepth)
+                    }));
+                    object.str = toStringOf(raw);
+                }
+            } else if (raw instanceof HashSetClass) {
+                object.kind = "set";
+                if (expanded) {
+                    object.elements = Array.from(raw.map.values()).map(element => toValue(element, typeArgs[0], childDepth));
+                    object.str = toStringOf(raw);
+                }
+            } else if (typeof raw.getElements == "function") {
+                object.kind = "list";
+                if (expanded) {
+                    object.elements = (raw.getElements() as any[]).map(element => toValue(element, typeArgs[0], childDepth));
+                    object.str = toStringOf(raw);
+                }
+            } else {
+                object.kind = "object";
+                object.isUserClass = type ? !type.isLibraryType : false;
+                if (expanded) {
+                    if (object.isUserClass) {
+                        let fields = (type.getOwnAndInheritedFields?.() ?? []).filter((f: any) =>
+                            !f.isStatic() && !f.hiddenWhenDebugging && !f.classEnum?.isLibraryType);
+                        object.fields = fields.map((f: any) => ({
+                            name: f.identifier,
+                            value: toValue(raw[f.getFieldIndentifier()], f.type?.toString(), childDepth)
+                        }));
+                        // stubs of methods declared by the user have the property isEmpty (see installJavaStubs), its value
+                        // may be undefined
+                        let toString = raw._mj$toString$String$;
+                        if (typeof toString == "function" && "isEmpty" in toString) object.str = toStringOf(raw);
+                    } else {
+                        object.str = toStringOf(raw);
+                    }
+                }
+            }
+        }
+
+        // arrays: caption from their elements (java's toString() of arrays isn't helpful)
+        for (let object of Object.values(result.objects)) {
+            if (object.kind == "array" && object.expanded && object.elements) {
+                object.str = shorten("[" + object.elements.map(textOf).join(", ") + "]");
+            }
+            if (object.kind == "map" && object.entries) {
+                object.entries.forEach(entry => entry.keyText = shorten(textOf(entry.key), 30));
+            }
+        }
+
+        return result;
+    }
+
+}

@@ -179,7 +179,7 @@ export class ProjectExplorer {
                 if (node.hasFocus) {
                     let files = this.main.getCurrentWorkspace().getFiles();
                     if (files.length == 0) {
-                        this.fileTreeview.setCaption(ProjectExplorerMessages.noFile());
+                        this.fileTreeview.setCaption(ProjectExplorerMessages.noFileYet());
                         this.setFileActive(null);
                     } else {
                         this.setFileActive(files[0]);
@@ -900,7 +900,7 @@ export class ProjectExplorer {
         if (file == null) {
             editor.setModel(monaco.editor.createModel(ProjectExplorerMessages.noFile(), "text"));
             editor.updateOptions({ readOnly: true });
-            this.fileTreeview.setCaption(ProjectExplorerMessages.noFile());
+            this.fileTreeview.setCaption(ProjectExplorerMessages.noFileYet());
         } else {
             // caption may still read "no file" (e.g. after adding the first file to an empty workspace)
             let workspace = this.main.getCurrentWorkspace();

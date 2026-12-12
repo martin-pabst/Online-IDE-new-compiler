@@ -9,6 +9,12 @@ export class TabManager {
 
     tabs: Tab[] = [];
 
+    /**
+     * Tab shown last by setActive. Not taken from the css class jo_active: makeTabs (HtmlTools) may move it to the
+     * clicked heading before setActive runs, then onHide of the previous tab wouldn't be called.
+     */
+    #activeTab?: Tab;
+
 
     constructor(private container: HTMLElement, public sharedBody: boolean = false) {
         this.container.classList.add('jo_tabs_container');
@@ -46,9 +52,11 @@ export class TabManager {
 
     setActive(tab: Tab) {
 
+        let previousTab = this.#activeTab;
+        this.#activeTab = tab;
         for (let tab1 of this.tabs) {
             if (tab1 == tab) continue;
-            if (tab1.headingDiv.classList.contains('jo_active')) {
+            if (tab1 == previousTab || tab1.headingDiv.classList.contains('jo_active')) {
                 if (tab1.onHide) tab1.onHide();
             }
             tab1.headingDiv.classList.remove('jo_active');
