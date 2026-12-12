@@ -111,6 +111,7 @@ export class TeacherExplorer {
                 flexWeight: "1",
                 minHeight: 100,
                 withFolders: false,
+                buttonFilter: true,
                 comparator: (a, b) => {
                     if (a.vidis_akronym && b.vidis_akronym) {
                         return getUserDisplayName(a) > getUserDisplayName(b) ? 1 : -1;

@@ -101,6 +101,9 @@ export class TreeviewNode<E, K> {
     private tooltip: string;
     private _iconClass: string | undefined;
 
+    // true if captionDiv contains spans that highlight the treeview's filter text
+    private captionHighlightsFilterText: boolean = false;
+
     public get parentKey(): K {
         return this._parentKey;
     }
@@ -233,11 +236,76 @@ export class TreeviewNode<E, K> {
     }
     public set caption(value: string) {
         this._caption = value;
+        this.captionHighlightsFilterText = false;
         if (this._renderCaptionAsHtml) {
             this.captionDiv.innerHTML = value;
         } else {
             this.captionDiv.textContent = value;
         }
+        this._treeview.scheduleFilterUpdate();
+    }
+
+    /**
+     * Text the treeview's filter compares with the filter text: the caption, or the text of the
+     * rendered caption if the caption is html.
+     */
+    getCaptionTextForFilter(): string {
+        if (this._renderCaptionAsHtml) return this.captionDiv?.textContent ?? "";
+        return this._caption ?? "";
+    }
+
+    /**
+     * Hides this node (with all its children) if filteredOut is true, see Treeview.applyFilter.
+     */
+    setFilteredOut(filteredOut: boolean) {
+        this.nodeWithChildrenDiv.classList.toggle('jo_treeview_filtered_out', filteredOut);
+    }
+
+    /**
+     * Marks the node that gets selected if the user presses Enter in the treeview's filter input.
+     */
+    setFilterMarked(isMarked: boolean) {
+        this.nodeLineDiv?.classList.toggle('jo_treeview_filter_marked', isMarked);
+    }
+
+    /**
+     * Scrolls only the node's own line (without its children) into view, without changing expand states.
+     */
+    scrollNodeLineIntoView() {
+        this.nodeLineDiv?.scrollIntoView({ behavior: "instant", block: "nearest" });
+    }
+
+    /**
+     * Highlights all occurrences of lowerCaseFilterText (case insensitive) in the caption,
+     * or removes the highlighting if lowerCaseFilterText is empty.
+     * Html captions aren't highlighted.
+     */
+    highlightFilterText(lowerCaseFilterText: string | undefined) {
+        if (this.isRootNode() || this._renderCaptionAsHtml || !this.captionDiv) return;
+
+        let caption = this._caption ?? "";
+        let lowerCaseCaption = caption.toLocaleLowerCase();
+
+        // toLocaleLowerCase may change the length of some characters, then indices don't fit
+        if (!lowerCaseFilterText || lowerCaseCaption.length != caption.length) {
+            if (this.captionHighlightsFilterText) {
+                this.captionDiv.textContent = caption;
+                this.captionHighlightsFilterText = false;
+            }
+            return;
+        }
+
+        this.captionDiv.textContent = "";
+        let start = 0;
+        let index: number;
+        while ((index = lowerCaseCaption.indexOf(lowerCaseFilterText, start)) >= 0) {
+            if (index > start) this.captionDiv.append(caption.substring(start, index));
+            let matchSpan = DOM.makeSpan(this.captionDiv, 'jo_treeview_filter_match');
+            matchSpan.textContent = caption.substring(index, index + lowerCaseFilterText.length);
+            start = index + lowerCaseFilterText.length;
+        }
+        if (start < caption.length) this.captionDiv.append(caption.substring(start));
+        this.captionHighlightsFilterText = true;
     }
 
     public get isFolder(): boolean {
@@ -316,13 +384,18 @@ export class TreeviewNode<E, K> {
                             }
                         }
                     } else {
+                        // Selecting a node closes the filter. A clicked folder then stays expanded
+                        // instead of being toggled, so that its contents become visible.
+                        let filterWasActive = this.treeview.isFilterActive();
+                        this.treeview.closeFilterAndReveal(this);
+
                         this.treeview.unselectAllNodes(true);
                         this.setSelected(true);
                         this.treeview.addToSelection(this);
                         this.setFocus(true);
                         this.treeview.setLastSelectedElement(this);
 
-                        if (this.isFolder) {
+                        if (this.isFolder && !filterWasActive) {
                             this.expandCollapseComponent.toggleState();
                         }
 
@@ -853,6 +926,7 @@ export class TreeviewNode<E, K> {
         if(this._treeview.config.orderBy == "comparator"){
             this.sort();
         }
+        this._treeview.scheduleFilterUpdate();
     }
 
     async reorder(){
@@ -882,6 +956,7 @@ export class TreeviewNode<E, K> {
 
         child.adjustLeftMarginToDepth();
         child.getOrderedNodeListRecursively().forEach(node => node.adjustLeftMarginToDepth());
+        this._treeview.scheduleFilterUpdate();
     }
 
     /**
@@ -989,6 +1064,7 @@ export class TreeviewNode<E, K> {
             }
             this.children.splice(index, 0, child);
             this.insertChildDiv(index);
+            this._treeview.scheduleFilterUpdate();
         }
 
     }
@@ -997,6 +1073,7 @@ export class TreeviewNode<E, K> {
         let index = this.children.indexOf(child);
         if (index >= 0) this.children.splice(index, 1);
         child.getMainDiv().remove();
+        this._treeview.scheduleFilterUpdate();
     }
 
     public sort(comparator?: (object1: E, object2: E) => number) {
@@ -1026,6 +1103,7 @@ export class TreeviewNode<E, K> {
             node.sort(comparator);
         }
         );
+        this._treeview.scheduleFilterUpdate();  // the first match may have changed
     }
 
     public getDepth(): number {

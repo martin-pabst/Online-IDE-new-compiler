@@ -47,6 +47,21 @@ export class TreeviewMessages {
         'en': 'Collapse all folders'
     });
 
+    static filter = () => lm({
+        'de': 'Filtern',
+        'en': 'Filter'
+    });
+
+    static cancelFilter = () => lm({
+        'de': 'Filter beenden (Esc)',
+        'en': 'Close filter (Esc)'
+    });
+
+    static filterPlaceholder = () => lm({
+        'de': 'Filtern... (↑↓ wählen, Enter öffnen)',
+        'en': 'Filter... (↑↓ choose, Enter open)'
+    });
+
     static elementsFolders = () => lm({
         'de': 'Elemente/Ordner',
         'en': 'elements/folders'

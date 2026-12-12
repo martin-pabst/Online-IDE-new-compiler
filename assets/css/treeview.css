@@ -96,6 +96,41 @@
         flex: 1;
     }
 
+    /* Filter (Treeview.openFilter): input in place of the caption text */
+    .jo_treeview_filter_input {
+        flex: 1;
+        min-width: 0;
+        margin: 1px 4px 2px 2px;
+        padding: 0 4px;
+        box-sizing: border-box;
+        height: 19px;
+        font-size: 12px;
+        font-weight: normal;
+        color: var(--fontColorNormal);
+        background-color: var(--backgroundDark);
+        border: 1px solid var(--treeview-focus-border, #66b6ecab);
+        border-radius: 2px;
+        outline: none;
+        user-select: text;
+    }
+
+    /* nodes which neither match the filter text nor contain matching nodes */
+    .jo_treeviewNodeWithChildren.jo_treeview_filtered_out {
+        display: none !important;
+    }
+
+    /* matching part of a caption */
+    .jo_treeview_filter_match {
+        background-color: var(--treeview-filter-match-background, rgba(234, 92, 0, 0.40));
+        border-radius: 2px;
+    }
+
+    /* node marked with arrow up/down in the filter input (initially the first matching non-folder node): is selected on Enter */
+    .jo_treeviewNode.jo_treeview_filter_marked {
+        outline: 1px dashed var(--treeview-filter-first-match-border, #e8a33d);
+        outline-offset: -1px;
+    }
+
     .jo_treeview_caption_bold {
         font-weight: bold;
     }
