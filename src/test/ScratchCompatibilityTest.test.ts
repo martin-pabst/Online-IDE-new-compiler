@@ -41,7 +41,9 @@ function typeName(type: any): string {
     }
     if (type instanceof TypeVariable) {
         const bounds = type.bounds.filter(bound => bound.identifier != 'Object');
-        return type.pathAndIdentifierAsDotSeparatedString
+        // without the @id the compiler numbers type variables with: it counts
+        // across every compilation in the worker, so it hangs on the test order
+        return type.pathAndIdentifierAsDotSeparatedString.replace(/@\d+$/, '')
             + (bounds.length > 0 ? ' extends ' + bounds.map(bound => bound.pathAndIdentifierAsDotSeparatedString).join(' & ') : '');
     }
     if (type instanceof WildcardType) {

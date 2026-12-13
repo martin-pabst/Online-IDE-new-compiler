@@ -210,7 +210,7 @@ describe("Class diagram router", () => {
             const again = route(rectangles, arrows.map(a => ({ ...a, points: undefined })), 160, 110);
             expect(again.arrows.map(a => a.points)).toEqual(input.arrows.map(a => a.points));
         }
-    });
+    }, 60_000); // ten diagrams take 5 s alone, longer beside the other workers in CI
 });
 
 function mulberry32(seed: number): () => number {
