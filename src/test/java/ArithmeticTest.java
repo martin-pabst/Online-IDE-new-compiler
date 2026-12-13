@@ -404,3 +404,40 @@ short t = s * s;
 byte d = -b;
 byte e = b << 1;
 int ok = b + b;
+/**::
+ * Integral double constants narrow implicitly to int and long
+ */
+int a = 1e3;
+long l = 2.5e10;
+int b = 2 * 3.0;
+a += 1e2;
+l -= 1e1;
+int[] arr = {1e1, 2};
+assertEquals(1000 + 100, a, "a");
+assertEquals(25000000000L - 10, l, "l");
+assertEquals(6, b, "b");
+assertEquals(10, arr[0], "arr");
+
+/**::
+ * Non-integral double constant is still an error
+ * { "expectedCompilationErrors": [{"id": "cantAssignValueToLocalVariable", "line": 6}] }
+ */
+int ok = 1e3;
+int bad = 1.5;
+
+/**::
+ * Integral double constants as method arguments and return values of int and long
+ */
+class Q {
+  static int f(int x) { return x + 1; }
+  static long g(long x) { return x; }
+  static int h() { return 1e3; }
+  static long k() { return 2e10; }
+  static int o(int x) { return 1; }
+  static int o(double x) { return 2; }
+}
+assertEquals(1001, Q.f(1e3), "arg int");
+assertEquals(5, Q.g(5.0), "arg long");
+assertEquals(1000, Q.h(), "return int");
+assertEquals(20000000000L, Q.k(), "return long");
+assertEquals(2, Q.o(1e3), "double overload stays preferred");

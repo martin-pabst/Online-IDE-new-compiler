@@ -912,6 +912,7 @@ export abstract class BinopCastCodeGenerator {
     isImplicitConstantNarrowingPossible(snippet: Expr | undefined, destinationType: JavaType | undefined): boolean {
         if (this.isDoubleConstantForFloat(snippet, destinationType)) return true;
         if (!snippet?.type || !destinationType || !isConstant(snippet)) return false;
+        if (this.isIntegralDoubleConstantForInteger(snippet, destinationType)) return true;
         if (![this.byteType, this.shortType, this.intType, this.charType].includes(snippet.type)) return false;
 
         let value = snippet.constant;
@@ -928,11 +929,27 @@ export abstract class BinopCastCodeGenerator {
     }
 
     /**
+     * Lenient (unlike java): a double or float constant (after constant folding) whose value is integral (within 1e-14)
+     * and in the range of int resp. long converts implicitly to int resp. long, e.g. int n = 1e3;
+     */
+    isIntegralDoubleConstantForInteger(snippet: Expr, destinationType: JavaType): boolean {
+        if (snippet.type != this.doubleType && snippet.type != this.floatType) return false;
+        let value = snippet.constant;
+        if (typeof value != "number" || !isFinite(value)) return false;
+        if (Math.abs(value - Math.round(value)) >= 1e-14) return false;
+        if (destinationType == this.intType) return value >= -2147483648 && value <= 2147483647;
+        if (destinationType == this.longType) return value >= -9223372036854775808 && value < 9223372036854775808;
+        return false;
+    }
+
+    /**
      * Lenient (unlike java): a double constant in the range of float converts implicitly to float in assignments,
      * return statements and method arguments, e.g. float f = 1.5; setOpacity(0.5);
      */
     isDoubleConstantForFloat(snippet: Expr | undefined, destinationType: JavaType | undefined): boolean {
-        return destinationType == this.floatType && snippet?.type == this.doubleType && isConstant(snippet)
+        if (!snippet || !destinationType || !isConstant(snippet)) return false;
+        if (this.isIntegralDoubleConstantForInteger(snippet, destinationType)) return true;   // int f() { return 1e3; }
+        return destinationType == this.floatType && snippet.type == this.doubleType
             && Math.abs(<number>snippet.constant) <= 3.4028234663852886e38;
     }
 
