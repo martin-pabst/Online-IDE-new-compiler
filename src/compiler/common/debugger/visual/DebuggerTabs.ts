@@ -34,7 +34,15 @@ export class DebuggerTabs {
         this.symbolicDiv = DOM.makeDiv(this.symbolicTab.bodyDiv, "jo_symbolicDebugger");
         this.tabManager.setActive(this.symbolicTab);
 
-        this.visualTab.onShow = () => this.visualDebugger?.onTabShown();
+        let helpIcon = DOM.makeDiv(undefined, "img_help", "jo_button", "jo_active");
+        helpIcon.style.cursor = "pointer";
+        helpIcon.title = VDM.help();
+        helpIcon.onclick = () => {
+            window.open("https://www.learnj.de/doku.php?id=api:ide_manual:start#visueller_debugger_0136_min", "_blank");
+        };
+        this.tabManager.insertIntoRightDiv(helpIcon);
+
+        this.visualTab.onShow =() => this.visualDebugger?.onTabShown();
         this.container.style.display = "none";
     }
 

@@ -6,7 +6,8 @@ import type { BilingualText } from "./VisualDebuggerConfiguration";
  */
 export class VDM {
     static symbolic = () => lm({ "de": "Symbolisch", "en": "Symbolic" });
-    static visualized = () => lm({ "de": "Visualisiert", "en": "Visualized" });
+    static help = () => lm({ "de": "Hilfe zum visuellen Debugger", "en": "Help on the visual debugger" });
+    static visualized =() => lm({ "de": "Visualisiert", "en": "Visualized" });
 
     static visualizer = () => lm({ "de": "Visualisierung:", "en": "Visualizer:" });
     static arrayWithIndices = () => lm({ "de": "Array", "en": "Array" });
