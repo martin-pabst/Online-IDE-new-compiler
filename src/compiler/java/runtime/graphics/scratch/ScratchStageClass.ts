@@ -51,6 +51,9 @@ import { scratchGameClock } from './ScratchGameClock';
 import { ScratchMonitors } from './ScratchMonitors';
 import { SupplierInterface } from './SupplierInterface';
 import { clearScratchStampLayer } from './ScratchTiledRendering';
+import { getScratchClipboard, onScratchPaste, setScratchClipboard } from './ScratchClipboard';
+import { ScratchPixelsClass } from './ScratchPixels';
+import { RunnableInterface } from '../../system/javalang/RunnableInterface';
 
 /** Processing's default frame rate, which upstream never changes. */
 const SCRATCH_FRAMES_PER_SECOND = 60;
@@ -108,6 +111,8 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
         { type: "method", signature: "void whenKeyPressed(KeyCode key)", java: ScratchStageClass.prototype._mj$whenKeyPressed$void$KeyCode, comment: SRC.stageWhenKeyPressedComment },
         { type: "method", signature: "void whenKeyReleased(KeyCode key)", java: ScratchStageClass.prototype._mj$whenKeyReleased$void$KeyCode, comment: SRC.stageWhenKeyReleasedComment },
         { type: "method", signature: "void whenMouseClicked(MouseCode button)", java: ScratchStageClass.prototype._mj$whenMouseClicked$void$MouseCode, comment: SRC.stageWhenMouseClickedComment },
+        { type: "method", signature: "void whenMouseReleased(MouseCode button)", java: ScratchStageClass.prototype._mj$whenMouseReleased$void$MouseCode, comment: SRC.stageWhenMouseReleasedComment },
+        { type: "method", signature: "void whenCharacterTyped(String character)", java: ScratchStageClass.prototype._mj$whenCharacterTyped$void$String, comment: SRC.stageWhenCharacterTypedComment },
         { type: "method", signature: "void whenMouseWheelMoved(double steps)", java: ScratchStageClass.prototype._mj$whenMouseWheelMoved$void$double, comment: SRC.stageWhenMouseWheelMovedComment },
 
         { type: "method", signature: "void whenBackdropSwitches(String name)", java: ScratchStageClass.prototype._mj$whenBackdropSwitches$void$String, comment: SRC.stageWhenBackdropSwitchesComment },
@@ -187,11 +192,15 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
         { type: "method", signature: "double getMouseY()", native: ScratchStageClass.prototype._getMouseY, comment: SRC.stageGetMouseYComment },
         { type: "method", signature: "Vector2 getMouse()", native: ScratchStageClass.prototype._getMouse, comment: SRC.stageGetMouseComment },
         { type: "method", signature: "boolean isMouseDown()", native: ScratchStageClass.prototype._isMouseDown, comment: SRC.stageIsMouseDownComment },
+        { type: "method", signature: "boolean isMouseDown(MouseCode button)", native: ScratchStageClass.prototype._isMouseDownButton, comment: SRC.stageIsMouseDown2Comment },
 
         { type: "method", signature: "Timer getTimer()", native: ScratchStageClass.prototype._getTimer, comment: SRC.stageGetTimerComment },
 
 
         { type: "method", signature: "void eraseAll()", native: ScratchStageClass.prototype._eraseAll, comment: SRC.stageEraseAllComment },
+        { type: "method", signature: "void usePensInWorld(int width, int height)", native: ScratchStageClass.prototype._usePensInWorld, comment: SRC.stageUsePensInWorldComment },
+        { type: "method", signature: "void saveScreenshot(string path)", native: ScratchStageClass.prototype._saveScreenshot, comment: SRC.stageSaveScreenshotComment },
+        { type: "method", signature: "void saveScreenshot(string path, Runnable done)", native: ScratchStageClass.prototype._saveScreenshot, comment: SRC.stageSaveScreenshot2Comment },
         { type: "method", signature: "void display(string text)", native: ScratchStageClass.prototype._display, comment: SRC.stageDisplayComment },
         { type: "method", signature: "void display(string text, double seconds)", native: ScratchStageClass.prototype._displayFor, comment: SRC.stageDisplay2Comment },
 
@@ -200,6 +209,8 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
         { type: "method", signature: "void ask(string question)", native: ScratchStageClass.prototype._ask, comment: SRC.stageAskComment },
         { type: "method", signature: "string getAnswer()", native: ScratchStageClass.prototype._getAnswer, comment: SRC.stageGetAnswerComment },
         { type: "method", signature: "boolean isAsking()", native: ScratchStageClass.prototype._isAsking, comment: SRC.stageIsAskingComment },
+        { type: "method", signature: "void setClipboard(string text)", native: ScratchStageClass.prototype._setClipboard, comment: SRC.stageSetClipboardComment },
+        { type: "method", signature: "string getClipboard()", native: ScratchStageClass.prototype._getClipboard, comment: SRC.stageGetClipboardComment },
 
         { type: "method", signature: "int pickRandom(int from, int to)", native: ScratchStageClass.prototype._pickRandom, comment: SRC.stagePickRandomComment },
     ];
@@ -377,6 +388,7 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
         ScratchTextClass.refreshAttached(this.world);
         this._applyCamera();
         if (this.debugEnabled) this.renderDebugOverlay();
+        this.takeScreenshots();
     }
 
     /**
@@ -420,6 +432,8 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
     _mj$whenKeyPressed$void$KeyCode(_t: Thread, callback: CallbackParameter, _key: KeyCodeEnum): void { if (callback) callback(); }
     _mj$whenKeyReleased$void$KeyCode(_t: Thread, callback: CallbackParameter, _key: KeyCodeEnum): void { if (callback) callback(); }
     _mj$whenMouseClicked$void$MouseCode(_t: Thread, callback: CallbackParameter, _code: MouseCodeEnum): void { if (callback) callback(); }
+    _mj$whenMouseReleased$void$MouseCode(_t: Thread, callback: CallbackParameter, _code: MouseCodeEnum): void { if (callback) callback(); }
+    _mj$whenCharacterTyped$void$String(_t: Thread, callback: CallbackParameter, _character: StringClass): void { if (callback) callback(); }
     _mj$whenMouseMoved$void$double$double(_t: Thread, callback: CallbackParameter, _x: number, _y: number): void { if (callback) callback(); }
     _mj$whenMouseWheelMoved$void$double(_t: Thread, callback: CallbackParameter, _steps: number): void { if (callback) callback(); }
 
@@ -454,6 +468,8 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
             keyPressed: this._mj$whenKeyPressed$void$KeyCode !== ScratchStageClass.prototype._mj$whenKeyPressed$void$KeyCode,
             keyReleased: this._mj$whenKeyReleased$void$KeyCode !== ScratchStageClass.prototype._mj$whenKeyReleased$void$KeyCode,
             mouseClicked: this._mj$whenMouseClicked$void$MouseCode !== ScratchStageClass.prototype._mj$whenMouseClicked$void$MouseCode,
+            mouseReleased: this._mj$whenMouseReleased$void$MouseCode !== ScratchStageClass.prototype._mj$whenMouseReleased$void$MouseCode,
+            characterTyped: this._mj$whenCharacterTyped$void$String !== ScratchStageClass.prototype._mj$whenCharacterTyped$void$String,
             backdropSwitches: this._mj$whenBackdropSwitches$void$String !== ScratchStageClass.prototype._mj$whenBackdropSwitches$void$String,
             mouseMoved: this._mj$whenMouseMoved$void$double$double !== ScratchStageClass.prototype._mj$whenMouseMoved$void$double$double,
             mouseWheelMoved: this._mj$whenMouseWheelMoved$void$double !== ScratchStageClass.prototype._mj$whenMouseWheelMoved$void$double,
@@ -741,6 +757,84 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
         }
     }
 
+    /**
+     * Stage.usePensInWorld(width, height). The browser's pen and stamp layers
+     * already sit inside the camera container, so what they draw stays in the
+     * world; what is left to do is what the desktop's world canvas does: erase
+     * what the world layers drew so far, and keep the drawing inside an area of
+     * width x height world pixels around (0, 0). The UI layer stays on screen.
+     */
+    _usePensInWorld(width: number, height: number) {
+        const layers = this.scratchLayers;
+        if (!layers) return;
+        const w = Math.max(1, Math.round(width)), h = Math.max(1, Math.round(height));
+        for (const pen of ScratchPenClass.livePens(this.world)) {
+            if (pen._getLayer().name !== "UI") pen._eraseOwnGraphics();
+        }
+        for (const marks of layers.pen.children) {
+            if (marks instanceof PIXI.Graphics) marks.clear();
+        }
+        clearBakedPenLayer(layers.pen);
+        for (const name of ["backgroundStamps", "foregroundStamps"] as const) clearScratchStampLayer(layers[name]);
+        for (const mask of this.penWorldMasks) mask.destroy();
+        this.penWorldMasks = [];
+        // camera-local coordinates: world (0, 0) is the middle of the stage, y down
+        const left = this.world.width / 2 - w / 2, top = this.world.height / 2 - h / 2;
+        for (const name of ["pen", "backgroundStamps", "foregroundStamps"] as const) {
+            const mask = new PIXI.Graphics().rect(left, top, w, h).fill(0xffffff);
+            layers.camera.addChild(mask);
+            layers[name].mask = mask;
+            this.penWorldMasks.push(mask);
+        }
+    }
+    private penWorldMasks: PIXI.Graphics[] = [];
+
+    /**
+     * Stage.saveScreenshot: the next frame of this stage, everything on it (texts,
+     * shaders, the UI layer), at stage size, taken when it is drawn next while on
+     * screen. A page cannot write into the project's folder, so the PNG is
+     * downloaded under the path's file name, as Pixels.save does.
+     */
+    _saveScreenshot(path: string, done?: RunnableInterface) {
+        if (!path) throw new RuntimeExceptionClass("saveScreenshot braucht einen Pfad / needs a path");
+        this.pendingScreenshots.push({ path, done });
+    }
+    private pendingScreenshots: { path: string, done?: RunnableInterface }[] = [];
+
+    private takeScreenshots() {
+        const layers = this.scratchLayers;
+        const renderer = this.world?.app?.renderer as PIXI.Renderer | undefined;
+        if (this.pendingScreenshots.length === 0 || !layers || !renderer) return;
+        const shots = this.pendingScreenshots;
+        this.pendingScreenshots = [];
+        const width = this.world.width, height = this.world.height;
+        const target = PIXI.RenderTexture.create({ width, height, resolution: 1 });
+        let pixels: ScratchPixelsClass;
+        try {
+            renderer.render({
+                container: layers.root,
+                target,
+                clear: true,
+                // an array: the number 0 for black would be taken for "no colour"
+                clearColor: PIXI.Color.shared.setValue(this.bgColor ? this.bgColor._get() & 0xffffff : 0xffffff).toArray(),
+                transform: new PIXI.Matrix(),
+            });
+            const read = renderer.extract.pixels({ target });
+            pixels = ScratchPixelsClass.fromRgba(read.width, read.height, read.pixels);
+        } finally {
+            target.destroy(true);
+        }
+        const interpreter = (this.world as any).interpreter;
+        for (const shot of shots) {
+            pixels._save(shot.path);
+            if (shot.done && interpreter) {
+                const t = interpreter.scheduler.createThread("scratch saveScreenshot");
+                shot.done._mj$run$void$(t, undefined);
+                t.startIfNotEmptyOrDestroy();
+            }
+        }
+    }
+
     _display(text: string) { this.displayText(text, undefined); }
     _displayFor(text: string, seconds: number) { this.displayText(text, seconds * 1000); }
 
@@ -850,6 +944,7 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
     private askContainer?: PIXI.Container;
     private askHeight: number = 0;
     private askKeyListener?: KeyDownListener;
+    private stopPasteListener?: () => void;
     /** The sprite that asked, whose bubble shows the question; none when the stage asked. */
     private askingSprite?: ScratchSpriteClass;
     /** Whether the caret in the answer field is drawn this rebuild. */
@@ -1016,8 +1111,13 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
         if (this.askKeyListener) return;
         const km = (this.world as any).interpreter?.keyboardManager;
         if (!km) { this.askQuestion = undefined; return; }
-        this.askKeyListener = (key: string) => this.typeIntoAnswer(key);
+        // Ctrl+V or Cmd+V types no "v": the paste event that follows brings the text
+        this.askKeyListener = (key: string, _shift: boolean, ctrl: boolean, alt: boolean, event?: KeyboardEvent) => {
+            if (event?.metaKey || (ctrl && !alt)) return; // Ctrl+Alt is AltGr, which types
+            this.typeIntoAnswer(key);
+        };
         km.addKeyDownListener(this.askKeyListener);
+        this.stopPasteListener = onScratchPaste(text => this.pasteIntoAnswer(text));
         this.focusStage();
     }
 
@@ -1041,6 +1141,8 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
         const km = (this.world as any).interpreter?.keyboardManager;
         if (km && this.askKeyListener) km.removeKeyDownListener(this.askKeyListener);
         this.askKeyListener = undefined;
+        this.stopPasteListener?.();
+        this.stopPasteListener = undefined;
     }
 
     /**
@@ -1068,6 +1170,16 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
             this.showAskBox();
         }
     }
+
+    /** Pasted text goes into the answer as one line, as on the desktop. */
+    private pasteIntoAnswer(text: string) {
+        if (this.askQuestion === undefined || !this.isActive()) return;
+        this.askInput += text.replace(/\s*[\r\n]+\s*/g, " ").trim();
+        this.showAskBox();
+    }
+
+    _setClipboard(text: string) { setScratchClipboard(text); }
+    _getClipboard(): string { return getScratchClipboard(); }
 
     /**
      * Enter and the check button both land here, as upstream's submitAnswer():
@@ -1484,6 +1596,7 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
     _getMouseY(): number { return ScratchSpriteClass.mouseLogicalY(this.world); }
     _getMouse(): ScratchVector2Class { return new ScratchVector2Class(this._getMouseX(), this._getMouseY()); }
     _isMouseDown(): boolean { return ScratchSpriteClass.mouseDown; }
+    _isMouseDownButton(button: MouseCodeEnum): boolean { return !!button && ScratchSpriteClass.buttonsDown.has(button.button); }
 
     _pickRandom(from: number, to: number): number {
         if (from > to) [from, to] = [to, from];
@@ -1501,10 +1614,11 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
     _getPausedStage(): ScratchStageClass | null { return (scratchStagePausedUnder(this) as ScratchStageClass) ?? null; }
 
     // ---- InternalMouseListener ----
-    onMouseEvent(kind: MouseEventKind, x: number, y: number): void {
+    onMouseEvent(kind: MouseEventKind, x: number, y: number, button?: number): void {
         ScratchSpriteClass.mouseScreenX = x;
         ScratchSpriteClass.mouseScreenY = y;
-        if (kind === "mousedown") ScratchSpriteClass.mouseDown = true;
-        else if (kind === "mouseup") ScratchSpriteClass.mouseDown = false;
+        if (kind === "mousedown") ScratchSpriteClass.buttonsDown.add(button ?? 0);
+        else if (kind === "mouseup") ScratchSpriteClass.buttonsDown.delete(button ?? 0);
+        if (kind === "mousedown" || kind === "mouseup") ScratchSpriteClass.mouseDown = ScratchSpriteClass.buttonsDown.size > 0;
     }
 }

@@ -1839,6 +1839,18 @@
       "expectedDiagnostics": []
     },
     {
+      "id": "Sprite/isDraggable#0",
+      "member": "Sprite/isDraggable",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  myStage.add(new Card(-100));\n  myStage.add(new Card(100));\n}\n\nclass Card extends Sprite {\n  public Card(double x) {\n    this.addCostume(\"slime\", \"slimeGreen\");\n    this.setPosition(x, 0);\n    this.setDraggable(true);\n  }\n\n  public void whenDropped() {\n    if (this.getX() > 0) {\n      this.say(\"On the right\", 1);\n    } else {\n      this.say(\"On the left\", 1);\n    }\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
       "id": "Sprite/isGliding#0",
       "member": "Sprite/isGliding",
       "runnable": true,
@@ -2086,6 +2098,18 @@
         {
           "name": "Example.java",
           "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  Sprite mySprite = new Sprite(\"zeta\", \"slimeGreen\");\n  myStage.add(mySprite);\n  mySprite.changeX(-80);\n  mySprite.changeY(30);\n  mySprite.say(\"Direction: \" + mySprite.getDirection());\n  myStage.waitSeconds(2);\n  mySprite.setDirection(45);\n  mySprite.say(\"Direction: \" + mySprite.getDirection());\n  myStage.waitSeconds(2);\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Sprite/setDraggable#0",
+      "member": "Sprite/setDraggable",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  myStage.add(new Card(-100));\n  myStage.add(new Card(100));\n}\n\nclass Card extends Sprite {\n  public Card(double x) {\n    this.addCostume(\"slime\", \"slimeGreen\");\n    this.setPosition(x, 0);\n    this.setDraggable(true);\n  }\n\n  public void whenDropped() {\n    if (this.getX() > 0) {\n      this.say(\"On the right\", 1);\n    } else {\n      this.say(\"On the left\", 1);\n    }\n  }\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -2391,6 +2415,18 @@
       "expectedDiagnostics": []
     },
     {
+      "id": "Sprite/whenCharacterTyped#0",
+      "member": "Sprite/whenCharacterTyped",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  myStage.add(new Writer());\n}\n\nclass Writer extends Sprite {\n  private String text = \"\";\n\n  public Writer() {\n    this.addCostume(\"slime\", \"slimeGreen\");\n  }\n\n  @Override\n  public void whenCharacterTyped(String character) {\n    this.text = this.text + character;\n    this.say(this.text);\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
       "id": "Sprite/whenClicked#0",
       "member": "Sprite/whenClicked",
       "runnable": true,
@@ -2398,6 +2434,18 @@
         {
           "name": "Example.java",
           "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  myStage.add(new CustomSprite());\n}\n\nclass CustomSprite extends Sprite {\n  public CustomSprite() {\n    this.addCostume(\"zeta\", \"slimeGreen\");\n    this.addCostume(\"gamma\", \"slimePurple\");\n  }\n\n  @Override\n  public void whenClicked() {\n    this.nextCostume();\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Sprite/whenDropped#0",
+      "member": "Sprite/whenDropped",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  myStage.add(new Card(-100));\n  myStage.add(new Card(100));\n}\n\nclass Card extends Sprite {\n  public Card(double x) {\n    this.addCostume(\"slime\", \"slimeGreen\");\n    this.setPosition(x, 0);\n    this.setDraggable(true);\n  }\n\n  public void whenDropped() {\n    if (this.getX() > 0) {\n      this.say(\"On the right\", 1);\n    } else {\n      this.say(\"On the left\", 1);\n    }\n  }\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -2458,6 +2506,30 @@
         {
           "name": "Example.java",
           "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  myStage.add(new CustomSprite());\n  while (true) {}\n}\n\nclass CustomSprite extends Sprite {\n  public CustomSprite() {\n    this.addCostume(\"zeta\", \"slimeGreen\");\n    this.addCostume(\"gamma\", \"slimePurple\");\n  }\n\n  @Override\n  public void whenMouseMoved(double x, double y) {\n    this.setPosition(x, y);\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Sprite/whenMouseReleased#0",
+      "member": "Sprite/whenMouseReleased",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  myStage.add(new MySprite());\n}\n\nclass MySprite extends Sprite {\n  public MySprite() {\n    this.addCostume(\"slime\", \"slimeGreen\");\n  }\n\n  // Anywhere on the stage, not only on the sprite - that is whenReleased().\n  public void whenMouseReleased(MouseCode mouseCode) {\n    if (mouseCode == MouseCode.LEFT) {\n      this.goToMousePointer();\n    }\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Sprite/whenReleased#0",
+      "member": "Sprite/whenReleased",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  myStage.add(new Card());\n}\n\nclass Card extends Sprite {\n  private boolean dragging;\n\n  public Card() {\n    this.addCostume(\"slime\", \"slimeGreen\");\n  }\n\n  public void whenClicked() {\n    this.dragging = true;\n    this.goToFrontLayer();\n  }\n\n  public void run() {\n    if (this.dragging) {\n      this.goToMousePointer();\n    }\n  }\n\n  // Called even if the pointer has left the sprite.\n  public void whenReleased() {\n    this.dragging = false;\n    this.say(\"Dropped at \" + Math.round(this.getMouseX()) + \", \" + Math.round(this.getMouseY()), 1);\n  }\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -2686,6 +2758,18 @@
         {
           "name": "Example.java",
           "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n\n  Sprite mySprite = new Sprite(\"slime\", \"slimeGreen\");\n  myStage.add(mySprite);\n  // The camera decides which part of the stage is on screen and how close.\n  Camera myCamera = myStage.getCamera();\n  while (true) {\n    myCamera.changeZoom(0.01);\n    myCamera.changeX(1);\n    myStage.waitSeconds(0.05);\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Stage/getClipboard#0",
+      "member": "Stage/getClipboard",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n\n  Window myWindow = new Window(600, 240);\n  myWindow.setStage(new MyStage());\n}\n\nclass MyStage extends Stage {\n  private final int seed = Random.randomInt(1000, 9999);\n\n  public MyStage() {\n    this.display(\"Seed \" + this.seed + \". C copies it, V shows what is on the clipboard.\");\n  }\n\n  public void whenKeyPressed(KeyCode key) {\n    if (key == KeyCode.C) {\n      this.setClipboard(\"SEED-\" + this.seed);\n      this.display(\"Copied SEED-\" + this.seed);\n    } else if (key == KeyCode.V) {\n      this.display(\"On the clipboard: \" + this.getClipboard());\n    }\n  }\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -3015,6 +3099,30 @@
       "expectedDiagnostics": []
     },
     {
+      "id": "Stage/saveScreenshot#0",
+      "member": "Stage/saveScreenshot",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n\n  Window myWindow = new Window(600, 240);\n  myWindow.setStage(new MyStage());\n}\n\nclass MyStage extends Stage {\n  public MyStage() {\n    this.setColor(40, 40, 70);\n    this.display(\"Press S to save a screenshot\");\n  }\n\n  public void whenKeyPressed(KeyCode key) {\n    if (key == KeyCode.S) {\n      this.saveScreenshot(\"screenshots/stage.png\", () -> this.display(\"Saved screenshots/stage.png\"));\n    }\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Stage/setClipboard#0",
+      "member": "Stage/setClipboard",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n\n  Window myWindow = new Window(600, 240);\n  myWindow.setStage(new MyStage());\n}\n\nclass MyStage extends Stage {\n  private final int seed = Random.randomInt(1000, 9999);\n\n  public MyStage() {\n    this.display(\"Seed \" + this.seed + \". C copies it, V shows what is on the clipboard.\");\n  }\n\n  public void whenKeyPressed(KeyCode key) {\n    if (key == KeyCode.C) {\n      this.setClipboard(\"SEED-\" + this.seed);\n      this.display(\"Copied SEED-\" + this.seed);\n    } else if (key == KeyCode.V) {\n      this.display(\"On the clipboard: \" + this.getClipboard());\n    }\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
       "id": "Stage/setColor#0",
       "member": "Stage/setColor",
       "runnable": true,
@@ -3135,6 +3243,18 @@
       "expectedDiagnostics": []
     },
     {
+      "id": "Stage/usePensInWorld#0",
+      "member": "Stage/usePensInWorld",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(480, 360);\n  Stage myStage = new Stage();\n  // the trail lies on the ground of a world four times the stage: it stays there when the\n  // camera follows the slime\n  myStage.usePensInWorld(960, 720);\n  myWindow.setStage(myStage);\n\n  Sprite mySprite = new Sprite(\"slime\", \"slimeGreen\");\n  mySprite.setSize(50);\n  myStage.add(mySprite);\n  Pen myPen = mySprite.getPen();\n  myPen.setColor(new Color(40, 90, 220));\n  myPen.setSize(8);\n  myPen.down();\n  Camera myCamera = myStage.getCamera();\n  double angle = 0;\n  while (true) {\n    angle += 2;\n    mySprite.setPosition(Math.cos(Math.toRadians(angle)) * 400, Math.sin(Math.toRadians(angle * 2)) * 300);\n    myCamera.setPosition(mySprite.getX(), mySprite.getY());\n    myStage.waitSeconds(1.0 / 60);\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
       "id": "Stage/waitUntil#0",
       "member": "Stage/waitUntil",
       "runnable": true,
@@ -3154,6 +3274,18 @@
         {
           "name": "Example.java",
           "source": "void main() {\n  Stage myStage = new CustomStage();\n  myStage.waitSeconds(1);\n  myStage.nextBackdrop();\n  myStage.waitSeconds(1);\n  myStage.nextBackdrop();\n  myStage.waitSeconds(1);\n}\n\nclass CustomStage extends Stage {\n  public CustomStage() {\n    this.addBackdrop(\"forest\", \"background\");\n    this.addBackdrop(\"sea\", \"UIbg\");\n  }\n\n  public void whenBackdropSwitches(String name) {\n    if (name.equals(\"sea\")) {\n      this.display(\"Sea\");\n    } else if (name.equals(\"forest\")) {\n      this.display(\"Team Trees!\");\n    }\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Stage/whenCharacterTyped#0",
+      "member": "Stage/whenCharacterTyped",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  myWindow.setStage(new CustomStage());\n}\n\nclass CustomStage extends Stage {\n  private String name = \"\";\n\n  public CustomStage() {\n    this.display(\"Type your name\");\n  }\n\n  @Override\n  public void whenCharacterTyped(String character) {\n    this.name = this.name + character;\n    this.display(\"Name: \" + this.name);\n  }\n\n  @Override\n  public void whenKeyPressed(KeyCode keyCode) {\n    if (keyCode == KeyCode.BACKSPACE && this.name.length() > 0) {\n      this.name = this.name.substring(0, this.name.length() - 1);\n      this.display(\"Name: \" + this.name);\n    }\n  }\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -3202,6 +3334,18 @@
         {
           "name": "Example.java",
           "source": "void main() {\n\n  Window myWindow = new Window(600, 240);\n  myWindow.setStage(new MyStage());\n}\n\nclass MyStage extends Stage {\n  public MyStage() {\n  }\n\n  public void whenMouseClicked(MouseCode mouseCode) {\n    this.display(\"clicked at \" + this.getMouseX() + \", \" + this.getMouseY());\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Stage/whenMouseReleased#0",
+      "member": "Stage/whenMouseReleased",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n\n  Window myWindow = new Window(600, 240);\n  myWindow.setStage(new MyStage());\n}\n\nclass MyStage extends Stage {\n  public MyStage() {\n  }\n\n  public void whenMouseReleased(MouseCode mouseCode) {\n    this.display(\"released at \" + this.getMouseX() + \", \" + this.getMouseY());\n  }\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -3951,6 +4095,18 @@
       "expectedDiagnostics": []
     },
     {
+      "id": "Window/getClipboard#0",
+      "member": "Window/getClipboard",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  myWindow.setClipboard(\"Copied by Scratch for Java\");\n  while (true) {\n    myStage.display(\"On the clipboard: \" + myWindow.getClipboard());\n    myStage.waitSeconds(1);\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
       "id": "Window/getGameSpeed#0",
       "member": "Window/getGameSpeed",
       "runnable": true,
@@ -4138,6 +4294,18 @@
         {
           "name": "Example.java",
           "source": "void main() {\n\n  Window myWindow = new Window(600, 240);\n  myWindow.setStage(new MyStage());\n}\n\nclass MyStage extends Stage {\n  public MyStage() {\n    Sprite slime = new Sprite(\"slime\", \"slimeGreen\");\n    this.add(slime);\n    this.display(\"Press P to pause and to go on\");\n  }\n\n  // Keys still arrive while the game is paused, so P can resume it too.\n  public void whenKeyPressed(KeyCode keyCode) {\n    if (keyCode == KeyCode.P) {\n      Window window = Window.getInstance();\n      if (window.isPaused()) {\n        window.resume();\n      } else {\n        window.pause();\n      }\n    }\n  }\n\n  public void run() {\n    for (Sprite sprite : this.getAll()) {\n      sprite.move(3);\n      sprite.ifOnEdgeBounce();\n    }\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Window/setClipboard#0",
+      "member": "Window/setClipboard",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  myWindow.setClipboard(\"Copied by Scratch for Java\");\n  while (true) {\n    myStage.display(\"On the clipboard: \" + myWindow.getClipboard());\n    myStage.waitSeconds(1);\n  }\n}\n"
         }
       ],
       "expectedDiagnostics": []

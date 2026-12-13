@@ -7,7 +7,8 @@ import { ThreadState } from "../../../common/interpreter/ThreadState";
 import { Interpreter } from "../../../common/interpreter/Interpreter";
 
 export interface InternalMouseListener {
-    onMouseEvent(kind: MouseEventKind, x: number, y: number): void;
+    /** `button` is MouseEvent.button for mousedown and mouseup (0 left, 1 middle, 2 right). */
+    onMouseEvent(kind: MouseEventKind, x: number, y: number, button?: number): void;
 }
 
 export type MouseEventKind = "mouseup" | "mousedown" | "mousemove" | "mouseenter" | "mouseleave";
@@ -78,7 +79,7 @@ export class MouseManager {
                 that.callShapesWithImplementedMouseMethods(mouseEventKind as MouseEventKind, p.x, p.y, e.button);
 
                 for (let internalListener of that.internalMouseListeners) {
-                    internalListener.onMouseEvent(<MouseEventKind>mouseEventKind, p.x, p.y);
+                    internalListener.onMouseEvent(<MouseEventKind>mouseEventKind, p.x, p.y, e.button);
                 }
 
                 if (that.javaMouseListeners.length > 0) {

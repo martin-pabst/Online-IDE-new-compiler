@@ -11,10 +11,8 @@
 // way - scripts/parity.sh holds the desktop to those, and ScratchTest.java
 // holds the browser to the same signatures.
 //
-// A whole double reads as `50` here and `50.0` on the desktop, because the
-// IDE prints every double through JavaScript's own string conversion. That
-// is settled and will not change, so the expected values below have had the
-// trailing .0 taken off. A wrong value still fails.
+// The IDE prints a whole double as Java does (`50.0`), so the values are the
+// desktop's exactly.
 
 /**::
  * Scratch the browser reports what the desktop reports

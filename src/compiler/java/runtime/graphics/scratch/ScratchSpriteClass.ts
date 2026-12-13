@@ -87,6 +87,12 @@ export class ScratchSpriteClass extends ShapeClass {
         { type: "method", signature: "void whenKeyPressed(KeyCode key)", java: ScratchSpriteClass.prototype._mj$whenKeyPressed$void$KeyCode, comment: SRC.spriteWhenKeyPressedComment },
         { type: "method", signature: "void whenKeyReleased(KeyCode key)", java: ScratchSpriteClass.prototype._mj$whenKeyReleased$void$KeyCode, comment: SRC.spriteWhenKeyReleasedComment },
         { type: "method", signature: "void whenMouseClicked(MouseCode button)", java: ScratchSpriteClass.prototype._mj$whenMouseClicked$void$MouseCode, comment: SRC.spriteWhenMouseClickedComment },
+        { type: "method", signature: "void whenMouseReleased(MouseCode button)", java: ScratchSpriteClass.prototype._mj$whenMouseReleased$void$MouseCode, comment: SRC.spriteWhenMouseReleasedComment },
+        { type: "method", signature: "void whenReleased()", java: ScratchSpriteClass.prototype._mj$whenReleased$void$, comment: SRC.spriteWhenReleasedComment },
+        { type: "method", signature: "void whenDropped()", java: ScratchSpriteClass.prototype._mj$whenDropped$void$, comment: SRC.spriteWhenDroppedComment },
+        { type: "method", signature: "void whenCharacterTyped(String character)", java: ScratchSpriteClass.prototype._mj$whenCharacterTyped$void$String, comment: SRC.spriteWhenCharacterTypedComment },
+        { type: "method", signature: "void setDraggable(boolean draggable)", native: ScratchSpriteClass.prototype._setDraggable, comment: SRC.spriteSetDraggableComment },
+        { type: "method", signature: "boolean isDraggable()", native: ScratchSpriteClass.prototype._isDraggable, comment: SRC.spriteIsDraggableComment },
         { type: "method", signature: "void whenMouseMoved(double x, double y)", java: ScratchSpriteClass.prototype._mj$whenMouseMoved$void$double$double, comment: SRC.spriteWhenMouseMovedComment },
         { type: "method", signature: "void whenIReceive(String message)", java: ScratchSpriteClass.prototype._mj$whenIReceive$void$String, comment: SRC.spriteWhenIReceiveComment },
         { type: "method", signature: "void whenBackdropSwitches(String name)", java: ScratchSpriteClass.prototype._mj$whenBackdropSwitches$void$String, comment: SRC.spriteWhenBackdropSwitchesComment },
@@ -214,6 +220,7 @@ export class ScratchSpriteClass extends ShapeClass {
         { type: "method", signature: "double getMouseY()", native: ScratchSpriteClass.prototype._getMouseY, comment: SRC.spriteGetMouseYComment },
         { type: "method", signature: "Vector2 getMouse()", native: ScratchSpriteClass.prototype._getMouse, comment: SRC.spriteGetMouseComment },
         { type: "method", signature: "boolean isMouseDown()", native: ScratchSpriteClass.prototype._isMouseDown, comment: SRC.spriteIsMouseDownComment },
+        { type: "method", signature: "boolean isMouseDown(MouseCode button)", native: ScratchSpriteClass.prototype._isMouseDownButton, comment: SRC.spriteIsMouseDown2Comment },
         { type: "method", signature: "double distanceToSprite(Sprite other)", native: ScratchSpriteClass.prototype._distanceToSprite, comment: SRC.spriteDistanceToSpriteComment },
         { type: "method", signature: "double distanceToMousePointer()", native: ScratchSpriteClass.prototype._distanceToMousePointer, comment: SRC.spriteDistanceToMousePointerComment },
 
@@ -415,6 +422,10 @@ export class ScratchSpriteClass extends ShapeClass {
     _mj$whenKeyPressed$void$KeyCode(_t: Thread, callback: CallbackParameter, _key: KeyCodeEnum): void { if (callback) callback(); }
     _mj$whenKeyReleased$void$KeyCode(_t: Thread, callback: CallbackParameter, _key: KeyCodeEnum): void { if (callback) callback(); }
     _mj$whenMouseClicked$void$MouseCode(_t: Thread, callback: CallbackParameter, _code: MouseCodeEnum): void { if (callback) callback(); }
+    _mj$whenMouseReleased$void$MouseCode(_t: Thread, callback: CallbackParameter, _code: MouseCodeEnum): void { if (callback) callback(); }
+    _mj$whenReleased$void$(_t: Thread, callback: CallbackParameter): void { if (callback) callback(); }
+    _mj$whenDropped$void$(_t: Thread, callback: CallbackParameter): void { if (callback) callback(); }
+    _mj$whenCharacterTyped$void$String(_t: Thread, callback: CallbackParameter, _character: StringClass): void { if (callback) callback(); }
     _mj$whenMouseMoved$void$double$double(_t: Thread, callback: CallbackParameter, _x: number, _y: number): void { if (callback) callback(); }
     _mj$whenIReceive$void$String(_t: Thread, callback: CallbackParameter, _message: StringClass): void { if (callback) callback(); }
     _mj$whenBackdropSwitches$void$String(_t: Thread, callback: CallbackParameter, _name: StringClass): void { if (callback) callback(); }
@@ -458,6 +469,8 @@ export class ScratchSpriteClass extends ShapeClass {
             keyReleased: this._mj$whenKeyReleased$void$KeyCode !== proto._mj$whenKeyReleased$void$KeyCode,
             clicked: this._mj$whenClicked$void$ !== proto._mj$whenClicked$void$,
             mouseClicked: this._mj$whenMouseClicked$void$MouseCode !== proto._mj$whenMouseClicked$void$MouseCode,
+            mouseReleased: this._mj$whenMouseReleased$void$MouseCode !== proto._mj$whenMouseReleased$void$MouseCode,
+            characterTyped: this._mj$whenCharacterTyped$void$String !== proto._mj$whenCharacterTyped$void$String,
             backdropSwitches: this._mj$whenBackdropSwitches$void$String !== proto._mj$whenBackdropSwitches$void$String,
             mouseMoved: this._mj$whenMouseMoved$void$double$double !== proto._mj$whenMouseMoved$void$double$double,
             // Every object is registered for the gamepad events; the dispatch
@@ -1691,6 +1704,12 @@ export class ScratchSpriteClass extends ShapeClass {
     _getMouseY(): number { return ScratchSpriteClass.mouseLogicalY(this.world); }
     _getMouse(): ScratchVector2Class { return new ScratchVector2Class(this._getMouseX(), this._getMouseY()); }
     _isMouseDown(): boolean { return ScratchSpriteClass.mouseDown; }
+    _isMouseDownButton(button: MouseCodeEnum): boolean { return !!button && ScratchSpriteClass.buttonsDown.has(button.button); }
+
+    // ---- drag mode (7.3): the runtime manager moves a draggable sprite with the left button ----
+    private draggable: boolean = false;
+    _setDraggable(draggable: boolean) { this.draggable = !!draggable; }
+    _isDraggable(): boolean { return this.draggable; }
     _distanceToSprite(other: ScratchSpriteClass): number {
         if (!other) return 0;
         const dx = other.sx - this.sx, dy = other.sy - this.sy;
@@ -1987,6 +2006,8 @@ export class ScratchSpriteClass extends ShapeClass {
     static mouseScreenX: number = 0;
     static mouseScreenY: number = 0;
     static mouseDown: boolean = false;
+    /** The buttons held down, as MouseEvent.button (0 left, 1 middle, 2 right). */
+    static buttonsDown: Set<number> = new Set();
     /**
      * Mouse position in stage coordinates. The pointer is reported in screen
      * pixels, so a panned or zoomed camera has to be undone first — the same

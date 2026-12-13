@@ -18,6 +18,7 @@ import { Program } from '../../../../common/interpreter/Program';
 import { ThreadState } from '../../../../common/interpreter/ThreadState';
 import { NullPointerExceptionClass } from '../../system/javalang/NullPointerExceptionClass';
 import { IllegalArgumentExceptionClass } from '../../system/javalang/IllegalArgumentException';
+import { getScratchClipboard, setScratchClipboard } from './ScratchClipboard';
 
 /**
  * The application window, mirroring org.openpatch.scratch.Window.
@@ -77,6 +78,8 @@ export class ScratchWindowClass extends ObjectClass {
 
         { type: "method", signature: "string getLibraryVersion()", native: ScratchWindowClass.prototype._getLibraryVersion, comment: SRC.windowGetLibraryVersionComment },
         { type: "method", signature: "string getLibraryTitle()", native: ScratchWindowClass.prototype._getLibraryTitle, comment: SRC.windowGetLibraryTitleComment },
+        { type: "method", signature: "void setClipboard(string text)", native: ScratchWindowClass.prototype._setClipboard, comment: SRC.windowSetClipboardComment },
+        { type: "method", signature: "string getClipboard()", native: ScratchWindowClass.prototype._getClipboard, comment: SRC.windowGetClipboardComment },
 
         // desktop-only
         { type: "method", signature: "static void useFullScreen()", native: ScratchWindowClass.useFullScreen, comment: SRC.windowUseFullScreenComment },
@@ -259,6 +262,8 @@ export class ScratchWindowClass extends ObjectClass {
 
     _getLibraryVersion(): string { return scratchBrowserVersion; }
     _getLibraryTitle(): string { return "Scratch for Java"; }
+    _setClipboard(text: string) { setScratchClipboard(text); }
+    _getClipboard(): string { return getScratchClipboard(); }
 
     static useFullScreen() {
         desktopOnly("Window.useFullScreen()",

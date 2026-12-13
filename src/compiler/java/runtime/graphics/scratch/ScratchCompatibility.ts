@@ -1093,6 +1093,11 @@ export const scratchBrowserMembers = [
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
   {
+    "id": "Sprite/isDraggable",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
     "id": "Sprite/isGliding",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
@@ -1219,6 +1224,11 @@ export const scratchBrowserMembers = [
   },
   {
     "id": "Sprite/setDirection",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Sprite/setDraggable",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
@@ -1353,7 +1363,17 @@ export const scratchBrowserMembers = [
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
   {
+    "id": "Sprite/whenCharacterTyped",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
     "id": "Sprite/whenClicked",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Sprite/whenDropped",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
@@ -1379,6 +1399,16 @@ export const scratchBrowserMembers = [
   },
   {
     "id": "Sprite/whenMouseMoved",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Sprite/whenMouseReleased",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Sprite/whenReleased",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
@@ -1484,6 +1514,11 @@ export const scratchBrowserMembers = [
   },
   {
     "id": "Stage/getCamera",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Stage/getClipboard",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
@@ -1633,6 +1668,16 @@ export const scratchBrowserMembers = [
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
   {
+    "id": "Stage/saveScreenshot",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Stage/setClipboard",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
     "id": "Stage/setColor",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
@@ -1698,6 +1743,11 @@ export const scratchBrowserMembers = [
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
   {
+    "id": "Stage/usePensInWorld",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
     "id": "Stage/waitSeconds",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
@@ -1709,6 +1759,11 @@ export const scratchBrowserMembers = [
   },
   {
     "id": "Stage/whenBackdropSwitches",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Stage/whenCharacterTyped",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
@@ -1729,6 +1784,11 @@ export const scratchBrowserMembers = [
   },
   {
     "id": "Stage/whenMouseClicked",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Stage/whenMouseReleased",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
@@ -2143,6 +2203,11 @@ export const scratchBrowserMembers = [
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
   {
+    "id": "Window/getClipboard",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
     "id": "Window/getFrameSmoothing",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
@@ -2244,6 +2309,11 @@ export const scratchBrowserMembers = [
   },
   {
     "id": "Window/resume",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Window/setClipboard",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },

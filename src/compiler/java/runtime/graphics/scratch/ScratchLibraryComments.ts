@@ -3186,4 +3186,72 @@ export class SRC {
         "de": "Wird aufgerufen, wenn am Platz eines Spielers (1 bis 4) ein Controller ankommt",
         "en": "Called when a controller appears in a player's slot (1 to 4)",
     });
+    static spriteWhenMouseReleasedComment = () => lm({
+        "de": "Wird aufgerufen, wenn eine Maustaste irgendwo auf der Bühne losgelassen wird; getMouseX() und getMouseY() geben an, wo",
+        "en": "Called when a mouse button is released anywhere on the stage; getMouseX() and getMouseY() say where",
+    });
+    static spriteWhenReleasedComment = () => lm({
+        "de": "Wird aufgerufen, wenn die Maustaste losgelassen wird, mit der die Figur angeklickt wurde, auch wenn der Mauszeiger sie inzwischen verlassen hat",
+        "en": "Called when the mouse button that clicked this sprite is released, even if the pointer has left it meanwhile",
+    });
+    static spriteWhenDroppedComment = () => lm({
+        "de": "Wird aufgerufen, wenn die gezogene Figur losgelassen wird, an der Stelle, wo sie abgelegt wurde",
+        "en": "Called when the player lets go of this sprite after dragging it, once it is where it was dropped",
+    });
+    static spriteWhenCharacterTypedComment = () => lm({
+        "de": "Wird für jedes getippte Zeichen aufgerufen, so wie die Tastaturbelegung es erzeugt (\"a\", \"A\", \"ö\", \"€\")",
+        "en": "Called for every character typed, as the keyboard layout makes it (\"a\", \"A\", \"ö\", \"€\")",
+    });
+    static spriteSetDraggableComment = () => lm({
+        "de": "Legt fest, ob man die Figur mit der linken Maustaste ziehen kann, wie Scratchs \"setze Ziehbarkeit\"",
+        "en": "Sets whether the player can drag the sprite with the left mouse button, as Scratch's \"set drag mode\"",
+    });
+    static spriteIsDraggableComment = () => lm({
+        "de": "Gibt zurück, ob man die Figur mit der Maus ziehen kann",
+        "en": "Returns whether the player can drag the sprite with the mouse",
+    });
+    static spriteIsMouseDown2Comment = () => lm({
+        "de": "Gibt zurück, ob diese Maustaste gedrückt ist",
+        "en": "Returns whether this mouse button is held down",
+    });
+    static stageWhenMouseReleasedComment = () => lm({
+        "de": "Wird aufgerufen, wenn eine Maustaste irgendwo auf der Bühne losgelassen wird; getMouseX() und getMouseY() geben an, wo",
+        "en": "Called when a mouse button is released anywhere on the stage; getMouseX() and getMouseY() say where",
+    });
+    static stageWhenCharacterTypedComment = () => lm({
+        "de": "Wird für jedes getippte Zeichen aufgerufen, so wie die Tastaturbelegung es erzeugt (\"a\", \"A\", \"ö\", \"€\")",
+        "en": "Called for every character typed, as the keyboard layout makes it (\"a\", \"A\", \"ö\", \"€\")",
+    });
+    static stageIsMouseDown2Comment = () => lm({
+        "de": "Gibt zurück, ob diese Maustaste gedrückt ist",
+        "en": "Returns whether this mouse button is held down",
+    });
+    static stageUsePensInWorldComment = () => lm({
+        "de": "Lässt Stifte und Abdrücke in die Welt zeichnen, auf eine Fläche von width mal height Weltpunkten um (0, 0): was sie zeichnen, bleibt an seinem Platz, wenn die Kamera sich bewegt",
+        "en": "Lets pens and stamps draw into the world, on an area of width by height world pixels around (0, 0): what they draw stays in place when the camera moves",
+    });
+    static stageSaveScreenshotComment = () => lm({
+        "de": "Speichert das nächste gezeichnete Bild der Bühne als PNG in Bühnengröße; im Browser wird es heruntergeladen",
+        "en": "Saves the next frame drawn of the stage as a PNG at stage size; in a browser it is downloaded",
+    });
+    static stageSaveScreenshot2Comment = () => lm({
+        "de": "Speichert das nächste gezeichnete Bild der Bühne als PNG und führt danach done aus",
+        "en": "Saves the next frame drawn of the stage as a PNG, then runs done",
+    });
+    static stageSetClipboardComment = () => lm({
+        "de": "Kopiert Text in die Zwischenablage",
+        "en": "Copies text to the clipboard",
+    });
+    static stageGetClipboardComment = () => lm({
+        "de": "Gibt den Text in der Zwischenablage zurück; im Browser den zuletzt eingefügten (Strg+V) oder vom Spiel kopierten",
+        "en": "Returns the text on the clipboard; in a browser the text pasted last (Ctrl+V) or copied by the game",
+    });
+    static windowSetClipboardComment = () => lm({
+        "de": "Kopiert Text in die Zwischenablage",
+        "en": "Copies text to the clipboard",
+    });
+    static windowGetClipboardComment = () => lm({
+        "de": "Gibt den Text in der Zwischenablage zurück; im Browser den zuletzt eingefügten (Strg+V) oder vom Spiel kopierten",
+        "en": "Returns the text on the clipboard; in a browser the text pasted last (Ctrl+V) or copied by the game",
+    });
 }

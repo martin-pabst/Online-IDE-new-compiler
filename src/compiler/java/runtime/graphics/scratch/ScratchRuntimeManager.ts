@@ -1,5 +1,5 @@
 import { Interpreter } from "../../../../common/interpreter/Interpreter";
-import { KeyPressedListener, KeyUpListener } from "../../../../common/interpreter/KeyboardManager";
+import { KeyDownListener, KeyPressedListener, KeyUpListener } from "../../../../common/interpreter/KeyboardManager";
 import { Thread } from "../../../../common/interpreter/Thread";
 import { ThreadState } from "../../../../common/interpreter/ThreadState";
 import { StringClass } from "../../system/javalang/ObjectClassStringClass";
@@ -26,6 +26,8 @@ export interface IScratchEventReceiver {
     _mj$whenKeyReleased$void$KeyCode?: (t: Thread, cb: any, key: KeyCodeEnum) => void;
     _mj$whenClicked$void$?: (t: Thread, cb: any) => void;
     _mj$whenMouseClicked$void$MouseCode?: (t: Thread, cb: any, code: MouseCodeEnum) => void;
+    _mj$whenMouseReleased$void$MouseCode?: (t: Thread, cb: any, code: MouseCodeEnum) => void;
+    _mj$whenCharacterTyped$void$String?: (t: Thread, cb: any, character: StringClass) => void;
     _mj$whenMouseMoved$void$double$double?: (t: Thread, cb: any, x: number, y: number) => void;
     _mj$whenMouseWheelMoved$void$double?: (t: Thread, cb: any, steps: number) => void;
     _mj$whenAddedToStage$void$?: (t: Thread, cb: any) => void;
@@ -52,7 +54,22 @@ export interface IScratchEventReceiver {
     _scratchStage?: () => object | undefined;
 }
 
-type ListenerKind = "iReceive" | "keyPressed" | "keyReleased" | "clicked" | "mouseClicked" | "backdropSwitches" | "mouseMoved" | "mouseWheelMoved" | "gamepad";
+type ListenerKind = "iReceive" | "keyPressed" | "keyReleased" | "clicked" | "mouseClicked" | "mouseReleased" | "characterTyped"
+    | "backdropSwitches" | "mouseMoved" | "mouseWheelMoved" | "gamepad";
+
+/** What the runtime manager needs of a sprite for whenReleased and drag mode. */
+type PressableSprite = IScratchEventReceiver & {
+    isDestroyed?: boolean;
+    _mj$whenReleased$void$(t: Thread, cb: any): void;
+    _mj$whenDropped$void$(t: Thread, cb: any): void;
+    _isDraggable(): boolean;
+    _goToFrontLayer(): void;
+    _getX(): number;
+    _getY(): number;
+    _getMouseX(): number;
+    _getMouseY(): number;
+    _setPosition(x: number, y: number): void;
+};
 
 /**
  * Per-world dispatcher for Scratch events (broadcasts, keyboard, mouse clicks),
@@ -62,13 +79,22 @@ type ListenerKind = "iReceive" | "keyPressed" | "keyReleased" | "clicked" | "mou
 export class ScratchRuntimeManager implements InternalMouseListener {
     private lists: Record<ListenerKind, WeakIterableSet<IScratchEventReceiver>> = {
         iReceive: new WeakIterableSet(), keyPressed: new WeakIterableSet(), keyReleased: new WeakIterableSet(),
-        clicked: new WeakIterableSet(), mouseClicked: new WeakIterableSet(), backdropSwitches: new WeakIterableSet(),
+        clicked: new WeakIterableSet(), mouseClicked: new WeakIterableSet(), mouseReleased: new WeakIterableSet(),
+        characterTyped: new WeakIterableSet(), backdropSwitches: new WeakIterableSet(),
         mouseMoved: new WeakIterableSet(), mouseWheelMoved: new WeakIterableSet(),
         gamepad: new WeakIterableSet(),
     };
 
     private keyPressedListener: KeyPressedListener = (key) => this.onKeyPressed(key);
     private keyUpListener: KeyUpListener = (key) => this.onKeyReleased(key);
+    private keyDownListener: KeyDownListener = (key, _shift, ctrl, alt, event) => this.onKeyTyped(key, ctrl, alt, event);
+
+    /** Per mouse button, the sprite whenClicked went to for the press held now (whenReleased). */
+    private pressedSprites = new Map<number, PressableSprite>();
+    /** The draggable sprite the left button holds, and where it was grabbed. */
+    private dragged?: PressableSprite;
+    private dragOffsetX = 0;
+    private dragOffsetY = 0;
 
     lastMouseButton: number = 0;
 
@@ -85,6 +111,7 @@ export class ScratchRuntimeManager implements InternalMouseListener {
         if (km) {
             km.addKeyPressedListener(this.keyPressedListener);
             km.addKeyUpListener(this.keyUpListener);
+            km.addKeyDownListener?.(this.keyDownListener);
         }
         world.mouseManager.internalMouseListeners.push(this);
 
@@ -240,6 +267,25 @@ export class ScratchRuntimeManager implements InternalMouseListener {
         t.state = ThreadState.running;
     }
 
+    /**
+     * whenCharacterTyped(String): every character a key types, as the keyboard
+     * layout makes it. A browser names a key that types something by that
+     * character, and every other key ("Shift", "Dead", "ArrowLeft") by a longer
+     * name; a key held down repeats, as the desktop's character callback does.
+     * Shortcuts (Ctrl or Cmd held) type nothing; Ctrl with Alt is AltGr, which does.
+     */
+    onKeyTyped(key: string, ctrl: boolean, alt: boolean, event?: KeyboardEvent) {
+        if (!key || [...key].length !== 1) return;
+        if (event?.metaKey || (ctrl && !alt)) return;
+        if (this.stageIsAsking()) return;
+        const list = ScratchRuntimeManager.backToFront([...this.lists.characterTyped].filter(o => this.receivesInput(o)));
+        if (list.length === 0) return;
+        const t = this.interpreter.scheduler.createThread("scratch whenCharacterTyped");
+        const character = new StringClass(key);
+        for (const obj of list) obj._mj$whenCharacterTyped$void$String!(t, undefined, character);
+        t.state = ThreadState.running;
+    }
+
     // ---- gamepad ----
     /**
      * Reads the controllers, then tells the listener objects what changed since
@@ -341,33 +387,105 @@ export class ScratchRuntimeManager implements InternalMouseListener {
     }
 
     // ---- mouse ----
-    onMouseEvent(kind: MouseEventKind, x: number, y: number): void {
+    onMouseEvent(kind: MouseEventKind, x: number, y: number, button?: number): void {
         // widgets sit on the UI layer: stage coordinates without the camera
         const uiKind = kind === "mousemove" ? "move" : kind === "mousedown" ? "press" : kind === "mouseup" ? "release" : undefined;
         if (uiKind) this.uiMice.push({ kind: uiKind, x: x - this.world.width / 2, y: this.world.height / 2 - y });
-        if (kind === "mousemove") { this.fireMouseMoved(x, y); return; }
+        // the pointer where this event happened, whichever listener heard it first
+        ScratchSpriteClass.mouseScreenX = x;
+        ScratchSpriteClass.mouseScreenY = y;
+        if (kind === "mousemove") {
+            this.followDrag();
+            this.fireMouseMoved(x, y);
+            return;
+        }
+        if (kind === "mouseup") {
+            this.onMouseReleased(button ?? 0);
+            return;
+        }
         // 7.0, as in Scratch: the click counts the moment the button goes DOWN
         if (kind !== "mousedown") return;
-        const clicked = [...this.lists.clicked].filter(o => this.receivesInput(o));
-        const mouseClicked = [...this.lists.mouseClicked].filter(o => this.receivesInput(o));
-        if (clicked.length === 0 && mouseClicked.length === 0) return;
-
-        const t = this.interpreter.scheduler.createThread("scratch click");
+        this.lastMouseButton = button ?? 0;
         const code = MouseCodeEnum.values.find(m => m.button === this.lastMouseButton) || MouseCodeEnum.values[0];
-        // as upstream's Stage.dispatch: the stage's whenMouseClicked, then its
-        // sprites' from back to front ...
+        // only the frontmost sprite under the pointer is clicked, as in Scratch;
+        // a sprite in front that does not listen keeps the click from the ones
+        // behind it (6.x called every sprite under it, on mouse-up)
         const order = ScratchRuntimeManager.frontness;
-        for (const obj of ScratchRuntimeManager.backToFront(mouseClicked)) {
-            obj._mj$whenMouseClicked$void$MouseCode!(t, undefined, code);
-        }
-        // ... then whenClicked of the frontmost sprite under the pointer, as in
-        // Scratch; a sprite in front that does not listen keeps the click from
-        // the ones behind it (6.x called every sprite under it, on mouse-up)
         const sprites: any[] = activeScratchStage<{ sprites: any[] }>()?.sprites ?? [];
         const frontmost = sprites
             .filter(s => s._touchesPoint?.(x, y))
-            .sort((a, b) => order(a) - order(b)).at(-1);
+            .sort((a, b) => order(a) - order(b)).at(-1) as PressableSprite | undefined;
+        if (frontmost) this.pressedSprites.set(this.lastMouseButton, frontmost);
+        else this.pressedSprites.delete(this.lastMouseButton);
+        // drag mode: the left button picks a draggable sprite up and brings it to the front
+        if (frontmost && this.lastMouseButton === 0 && frontmost._isDraggable?.()) {
+            this.dragged = frontmost;
+            this.dragOffsetX = frontmost._getX() - frontmost._getMouseX();
+            this.dragOffsetY = frontmost._getY() - frontmost._getMouseY();
+            frontmost._goToFrontLayer();
+        }
+
+        const clicked = [...this.lists.clicked].filter(o => this.receivesInput(o));
+        const mouseClicked = [...this.lists.mouseClicked].filter(o => this.receivesInput(o));
+        if (clicked.length === 0 && mouseClicked.length === 0) return;
+        const t = this.interpreter.scheduler.createThread("scratch click");
+        // as upstream's Stage.dispatch: the stage's whenMouseClicked, then its
+        // sprites' from back to front ...
+        for (const obj of ScratchRuntimeManager.backToFront(mouseClicked)) {
+            obj._mj$whenMouseClicked$void$MouseCode!(t, undefined, code);
+        }
+        // ... then whenClicked of the frontmost sprite under the pointer
         if (frontmost && clicked.includes(frontmost)) frontmost._mj$whenClicked$void$!(t, undefined);
+        t.state = ThreadState.running;
+    }
+
+    /** Whether a pressed or dragged sprite is still on the stage on screen. */
+    private stillThere(sprite: PressableSprite): boolean {
+        return !sprite.isDestroyed && this.receivesInput(sprite);
+    }
+
+    /** The dragged sprite to the pointer, where it was grabbed; let go of when it cannot be dragged any more. */
+    private followDrag() {
+        const sprite = this.dragged;
+        if (!sprite) return;
+        if (!this.stillThere(sprite) || !sprite._isDraggable() || !ScratchSpriteClass.buttonsDown.has(0)) {
+            this.dragged = undefined;
+            return;
+        }
+        sprite._setPosition(sprite._getMouseX() + this.dragOffsetX, sprite._getMouseY() + this.dragOffsetY);
+    }
+
+    /**
+     * As upstream's Stage.dispatch for a release: the drop lands where the
+     * button was let go; then whenMouseReleased for the stage and its sprites,
+     * whenReleased for the sprite the press clicked (even if the pointer has
+     * left it), and whenDropped for the sprite that was dragged.
+     */
+    private onMouseReleased(button: number) {
+        let dropped = button === 0 ? this.dragged : undefined;
+        if (dropped) {
+            this.dragged = undefined;
+            if (this.stillThere(dropped) && dropped._isDraggable()) {
+                dropped._setPosition(dropped._getMouseX() + this.dragOffsetX, dropped._getMouseY() + this.dragOffsetY);
+            } else {
+                dropped = undefined;
+            }
+        }
+        const released = this.pressedSprites.get(button);
+        this.pressedSprites.delete(button);
+        const code = MouseCodeEnum.values.find(m => m.button === button) || MouseCodeEnum.values[0];
+        // one after the other on one thread, each when the one before has finished
+        const steps: ((t: Thread, next: () => void) => void)[] = [];
+        for (const obj of ScratchRuntimeManager.backToFront([...this.lists.mouseReleased].filter(o => this.receivesInput(o)))) {
+            steps.push((t, next) => obj._mj$whenMouseReleased$void$MouseCode!(t, next, code));
+        }
+        if (released && this.stillThere(released)) steps.push((t, next) => released._mj$whenReleased$void$(t, next));
+        if (dropped) steps.push((t, next) => dropped._mj$whenDropped$void$(t, next));
+        if (steps.length === 0) return;
+        const t = this.interpreter.scheduler.createThread("scratch mouse released");
+        let index = 0;
+        const next = () => { const step = steps[index++]; if (step) step(t, next); };
+        next();
         t.state = ThreadState.running;
     }
 
@@ -403,6 +521,7 @@ export class ScratchRuntimeManager implements InternalMouseListener {
         if (km) {
             km.removeKeyPressedListener(this.keyPressedListener);
             km.removeKeyUpListener(this.keyUpListener);
+            km.removeKeyDownListener?.(this.keyDownListener);
         }
         const canvas = (this.world.app as any)?.canvas;
         if (canvas) canvas.removeEventListener("wheel", this.wheelListener);
