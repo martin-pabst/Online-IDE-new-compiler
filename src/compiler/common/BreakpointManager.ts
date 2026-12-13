@@ -48,7 +48,7 @@ export class BreakpointManager {
     attachToInterpreter(interpreter: Interpreter){
 
         interpreter.eventManager.on("resetRuntime", () => {
-            this.#writeAllBreakpointsIntoPrograms();
+            this.writeAllBreakpointsIntoPrograms();
         })
 
     }
@@ -178,7 +178,11 @@ export class BreakpointManager {
         return breakpointInfoForModule;
     }
 
-    #writeAllBreakpointsIntoPrograms() {
+    /**
+     * Sets the breakpoints in the steps of the current executable. Has to be called before a run starts
+     * (the compiler creates new steps for edited modules, which have no breakpoints).
+     */
+    writeAllBreakpointsIntoPrograms() {
         let executable = this.main.getInterpreter().executable;
         if (!executable) return;
 

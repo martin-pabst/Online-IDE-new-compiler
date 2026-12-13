@@ -82,6 +82,10 @@ export class JUnitTestFramework extends TestFramework {
             this.#assertionObserver = assertionObserver;
             interpreter.attachAssertionObserver(assertionObserver);
 
+            // the test runner doesn't reset the runtime: if the code was edited since the last run, the
+            // new steps don't know the breakpoints yet
+            interpreter.breakpointManager?.writeAllBreakpointsIntoPrograms();
+
             let mainThread = interpreter.scheduler.initTestAndReturnMainThread(executable, program, () => {
                 interpreter.detachAssertionObserver(assertionObserver);
                 this.#assertionObserver = undefined;
