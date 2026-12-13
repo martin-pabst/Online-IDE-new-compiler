@@ -4604,8 +4604,8 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static InputClassReadCharComment = () => lm({
-        "de": "Erwartet vom Benutzer die Eingabe eines Wertes vom Datentyp char",
-        "en": "Takes char-input from user.",
+        "de": "Schreibt die message in die Ausgabe und erwartet vom Benutzer dann die Eingabe eines Wertes vom Datentyp char",
+        "en": "Writes message to output and takes char-input from user.",
     })
 
     static InputWaitForKeyComment = () => lm({
@@ -4624,28 +4624,28 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static InputClassReadIntComment = () => lm({
-        "de": "Erwartet vom Benutzer die Eingabe eines Wertes vom Datentyp int",
-        "en": "Takes int-input from user.",
+        "de": "Schreibt die message in die Ausgabe und erwartet vom Benutzer dann die Eingabe eines Wertes vom Datentyp int",
+        "en": "Writes message to output and takes int-input from user.",
     })
 
     static InputClassReadDoubleComment = () => lm({
-        "de": "Erwartet vom Benutzer die Eingabe eines Wertes vom Datentyp double",
-        "en": "Takes double-input from user.",
+        "de": "Schreibt die message in die Ausgabe und erwartet vom Benutzer dann die Eingabe eines Wertes vom Datentyp double",
+        "en": "Writes message to output and takes double-input from user.",
     })
 
     static InputClassReadFloatComment = () => lm({
-        "de": "Erwartet vom Benutzer die Eingabe eines Wertes vom Datentyp float",
-        "en": "Takes float-input from user.",
+        "de": "Schreibt die message in die Ausgabe und erwartet vom Benutzer dann die Eingabe eines Wertes vom Datentyp float",
+        "en": "Writes message to output and takes float-input from user.",
     })
 
     static InputClassReadBooleanComment = () => lm({
-        "de": "Erwartet vom Benutzer die Eingabe eines Wertes vom Datentyp boolean",
-        "en": "Takes boolean-input from user.",
+        "de": "Schreibt die message in die Ausgabe und erwartet vom Benutzer dann die Eingabe eines Wertes vom Datentyp boolean",
+        "en": "Writes message to output and takes boolean-input from user.",
     })
 
     static InputClassReadStringComment = () => lm({
-        "de": "Erwartet vom Benutzer die Eingabe eines Wertes vom Datentyp String",
-        "en": "Takes String-input from user.",
+        "de": "Schreibt die message in die Ausgabe und erwartet vom Benutzer dann die Eingabe eines Wertes vom Datentyp String.",
+        "en": "Writes message to output and takes string-input from user.",
     })
 
     static InputClassBooleanError = () => lm({
