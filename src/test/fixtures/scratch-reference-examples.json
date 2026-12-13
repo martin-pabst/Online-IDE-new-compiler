@@ -4581,7 +4581,7 @@
       "files": [
         {
           "name": "Example.java",
-          "source": "void main() {\n  SaveData<Progress> saves = new SaveData<>(\"org.openpatch.reference\", \"slot1\", Progress.class);\n  try {\n    Progress progress = saves.loadOrDefault(() -> new Progress());\n    progress.coins += 10;\n    saves.save(progress);\n    System.out.println(\"Coins: \" + progress.coins);\n  } catch (IOException error) {\n    System.out.println(\"Could not save or load progress: \" + error.getMessage());\n  }\n}\n\nclass Progress {\n  public int version = 1;\n  public int level = 1;\n  public int coins = 0;\n\n  public Progress() { }\n}\n"
+          "source": "void main() {\n  SaveData<Progress> saves = new SaveData<>(\"org.openpatch.reference\", \"slot1\", Progress.class);\n  try {\n    Progress progress = saves.loadOrDefault(() -> new Progress());\n    progress.coins += 10;\n    saves.save(progress);\n    System.out.println(\"Coins: \" + progress.coins);\n  } catch (IOException error) {\n    System.out.println(\"Could not save or load progress: \" + error.getMessage());\n  }\n}\n\nclass Progress {\n  public int version = 1;\n  public int level = 1;\n  public int coins = 0;\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -4593,7 +4593,7 @@
       "files": [
         {
           "name": "Example.java",
-          "source": "void main() {\n  SaveData<Progress> saves = new SaveData<>(\"org.openpatch.reference\", \"slot1\", Progress.class);\n  try {\n    Progress progress = saves.loadOrDefault(() -> new Progress());\n    progress.coins += 10;\n    saves.save(progress);\n    System.out.println(\"Coins: \" + progress.coins);\n  } catch (IOException error) {\n    System.out.println(\"Could not save or load progress: \" + error.getMessage());\n  }\n}\n\nclass Progress {\n  public int version = 1;\n  public int level = 1;\n  public int coins = 0;\n\n  public Progress() { }\n}\n"
+          "source": "void main() {\n  SaveData<Progress> saves = new SaveData<>(\"org.openpatch.reference\", \"slot1\", Progress.class);\n  try {\n    Progress progress = saves.loadOrDefault(() -> new Progress());\n    progress.coins += 10;\n    saves.save(progress);\n    System.out.println(\"Coins: \" + progress.coins);\n  } catch (IOException error) {\n    System.out.println(\"Could not save or load progress: \" + error.getMessage());\n  }\n}\n\nclass Progress {\n  public int version = 1;\n  public int level = 1;\n  public int coins = 0;\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -4605,7 +4605,7 @@
       "files": [
         {
           "name": "Example.java",
-          "source": "void main() {\n  SaveData<Progress> saves = new SaveData<>(\"org.openpatch.reference\", \"slot1\", Progress.class);\n  try {\n    Progress progress = saves.loadOrDefault(() -> new Progress());\n    progress.coins += 10;\n    saves.save(progress);\n    System.out.println(\"Coins: \" + progress.coins);\n  } catch (IOException error) {\n    System.out.println(\"Could not save or load progress: \" + error.getMessage());\n  }\n}\n\nclass Progress {\n  public int version = 1;\n  public int level = 1;\n  public int coins = 0;\n\n  public Progress() { }\n}\n"
+          "source": "void main() {\n  SaveData<Progress> saves = new SaveData<>(\"org.openpatch.reference\", \"slot1\", Progress.class);\n  try {\n    Progress progress = saves.loadOrDefault(() -> new Progress());\n    progress.coins += 10;\n    saves.save(progress);\n    System.out.println(\"Coins: \" + progress.coins);\n  } catch (IOException error) {\n    System.out.println(\"Could not save or load progress: \" + error.getMessage());\n  }\n}\n\nclass Progress {\n  public int version = 1;\n  public int level = 1;\n  public int coins = 0;\n}\n"
         }
       ],
       "expectedDiagnostics": []
