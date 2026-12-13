@@ -1,6 +1,6 @@
 {
-  "desktopVersion": "7.2.1",
-  "browserVersion": "7.2.1-browser.1",
+  "desktopVersion": "7.3.0",
+  "browserVersion": "7.3.0-browser.1",
   "examples": [
     {
       "id": "Camera/changeX#0",
