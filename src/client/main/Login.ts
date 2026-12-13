@@ -124,9 +124,10 @@ export class Login {
         // no periodic saving while logging out
         this.main.networkManager.stopTimer();
 
+        PushClientManager.getInstance().close();
+        
         this.saveAndSendLogoutRequest(isSilent);
 
-        PushClientManager.getInstance().close();
 
     }
 
@@ -151,7 +152,9 @@ export class Login {
         }
 
         ajax('logout', logoutRequest, () => {
-            // window.location.href = 'index.html';
+            // The session is gone: without user, leaving the page (pagehide/unload handler in Main) sends no
+            // sendUpdates beacon, which the server would reject with 401.
+            this.main.user = null;
 
             if (this.loggedInWithVidis) {
                 // window.location.assign("https://aai-test.vidis.schule/auth/realms/vidis/protocol/openid-connect/logout?ID_TOKEN_HINT=" + this.vidis_id_token + "&post_logout_redirect_uri=https%3A%2F%2Fonline-ide.de/vidisLogout");
