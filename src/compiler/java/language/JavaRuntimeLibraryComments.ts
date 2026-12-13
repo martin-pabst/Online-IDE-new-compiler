@@ -6550,10 +6550,50 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     static visualDebuggerComment = () => lm({
         "de": "Konfiguriert den visuellen Debugger (Reiter \"Visualisiert\" im Debugger). Der Parameter ist ein JSON-Objekt, z. B. " +
             "visualDebugger(\"\"\"\n{ \"type\": \"array\", \"expression\": \"zahlen\", \"indices\": [ {\"expression\": \"i\"} ], \"temporaryValues\": [] }\n\"\"\");\n" +
-            "Die Definition kann man mit dem Button \"@\" des visuellen Debuggers in die Zwischenablage kopieren. Der Aufruf hält das Programm nicht an.",
+            "Die Definition kann man mit dem Button \"copy\" des visuellen Debuggers in die Zwischenablage kopieren. Der Aufruf hält das Programm nicht an.",
         "en": "Configures the visual debugger (tab \"Visualized\" of the debugger). The parameter is a JSON object, e.g. " +
             "visualDebugger(\"\"\"\n{ \"type\": \"array\", \"expression\": \"numbers\", \"indices\": [ {\"expression\": \"i\"} ], \"temporaryValues\": [] }\n\"\"\");\n" +
-            "Button \"@\" of the visual debugger copies the definition to the clipboard. The call doesn't pause the program.",
+            "Button \"copy\" of the visual debugger copies the definition to the clipboard. The call doesn't pause the program.",
+    })
+
+    /**
+     * Assertions class
+     */
+
+    static assertEqualsComment = () => lm({
+        "de": `Prüft, ob der erwartete Wert gleich dem tatsächlichen Wert ist. Das Ergebnis der Prüfung wird dem Testrunner mitgeteilt.`,
+        "en": `Checks if the expected value is equal to the actual value. The result of the check is reported to the test runner.`,
+        "fr": `Vérifie si la valeur attendue est égale à la valeur réelle. Le résultat de la vérification est signalé au testeur.`,
+    })
+
+    static assertThrowsComment = () => lm({
+        "de": `Prüft, ob der übergebene Codeblock eine Exception wirft. Das Ergebnis der Prüfung wird dem Testrunner mitgeteilt.`,
+        "en": `Checks if the given code block throws an exception. The result of the check is reported to the test runner.`,
+        "fr": `Vérifie si le bloc de code donné lance une exception. Le résultat de la vérification est signalé au testeur.`,
+    })
+
+    static assertTrueComment = () => lm({
+        "de": `Prüft, ob der übergebene Wert true ist. Das Ergebnis der Prüfung wird dem Testrunner mitgeteilt.`,
+        "en": `Checks if the given value is true. The result of the check is reported to the test runner.`,
+        "fr": `Vérifie si la valeur donnée est vraie. Le résultat de la vérification est signalé au testeur.`,
+    })
+
+    static assertFalseComment = () => lm({
+        "de": `Prüft, ob der übergebene Wert false ist. Das Ergebnis der Prüfung wird dem Testrunner mitgeteilt.`,
+        "en": `Checks if the given value is false. The result of the check is reported to the test runner.`,
+        "fr": `Vérifie si la valeur donnée est fausse. Le résultat de la vérification est signalé au testeur.`,
+    })
+
+    static assertCodeReachedComment = () => lm({
+        "de": `Prüft, ob die Codestelle, an der diese Methode aufgerufen wird, erreicht wurde. Das Ergebnis der Prüfung wird dem Testrunner mitgeteilt.`,
+        "en": `Checks if the given code block was reached. The result of the check is reported to the test runner.`,
+        "fr": `Vérifie si le bloc de code donné a été atteint. Le résultat de la vérification est signalé au testeur.`,
+    })
+
+    static failComment = () => lm({
+        "de": `Meldet dem Testrunner, dass der Test fehlgeschlagen ist.`,
+        "en": `Reports to the test runner that the test has failed.`,
+        "fr": `Signale au testeur que le test a échoué.`,
     })
 
 }

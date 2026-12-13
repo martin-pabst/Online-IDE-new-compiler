@@ -1,5 +1,6 @@
 import { DOM } from "../../../../tools/DOM";
 import { copyTextToClipboard } from "../../../../tools/HtmlTools";
+import { IconButtonComponent } from "../../../../tools/components/IconButtonComponent";
 import type { Error } from "../../Error";
 import type { IMain } from "../../IMain";
 import { ArrayExtractor, ArrayVisualizationData } from "./array/ArrayExtractor";
@@ -140,22 +141,8 @@ export class VisualDebugger {
 
         // One css grid with the columns "label/role" | "type/expression" | settings button | delete button, so that
         // these components of the header and of all datasource lines line up. Header and lines have
-        // display: contents, the option panels, the copy button's line and the add button's line span all columns.
+        // display: contents, the option panels, the separator and the add button's line span all columns.
         let configurationDiv = DOM.makeDiv(container, "jo_vd_configuration");
-
-        let toolbarDiv = DOM.makeDiv(configurationDiv, "jo_vd_toolbar");
-        let copyButton = DOM.makeDiv(toolbarDiv, "jo_vd_copyButton");
-        copyButton.textContent = VDM.copy();
-        copyButton.title = VDM.copyDefinition();
-        copyButton.addEventListener("click", () => {
-            copyTextToClipboard(this.support.toSource(this.getConfiguration()));
-            copyButton.classList.add("jo_vd_copied");
-            copyButton.title = VDM.copied();
-            setTimeout(() => {
-                copyButton.classList.remove("jo_vd_copied");
-                copyButton.title = VDM.copyDefinition();
-            }, 1200);
-        });
 
         this.#headerDiv = DOM.makeDiv(configurationDiv, "jo_vd_header");
         let label = DOM.makeSpan(this.#headerDiv, "jo_vd_headerLabel");
@@ -176,7 +163,19 @@ export class VisualDebugger {
             this.#renderTypeOptions();
         });
 
+        let copyButton = new IconButtonComponent(this.#headerDiv, "img_copy", () => {
+            copyTextToClipboard(this.support.toSource(this.getConfiguration()));
+            copyButton.divElement.classList.add("jo_vd_copied");
+            copyButton.title = VDM.copied();
+            setTimeout(() => {
+                copyButton.divElement.classList.remove("jo_vd_copied");
+                copyButton.title = VDM.copyDefinition();
+            }, 1200);
+        }, VDM.copyDefinition(), false, "append");
+        copyButton.divElement.classList.add("jo_vd_copyButton");
+
         this.#typeOptionsDiv = DOM.makeDiv(configurationDiv, "jo_vd_typeOptions");
+        DOM.makeDiv(configurationDiv, "jo_vd_separator");
         this.#linesDiv = DOM.makeDiv(configurationDiv, "jo_vd_lines");
 
         let addDiv = DOM.makeDiv(configurationDiv, "jo_vd_addLine");

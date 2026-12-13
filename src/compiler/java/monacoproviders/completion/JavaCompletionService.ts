@@ -113,6 +113,8 @@ export class JavaCompletionService {
                 }));
             }
 
+            items.push(...JavaCompletionService.assertionItems(context, request));
+
             // super(...) in constructors
             let methodContext = context.methodContext;
             if (methodContext?.isConstructor && context.place == "statement" && context.classContext?.kind == "class") {
@@ -138,6 +140,21 @@ export class JavaCompletionService {
         }
 
         return JavaCompletionService.withoutDuplicates(items);
+    }
+
+    /**
+     * The static methods of class Assertions (assertEquals, assertTrue, fail, ...) can be called without
+     * "Assertions." (see TermCodeGenerator.searchMethodOutsideReceiver). They are offered in test methods
+     * (annotated with @Test), after the members of the current class, which hide them.
+     */
+    private static assertionItems(context: ContextOfKind<"identifier">, request: CompletionRequest): monaco.languages.CompletionItem[] {
+        if (!context.methodContext?.hasAnnotation("Test")) return [];
+        let assertionsType = request.compiler.libraryModuleManager.typestore.getType("Assertions");
+        if (!assertionsType || assertionsType.kind != "class") return [];
+        return MemberCompletions.ofType(assertionsType, {
+            range: context.replaceRange, leftBracketAlreadyThere: context.leftBracketAlreadyThere,
+            visibilityUpTo: TokenType.keywordPublic, onlyStatic: true, depth: 99
+        }).filter(item => item.kind == monaco.languages.CompletionItemKind.Method);
     }
 
     /**

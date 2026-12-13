@@ -107,7 +107,9 @@ export class ExpressionEditor {
             contextmenu: false,
             occurrencesHighlight: "off",
             padding: { top: 2, bottom: 2 },
-            acceptSuggestionOnEnter: "on",
+            // "smart": Enter doesn't accept a suggestion that is already typed completely (context key
+            // suggestionMakesTextEdit), so the commit action below gets it
+            acceptSuggestionOnEnter: "smart",
             suggest: { snippetsPreventQuickSuggestions: false }
         });
         this.#editor = editor;
@@ -140,7 +142,7 @@ export class ExpressionEditor {
         // editor.
         keyActions.push(editor.addAction({
             id: "jo_vd_commitExpression", label: "commit", keybindings: [monaco.KeyCode.Enter],
-            keybindingContext: "!suggestWidgetVisible", run: () => finish(true)
+            keybindingContext: "!suggestWidgetVisible || !suggestionMakesTextEdit", run: () => finish(true)
         }));
         keyActions.push(editor.addAction({
             id: "jo_vd_cancelExpression", label: "cancel", keybindings: [monaco.KeyCode.Escape],

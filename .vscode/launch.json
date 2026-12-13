@@ -26,6 +26,13 @@
             "webRoot": "${workspaceFolder}"
         },
         {
+            "type": "firefox",
+            "request": "launch",
+            "name": "Debug IDE Firefox",
+            "url": "http://localhost:3000",
+            "webRoot": "${workspaceFolder}"
+        },
+        {
             "type": "chrome",
             "request": "launch",
             "name": "Debug IDE Chrome",

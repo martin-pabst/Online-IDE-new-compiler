@@ -179,6 +179,49 @@ describe("completion of identifiers", () => {
         expect(r.visibleLabels).toEqual(["zahl"]);
     });
 
+    // assertEquals, fail, ... are callable without "Assertions."; offered in test methods
+    test("assertion methods in test methods", async () => {
+        let assertions = ["assertEquals(int expected, int actual, String message)", "assertTrue(boolean condition, String message)",
+            "assertCodeReached(String message)", "fail(String message)"];
+        expectCompletions(await complete(`
+            class A {
+               @Test
+               void f() {
+                  §
+               }
+            }
+        `, { triggerCharacter: null }), { contains: assertions });
+        expectCompletions(await complete(`
+            class A {
+               @Test
+               void f() {
+                  int x = 1;
+                  assertE§
+               }
+            }
+        `), { contains: assertions });
+        expectCompletions(await complete(`
+            class A {
+               void f() {
+                  §
+               }
+            }
+        `, { triggerCharacter: null }), { notContains: assertions });
+        expectCompletions(await complete(`ass§`), { notContains: assertions });
+    });
+
+    test("assertion method: applying inserts the call", async () => {
+        let r = await complete(`
+            class A {
+               @Test
+               void f() {
+                  assertT§
+               }
+            }
+        `);
+        expect(r.apply("assertTrue(boolean condition, String message)")).toContain("assertTrue(");
+    });
+
     // The symbol tables of a class's static and instance initializer span the whole class, like those of its methods,
     // so the innermost table at the cursor has to win.
     const classWithInitializers = (cursorIn: "static" | "instance" | "method") => `

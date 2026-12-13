@@ -61,7 +61,7 @@
         display: contents;
     }
 
-    .jo_vd_toolbar,
+    .jo_vd_separator,
     .jo_vd_typeOptions,
     .jo_vd_lineOptions,
     .jo_vd_addLine {
@@ -82,14 +82,15 @@
         grid-column: 3;
     }
 
-    .jo_vd_deleteButton {
+    .jo_vd_deleteButton,
+    .jo_vd_copyButton {
         grid-column: 4;
     }
 
-    .jo_vd_toolbar {
-        display: flex;
-        flex-direction: row;
-        justify-content: flex-end;
+    .jo_vd_separator {
+        height: 0;
+        border-top: 1px solid #808080;
+        margin: 2px 0;
     }
 
     .jo_vd_headerLabel {
@@ -115,26 +116,9 @@
         min-width: 0;
     }
 
-    .jo_vd_copyButton {
-        flex: 0 0 auto;
-        height: 22px;
-        padding: 0 8px;
-        border-radius: 3px;
-        background-color: #1e88e5;
-        color: #ffffff;
-        font-size: 12px;
-        text-align: center;
-        line-height: 22px;
-        cursor: pointer;
-        user-select: none;
-    }
-
-    .jo_vd_copyButton:hover {
-        background-color: #42a5f5;
-    }
-
     .jo_vd_copyButton.jo_vd_copied {
-        background-color: #43a047;
+        outline: 1px solid #43a047;
+        border-radius: 3px;
     }
 
     .jo_vd_typeOptions,
@@ -244,7 +228,9 @@
         width: 20px;
         height: 20px;
         border-radius: 50%;
-        border: 1px solid var(--fontColorNormal);
+        border: 1px solid #43a047;
+        background-color: #43a047;
+        color: #ffffff;
         text-align: center;
         line-height: 18px;
         font-size: 16px;
@@ -253,7 +239,8 @@
     }
 
     .jo_vd_addButton:hover {
-        background-color: var(--backgroundSelected);
+        border-color: #66bb6a;
+        background-color: #66bb6a;
     }
 
     .jo_vd_panel {

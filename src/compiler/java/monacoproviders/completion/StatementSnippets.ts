@@ -193,19 +193,9 @@ const snippetDefinitions: SnippetDefinition[] = [
         label: "public void method(){}", filterText: "public",
         insertText: () => "public ${1:void} ${2:" + MPL.identifier() + "}(${3:" + MPL.parameter() + "}) {\n\t$0\n}\n",
         detail: MPL.methodDefinition, when: inClassBody
-    },
+    }
 
-    // assertions in test methods
-    ...[
-        ["assertEquals(expected, actual, message)", "assertEquals($1, $2, $3);\n$0", MPL.assertEquals],
-        ["assertCodeReached(message)", "assertCodeReached($1);\n$0", MPL.assertCodeReached],
-        ["assertTrue(value, message)", "assertTrue($1, $2);\n$0", MPL.assertTrue],
-        ["assertFalse(value, message)", "assertFalse($1, $2);\n$0", MPL.assertFalse],
-        ["fail(message)", "fail($1);\n$0", MPL.fail]
-    ].map(([label, insertText, detail]) => <SnippetDefinition>{
-        label, insertText, detail, retrigger: "parameterHints",
-        when: e => atStatementStart(e) && e.context.methodContext?.hasAnnotation("Test")
-    })
+    // assertions (assertEquals, fail, ...): JavaCompletionService.assertionItems
 ];
 
 /**

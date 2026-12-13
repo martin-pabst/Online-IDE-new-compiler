@@ -31,7 +31,11 @@ export type MemberOptions = {
     /**
      * Object: interfaces and type variables have its members, too
      */
-    objectType?: NonPrimitiveType
+    objectType?: NonPrimitiveType,
+    /**
+     * depth of the type's own members for ranking (default 0)
+     */
+    depth?: number
 }
 
 /**
@@ -52,7 +56,7 @@ export class MemberCompletions {
 
     static ofType(type: JavaType, options: MemberOptions): monaco.languages.CompletionItem[] {
         let collector = new MemberCompletions(options);
-        collector.addMembersOf(type, 0);
+        collector.addMembersOf(type, options.depth ?? 0);
         return collector.items;
     }
 
