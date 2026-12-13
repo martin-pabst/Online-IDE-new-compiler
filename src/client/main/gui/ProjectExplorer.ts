@@ -844,6 +844,7 @@ export class ProjectExplorer {
         }
 
         this.main.switchProgrammingLanguage(w.settings.language);
+        this.main.debugger?.visualDebugger?.onWorkspaceChanged();
         this.renderFiles(w);
 
         if (selectElement) this.workspaceTreeview.selectElement(w, false);

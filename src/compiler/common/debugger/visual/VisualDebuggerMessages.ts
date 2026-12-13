@@ -28,7 +28,7 @@ export class VDM {
     static roleSecondIndex = () => lm({ "de": "2. Index", "en": "2nd index" });
     static roleTemporary = () => lm({ "de": "Zwischenwert", "en": "Temporary value" });
     static roleStartObject = () => lm({ "de": "Startobjekt", "en": "Start object" });
-    static rolePointer = () => lm({ "de": "Zeiger", "en": "Pointer" });
+    static rolePointer = () => lm({ "de": "Referenz", "en": "Reference" });
 
     // options
     static caption = () => lm({ "de": "Beschriftung (Attribut):", "en": "Caption (field):" });

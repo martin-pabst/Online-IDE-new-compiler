@@ -1,3 +1,4 @@
+import type { VisualDebuggerConfiguration } from "../../compiler/common/debugger/visual/VisualDebuggerConfiguration.js"
 import { SerializedClassDiagram } from "../main/gui/diagrams/classdiagram/ClassDiagram.js"
 
 export type Application = 1 | 2;    // 1 == OnlineIDE, 2 == SQLIDE
@@ -48,7 +49,9 @@ export type ViewMode = {
 export type WorkspaceSettings = {
     language: string,
     libraries?: string[],
-    assemblyArchitecture?: string
+    assemblyArchitecture?: string,
+    /** configuration of the visual debugger (tab "Visualized" of the debugger view) */
+    visualDebugger?: VisualDebuggerConfiguration
 }
 
 export type FileData = {

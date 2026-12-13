@@ -93,9 +93,6 @@ function toHexColor(color: string | undefined, fallback: string): string {
     }
 }
 
-/** configuration of each IDE instance and language for the session (not stored in the workspace) */
-const sessionConfigurations: WeakMap<IMain, Map<string, VisualDebuggerConfiguration>> = new WeakMap();
-
 /**
  * Visual debugger (tab "Visualized" of the debugger view, see visual_debugger.md): a configuration (visualizer type,
  * datasources with roles and options) and a main panel which shows the visualization. The data is fetched by the
@@ -188,8 +185,7 @@ export class VisualDebugger {
         this.#placeholder = DOM.makeDiv(this.#panel, "jo_vd_message", "jo_vd_placeholderMessage");
         this.#placeholder.textContent = VDM.noData();
 
-        let stored = sessionConfigurations.get(main)?.get(language);
-        this.#applyConfiguration(stored ?? emptyConfiguration("array"));
+        this.#loadFromWorkspace();
     }
 
     // ----------------------------- configuration ---------------------------------------
@@ -273,13 +269,39 @@ export class VisualDebugger {
         this.#storeInSession();
     }
 
+    /**
+     * The configuration is stored in the settings of the current workspace (saved with the workspace)
+     */
     #storeInSession() {
-        let map = sessionConfigurations.get(this.main);
-        if (!map) {
-            map = new Map();
-            sessionConfigurations.set(this.main, map);
-        }
-        map.set(this.language, cloneConfiguration(this.#buildConfiguration()));
+        let workspace = this.main.getCurrentWorkspace();
+        if (!workspace || workspace != this.#workspace) return;
+        let configuration = cloneConfiguration(this.#buildConfiguration());
+        let stored = workspace.settings.visualDebugger;
+        if (stored ? configurationsEqual(stored, configuration) : configurationsEqual(emptyConfiguration("array"), configuration)) return;
+        workspace.settings.visualDebugger = configuration;
+        workspace.saved = false;
+    }
+
+    #workspace?: object;
+
+    #loadFromWorkspace() {
+        let workspace = this.main.getCurrentWorkspace();
+        this.#workspace = workspace;
+        let stored = workspace?.settings?.visualDebugger;
+        this.#applyConfiguration(stored ? cloneConfiguration(stored) : emptyConfiguration("array"));
+    }
+
+    /**
+     * Another workspace has become the current one: show its configuration (or an empty one)
+     */
+    onWorkspaceChanged() {
+        if (this.main.getCurrentWorkspace() == this.#workspace) return;
+        this.#clearRenderers();
+        this.support.fetcher.releaseReferences();
+        this.#lastProgramConfiguration = undefined;
+        this.#editedSinceStart = false;
+        this.#loadFromWorkspace();
+        this.#dirty = true;
     }
 
     /**
