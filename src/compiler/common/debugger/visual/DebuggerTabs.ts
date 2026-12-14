@@ -51,7 +51,7 @@ export class DebuggerTabs {
      */
     createVisualDebugger(main: IMain, debugger_: Debugger, support: VisualDebuggerLanguageSupport, language: string) {
         // the whole debugger view may be hidden as well (e.g. in a tab of the embedded IDE's right panel): nothing is
-        // rendered then (vis-network can't lay out a graph without size), it updates when it gets a size
+        // rendered then (the object graph can't be fitted into a view without size), it updates when it gets a size
         let hasSize = () => this.visualTab.bodyDiv.clientWidth > 0 && this.visualTab.bodyDiv.clientHeight > 0;
         this.visualDebugger = new VisualDebugger(main, this.visualTab.bodyDiv, support, language,
             () => this.#visible && this.visualTab.isActive() && hasSize(),

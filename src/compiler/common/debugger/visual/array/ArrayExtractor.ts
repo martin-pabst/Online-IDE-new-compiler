@@ -1,6 +1,6 @@
 import { captionOfValue, DataExtractor, identityOfValue } from "../DataExtractor";
-import type { FetchRequest, FetchResult, VObject, VValue } from "../DataFetcher";
-import type { ArrayWithIndicesConfiguration } from "../VisualDebuggerConfiguration";
+import type { FetchRequest, FetchResult, FetchRoot, VObject, VValue } from "../DataFetcher";
+import { ArrayWithIndicesConfiguration, isLocked } from "../VisualDebuggerConfiguration";
 import { VDM } from "../VisualDebuggerMessages";
 
 export type ArrayCell = {
@@ -63,10 +63,9 @@ const ARRAY_KINDS = ["array", "list"];
 export class ArrayExtractor implements DataExtractor<ArrayWithIndicesConfiguration, ArrayVisualizationData> {
 
     request(configuration: ArrayWithIndicesConfiguration): FetchRequest {
-        let roots = [{ key: "array", expression: configuration.expression }];
+        let roots: FetchRoot[] = [{ key: "array", expression: configuration.expression, lock: isLocked(configuration) }];
         configuration.indices.forEach((index, i) => roots.push({ key: "index" + i, expression: index.expression }));
-        configuration.temporaryValues.forEach((tv, i) => roots.push({ key: "temp" + i, expression: tv.expression }));
-        // array (0) -> rows (1) -> elements of rows that are objects (2): their fields give the captions
+        configuration.temporaryValues.forEach((tv, i) => roots.push({ key: "temp" + i, expression: tv.expression }));        // array (0) -> rows (1) -> elements of rows that are objects (2): their fields give the captions
         return { roots: roots, maxDepth: 2, maxObjects: 2000 };
     }
 

@@ -1625,14 +1625,11 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         let classContext = this.currentSymbolTable.classContext;
         if (!classContext) {
-            if (node.identifier == "visualDebugger" && this.visualDebuggerType) {
-                classContext = this.visualDebuggerType;
-            } else if (!node.identifier.startsWith("assert") && !node.identifier.startsWith("fail")) {
+            if (!node.identifier.startsWith("assert") && !node.identifier.startsWith("fail")) {
                 this.pushError(JCM.methodCallOutsideClassNeedsDotSyntax(), "error", node);
                 return undefined;
-            } else {
-                classContext = this.assertionsType;
             }
+            classContext = this.assertionsType;
         }
         return { ...receiver, snippet: { ...term(Helpers.elementRelativeToStackbase(0), classContext, EmptyRange.instance), stable: true } };
     }
@@ -1685,15 +1682,6 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         if (node.identifier.startsWith("assert") || node.identifier.startsWith("fail")) {
             methods = this.searchMethod(node.identifier, this.assertionsType, parameterTypes, false, receiver.snippet.type instanceof StaticNonPrimitiveType, true, node.identifierRange, typeArguments, argumentSnippets);
             if (methods.best) return { methods, receiver };
-        }
-
-        // global function visualDebugger(String definition), see VisualDebuggerClass
-        if (node.identifier == "visualDebugger" && !node.nodeToGetObject && this.visualDebuggerType) {
-            let globalMethods = this.searchMethod(node.identifier, this.visualDebuggerType, parameterTypes, false, true, true, node.identifierRange, typeArguments, argumentSnippets);
-            if (globalMethods.best) {
-                let snippet: Expr = { ...term(classObject(this.visualDebuggerType.staticType), this.visualDebuggerType.staticType, node.identifierRange), stable: true };
-                return { methods: globalMethods, receiver: { ...receiver, snippet, checkObject: noCheck, needsNullCheck: false } };
-            }
         }
 
         let klass: NonPrimitiveType | StaticNonPrimitiveType | undefined = this.currentSymbolTable.classContext;

@@ -257,7 +257,7 @@ export class SystemModule extends JavaLibraryModule {
             ExecutableInterface,
             AssertionsClass,
 
-            // visual debugger (global function visualDebugger)
+            // visual debugger (VisualDebugger.configure)
             VisualDebuggerClass,
 
             // HttpClient

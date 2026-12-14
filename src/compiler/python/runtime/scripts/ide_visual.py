@@ -3,11 +3,16 @@
 - visualize(): answers the request {"kind": "visualize", ...} of the visual debugger (passed on by ide_inspect.py):
   it evaluates the datasource expressions in the selected stack frame and describes the objects reachable from their
   values (FetchResult in DataFetcher.ts) - everything in one request.
-- visual_debugger(): the builtin function visualDebugger(dict) which configures the visual debugger.
+- VisualDebugger: the builtin class with which programs control the visual debugger, e.g.
+  VisualDebugger.configure(dict) configures it.
 
 The values of the datasource expressions are kept (STORED): if an expression can't be evaluated any more (e.g. a local
 variable after its function has returned), the stored value is shown instead (marked as stale). They are released when
-the configuration changes (request with "reset") and when the program ends (release()).
+the configuration changes (request with "reset", except the roots in "keep") and when the program ends (release()).
+A locked root ("lock": true) isn't evaluated while a value that isn't None is stored for it: it keeps the identity of
+its object, the content is described fresh. A stored value whose expression differs from the root's one is dropped.
+Of an identity root ("identityOnly": true, e.g. "self") only the identity is needed: its object isn't described (unless
+another root reaches it), nothing is stored for it.
 """
 import enum
 import json
@@ -22,7 +27,7 @@ from ide_inspect import _OMITTED, _repr
 MAX_CAPTION = 60
 MAX_ELEMENTS = 500
 
-# datasource key -> value of its expression at the last request
+# datasource key -> (expression, value of the expression at the last request)
 STORED = {}
 
 _HIDDEN_TYPES = (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, types.MethodType, type)
@@ -103,7 +108,8 @@ class _Fetch:
         self.queued = set()
         self.expanded = 0
 
-    def value(self, value, depth: int) -> dict:
+    def value(self, value, depth: int, describe: bool = True) -> dict:
+        """describe False: the object isn't queued for its description (identity roots)"""
         if value is None:
             return {"kind": "null"}
         if isinstance(value, bool):
@@ -120,7 +126,7 @@ class _Fetch:
             text = _shorten(str(value))
             return _primitive("other", text, text)
         object_id = f"p{id(value)}"
-        if object_id not in self.queued:
+        if describe and object_id not in self.queued:
             self.queued.add(object_id)
             self.queue.append((value, object_id, depth))
         return {"kind": "ref", "id": object_id}
@@ -185,34 +191,54 @@ class _Fetch:
 def visualize(request: dict, globals_: dict, locals_) -> dict:
     """FetchResult (see DataFetcher.ts) for the request "visualize" """
     if request.get("reset"):
-        STORED.clear()
+        keep = set(request.get("keep") or ())
+        for key in [key for key in STORED if key not in keep]:
+            del STORED[key]
     max_depth = request.get("maxDepth")
     fetch = _Fetch(None if max_depth is None else int(max_depth), int(request.get("maxObjects", 500)))
     roots = {}
     for root in request["roots"]:
         key = str(root["key"])
         expression = str(root["expression"])
+        if root.get("identityOnly"):
+            try:
+                roots[key] = {"value": fetch.value(eval(expression, globals_, locals_), 0, False), "stale": False}
+            except Exception as error:
+                roots[key] = {"error": f"{type(error).__name__}: {error}", "stale": False}
+            continue
+        stored = STORED.get(key)
+        if stored is not None and stored[0] != expression:
+            # the user edited the expression
+            del STORED[key]
+            stored = None
+        if root.get("lock") and stored is not None and stored[1] is not None:
+            roots[key] = {"value": fetch.value(stored[1], 0), "stale": False}
+            continue
         try:
             value = eval(expression, globals_, locals_)
-            STORED[key] = value
+            STORED[key] = (expression, value)
             roots[key] = {"value": fetch.value(value, 0), "stale": False}
         except Exception as error:
             message = f"{type(error).__name__}: {error}"
-            if key in STORED:
-                roots[key] = {"value": fetch.value(STORED[key], 0), "error": message, "stale": True}
+            if stored is not None:
+                roots[key] = {"value": fetch.value(stored[1], 0), "error": message, "stale": True}
             else:
                 roots[key] = {"error": message, "stale": False}
     fetch.run()
     return {"roots": roots, "objects": fetch.objects}
 
 
-def visual_debugger(definition) -> None:
-    """visualDebugger(dict): configures the visual debugger of the IDE (see visual_debugger.md). It doesn't pause the
-    program. An invalid configuration raises an error."""
-    try:
-        text = json.dumps(definition)
-    except (TypeError, ValueError) as error:
-        raise TypeError(f"visualDebugger: {error}") from None
-    error = ide_ctl.visualDebugger(text)
-    if error is not None:
-        raise ValueError(str(error))
+class VisualDebugger:
+    """Builtin class (see ide_runner.py): static methods with which programs control the visual debugger of the IDE."""
+
+    @staticmethod
+    def configure(definition) -> None:
+        """Configures the visual debugger of the IDE (see visual_debugger.md). It doesn't pause the program. An invalid
+        configuration raises an error."""
+        try:
+            text = json.dumps(definition)
+        except (TypeError, ValueError) as error:
+            raise TypeError(f"VisualDebugger.configure: {error}") from None
+        error = ide_ctl.visualDebugger(text)
+        if error is not None:
+            raise ValueError(str(error))

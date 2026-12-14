@@ -14,13 +14,16 @@ import type { PythonDebugger } from "../PythonDebugger";
  */
 export class PythonDataFetcher implements DataFetcher {
 
-    /** the next request lets the engine forget the stored values */
+    /** the next request lets the engine forget the stored values (except those of #keep) */
     #reset: boolean = true;
+    #keep: string[] | undefined;
 
     constructor(private main: IMain) {
     }
 
-    releaseReferences(): void {
+    releaseReferences(keep?: string[]): void {
+        // several releases before the next request: only keys that all of them keep are kept
+        this.#keep = this.#reset ? this.#keep?.filter(key => keep?.includes(key)) : keep?.slice();
         this.#reset = true;
     }
 
@@ -38,15 +41,21 @@ export class PythonDataFetcher implements DataFetcher {
         if (!source) return undefined;
 
         // empty expressions aren't sent
-        const roots = request.roots.filter(root => root.expression.trim() != "");
+        const roots = request.roots.filter(root => root.expression.trim() != "")
+            .map(root => ({ key: root.key, expression: root.expression, lock: root.lock === true, identityOnly: root.identityOnly === true }));
         const reset = this.#reset;
+        const keep = this.#keep ?? [];
         this.#reset = false;
+        this.#keep = undefined;
         const response = await source.requestDebugInfo({
             kind: "visualize", frame: frame, roots: roots, maxDepth: request.maxDepth ?? null,
-            maxObjects: request.maxObjects, reset: reset
+            maxObjects: request.maxObjects, reset: reset, keep: keep
         });
         if (!response?.visual) {
-            if (reset) this.#reset = true;
+            if (reset) {
+                this.#reset = true;
+                this.#keep = keep;
+            }
             return undefined;
         }
         const result = response.visual;

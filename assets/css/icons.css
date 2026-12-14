@@ -467,6 +467,13 @@
       background-image: url('../icons/dark/lightbulb_yellow.svg');
    }
 
+   .img_lock {
+      width: 16px;
+      height: 16px;
+      background-repeat: no-repeat;
+      background-image: url('../icons/dark/lock.svg');
+   }
+
    .img_menu-three-bars {
       width: 16px;
       height: 16px;
@@ -782,6 +789,13 @@
       background-image: url('../icons/dark/undo.svg');
    }
 
+   .img_unlock {
+      width: 16px;
+      height: 16px;
+      background-repeat: no-repeat;
+      background-image: url('../icons/dark/unlock.svg');
+   }
+
    .img_user {
       width: 16px;
       height: 16px;
@@ -865,6 +879,13 @@
       background-repeat: no-repeat;
       background-image: url('../icons/dark/workspace-repository.svg');
    }
+
+   .img_zoom-fit {
+      width: 16px;
+      height: 16px;
+      background-repeat: no-repeat;
+      background-image: url('../icons/dark/zoom-fit.svg');
+   }
 }
 
 .joeCssFence.jo_theme-light {
@@ -934,6 +955,7 @@
    .img_lightbulb { background-image: url('../icons/light/lightbulb.svg'); }
    .img_lightbulb-uni-yellow { background-image: url('../icons/light/lightbulb-uni-yellow.svg'); }
    .img_lightbulb_yellow { background-image: url('../icons/light/lightbulb_yellow.svg'); }
+   .img_lock { background-image: url('../icons/light/lock.svg'); }
    .img_menu-three-bars { background-image: url('../icons/light/menu-three-bars.svg'); }
    .img_methoddeclaration { background-image: url('../icons/light/methoddeclaration.svg'); }
    .img_monitor-mode { background-image: url('../icons/light/monitor-mode.svg'); }
@@ -979,6 +1001,7 @@
    .img_tree-expanded-hc { background-image: url('../icons/light/tree-expanded-hc.svg'); }
    .img_tree-line { background-image: url('../icons/light/tree-line.svg'); }
    .img_undo { background-image: url('../icons/light/undo.svg'); }
+   .img_unlock { background-image: url('../icons/light/unlock.svg'); }
    .img_user { background-image: url('../icons/light/user.svg'); }
    .img_user-outline { background-image: url('../icons/light/user-outline.svg'); }
    .img_whole-window { background-image: url('../icons/light/whole-window.svg'); }
@@ -991,4 +1014,5 @@
    .img_workspace-python { background-image: url('../icons/light/workspace-python.svg'); }
    .img_workspace-python-repository { background-image: url('../icons/light/workspace-python-repository.svg'); }
    .img_workspace-repository { background-image: url('../icons/light/workspace-repository.svg'); }
+   .img_zoom-fit { background-image: url('../icons/light/zoom-fit.svg'); }
 }

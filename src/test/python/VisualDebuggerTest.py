@@ -1,53 +1,74 @@
 """::
-visualDebugger with a valid configuration doesn't pause and doesn't print
+VisualDebugger.configure with a valid configuration doesn't pause and doesn't print
 {"expectedOutput": "before\nafter\n"}
 """
 print("before")
 numbers = [3, 1, 2]
 i = 0
-visualDebugger({"type": "array", "expression": "numbers", "indices": [{"expression": "i"}, {"expression": "j", "dimension": 2}],
+VisualDebugger.configure({"type": "array", "expression": "numbers", "indices": [{"expression": "i"}, {"expression": "j", "dimension": 2}],
                 "temporaryValues": [{"expression": "t", "caption": "name"}]})
 print("after")
 
 """::
-visualDebugger: start objects, pointers, indices and temporary values may be given as strings (their expressions)
+VisualDebugger.configure: start objects, pointers, indices and temporary values may be given as strings (their expressions)
 {"expectedOutput": "ok\n"}
 """
 tree = {"left": None}
 current = tree
-visualDebugger({"type": "objects", "startObjects": ["tree"], "pointers": ["current", {"expression": "tree", "color": "red"}]})
+VisualDebugger.configure({"type": "objects", "startObjects": ["tree"], "pointers": ["current", {"expression": "tree", "color": "red"}]})
 numbers = [3, 1, 2]
 i = 0
-visualDebugger({"type": "array", "expression": "numbers", "indices": ["i", {"expression": "i + 1"}], "temporaryValues": ["numbers[0]"]})
+VisualDebugger.configure({"type": "array", "expression": "numbers", "indices": ["i", {"expression": "i + 1"}], "temporaryValues": ["numbers[0]"]})
 for definition, part in [({"type": "objects", "pointers": [1]}, "pointers[0]"),
                          ({"type": "array", "expression": "numbers", "indices": [None]}, "indices[0]"),
                          ({"type": "array", "expression": "numbers", "temporaryValues": ["t", 2]}, "temporaryValues[1]")]:
     try:
-        visualDebugger(definition)
+        VisualDebugger.configure(definition)
         assert False, definition
     except ValueError as error:
         assert part in str(error), (part, str(error))
 print("ok")
 
 """::
-visualDebugger with an invalid configuration raises ValueError
-{"expectedError": {"type": "ValueError", "line": 5}}
+VisualDebugger.configure: start object with lock, references, array without lock, the former list "startObjects"
+{"expectedOutput": "ok\n"}
 """
-visualDebugger({"type": "tree"})
+tree = {"left": None}
+numbers = [3, 1, 2]
+VisualDebugger.configure({"type": "objects", "startObject": {"expression": "tree", "lock": False}, "pointers": [{"expression": "tree"}]})
+VisualDebugger.configure({"type": "array", "expression": "numbers", "lock": False, "indices": ["0"]})
+VisualDebugger.configure({"type": "objects", "startObjects": [{"expression": "tree", "color": "red"}], "defaultColor": "blue"})
+try:
+    VisualDebugger.configure({"type": "array", "expression": "numbers", "lock": 1})
+    assert False
+except ValueError as error:
+    assert "lock" in str(error), str(error)
+try:
+    VisualDebugger.configure({"type": "objects", "startObject": "tree", "pointers": [{"expression": "tree", "name": "t"}]})
+    assert False
+except ValueError as error:
+    assert "name" in str(error), str(error)
+print("ok")
 
 """::
-visualDebugger: error messages tell what's wrong
+VisualDebugger.configure with an invalid configuration raises ValueError
+{"expectedError": {"type": "ValueError", "line": 5}}
+"""
+VisualDebugger.configure({"type": "tree"})
+
+"""::
+VisualDebugger.configure: error messages tell what's wrong
 """
 for definition, part in [({"type": "array"}, "expression"), ({"type": "objects", "startObjects": [{"expression": "a", "colour": "red"}]}, "colour"),
                          ({"type": "objects", "maxDepth": -2}, "maxDepth"), ([1, 2], "")]:
     try:
-        visualDebugger(definition)
+        VisualDebugger.configure(definition)
         assert False, definition
     except ValueError as error:
         assert part in str(error), (part, str(error))
 
 try:
-    visualDebugger({"type": "array", "expression": object()})
+    VisualDebugger.configure({"type": "array", "expression": object()})
     assert False
 except TypeError:
     pass
@@ -150,3 +171,93 @@ assert outside["roots"]["array"]["value"] == inside["roots"]["array"]["value"], 
 released = ask(sys._getframe(), roots=[{"key": "array", "expression": "local"}], maxDepth=2, reset=True)
 assert "value" not in released["roots"]["array"], released
 ide_visual.release()
+
+"""::
+Visual debugger: a locked root keeps the identity of its value, its content is described fresh
+"""
+import json
+import sys
+from ide_inspect import Inspector
+import ide_visual
+
+def ask(expression, lock=True, **request):
+    inspector = Inspector([sys._getframe(1)])
+    response = json.loads(inspector.handle(json.dumps({"id": 1, "kind": "visualize", "frame": 0, "maxObjects": 100,
+                                                       "maxDepth": None, "reset": False, "keep": [],
+                                                       "roots": [{"key": "start", "expression": expression, "lock": lock}],
+                                                       **request})))
+    visual = response["visual"]
+    root = visual["roots"]["start"]
+    assert not root["stale"] and "error" not in root, root
+    return root["value"]["id"], visual["objects"]
+
+a = [1]
+first, _ = ask("a", reset=True)
+old = a
+old.append(5)
+a = [2, 3]
+locked, objects = ask("a")
+assert locked == first, (locked, first)
+assert [e["text"] for e in objects[locked]["elements"]] == ["1", "5"], objects[locked]
+unlocked, _ = ask("a", lock=False)
+assert unlocked != first
+# now the value of the last evaluation is locked; it is kept by a reset with "keep"
+assert ask("a")[0] == unlocked
+assert ask("a", reset=True, keep=["start"])[0] == unlocked
+# another expression: the stored value is dropped
+other, objects = ask("[7] + a")
+assert [e["text"] for e in objects[other]["elements"]] == ["7", "2", "3"], objects[other]
+assert ask("a")[0] == unlocked
+# a full reset forgets the stored value
+a = [9]
+assert ask("a")[0] == unlocked
+assert ask("a", reset=True)[0] != unlocked
+ide_visual.release()
+
+"""::
+Visual debugger: of an identity root ("self") only the identity is fetched, nothing is stored
+"""
+import json
+import sys
+from ide_inspect import Inspector
+import ide_visual
+
+def ask(frame, roots):
+    inspector = Inspector([frame])
+    response = json.loads(inspector.handle(json.dumps({"id": 1, "kind": "visualize", "frame": 0, "maxObjects": 100,
+                                                       "maxDepth": None, "reset": False, "keep": [], "roots": roots})))
+    return response["visual"]
+
+SELF = {"key": "this", "expression": "self", "lock": False, "identityOnly": True}
+
+class Node:
+    def __init__(self, value):
+        self.value = value
+        self.next = None
+
+    def look(self, start):
+        return ask(sys._getframe(), [{"key": "start", "expression": start, "lock": False}, SELF])
+
+a = Node(1)
+a.next = Node(2)
+# self is reachable from the start object: it is described once
+visual = a.next.look("a")
+self_id = visual["roots"]["this"]["value"]["id"]
+assert self_id == visual["objects"][visual["roots"]["start"]["value"]["id"]]["fields"][1]["value"]["id"], visual
+assert len(visual["objects"]) == 2, visual
+# self alone is not described
+visual = a.look("None")
+assert visual["roots"]["this"]["value"]["kind"] == "ref" and visual["objects"] == {}, visual
+# outside of a method: NameError, no stored value
+visual = ask(sys._getframe(), [SELF])
+assert "NameError" in visual["roots"]["this"]["error"] and not visual["roots"]["this"]["stale"], visual
+assert "value" not in visual["roots"]["this"], visual
+assert "this" not in ide_visual.STORED
+ide_visual.release()
+
+"""::
+VisualDebugger is a builtin class, there is no builtin function visualDebugger (any more)
+"""
+import builtins
+assert isinstance(VisualDebugger, type) and builtins.VisualDebugger is VisualDebugger
+assert not hasattr(builtins, "visualDebugger")

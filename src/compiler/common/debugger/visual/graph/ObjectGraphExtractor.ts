@@ -1,67 +1,86 @@
-import { captionOfObject, captionOfValue, DataExtractor } from "../DataExtractor";
-import { FetchRequest, FetchResult, shorten, VObject, VValue } from "../DataFetcher";
-import type { ObjectGraphWithPointersConfiguration } from "../VisualDebuggerConfiguration";
+import { captionOfObject, DataExtractor } from "../DataExtractor";
+import { FetchRequest, FetchResult, FetchRoot, shorten, VObject, VPrimitive } from "../DataFetcher";
+import { isLocked, ObjectGraphWithPointersConfiguration } from "../VisualDebuggerConfiguration";
 import { VDM } from "../VisualDebuggerMessages";
-import { CONTAINER_DIRECTION, EdgeDirection, EdgeDirections, POINTER_DIRECTION } from "./EdgeDirections";
+import type { LayoutEdge, LayoutGraph, LayoutReference } from "./GraphLayout";
+import { directionsOfProperty } from "./PropertyDirections";
 
-export type GraphNodeData = {
-    /** objects: "o:" + identity, pointer nodes: "ptr:" + index of the datasource */
+export type GraphObjectData = {
+    /** identity of the object (see DataFetcher) */
     id: string;
+    /** name shown in the rectangle: value of the caption field, toString()/__str__/__repr__, else the class name */
     caption: string;
-    color: string;
+    /** value of the object's only field of primitive type (or string), shown below the name */
+    value?: string;
     className: string;
-    /** comes from a stored reference (the expression couldn't be evaluated) */
+    color: string;
+    /** up to 3 lines: class name, value of the primitive field, toString() */
+    tooltip: string[];
+    /** comes from a stored reference (the start object's expression couldn't be evaluated) */
     stale: boolean;
-    isPointer: boolean;
-    /** the traversal stopped at this node (maxDepth): it references objects which aren't shown */
+    /** the traversal stopped at this object (maxDepth): it references objects which aren't shown */
     hasMore: boolean;
-    /** field values (or elements) for the tooltip */
-    details: { name: string, value: string }[];
-};
-
-export type GraphEdgeData = {
-    id: string;
-    from: string;
-    to: string;
-    /** field identifier, index or key; "" for pointers */
-    caption: string;
-    isPointerEdge: boolean;
-    /** side of the source node where the arrow leaves it: the same for all fields with the same identifier */
-    direction: EdgeDirection;
 };
 
 export type ObjectGraphData = {
-    nodes: GraphNodeData[];
-    edges: GraphEdgeData[];
+    /** objects, edges and references for the layout (GraphLayout) */
+    graph: LayoutGraph;
+    objects: Map<string, GraphObjectData>;
     /** class colors in use */
     legend: { className: string, color: string }[];
     /** datasource key -> error message */
     errors: Record<string, string>;
+    /** id of the object whose method runs in the selected frame (this/self); it may not be part of the graph */
+    thisId?: string;
 };
 
 /** automatic colors per class */
 export const CLASS_PALETTE = ["#8ecae6", "#90be6d", "#f4a3a8", "#cdb4db", "#f6bd60", "#84a59d", "#a2d2ff", "#e5989b",
     "#b5e48c", "#ffc8dd", "#c9ada7", "#99d98c"];
-export const POINTER_COLOR = "#fff176";
 
-const MAX_DETAILS = 20;
+export const START_KEY = "start";
+export function referenceKey(index: number): string {
+    return "pointer" + index;
+}
+
+/** key of the root that evaluates the object whose method runs in the selected frame (java: this, python: self) */
+export const THIS_KEY = "this";
 
 /**
- * Data extractor of the visualizer "Object graph with pointers": traverses the object graph starting at each start
- * object and each pointer. Containers (arrays, lists, sets, maps) are nodes of their own, other library objects are
- * leaves. Each arrow gets the side of its source where it leaves it (EdgeDirections): the same for all fields with
- * the same identifier, the bottom for elements of containers and for pointers.
+ * Id of the object whose method runs in the selected frame; undefined if there is none (static method, function,
+ * main program: the expression can't be evaluated) or its value is no object
+ */
+function thisIdOf(fetched: FetchResult): string | undefined {
+    let root = fetched.roots[THIS_KEY];
+    return root?.value?.kind == "ref" && !root.stale ? root.value.id : undefined;
+}
+
+/**
+ * Data extractor of the visualizer "Object graph" (see optimize_visual_debugger.md): traverses the object graph
+ * starting at the start object, then at the objects the references point to. Every field that references an object
+ * gives an edge with the field identifier as property name (and its preferred directions, see PropertyDirections);
+ * arrays, lists and sets have an edge to each element that is an object (placed in a row below them), maps are leaves
+ * (their entries are not shown).
+ *
+ * The start object may come from a stored value (the expression couldn't be evaluated, it's drawn dimmed); references
+ * whose expression can't be evaluated or whose value is null are not shown.
  */
 export class ObjectGraphExtractor implements DataExtractor<ObjectGraphWithPointersConfiguration, ObjectGraphData> {
 
     /** colors stay the same while the visual debugger exists */
     private classColors: Map<string, string> = new Map();
-    /** directions of arrows of fields stay the same while the visual debugger exists, too */
-    private directions: EdgeDirections = new EdgeDirections();
+
+    /**
+     * @param thisExpression java: "this", python: "self": evaluated (only its identity) so that the renderer can mark
+     * the object whose method runs in the selected frame; undefined: not evaluated
+     */
+    constructor(private thisExpression?: string) {
+    }
 
     request(configuration: ObjectGraphWithPointersConfiguration): FetchRequest {
-        let roots = configuration.startObjects.map((s, i) => ({ key: "start" + i, expression: s.expression }));
-        configuration.pointers.forEach((p, i) => roots.push({ key: "pointer" + i, expression: p.expression }));
+        let roots: FetchRoot[] = [{ key: START_KEY, expression: configuration.startObject.expression, lock: isLocked(configuration.startObject) }];
+        configuration.pointers.forEach((p, i) => roots.push({ key: referenceKey(i), expression: p.expression, lock: false }));
+        if (this.thisExpression) roots.push({ key: THIS_KEY, expression: this.thisExpression, identityOnly: true });
         return { roots: roots, maxDepth: configuration.maxDepth, maxObjects: 500 };
     }
 
@@ -75,146 +94,131 @@ export class ObjectGraphExtractor implements DataExtractor<ObjectGraphWithPointe
     }
 
     extract(configuration: ObjectGraphWithPointersConfiguration, fetched: FetchResult): ObjectGraphData {
-        let data: ObjectGraphData = { nodes: [], edges: [], legend: [], errors: {} };
+        let errors: Record<string, string> = {};
+        let edges: LayoutEdge[] = [];
+        let references: LayoutReference[] = [];
+        let objects: Map<string, GraphObjectData> = new Map();
+        let start: VObject | undefined;
+        let startIsStale = false;
 
-        // per object: color and caption field given by its datasource
-        let specificColor: Map<string, string> = new Map();
-        let specificCaption: Map<string, string> = new Map();
-        let staleObjects: Set<string> = new Set();
-        let rootObjects: VObject[] = [];
-
-        let addRoot = (key: string, expression: string): VObject | undefined => {
+        let objectOf = (key: string, expression: string, allowStale: boolean): VObject | undefined => {
             let root = fetched.roots[key];
             if (!root) return undefined;
-            if (root.error && !root.stale) {
-                data.errors[key] = root.error;
-                return undefined;
-            }
-            if (root.error) data.errors[key] = root.error;
+            if (root.error) errors[key] = root.error;
+            if (root.error && !(root.stale && allowStale)) return undefined;
             let value = root.value;
             if (!value || value.kind == "null") return undefined;
-            if (value.kind != "ref" || !fetched.objects[value.id]) {
-                data.errors[key] = VDM.noObject(expression);
+            let object = value.kind == "ref" ? fetched.objects[value.id] : undefined;
+            if (!object) {
+                errors[key] = VDM.noObject(expression);
                 return undefined;
             }
-            let object = fetched.objects[value.id];
-            if (root.stale) staleObjects.add(object.id);
-            rootObjects.push(object);
             return object;
         };
 
-        configuration.startObjects.forEach((startObject, i) => {
-            let object = addRoot("start" + i, startObject.expression);
-            if (!object) return;
-            if (startObject.color) specificColor.set(object.id, startObject.color);
-            if (startObject.caption) specificCaption.set(object.id, startObject.caption);
-        });
-
-        let pointerTargets: { index: number, target?: VObject }[] = [];
+        if (configuration.startObject.expression.trim() != "") {
+            start = objectOf(START_KEY, configuration.startObject.expression, true);
+            startIsStale = fetched.roots[START_KEY]?.stale ?? false;
+        }
+        let roots: VObject[] = start ? [start] : [];
         configuration.pointers.forEach((pointer, i) => {
-            let object = addRoot("pointer" + i, pointer.expression);
-            if (object && pointer.caption) specificCaption.set(object.id, pointer.caption);
-            pointerTargets.push({ index: i, target: object });
+            if (pointer.expression.trim() == "") return;
+            let object = objectOf(referenceKey(i), pointer.expression, false);
+            if (!object) return;
+            roots.push(object);
+            references.push({ key: referenceKey(i), label: pointer.expression, target: object.id });
         });
 
         // breadth-first traversal of the objects the fetcher expanded
-        let nodes: Map<string, GraphNodeData> = new Map();
         let queue: VObject[] = [];
-        let visit = (object: VObject) => {
-            if (nodes.has(object.id)) return;
-            let caption = captionOfObject(object, specificCaption.get(object.id) ?? configuration.captionFieldIdentifier, fetched);
-            // no caption field, no toString: the class name tells more than "---"
-            if (caption == "---" && object.className) caption = object.className;
-            let node: GraphNodeData = {
-                id: "o:" + object.id,
-                caption: shorten(caption),
-                color: specificColor.get(object.id) ?? configuration.defaultColor ?? this.colorOfClass(object.className),
-                className: object.className,
-                stale: staleObjects.has(object.id),
-                isPointer: false,
-                hasMore: !object.expanded,
-                details: []
-            };
-            nodes.set(object.id, node);
+        let visit = (object: VObject, stale: boolean) => {
+            if (objects.has(object.id)) return;
+            objects.set(object.id, this.objectData(object, configuration, fetched, stale));
             queue.push(object);
         };
-        rootObjects.forEach(visit);
+        if (start) visit(start, startIsStale);
+        roots.forEach(root => visit(root, false));
 
-        let edgeIds: Set<string> = new Set();
-        let addEdge = (from: VObject, value: VValue, caption: string, direction: EdgeDirection, node: GraphNodeData) => {
-            if (value.kind != "ref") return;
-            let target = fetched.objects[value.id];
-            if (!target) return;
-            if (!target.expanded && !nodes.has(target.id)) {
+        let addEdge = (from: VObject, to: VObject | undefined, edge: Omit<LayoutEdge, "from" | "to">) => {
+            if (!to) return;
+            if (!to.expanded && !objects.has(to.id)) {
                 // beyond maxDepth: not shown
-                node.hasMore = true;
+                objects.get(from.id)!.hasMore = true;
                 return;
             }
-            visit(target);
-            let id = `o:${from.id}->o:${target.id}:${caption}`;
-            if (edgeIds.has(id)) return;
-            edgeIds.add(id);
-            data.edges.push({ id: id, from: "o:" + from.id, to: "o:" + target.id, caption: caption, isPointerEdge: false, direction: direction });
+            visit(to, false);
+            edges.push({ ...edge, from: from.id, to: to.id });
         };
 
         while (queue.length > 0) {
             let object = queue.shift()!;
-            let node = nodes.get(object.id)!;
             if (!object.expanded) continue;
             switch (object.kind) {
                 case "object":
-                    this.directions.assign((object.fields ?? []).filter(field => field.value.kind == "ref").map(field => field.name));
                     for (let field of object.fields ?? []) {
-                        if (node.details.length < MAX_DETAILS) node.details.push({ name: field.name, value: shorten(captionOfValue(field.value, undefined, fetched), 40) });
-                        addEdge(object, field.value, field.name, this.directions.get(field.name), node);
+                        if (field.value.kind != "ref") continue;
+                        let directions = directionsOfProperty(field.name);
+                        addEdge(object, fetched.objects[field.value.id], {
+                            id: `${object.id}->${field.value.id}:${field.name}`, property: field.name,
+                            preferred: directions?.directions ?? [], meaning: directions?.meaning
+                        });
                     }
                     break;
                 case "array":
                 case "list":
                 case "set":
                     (object.elements ?? []).forEach((element, i) => {
-                        let caption = object.kind == "set" ? "" : "" + i;
-                        if (node.details.length < MAX_DETAILS) node.details.push({ name: object.kind == "set" ? "•" : `[${i}]`, value: shorten(captionOfValue(element, undefined, fetched), 40) });
-                        addEdge(object, element, caption, CONTAINER_DIRECTION, node);
+                        if (element.kind != "ref") return;
+                        addEdge(object, fetched.objects[element.id], {
+                            id: `${object.id}->${element.id}:[${i}]`, property: object.kind == "set" ? "" : "" + i,
+                            preferred: ["S"], meaning: "down", element: true
+                        });
                     });
                     break;
                 case "map":
-                    for (let entry of object.entries ?? []) {
-                        if (node.details.length < MAX_DETAILS) node.details.push({ name: entry.keyText, value: shorten(captionOfValue(entry.value, undefined, fetched), 40) });
-                        addEdge(object, entry.value, entry.keyText, CONTAINER_DIRECTION, node);
-                    }
+                    // maps are one rectangle, their entries are not shown
                     break;
             }
         }
 
-        data.nodes = Array.from(nodes.values());
-
-        // pointer nodes and their edges
-        for (let pointerTarget of pointerTargets) {
-            let pointer = configuration.pointers[pointerTarget.index];
-            let key = "pointer" + pointerTarget.index;
-            let id = "ptr:" + pointerTarget.index;
-            let root = fetched.roots[key];
-            data.nodes.push({
-                id: id, caption: pointer.expression, color: pointer.color ?? POINTER_COLOR, className: "",
-                stale: root?.stale ?? false, isPointer: true, hasMore: false,
-                details: root?.value?.kind == "null" ? [{ name: pointer.expression, value: "null" }] : []
-            });
-            if (pointerTarget.target) {
-                data.edges.push({ id: `${id}->o:${pointerTarget.target.id}`, from: id, to: "o:" + pointerTarget.target.id, caption: "", isPointerEdge: true, direction: POINTER_DIRECTION });
-            }
-        }
-
-        // legend: classes colored by the palette
         let legend: Map<string, string> = new Map();
-        for (let node of data.nodes) {
-            if (node.isPointer || !node.className) continue;
-            if (node.color == this.classColors.get(node.className) && !configuration.defaultColor) {
-                legend.set(node.className, node.color);
-            }
-        }
-        data.legend = Array.from(legend.entries()).map(([className, color]) => ({ className: className, color: color }));
-        return data;
+        for (let object of objects.values()) legend.set(object.className, object.color);
+
+        return {
+            graph: {
+                objects: Array.from(objects.keys()).map(id => ({ id: id })), edges: edges, start: start?.id,
+                references: references
+            },
+            objects: objects,
+            legend: Array.from(legend.entries()).map(([className, color]) => ({ className: className, color: color })),
+            errors: errors,
+            thisId: thisIdOf(fetched)
+        };
+    }
+
+    private objectData(object: VObject, configuration: ObjectGraphWithPointersConfiguration, fetched: FetchResult, stale: boolean): GraphObjectData {
+        let caption = captionOfObject(object, configuration.captionFieldIdentifier, fetched);
+        // no caption field, no toString: the class name
+        if (caption == "---" && object.className) caption = object.className;
+
+        let primitiveFields = (object.fields ?? []).filter(field => field.value.kind == "primitive");
+        let valueField = primitiveFields.length == 1 ? primitiveFields[0] : undefined;
+        let valueText = valueField ? shorten((<VPrimitive>valueField.value).text) : undefined;
+
+        let tooltip = [object.className + (stale ? " " + VDM.stale() : "")];
+        if (valueField) tooltip.push(`${valueField.name} = ${valueText}`);
+        if (object.str !== undefined && object.str != object.className) tooltip.push(object.str);
+
+        return {
+            id: object.id,
+            caption: caption,
+            value: valueText !== undefined && valueText != caption ? valueText : undefined,
+            className: object.className,
+            color: this.colorOfClass(object.className),
+            tooltip: tooltip,
+            stale: stale,
+            hasMore: !object.expanded
+        };
     }
 
 }

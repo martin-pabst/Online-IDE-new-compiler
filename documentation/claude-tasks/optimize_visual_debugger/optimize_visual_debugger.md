@@ -6,7 +6,7 @@ For Datasources with type array or start object please add a boolean property `l
   * From one rendering to the next, the value of the datasource is kept. The value of the datasource expression is only evaluated, if the stored value is `undefined` or `null`.
   * When the program is restarted, the stored value is cleared.
 ## Object graph visualization
-The current object graph visualization is quite entangled and the relative position of the objects is often counter-intuitive. Please drop the current layout algorithm/renderer and implement the following one:
+The current object graph visualization is quite entangled and the relative position of the objects is often counter-intuitive. Please drop the current layout algorithm/renderer (together with datasource properties "Beschriftung" and "Farbe") and implement the following one:
 ### DataFetcher
   * The data fetcher fetches all objects starting from the start objects and the reference objects the same way it does now.  
   * Each object is represented as a rounded rectangle and has 16 anchor positions. Each anchor position has a direction. We denote them with compass directions (N, E, S, W, NE, NW, SE, SW, ...). See ![alt text](anchor_positions.drawio.png).
@@ -85,7 +85,7 @@ In the following, we denote vertices with a preffered direction as "structural v
     * If the vertex is a structural vertex, the vertex is drawn from the anchor position of the source object to the anchor position of the target object.
     * If the vertex is a non-structural vertex, the vertex is drawn from the edge of the source object to the edge of the target object. The exact position of the vertex on the edge is determined by the layout algorithm.
   * Reference rendering:
-    * References are rendered as text only. The text is the reference expression or - if set - the reference name.
+    * References are rendered as text only. The text is the reference expression.
     * A reference is displayed in the nearest free position in the grid to the object it refers to.
     * From the reference text to the object it refers to, a dashed red line is drawn. The line is drawn from the edge of the reference text to the edge of the object.
 
@@ -122,7 +122,7 @@ Terminology: from here on "edge" is used for the connection between two objects 
 * Steps 1 and 2 of the layout algorithm are replaced by a single breadth-first traversal. When an object is dequeued, first its structural out-edges are placed (A1/A3), then its non-structural out-edges (nearest free cell, see A8). Every newly placed object is queued and is expanded the same way. So an object that is only reachable via a non-structural edge (e.g. `owner` -> head of a linked list) still gets its structural neighbours placed structurally.
 
 ## A6. One start object, references, stability (P6)
-* Only **one** start object is allowed. (Consequence: the configuration of the object graph has a single start object datasource instead of a list; the GUI, `validateConfiguration`, the "copy" button source and `visualDebugger(...)` in java/python have to be adapted. A configuration with several start objects is still read: the first one is used.)
+* Only **one** start object is allowed. (Consequence: the configuration of the object graph has a single start object datasource instead of a list; the GUI, `validateConfiguration`, the "copy" button source and `VisualDebugger.configure(...)` in java/python have to be adapted. A configuration with several start objects is still read: the first one is used.)
 * The user may add any number of references (pointers).
 * Order of placement: first the start object and all objects reachable from it; then, for each reference in the order of the configuration, the objects reachable from the referenced object that are not placed yet.
 * The referenced object that is not reachable from the start object is put at the free cell nearest to the already placed graph (to the right of its bounding box); the same algorithm then continues from there.
@@ -161,7 +161,7 @@ Terminology: from here on "edge" is used for the connection between two objects 
 * Default `true`. UI: padlock icon with two states.
 * The stored value is the identity of the object (reference), not a copy of its content, so the content is always fetched fresh.
 * The stored value is cleared when the program is restarted **and when the user edits the expression text**.
-* `lock` is part of the configuration (JSON, validation in `validateConfiguration`, the "copy" button source, `visualDebugger(...)` of java and python, the pyright stub).
+* `lock` is part of the configuration (JSON, validation in `validateConfiguration`, the "copy" button source, `VisualDebugger.configure(...)` of java and python, the pyright stub).
 
 ## A13. Object rendering (Q4)
 * The rectangle shows, as the object's name: `toString()` if the class has a `toString()` method, else the class name. (Caption rule as in `visual_debugger.md`.)

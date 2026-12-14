@@ -34,16 +34,22 @@ export class VDM {
     // options
     static caption = () => lm({ "de": "Beschriftung (Attribut):", "en": "Caption (field):" });
     static captionTooltip = () => lm({ "de": "Bezeichner des Attributs, dessen Wert als Beschriftung von Objekten angezeigt wird", "en": "Identifier of the field whose value is shown as caption of objects" });
-    static color = () => lm({ "de": "Farbe:", "en": "Color:" });
-    static useColor = () => lm({ "de": "eigene Farbe", "en": "own color" });
-    static defaultColor = () => lm({ "de": "Standardfarbe:", "en": "Default color:" });
     static captionFieldIdentifier = () => lm({ "de": "Beschriftung (Attribut):", "en": "Caption (field):" });
     static maxDepth = () => lm({ "de": "Max. Tiefe:", "en": "Max. depth:" });
     static unlimited = () => lm({ "de": "unbegrenzt", "en": "unlimited" });
+    static locked = () => lm({
+        "de": "Gesperrt: Der Wert des Ausdrucks wird beim ersten Mal ermittelt und dann beibehalten (die Inhalte des Objekts werden jedes Mal neu gelesen). Klicken zum Entsperren.",
+        "en": "Locked: the value of the expression is determined the first time and then kept (the contents of the object are read each time). Click to unlock."
+    });
+    static unlocked = () => lm({
+        "de": "Nicht gesperrt: Der Ausdruck wird jedes Mal neu ausgewertet. Klicken zum Sperren.",
+        "en": "Not locked: the expression is evaluated each time. Click to lock."
+    });
 
     // panel
     static noData = () => lm({ "de": "Die Visualisierung wird angezeigt, wenn das Programm pausiert.", "en": "The visualization is shown when the program pauses." });
     static legend = () => lm({ "de": "Legende:", "en": "Legend:" });
+    static fit = () => lm({ "de": "Alles anzeigen (Zoom: Mausrad, Verschieben: rechte Maustaste)", "en": "Show everything (zoom: mouse wheel, pan: right mouse button)" });
     static stale = () => lm({ "de": "(veralteter Wert)", "en": "(stale value)" });
 
     // evaluation errors

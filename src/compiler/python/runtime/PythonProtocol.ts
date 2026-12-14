@@ -144,11 +144,14 @@ export type DebugRequest =
     | { id: number, kind: "execute", statement: string, frame: number }
     /**
      * visual debugger (see PythonDataFetcher, ide_visual.py): evaluates the datasource expressions and describes the
-     * objects reachable from their values (FetchResult). reset: forget the values stored by previous requests.
+     * objects reachable from their values (FetchResult). reset: forget the values stored by previous requests, except
+     * those of the roots in keep. lock: use the stored value instead of evaluating the expression, identityOnly: only
+     * the identity of the value is needed, nothing is stored (see DataFetcher).
      */
     | {
-        id: number, kind: "visualize", frame: number, roots: { key: string, expression: string }[],
-        maxDepth: number | null, maxObjects: number, reset: boolean
+        id: number, kind: "visualize", frame: number,
+        roots: { key: string, expression: string, lock: boolean, identityOnly: boolean }[],
+        maxDepth: number | null, maxObjects: number, reset: boolean, keep: string[]
     };
 
 /** Omit for each member of a union type */
@@ -292,7 +295,7 @@ export interface RunRequest {
     libraryModules: Record<string, string[]>;
     pauseAtStart: boolean;
     control: ControlState;
-    /** language of the IDE ("de", "en"): messages of the engine, e.g. errors of visualDebugger(...) */
+    /** language of the IDE ("de", "en"): messages of the engine, e.g. errors of VisualDebugger.configure(...) */
     languageId?: string;
     /**
      * Sprite libraries of the workspace (user spritesheet, see spritelibrary.py). undefined: unchanged since the
@@ -419,7 +422,7 @@ export type FromEngine =
     | { type: "testEvent", runId: number, event: TestEvent }
     | { type: "paused", runId: number, snapshot: PauseSnapshot }
     | { type: "debugResponse", runId: number, response: DebugResponse }
-    /** visualDebugger(...): configuration of the visual debugger (JSON, checked by the engine) */
+    /** VisualDebugger.configure(...): configuration of the visual debugger (JSON, checked by the engine) */
     | { type: "visualDebugger", runId: number, configuration: string }
     /** mode "jspi": engine waits for permits (paced mode) at given position */
     | { type: "waitingForPermit", runId: number, file: number, line: number, consumed: number }

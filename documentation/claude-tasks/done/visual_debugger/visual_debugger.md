@@ -41,7 +41,7 @@ From top to bottom you see:
   * If the button with caption "Copy visualizer definition to clipboard" is clicked then the visualizer definition is converted to a language specific definition that can be pasted into the sourcecode of the java program or python program:
     * Java: a call with a **text block** containing pretty-printed JSON (the Java lexer supports text blocks):
       ```java
-      visualDebugger("""
+      VisualDebugger.configure("""
           {
             "type": "array",
             "expression": "numbers",
@@ -52,7 +52,7 @@ From top to bottom you see:
       ```
     * Python: a call with a dict literal (Python syntax: `True`/`False`/`None`):
       ```python
-      visualDebugger({"type": "array", "expression": "numbers", "indices": [{"expression": "i"}, {"expression": "j"}], "temporaryValues": []})
+      VisualDebugger.configure({"type": "array", "expression": "numbers", "indices": [{"expression": "i"}, {"expression": "j"}], "temporaryValues": []})
       ```
     * Optional fields that are not set are omitted.
   * If an expression is clicked with the mouse, a one-line monaco editor is inserted into the DOM and gets keyboard focus. Enter or losing the focus commits the expression, Escape cancels.
@@ -204,19 +204,19 @@ VS Code Debug Visualizer uses a custom-built component as renderer for this visu
     * "Obvious" means: the target's value changed to v, and exactly one source (element or temporary value) had the value v before the step. Among several candidates, a candidate at a position an index points at is preferred; if it's still ambiguous, no move animation is shown, only the highlight. Objects are compared by identity, primitives by value.
 
 
-### Configuring visualization by invoking method visualDebugger(String definition)
-In Java and in Python there should a globally visible method `visualDebugger` (like print in Java). Its parameter is
+### Configuring visualization by invoking method VisualDebugger.configure(String definition)
+In Java and in Python there is a globally visible class `VisualDebugger` with the static method `configure` (formerly a global function `visualDebugger`; a class keeps the global namespace clean when more methods are added). Its parameter is
   * a string in Java. The value of the string is a json-object representing a visual debugger configuration (strict JSON; invalid JSON or an invalid configuration throws an exception with a helpful message).
-  * a dictionary representation of a visual debugger configuration in Python (a built-in like `print`, no import needed; pyright gets a stub declaration). The dict is converted to JSON in the worker and sent to the main thread.
+  * a dictionary representation of a visual debugger configuration in Python (the class is a built-in like `print`, no import needed; pyright gets a stub declaration). The dict is converted to JSON in the worker and sent to the main thread.
 
 Every time the method is invoked, the visual debugger decides whether to reconfigure:
   * If the user has edited the configuration in the GUI **since the program has been started**, the parameter's configuration is compared to the **current GUI configuration**.
-  * Otherwise it is compared to the parameter of the **last call** of `visualDebugger` in this run (the first call of a run is compared to the current GUI configuration).
+  * Otherwise it is compared to the parameter of the **last call** of `VisualDebugger.configure` in this run (the first call of a run is compared to the current GUI configuration).
   * Comparison is structural (JSON with omitted optional fields), not textual.
   * If it is the same, nothing happens.
   * If it is not the same, the visual debugger's current configuration is removed, the visual debugger is configured with the new configuration, and the "Visualized" tab is activated.
 
-`visualDebugger` doesn't pause the program; it only sets the configuration. It does nothing where no visual debugger is visible (test runner, console without running program).
+`VisualDebugger.configure` doesn't pause the program; it only sets the configuration. It does nothing where no visual debugger is visible (test runner, console without running program).
 
 Configuration format in typescript notation:
 ```typescript
@@ -271,7 +271,7 @@ Elements of `indices`, `temporaryValues`, `startObjects` and `pointers` may also
 | Graph layout | physics with stable positions, draggable nodes |
 | Persistence | session only |
 | Program end | debugger view hides as before; next run starts with an empty panel |
-| `visualDebugger(...)` | compare with GUI if edited since start, else with last call; activates the tab on change |
+| `VisualDebugger.configure(...)` | compare with GUI if edited since start, else with last call; activates the tab on change |
 | Legend | small class legend in the object graph |
 | Java copy format | text block |
 | Evaluation errors | red border + tooltip; stale value dimmed |

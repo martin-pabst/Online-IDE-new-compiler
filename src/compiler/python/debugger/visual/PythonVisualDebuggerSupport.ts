@@ -11,6 +11,7 @@ export class PythonVisualDebuggerSupport implements VisualDebuggerLanguageSuppor
 
     monacoLanguageId = "python";
     fetcher: PythonDataFetcher;
+    thisExpression = "self";
 
     constructor(main: IMain) {
         this.fetcher = new PythonDataFetcher(main);

@@ -57,8 +57,8 @@ export class JavaDataFetcher implements DataFetcher {
     /** identity of objects and arrays */
     #ids: WeakMap<object, string> = new WeakMap();
     #nextId: number = 1;
-    /** values of the datasource expressions of the last fetch (stale references) */
-    #stored: Map<string, { raw: any, typeHint?: string }> = new Map();
+    /** values of the datasource expressions of the last fetch (stale references, locked roots) */
+    #stored: Map<string, { raw: any, typeHint?: string, expression: string }> = new Map();
 
     constructor(private main: IMain, private getContext: () => JavaEvaluationContext | undefined) {
         this.#evaluator = new JavaExpressionEvaluator(main);
@@ -68,8 +68,10 @@ export class JavaDataFetcher implements DataFetcher {
         return this.#evaluator;
     }
 
-    releaseReferences(): void {
-        this.#stored.clear();
+    releaseReferences(keep?: string[]): void {
+        for (let key of Array.from(this.#stored.keys())) {
+            if (!keep?.includes(key)) this.#stored.delete(key);
+        }
     }
 
     #idOf(object: object): string {
@@ -93,7 +95,8 @@ export class JavaDataFetcher implements DataFetcher {
         let queue: QueueEntry[] = [];
         let queued: Set<string> = new Set();
 
-        let toValue = (raw: any, typeHint: string | undefined, depth: number): VValue => {
+        /** @param describe false: the object isn't queued for its description (identity roots) */
+        let toValue = (raw: any, typeHint: string | undefined, depth: number, describe: boolean = true): VValue => {
             if (raw === null || raw === undefined) return { kind: "null" };
             switch (typeof raw) {
                 case "number": {
@@ -117,15 +120,15 @@ export class JavaDataFetcher implements DataFetcher {
                     return { kind: "primitive", type: "other", value: String(raw), text: String(raw) };
             }
 
-            if (raw instanceof StringClass) return toValue(raw.value, "String", depth);
+            if (raw instanceof StringClass) return toValue(raw.value, "String", depth, describe);
             if (raw instanceof EnumClass) return { kind: "primitive", type: "other", value: raw.name, text: raw.name };
             if (raw.constructor?.isPrimitiveTypeWrapper && raw.value !== undefined) {
                 let wrapperType = raw.getType?.()?.identifier;
-                return toValue(raw.value, WRAPPER_TYPES[wrapperType] == "float" ? "double" : WRAPPER_TYPES[wrapperType] ?? typeHint, depth);
+                return toValue(raw.value, WRAPPER_TYPES[wrapperType] == "float" ? "double" : WRAPPER_TYPES[wrapperType] ?? typeHint, depth, describe);
             }
 
             let id = this.#idOf(raw);
-            if (!queued.has(id)) {
+            if (describe && !queued.has(id)) {
                 queued.add(id);
                 queue.push({ raw: raw, id: id, depth: depth, typeHint: typeHint });
             }
@@ -151,13 +154,29 @@ export class JavaDataFetcher implements DataFetcher {
         // roots
         for (let root of request.roots) {
             let fetched: FetchedRoot;
+            if (root.identityOnly) {
+                let evaluation = this.#evaluator.evaluate(root.expression, context, runner);
+                result.roots[root.key] = evaluation.ok === true
+                    ? { value: toValue(evaluation.value, evaluation.type.toString(), 0, false), stale: false }
+                    : { error: evaluation.error, stale: false };
+                continue;
+            }
+            let stored = this.#stored.get(root.key);
+            if (stored && stored.expression != root.expression) {
+                // the user edited the expression
+                this.#stored.delete(root.key);
+                stored = undefined;
+            }
+            if (root.lock && stored && stored.raw !== null && stored.raw !== undefined) {
+                result.roots[root.key] = { value: toValue(stored.raw, stored.typeHint, 0), stale: false };
+                continue;
+            }
             let evaluation = this.#evaluator.evaluate(root.expression, context, runner);
             if (evaluation.ok === true) {
                 let typeHint = evaluation.type.toString();
-                this.#stored.set(root.key, { raw: evaluation.value, typeHint: typeHint });
+                this.#stored.set(root.key, { raw: evaluation.value, typeHint: typeHint, expression: root.expression });
                 fetched = { value: toValue(evaluation.value, typeHint, 0), stale: false };
             } else {
-                let stored = this.#stored.get(root.key);
                 fetched = stored
                     ? { value: toValue(stored.raw, stored.typeHint, 0), error: evaluation.error, stale: true }
                     : { error: evaluation.error, stale: false };

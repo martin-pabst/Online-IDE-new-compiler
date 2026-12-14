@@ -16,9 +16,19 @@
  * The interface is asynchronous and fetches everything in one go: the python implementation asks the paused program
  * in the web worker (one request per extraction), the java implementation resolves immediately.
  *
- * Stale references: the fetcher keeps the values of the datasource expressions of the last fetch. If an expression
- * can't be evaluated (e.g. a local variable out of scope after returning from its method), it uses the stored value
- * instead and marks the root as stale. releaseReferences() forgets them (configuration changed, program ended).
+ * Stale references: the fetcher keeps the values of the datasource expressions of the last fetch (together with the
+ * expression they come from). If an expression can't be evaluated (e.g. a local variable out of scope after returning
+ * from its method), it uses the stored value instead and marks the root as stale. releaseReferences() forgets them
+ * (configuration changed, program ended).
+ *
+ * Locked roots (FetchRoot.lock, see optimize_visual_debugger.md): while a value which is not null is stored for the
+ * root, the expression isn't evaluated, the stored value is used (not marked as stale). So the root keeps the identity
+ * of its object from one rendering to the next, the object's content is fetched fresh. A stored value whose expression
+ * differs from the root's expression (the user edited it) is dropped.
+ *
+ * Identity roots (FetchRoot.identityOnly, e.g. "this"/"self", see THIS_KEY in ObjectGraphExtractor.ts): only the identity of
+ * the value is needed. Its object isn't described (unless another root reaches it), and no value is stored for it, so
+ * it is neither locked nor stale.
  */
 
 export type VPrimitiveType = "int" | "float" | "boolean" | "char" | "string" | "other";
@@ -58,6 +68,10 @@ export interface FetchRoot {
     /** identifies the datasource (for stale references) */
     key: string;
     expression: string;
+    /** use the stored value instead of evaluating the expression (if one is stored and it isn't null) */
+    lock?: boolean;
+    /** only the identity of the value is needed: its object isn't described, no value is stored (no lock, never stale) */
+    identityOnly?: boolean;
 }
 
 export interface FetchRequest {
@@ -89,7 +103,11 @@ export interface DataFetcher {
      * visual debugger keeps the current rendering
      */
     fetch(request: FetchRequest): Promise<FetchResult | undefined>;
-    releaseReferences(): void;
+    /**
+     * Forgets the stored values of the roots (stale references, values of locked roots)
+     * @param keep keys of roots whose values are kept
+     */
+    releaseReferences(keep?: string[]): void;
 }
 
 /** maximum length of captions (toString, repr, values) */

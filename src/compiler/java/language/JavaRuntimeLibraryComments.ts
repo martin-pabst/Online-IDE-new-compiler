@@ -6543,16 +6543,22 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
 
 
     static visualDebuggerClassComment = () => lm({
-        "de": "Konfiguriert den visuellen Debugger (Reiter \"Visualisiert\" im Debugger).",
-        "en": "Configures the visual debugger (tab \"Visualized\" of the debugger).",
+        "de": "Steuert den visuellen Debugger (Reiter \"Visualisiert\" im Debugger), z. B. VisualDebugger.configure(...).",
+        "en": "Controls the visual debugger (tab \"Visualized\" of the debugger), e.g. VisualDebugger.configure(...).",
     })
 
-    static visualDebuggerComment = () => lm({
+    static visualDebuggerConfigureComment = () => lm({
         "de": "Konfiguriert den visuellen Debugger (Reiter \"Visualisiert\" im Debugger). Der Parameter ist ein JSON-Objekt, z. B. " +
-            "visualDebugger(\"\"\"\n{ \"type\": \"array\", \"expression\": \"zahlen\", \"indices\": [ {\"expression\": \"i\"} ], \"temporaryValues\": [] }\n\"\"\");\n" +
+            "VisualDebugger.configure(\"\"\"\n{ \"type\": \"array\", \"expression\": \"zahlen\", \"indices\": [ {\"expression\": \"i\"} ], \"temporaryValues\": [] }\n\"\"\");\n" +
+            "oder VisualDebugger.configure(\"\"\"\n{ \"type\": \"objects\", \"startObject\": \"liste\", \"pointers\": [ {\"expression\": \"aktuell\"} ] }\n\"\"\");\n" +
+            "Das Array und das Startobjekt sind gesperrt (\"lock\": true, Standard): Ihr Ausdruck wird nur ausgewertet, solange noch kein Objekt gespeichert ist; " +
+            "mit \"lock\": false wird er jedes Mal ausgewertet.\n" +
             "Die Definition kann man mit dem Button \"copy\" des visuellen Debuggers in die Zwischenablage kopieren. Der Aufruf hält das Programm nicht an.",
         "en": "Configures the visual debugger (tab \"Visualized\" of the debugger). The parameter is a JSON object, e.g. " +
-            "visualDebugger(\"\"\"\n{ \"type\": \"array\", \"expression\": \"numbers\", \"indices\": [ {\"expression\": \"i\"} ], \"temporaryValues\": [] }\n\"\"\");\n" +
+            "VisualDebugger.configure(\"\"\"\n{ \"type\": \"array\", \"expression\": \"numbers\", \"indices\": [ {\"expression\": \"i\"} ], \"temporaryValues\": [] }\n\"\"\");\n" +
+            "or VisualDebugger.configure(\"\"\"\n{ \"type\": \"objects\", \"startObject\": \"list\", \"pointers\": [ {\"expression\": \"current\"} ] }\n\"\"\");\n" +
+            "The array and the start object are locked (\"lock\": true, default): their expression is only evaluated while no object is stored; " +
+            "with \"lock\": false it is evaluated each time.\n" +
             "Button \"copy\" of the visual debugger copies the definition to the clipboard. The call doesn't pause the program.",
     })
 

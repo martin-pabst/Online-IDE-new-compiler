@@ -1,6 +1,7 @@
 /**
- * Configuration of the visual debugger (see documentation/claude-tasks/visual_debugger/visual_debugger.md): the
- * visualizer type and its datasources. The GUI edits it, visualDebugger(...) in java and python programs sets it.
+ * Configuration of the visual debugger (see documentation/claude-tasks/done/visual_debugger/visual_debugger.md and
+ * documentation/claude-tasks/optimize_visual_debugger/optimize_visual_debugger.md): the visualizer type and its
+ * datasources. The GUI edits it, VisualDebugger.configure(...) in java and python programs sets it.
  *
  * This module has no dependencies on the GUI or on LanguageManager: the python engine (web worker) validates the
  * configurations of python programs with it, too. Error messages are therefore returned in both languages.
@@ -14,6 +15,12 @@ export type TemporaryValueConfiguration = { expression: string, caption?: string
 export type ArrayWithIndicesConfiguration = {
     type: "array";
     expression: string;
+    /**
+     * lock of the array expression (omitted = true): the value of the expression is kept from one rendering to the
+     * next (its identity, the content is fetched fresh); the expression is only evaluated while no value (or null)
+     * is stored. See isLocked.
+     */
+    lock?: boolean;
     /** field identifier for elements that are objects */
     caption?: string;
     /** dimension omitted = 1. A program may give indices and temporary values as strings (their expressions);
@@ -22,24 +29,30 @@ export type ArrayWithIndicesConfiguration = {
     temporaryValues: TemporaryValueConfiguration[];
 };
 
-export type GraphDatasourceConfiguration = {
+export type StartObjectConfiguration = {
     expression: string;
-    /** start object: color of only this object; pointer: color of only the pointer node */
-    color?: string;
-    /** field identifier for the caption of only this object (pointer: the object it points to) */
-    caption?: string;
+    /** omitted = true, see ArrayWithIndicesConfiguration.lock */
+    lock?: boolean;
+};
+
+export type ReferenceConfiguration = {
+    expression: string;
 };
 
 export type ObjectGraphWithPointersConfiguration = {
     type: "objects";
-    defaultColor?: string;
     /** field identifier used for every object's caption */
     captionFieldIdentifier?: string;
     /** omitted = unlimited */
     maxDepth?: number;
-    /** a program may give a datasource as string (its expression); validateConfiguration turns it into an object */
-    startObjects: GraphDatasourceConfiguration[];
-    pointers: GraphDatasourceConfiguration[];
+    /**
+     * A program may give the start object and references as strings (their expressions); validateConfiguration turns
+     * them into objects. It still reads the former list "startObjects" (the first one is used) and ignores the former
+     * options "defaultColor", "color" and "caption".
+     */
+    startObject: StartObjectConfiguration;
+    /** references (pointers) to objects of the graph */
+    pointers: ReferenceConfiguration[];
 };
 
 export type VisualizerType = VisualDebuggerConfiguration["type"];
@@ -52,7 +65,12 @@ export type ValidationResult = { configuration: VisualDebuggerConfiguration, err
 
 export function emptyConfiguration(type: VisualizerType): VisualDebuggerConfiguration {
     if (type == "array") return { type: "array", expression: "", indices: [], temporaryValues: [] };
-    return { type: "objects", startObjects: [{ expression: "" }], pointers: [] };
+    return { type: "objects", startObject: { expression: "" }, pointers: [] };
+}
+
+/** lock of the array expression or of the start object (default: true) */
+export function isLocked(datasource: { lock?: boolean } | undefined): boolean {
+    return datasource?.lock !== false;
 }
 
 function isNonEmptyString(value: any): value is string {
@@ -60,12 +78,14 @@ function isNonEmptyString(value: any): value is string {
 }
 
 /**
- * Copy of the configuration without optional fields that are not set (empty strings, dimension 1) and with a fixed
- * order of keys, so that configurations can be compared structurally (JSON.stringify) and copied into source code.
+ * Copy of the configuration without optional fields that are not set (empty strings, dimension 1, lock true) and with
+ * a fixed order of keys, so that configurations can be compared structurally (JSON.stringify) and copied into source
+ * code. Configurations in the former format (list "startObjects") are converted.
  */
 export function normalizeConfiguration(configuration: VisualDebuggerConfiguration): VisualDebuggerConfiguration {
     if (configuration.type == "array") {
         let result: ArrayWithIndicesConfiguration = { type: "array", expression: configuration.expression ?? "" } as ArrayWithIndicesConfiguration;
+        if (!isLocked(configuration)) result.lock = false;
         if (isNonEmptyString(configuration.caption)) result.caption = configuration.caption.trim();
         result.indices = (configuration.indices ?? []).map(index => {
             let i: ArrayIndexConfiguration = { expression: index.expression ?? "" };
@@ -81,17 +101,13 @@ export function normalizeConfiguration(configuration: VisualDebuggerConfiguratio
     }
 
     let result: ObjectGraphWithPointersConfiguration = { type: "objects" } as ObjectGraphWithPointersConfiguration;
-    if (isNonEmptyString(configuration.defaultColor)) result.defaultColor = configuration.defaultColor.trim();
     if (isNonEmptyString(configuration.captionFieldIdentifier)) result.captionFieldIdentifier = configuration.captionFieldIdentifier.trim();
     if (typeof configuration.maxDepth == "number" && Number.isFinite(configuration.maxDepth)) result.maxDepth = configuration.maxDepth;
-    let datasource = (d: GraphDatasourceConfiguration) => {
-        let r: GraphDatasourceConfiguration = { expression: d.expression ?? "" };
-        if (isNonEmptyString(d.color)) r.color = d.color.trim();
-        if (isNonEmptyString(d.caption)) r.caption = d.caption.trim();
-        return r;
-    };
-    result.startObjects = (configuration.startObjects ?? []).map(datasource);
-    result.pointers = (configuration.pointers ?? []).map(datasource);
+    // former format: list of start objects
+    let start: StartObjectConfiguration | undefined = configuration.startObject ?? (<any>configuration).startObjects?.[0];
+    result.startObject = { expression: start?.expression ?? "" };
+    if (!isLocked(start)) result.startObject.lock = false;
+    result.pointers = (configuration.pointers ?? []).map(d => ({ expression: d.expression ?? "" }));
     return result;
 }
 
@@ -157,6 +173,13 @@ function checkFieldIdentifier(object: any, key: string, where: BilingualText) {
     }
 }
 
+function checkBoolean(object: any, key: string, where: BilingualText) {
+    let value = object[key];
+    if (value !== undefined && typeof value != "boolean") {
+        fail(`Das Attribut "${key}" in ${where.de} muss true oder false sein.`, `Attribute "${key}" in ${where.en} has to be true or false.`);
+    }
+}
+
 function checkArray(object: any, key: string, where: BilingualText): any[] {
     let value = object[key];
     if (value === undefined) return [];
@@ -169,8 +192,9 @@ function checkArray(object: any, key: string, where: BilingualText): any[] {
 const CONFIGURATION: BilingualText = { de: "der Konfiguration", en: "the configuration" };
 
 function validateArrayConfiguration(object: any): ArrayWithIndicesConfiguration {
-    checkKeys(object, ["type", "expression", "caption", "indices", "temporaryValues"], CONFIGURATION);
+    checkKeys(object, ["type", "expression", "lock", "caption", "indices", "temporaryValues"], CONFIGURATION);
     checkString(object, "expression", CONFIGURATION, true);
+    checkBoolean(object, "lock", CONFIGURATION);
     checkFieldIdentifier(object, "caption", CONFIGURATION);
     let indices = checkArray(object, "indices", CONFIGURATION).map((index, i) => {
         // short form: the expression alone
@@ -196,27 +220,50 @@ function validateArrayConfiguration(object: any): ArrayWithIndicesConfiguration 
     return normalizeConfiguration({ ...object, indices: indices, temporaryValues: temporaryValues }) as ArrayWithIndicesConfiguration;
 }
 
+/**
+ * "color" and "caption" of start objects and references and "defaultColor" are options of the former object graph
+ * visualizer: they are still accepted (so that existing programs keep running), but ignored.
+ */
+const FORMER_DATASOURCE_OPTIONS = ["color", "caption"];
+
 function validateGraphConfiguration(object: any): ObjectGraphWithPointersConfiguration {
-    checkKeys(object, ["type", "defaultColor", "captionFieldIdentifier", "maxDepth", "startObjects", "pointers"], CONFIGURATION);
-    checkString(object, "defaultColor", CONFIGURATION, false);
+    checkKeys(object, ["type", "captionFieldIdentifier", "maxDepth", "startObject", "pointers", "startObjects", "defaultColor"], CONFIGURATION);
     checkFieldIdentifier(object, "captionFieldIdentifier", CONFIGURATION);
     if (object.maxDepth !== undefined && (typeof object.maxDepth != "number" || !Number.isInteger(object.maxDepth) || object.maxDepth < 0)) {
         fail(`"maxDepth" muss eine ganze Zahl >= 0 sein.`, `"maxDepth" has to be an integer >= 0.`);
     }
-    let datasources = (key: string) => checkArray(object, key, CONFIGURATION).map((d, i) => {
+
+    let startObject = (d: any, where: BilingualText): StartObjectConfiguration => {
         // short form: the expression alone
         if (typeof d == "string") return { expression: d };
-        let where: BilingualText = { de: `${key}[${i}]`, en: `${key}[${i}]` };
         checkDatasourceObject(d, where);
-        checkKeys(d, ["expression", "color", "caption"], where);
+        checkKeys(d, ["expression", "lock", ...FORMER_DATASOURCE_OPTIONS], where);
         checkString(d, "expression", where, true);
-        checkString(d, "color", where, false);
-        checkFieldIdentifier(d, "caption", where);
+        checkBoolean(d, "lock", where);
+        return d;
+    };
+
+    let start: StartObjectConfiguration | undefined;
+    if (object.startObject !== undefined) {
+        start = startObject(object.startObject, { de: "startObject", en: "startObject" });
+    }
+    // former format: list of start objects, the first one is used
+    let formerStartObjects = checkArray(object, "startObjects", CONFIGURATION)
+        .map((d, i) => startObject(d, { de: `startObjects[${i}]`, en: `startObjects[${i}]` }));
+    start ??= formerStartObjects[0] ?? { expression: "" };
+
+    let pointers = checkArray(object, "pointers", CONFIGURATION).map((d, i): ReferenceConfiguration => {
+        if (typeof d == "string") return { expression: d };
+        let where: BilingualText = { de: `pointers[${i}]`, en: `pointers[${i}]` };
+        checkDatasourceObject(d, where);
+        checkKeys(d, ["expression", ...FORMER_DATASOURCE_OPTIONS], where);
+        checkString(d, "expression", where, true);
         return d;
     });
-    let startObjects = datasources("startObjects");
-    let pointers = datasources("pointers");
-    return normalizeConfiguration({ ...object, startObjects: startObjects, pointers: pointers }) as ObjectGraphWithPointersConfiguration;
+    return normalizeConfiguration({
+        type: "objects", captionFieldIdentifier: object.captionFieldIdentifier, maxDepth: object.maxDepth,
+        startObject: start, pointers: pointers
+    }) as ObjectGraphWithPointersConfiguration;
 }
 
 /**
@@ -284,13 +331,13 @@ export function configurationToJson(configuration: VisualDebuggerConfiguration):
 }
 
 /**
- * Call of visualDebugger with a text block (java)
+ * Call of VisualDebugger.configure with a text block (java)
  */
 export function configurationToJava(configuration: VisualDebuggerConfiguration): string {
     // in a text block a backslash starts an escape sequence
     let json = configurationToJson(configuration).replace(/\\/g, "\\\\");
     let indented = json.split("\n").map(line => "    " + line).join("\n");
-    return `visualDebugger("""\n${indented}\n    """);`;
+    return `VisualDebugger.configure("""\n${indented}\n    """);`;
 }
 
 function pythonLiteral(value: any): string {
@@ -306,8 +353,8 @@ function pythonLiteral(value: any): string {
 }
 
 /**
- * Call of visualDebugger with a dict literal (python)
+ * Call of VisualDebugger.configure with a dict literal (python)
  */
 export function configurationToPython(configuration: VisualDebuggerConfiguration): string {
-    return `visualDebugger(${pythonLiteral(normalizeConfiguration(configuration))})`;
+    return `VisualDebugger.configure(${pythonLiteral(normalizeConfiguration(configuration))})`;
 }

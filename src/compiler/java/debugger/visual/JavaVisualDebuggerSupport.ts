@@ -20,6 +20,7 @@ export class JavaVisualDebuggerSupport implements VisualDebuggerLanguageSupport 
 
     monacoLanguageId = ProgrammingLanguageData.Java.monacoLanguageSelector;
     fetcher: JavaDataFetcher;
+    thisExpression = "this";
 
     constructor(private main: IMain) {
         this.fetcher = new JavaDataFetcher(main, () => this.getContext());

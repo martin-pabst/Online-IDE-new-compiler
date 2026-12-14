@@ -8,11 +8,11 @@ import { ArrayRenderer } from "./array/ArrayRenderer";
 import type { DataFetcher } from "./DataFetcher";
 import { ExpressionEditor } from "./ExpressionEditor";
 import type { ExpressionEditorContext } from "./ExpressionEditorRegistry";
-import { ObjectGraphData, ObjectGraphExtractor } from "./graph/ObjectGraphExtractor";
+import { ObjectGraphData, ObjectGraphExtractor, referenceKey, START_KEY } from "./graph/ObjectGraphExtractor";
 import { ObjectGraphRenderer } from "./graph/ObjectGraphRenderer";
 import {
     ArrayWithIndicesConfiguration, cloneConfiguration, configurationsEqual, emptyConfiguration,
-    ObjectGraphWithPointersConfiguration, VisualDebuggerConfiguration, VisualizerType
+    ObjectGraphWithPointersConfiguration, validateConfiguration, VisualDebuggerConfiguration, VisualizerType
 } from "./VisualDebuggerConfiguration";
 import { VDM } from "./VisualDebuggerMessages";
 import '/assets/css/visualdebugger.css';
@@ -24,7 +24,12 @@ export interface VisualDebuggerLanguageSupport {
     /** language of the expression editors */
     monacoLanguageId: string;
     fetcher: DataFetcher;
-    /** source code calling visualDebugger(...) with the configuration (button "copy") */
+    /**
+     * expression for the object whose method runs in the selected frame (java: "this", python: "self"), marked in the
+     * object graph
+     */
+    thisExpression: string;
+    /** source code calling VisualDebugger.configure(...) with the configuration (button "copy") */
     toSource(configuration: VisualDebuggerConfiguration): string;
     /** errors of an expression for markers in the expression editor; undefined: can't be checked now */
     checkExpression?(expression: string): Error[] | undefined;
@@ -37,8 +42,10 @@ export type DatasourceRole = "array" | "index" | "index1" | "index2" | "temporar
 type DatasourceLine = {
     expression: string;
     role: DatasourceRole;
+    /** temporary values: caption field */
     caption?: string;
-    color?: string;
+    /** array, start object: lock (undefined = locked) */
+    lock?: boolean;
     /** key of the datasource in the configuration (see #buildConfiguration) */
     key?: string;
     optionsOpen?: boolean;
@@ -47,14 +54,14 @@ type DatasourceLine = {
 
 type WideOptions = {
     caption?: string;
-    defaultColor?: string;
     captionFieldIdentifier?: string;
     maxDepth?: number;
 };
 
+/** roles of the datasources after the first one (array: the array, object graph: the start object) */
 const ROLES: Record<VisualizerType, DatasourceRole[]> = {
     "array": ["index", "index1", "index2", "temporary"],
-    "objects": ["startObject", "pointer"]
+    "objects": ["pointer"]
 };
 
 function roleCaption(role: DatasourceRole): string {
@@ -70,27 +77,11 @@ function roleCaption(role: DatasourceRole): string {
 }
 
 function roleHasCaption(role: DatasourceRole) {
-    return role == "temporary" || role == "startObject" || role == "pointer";
+    return role == "temporary";
 }
 
-function roleHasColor(role: DatasourceRole) {
-    return role == "startObject" || role == "pointer";
-}
-
-/** css color -> #rrggbb for <input type="color"> */
-function toHexColor(color: string | undefined, fallback: string): string {
-    if (!color) return fallback;
-    if (/^#[0-9a-f]{6}$/i.test(color)) return color;
-    try {
-        let context = document.createElement("canvas").getContext("2d");
-        if (!context) return fallback;
-        context.fillStyle = fallback;
-        context.fillStyle = color;
-        let result = context.fillStyle;
-        return /^#[0-9a-f]{6}$/i.test(result) ? result : fallback;
-    } catch (e) {
-        return fallback;
-    }
+function roleHasLock(role: DatasourceRole) {
+    return role == "array" || role == "startObject";
 }
 
 /**
@@ -115,8 +106,8 @@ export class VisualDebugger {
     #panel: HTMLDivElement;
     #placeholder: HTMLDivElement;
 
-    #arrayExtractor = new ArrayExtractor();
-    #graphExtractor = new ObjectGraphExtractor();
+    #arrayExtractor: ArrayExtractor;
+    #graphExtractor: ObjectGraphExtractor;
     #arrayRenderer?: ArrayRenderer;
     #graphRenderer?: ObjectGraphRenderer;
 
@@ -126,7 +117,7 @@ export class VisualDebugger {
     #dirty: boolean = false;
     #generation: number = 0;
 
-    // visualDebugger(...) of the program
+    // VisualDebugger.configure(...) of the program
     #shownInIDE: boolean = false;
     #editedSinceStart: boolean = false;
     #lastProgramConfiguration?: VisualDebuggerConfiguration;
@@ -135,6 +126,8 @@ export class VisualDebugger {
         private language: string, private isVisible: () => boolean, private activateTab: () => void) {
 
         container.classList.add("jo_visualDebugger");
+        this.#arrayExtractor = new ArrayExtractor();
+        this.#graphExtractor = new ObjectGraphExtractor(support.thisExpression);
 
         // One css grid with the columns "label/role" | "type/expression" | settings button | delete button, so that
         // these components of the header and of all datasource lines line up. Header and lines have
@@ -204,6 +197,7 @@ export class VisualDebugger {
             this.#lines.forEach((line, i) => {
                 if (i == 0) {
                     configuration.expression = line.expression;
+                    if (line.lock === false) configuration.lock = false;
                     line.key = "array";
                     return;
                 }
@@ -221,23 +215,25 @@ export class VisualDebugger {
             return configuration;
         }
 
-        let configuration: ObjectGraphWithPointersConfiguration = { type: "objects", startObjects: [], pointers: [] };
-        if (this.#options.defaultColor) configuration.defaultColor = this.#options.defaultColor;
+        let configuration: ObjectGraphWithPointersConfiguration = { type: "objects", startObject: { expression: "" }, pointers: [] };
         if (this.#options.captionFieldIdentifier) configuration.captionFieldIdentifier = this.#options.captionFieldIdentifier;
         if (this.#options.maxDepth !== undefined) configuration.maxDepth = this.#options.maxDepth;
-        for (let line of this.#lines) {
-            let datasource: any = { expression: line.expression };
-            if (line.color) datasource.color = line.color;
-            if (line.caption) datasource.caption = line.caption;
-            if (line.role == "pointer") {
-                line.key = "pointer" + configuration.pointers.length;
-                configuration.pointers.push(datasource);
-            } else {
-                line.key = "start" + configuration.startObjects.length;
-                configuration.startObjects.push(datasource);
+        this.#lines.forEach((line, i) => {
+            if (i == 0) {
+                line.key = START_KEY;
+                configuration.startObject = line.lock === false ? { expression: line.expression, lock: false } : { expression: line.expression };
+                return;
             }
-        }
+            line.key = referenceKey(configuration.pointers.length);
+            configuration.pointers.push({ expression: line.expression });
+        });
         return configuration;
+    }
+
+    /** keys of the datasources whose values are locked */
+    #lockedKeys(): string[] {
+        this.#buildConfiguration();
+        return this.#lines.filter(line => roleHasLock(line.role) && line.lock !== false && line.key).map(line => line.key!);
     }
 
     #applyConfiguration(configuration: VisualDebuggerConfiguration) {
@@ -245,7 +241,7 @@ export class VisualDebugger {
         this.#lines = [];
         if (configuration.type == "array") {
             this.#options = { caption: configuration.caption };
-            this.#lines.push({ expression: configuration.expression, role: "array" });
+            this.#lines.push({ expression: configuration.expression, role: "array", lock: configuration.lock });
             for (let index of configuration.indices) {
                 this.#lines.push({ expression: index.expression, role: index.dimension == 2 ? "index2" : index.dimension == 1 ? "index1" : "index" });
             }
@@ -254,13 +250,12 @@ export class VisualDebugger {
             }
         } else {
             this.#options = {
-                defaultColor: configuration.defaultColor,
                 captionFieldIdentifier: configuration.captionFieldIdentifier,
                 maxDepth: configuration.maxDepth
             };
-            for (let s of configuration.startObjects) this.#lines.push({ expression: s.expression, role: "startObject", caption: s.caption, color: s.color });
-            for (let p of configuration.pointers) this.#lines.push({ expression: p.expression, role: "pointer", caption: p.caption, color: p.color });
-            if (this.#lines.length == 0) this.#lines.push({ expression: "", role: "startObject" });
+            let start = configuration.startObject;
+            this.#lines.push({ expression: start?.expression ?? "", role: "startObject", lock: start?.lock });
+            for (let p of configuration.pointers) this.#lines.push({ expression: p.expression, role: "pointer" });
         }
         this.#typeSelect.value = this.#type;
         this.#renderTypeOptions();
@@ -288,7 +283,9 @@ export class VisualDebugger {
         let workspace = this.main.getCurrentWorkspace();
         this.#workspace = workspace;
         let stored = workspace?.settings?.visualDebugger;
-        this.#applyConfiguration(stored ? cloneConfiguration(stored) : emptyConfiguration("array"));
+        // validation converts configurations of the former format
+        let configuration = stored ? validateConfiguration(cloneConfiguration(stored)).configuration : undefined;
+        this.#applyConfiguration(configuration ?? emptyConfiguration("array"));
     }
 
     /**
@@ -305,13 +302,16 @@ export class VisualDebugger {
     }
 
     /**
-     * The user changed the configuration
+     * The user changed the configuration. The stored values of the datasources are released, except those of locked
+     * datasources (array, start object) whose expression didn't change.
+     * @param editedLine the user edited the expression of this datasource
      */
-    #onConfigurationEdited() {
+    #onConfigurationEdited(editedLine?: DatasourceLine) {
         this.#editedSinceStart = true;
+        // another start object: another graph
+        if (editedLine && editedLine == this.#lines[0]) this.#graphRenderer?.requestFit();
         this.#storeInSession();
-        this.#buildConfiguration();
-        this.support.fetcher.releaseReferences();
+        this.support.fetcher.releaseReferences(this.#lockedKeys().filter(key => key != editedLine?.key));
         this.scheduleUpdate();
     }
 
@@ -320,13 +320,9 @@ export class VisualDebugger {
         let expressions = this.#lines.map(l => l.expression).filter(e => e.trim() != "");
         this.#type = type;
         this.#options = {};
-        if (type == "array") {
-            this.#lines = [{ expression: expressions[0] ?? "", role: "array" }];
-            expressions.slice(1).forEach(e => this.#lines.push({ expression: e, role: "index" }));
-        } else {
-            this.#lines = expressions.map(e => ({ expression: e, role: "startObject" }));
-            if (this.#lines.length == 0) this.#lines.push({ expression: "", role: "startObject" });
-        }
+        let first: DatasourceRole = type == "array" ? "array" : "startObject";
+        this.#lines = [{ expression: expressions[0] ?? "", role: first }];
+        expressions.slice(1).forEach(e => this.#lines.push({ expression: e, role: type == "array" ? "index" : "pointer" }));
         this.#clearRenderers();
         this.#renderTypeOptions();
         this.#renderLines();
@@ -334,8 +330,8 @@ export class VisualDebugger {
     }
 
     #addLine() {
-        let role: DatasourceRole = this.#type == "array" ? (this.#lines.length == 0 ? "array" : "index") : "pointer";
-        if (this.#type == "objects" && !this.#lines.some(l => l.role == "startObject")) role = "startObject";
+        let role: DatasourceRole = this.#lines.length == 0 ? (this.#type == "array" ? "array" : "startObject")
+            : (this.#type == "array" ? "index" : "pointer");
         let line: DatasourceLine = { expression: "", role: role };
         this.#lines.push(line);
         this.#renderLines();
@@ -355,7 +351,6 @@ export class VisualDebugger {
         if (this.#type == "array") {
             this.#textOption(div, VDM.caption(), this.#options.caption, VDM.captionTooltip(), (value) => this.#options.caption = value);
         } else {
-            this.#colorOption(div, VDM.defaultColor(), this.#options.defaultColor, "#8ecae6", (value) => this.#options.defaultColor = value);
             this.#textOption(div, VDM.captionFieldIdentifier(), this.#options.captionFieldIdentifier, VDM.captionTooltip(), (value) => this.#options.captionFieldIdentifier = value);
             let row = DOM.makeDiv(div, "jo_vd_optionRow");
             let label = DOM.makeSpan(row, "jo_vd_optionLabel");
@@ -393,29 +388,6 @@ export class VisualDebugger {
         });
     }
 
-    #colorOption(parent: HTMLElement, caption: string, value: string | undefined, fallback: string, setter: (value: string | undefined) => void) {
-        let row = DOM.makeDiv(parent, "jo_vd_optionRow");
-        let label = DOM.makeSpan(row, "jo_vd_optionLabel");
-        label.textContent = caption;
-        let checkbox = <HTMLInputElement>DOM.makeElement(row, "input", "jo_vd_checkbox");
-        checkbox.type = "checkbox";
-        checkbox.checked = value !== undefined;
-        checkbox.title = VDM.useColor();
-        let picker = <HTMLInputElement>DOM.makeElement(row, "input", "jo_vd_colorInput");
-        picker.type = "color";
-        picker.value = toHexColor(value, fallback);
-        picker.disabled = value === undefined;
-        checkbox.addEventListener("change", () => {
-            picker.disabled = !checkbox.checked;
-            setter(checkbox.checked ? picker.value : undefined);
-            this.#onConfigurationEdited();
-        });
-        picker.addEventListener("change", () => {
-            setter(picker.value);
-            this.#onConfigurationEdited();
-        });
-    }
-
     #renderLines() {
         DOM.clear(this.#linesDiv);
         this.#lines.forEach((line, index) => this.#renderLine(line, index));
@@ -424,7 +396,8 @@ export class VisualDebugger {
     #renderLine(line: DatasourceLine, index: number) {
         let lineDiv = DOM.makeDiv(this.#linesDiv, "jo_vd_line");
         let select = <HTMLSelectElement>DOM.makeElement(lineDiv, "select", "jo_vd_select", "jo_vd_roleSelect");
-        let roles: DatasourceRole[] = this.#type == "array" && index == 0 ? ["array"] : ROLES[this.#type];
+        // the first datasource is always the array resp. the start object
+        let roles: DatasourceRole[] = index == 0 ? [this.#type == "array" ? "array" : "startObject"] : ROLES[this.#type];
         for (let role of roles) {
             let option = document.createElement("option");
             option.value = role;
@@ -432,12 +405,10 @@ export class VisualDebugger {
             select.appendChild(option);
         }
         select.value = line.role;
-        // the first datasource of the array visualizer is always the array
-        select.disabled = this.#type == "array" && index == 0;
+        select.disabled = roles.length < 2;
         select.addEventListener("change", () => {
             line.role = <DatasourceRole>select.value;
             if (!roleHasCaption(line.role)) line.caption = undefined;
-            if (!roleHasColor(line.role)) line.color = undefined;
             this.#renderLines();
             this.#onConfigurationEdited();
         });
@@ -448,11 +419,28 @@ export class VisualDebugger {
             check: this.support.checkExpression ? (text) => this.support.checkExpression!(text) : undefined,
             onCommit: (text) => {
                 line.expression = text;
-                this.#onConfigurationEdited();
+                this.#onConfigurationEdited(line);
             }
         });
 
-        let hasOptions = roleHasCaption(line.role) || roleHasColor(line.role);
+        // padlock: the value of the expression is kept from one rendering to the next
+        let lockButton = DOM.makeDiv(lineDiv, "jo_button", "jo_active", "jo_vd_lockButton");
+        let renderLock = () => {
+            let locked = line.lock !== false;
+            lockButton.classList.toggle("img_lock", locked);
+            lockButton.classList.toggle("img_unlock", !locked);
+            lockButton.classList.toggle("jo_vd_unlocked", !locked);
+            lockButton.title = locked ? VDM.locked() : VDM.unlocked();
+        };
+        renderLock();
+        lockButton.style.visibility = roleHasLock(line.role) ? "" : "hidden";
+        lockButton.addEventListener("click", () => {
+            line.lock = line.lock === false ? undefined : false;
+            renderLock();
+            this.#onConfigurationEdited();
+        });
+
+        let hasOptions = roleHasCaption(line.role);
         let optionsButton = DOM.makeDiv(lineDiv, "img_gear", "jo_button", "jo_active", "jo_vd_optionsButton");
         optionsButton.title = VDM.settings();
         optionsButton.style.visibility = hasOptions ? "" : "hidden";
@@ -473,9 +461,6 @@ export class VisualDebugger {
             if (!line.optionsOpen || !hasOptions) return;
             if (roleHasCaption(line.role)) {
                 this.#textOption(optionsDiv, VDM.caption(), line.caption, VDM.captionTooltip(), (value) => line.caption = value);
-            }
-            if (roleHasColor(line.role)) {
-                this.#colorOption(optionsDiv, VDM.color(), line.color, line.role == "pointer" ? "#fff176" : "#8ecae6", (value) => line.color = value);
             }
         };
         optionsButton.addEventListener("click", () => {
@@ -513,7 +498,7 @@ export class VisualDebugger {
      * The tab "Visualized" has been shown, or the debugger view got a size (it was hidden as a whole)
      */
     onTabShown() {
-        // not right away: the tab may be activated by visualDebugger(...) in the middle of a step
+        // not right away: the tab may be activated by VisualDebugger.configure(...) in the middle of a step
         setTimeout(() => {
             if (this.#dirty) this.scheduleUpdate();
         }, 0);
@@ -588,7 +573,7 @@ export class VisualDebugger {
     }
 
     /**
-     * visualDebugger(...) has been called by the program (the configuration has been checked already). It replaces the
+     * VisualDebugger.configure(...) has been called by the program (the configuration has been checked already). It replaces the
      * current configuration if it differs from the one of the GUI (if the user edited it since the program started)
      * or from the one of the program's last call.
      * @param configurationJson normalized configuration
@@ -601,8 +586,9 @@ export class VisualDebugger {
         if (configurationsEqual(configuration, reference)) return;
 
         this.#clearRenderers();
-        this.support.fetcher.releaseReferences();
         this.#applyConfiguration(configuration);
+        // values of locked datasources stay as long as their expressions are the same
+        this.support.fetcher.releaseReferences(this.#lockedKeys());
         this.activateTab();
         // java calls this in the middle of a step: the expressions are evaluated at the next pause or step
         this.#dirty = true;

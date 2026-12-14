@@ -65,7 +65,7 @@ export interface EngineResources {
 export class PythonEngine {
 
     #runId: number = -1;
-    /** language of the IDE (messages of visualDebugger) */
+    /** language of the IDE (messages of VisualDebugger.configure) */
     #languageId: string = "de";
     #files: string[] = [];
 
@@ -270,7 +270,7 @@ export class PythonEngine {
                 this.flush();
                 this.post({ type: "testEvent", runId: this.#runId, event: JSON.parse(eventJson) });
             },
-            // visualDebugger(dict) (see ide_visual.py): returns the error message if the configuration is invalid
+            // VisualDebugger.configure(dict) (see ide_visual.py): returns the error message if the configuration is invalid
             visualDebugger: (configurationJson: string) => {
                 const result = parseConfiguration(configurationJson);
                 if (result.error) return this.#languageId == "en" ? result.error.en : result.error.de;

@@ -20,28 +20,6 @@ import type { JavaEvaluationContext } from "../compiler/java/debugger/visual/Jav
 import { ArrayExtractor } from "../compiler/common/debugger/visual/array/ArrayExtractor";
 import { ObjectGraphExtractor } from "../compiler/common/debugger/visual/graph/ObjectGraphExtractor";
 import type { FetchResult } from "../compiler/common/debugger/visual/DataFetcher";
-import { EdgeDirections } from "../compiler/common/debugger/visual/graph/EdgeDirections";
-
-describe("directions of arrows in the object graph", () => {
-
-    test("well known field names get their natural direction, others the least used one of their object", () => {
-        let directions = new EdgeDirections();
-        directions.assign(["next", "content"]);
-        expect(directions.get("next")).toBe("right");
-        expect(directions.get("content")).toBe("bottom");
-        // unknown names avoid the directions of the other fields of the same object
-        directions.assign(["next", "partner", "employer", "Nachfolger"]);
-        expect(directions.get("Nachfolger")).toBe("right");
-        expect(directions.get("partner")).toBe("bottom");
-        expect(directions.get("employer")).toBe("left");
-        // a field identifier keeps its direction in every class
-        directions.assign(["employer", "linkerTeilbaum", "rechter_teilbaum"]);
-        expect(directions.get("employer")).toBe("left");
-        expect(directions.get("linkerTeilbaum")).toBe("left");
-        expect(directions.get("rechter_teilbaum")).toBe("right");
-    });
-
-});
 
 describe("visual debugger configuration", () => {
 
@@ -55,16 +33,43 @@ describe("visual debugger configuration", () => {
         });
     });
 
-    test("start objects and pointers may be given as strings (their expressions)", () => {
-        let result = parseConfiguration(`{"type": "objects", "startObjects": ["list", {"expression": "tree", "color": "red"}],
-            "pointers": ["current", ""]}`);
+    test("start object and references may be given as strings (their expressions)", () => {
+        let result = parseConfiguration(`{"type": "objects", "startObject": "list",
+            "pointers": ["current", {"expression": "list.first"}, ""]}`);
         expect(result.error).toBeUndefined();
         expect(result.configuration).toEqual({
-            type: "objects", startObjects: [{ expression: "list" }, { expression: "tree", color: "red" }],
-            pointers: [{ expression: "current" }, { expression: "" }]
+            type: "objects", startObject: { expression: "list" },
+            pointers: [{ expression: "current" }, { expression: "list.first" }, { expression: "" }]
         });
+        expect(parseConfiguration(`{"type": "objects", "pointers": [{"expression": "a", "name": "b"}]}`).error?.en).toContain(`"name"`);
         expect(parseConfiguration(`{"type": "objects", "pointers": [1]}`).error?.en).toContain("pointers[0] has to be a string (expression) or an object");
+        expect(parseConfiguration(`{"type": "objects", "startObject": 3}`).error?.en).toContain("startObject");
         expect(parseConfiguration(`{"type": "objects", "startObjects": [null]}`).error?.en).toContain("startObjects[0]");
+        expect(parseConfiguration(`{"type": "objects"}`).configuration).toEqual({ type: "objects", startObject: { expression: "" }, pointers: [] });
+    });
+
+    test("configurations of the former object graph: the first start object is used, colors and captions are ignored", () => {
+        let result = parseConfiguration(`{"type": "objects", "defaultColor": "blue", "startObjects": ["list", {"expression": "tree", "color": "red"}],
+            "pointers": [{"expression": "current", "color": "red", "caption": "name"}]}`);
+        expect(result.error).toBeUndefined();
+        expect(result.configuration).toEqual({ type: "objects", startObject: { expression: "list" }, pointers: [{ expression: "current" }] });
+        expect(parseConfiguration(`{"type": "objects", "startObjects": [{"expression": "a", "colour": "red"}]}`).error?.en).toContain(`"colour"`);
+    });
+
+    test("lock of the array and of the start object (default: true)", () => {
+        expect(parseConfiguration(`{"type": "array", "expression": "a", "lock": true}`).configuration)
+            .toEqual({ type: "array", expression: "a", indices: [], temporaryValues: [] });
+        expect(parseConfiguration(`{"type": "array", "expression": "a", "lock": false}`).configuration)
+            .toEqual({ type: "array", expression: "a", lock: false, indices: [], temporaryValues: [] });
+        expect(parseConfiguration(`{"type": "objects", "startObject": {"expression": "a", "lock": false}}`).configuration)
+            .toEqual({ type: "objects", startObject: { expression: "a", lock: false }, pointers: [] });
+        expect(parseConfiguration(`{"type": "array", "expression": "a", "lock": "no"}`).error?.en).toContain(`"lock"`);
+        expect(parseConfiguration(`{"type": "objects", "startObject": {"expression": "a", "lock": 0}}`).error?.en).toContain(`"lock"`);
+        // references can't be locked
+        expect(parseConfiguration(`{"type": "objects", "pointers": [{"expression": "a", "lock": true}]}`).error?.en).toContain(`"lock"`);
+        let unlocked: ObjectGraphWithPointersConfiguration = { type: "objects", startObject: { expression: "a", lock: false }, pointers: [] };
+        expect(configurationToJava(unlocked)).toContain(`"startObject": {"expression": "a", "lock": false}`);
+        expect(configurationToPython(unlocked)).toContain(`"startObject": {"expression": "a", "lock": False}`);
     });
 
     test("indices and temporary values may be given as strings (their expressions)", () => {
@@ -85,7 +90,7 @@ describe("visual debugger configuration", () => {
         expect(parseConfiguration(`{"type": "tree"}`).error?.en).toContain(`"tree"`);
         expect(parseConfiguration(`{"type": "array"}`).error?.en).toContain(`"expression" is missing`);
         expect(parseConfiguration(`{"type": "array", "expression": "a", "indices": [{"expression": "i", "dimension": 3}]}`).error?.en).toContain("dimension");
-        expect(parseConfiguration(`{"type": "objects", "startObjects": [{"expression": "a", "colour": "red"}]}`).error?.en).toContain(`"colour"`);
+        expect(parseConfiguration(`{"type": "objects", "startObject": {"expression": "a", "colour": "red"}}`).error?.en).toContain(`"colour"`);
         expect(parseConfiguration(`{"type": "objects", "captionFieldIdentifier": "a.b"}`).error?.en).toContain("field identifier");
         expect(parseConfiguration(`{"type": "objects", "maxDepth": -1}`).error?.de).toContain("maxDepth");
         expect(validateConfiguration([1, 2]).error?.en).toContain("object");
@@ -95,10 +100,13 @@ describe("visual debugger configuration", () => {
         let a: ArrayWithIndicesConfiguration = { type: "array", expression: "a", indices: [{ expression: "i", dimension: 1 }], temporaryValues: [] };
         let b: ArrayWithIndicesConfiguration = { type: "array", expression: "a", caption: "", indices: [{ expression: "i" }], temporaryValues: [] };
         expect(configurationsEqual(a, b)).toBe(true);
-        let c: ObjectGraphWithPointersConfiguration = { pointers: [], startObjects: [{ expression: "head", color: "" }], type: "objects" };
-        let d: ObjectGraphWithPointersConfiguration = { type: "objects", startObjects: [{ expression: "head" }], pointers: [] };
+        let c: ObjectGraphWithPointersConfiguration = { pointers: [{ expression: "p" }], startObject: { expression: "head", lock: true }, type: "objects" };
+        let d: ObjectGraphWithPointersConfiguration = { type: "objects", startObject: { expression: "head" }, pointers: [{ expression: "p" }] };
         expect(configurationsEqual(c, d)).toBe(true);
         expect(configurationsEqual(c, { ...d, maxDepth: 2 })).toBe(false);
+        expect(configurationsEqual(c, { ...d, startObject: { expression: "head", lock: false } })).toBe(false);
+        // configurations of the former format (stored in workspaces) are compared after conversion
+        expect(configurationsEqual(<any>{ type: "objects", startObjects: [{ expression: "head" }], pointers: [{ expression: "p" }] }, d)).toBe(true);
     });
 
     test("source code for java (text block) and python (dict literal)", () => {
@@ -106,7 +114,7 @@ describe("visual debugger configuration", () => {
             type: "array", expression: "numbers", indices: [{ expression: "i" }, { expression: "j" }], temporaryValues: []
         };
         expect(configurationToJava(configuration)).toBe(
-            'visualDebugger("""\n' +
+            'VisualDebugger.configure("""\n' +
             '    {\n' +
             '      "type": "array",\n' +
             '      "expression": "numbers",\n' +
@@ -115,9 +123,9 @@ describe("visual debugger configuration", () => {
             '    }\n' +
             '    """);');
         expect(configurationToPython(configuration)).toBe(
-            'visualDebugger({"type": "array", "expression": "numbers", "indices": [{"expression": "i"}, {"expression": "j"}], "temporaryValues": []})');
+            'VisualDebugger.configure({"type": "array", "expression": "numbers", "indices": [{"expression": "i"}, {"expression": "j"}], "temporaryValues": []})');
         // backslashes start escape sequences in text blocks
-        let withQuotes: ObjectGraphWithPointersConfiguration = { type: "objects", startObjects: [{ expression: 'map.get("a")' }], pointers: [] };
+        let withQuotes: ObjectGraphWithPointersConfiguration = { type: "objects", startObject: { expression: 'map.get("a")' }, pointers: [] };
         expect(configurationToJava(withQuotes)).toContain('"map.get(\\\\"a\\\\")"');
         expect(parseConfiguration(configurationToJson(withQuotes)).configuration).toEqual(withQuotes);
     });
@@ -168,6 +176,17 @@ class PausedProgram {
         expect(this.interpreter.scheduler.state).toBe(SchedulerState.paused);
     }
 
+    /** resumes the program until it reaches the breakpoint in this line */
+    continueTo(breakpointLine: number) {
+        const module = this.compiler.findModuleByFile(this.file)!;
+        module.findStep(breakpointLine)!.setBreakpoint(breakpointLine, true);
+        // the breakpoint where the program stopped was cleared (it would have armed the next one)
+        this.interpreter.scheduler.getCurrentThread()!.haltAtNextBreakpoint = true;
+        this.interpreter.start();
+        this.interpreter.runREPLSynchronously();
+        expect(this.interpreter.scheduler.state).toBe(SchedulerState.paused);
+    }
+
     context(): JavaEvaluationContext {
         let thread = this.interpreter.scheduler.getCurrentThread()!;
         return { kind: "frame", thread: thread, programState: thread.programStack[thread.programStack.length - 1 - this.frame] };
@@ -182,7 +201,7 @@ class PausedProgram {
 
     async graph(configuration: Omit<ObjectGraphWithPointersConfiguration, "type">) {
         let c: ObjectGraphWithPointersConfiguration = { type: "objects", ...configuration };
-        let extractor = new ObjectGraphExtractor();
+        let extractor = new ObjectGraphExtractor("this");
         let fetched = <FetchResult>await this.fetcher.fetch(extractor.request(c));
         return extractor.extract(c, fetched);
     }
@@ -287,7 +306,7 @@ class Endless { public String toString() { while (true) { } } }`, 2);
         expect(p.printManager.output).toBe("");
     });
 
-    test("object graph with pointers, cycles and maxDepth", async () => {
+    test("object graph with references, cycles and maxDepth", async () => {
         const p = new PausedProgram();
         await p.start(`Node a = new Node(1); Node b = new Node(2); Node c = new Node(3);
 a.next = b; b.next = c; c.next = a;
@@ -300,23 +319,56 @@ class Node {
     Node(int value) { this.value = value; }
     public String toString() { return "N" + value; }
 }`, 5);
-        let graph = await p.graph({ startObjects: [{ expression: "a", color: "#ff0000" }], pointers: [{ expression: "p" }, { expression: "q" }] });
-        let objects = graph.nodes.filter(n => !n.isPointer);
-        expect(objects.map(n => n.caption).sort()).toEqual(["N1", "N2", "N3"]);
-        expect(objects.find(n => n.caption == "N1")?.color).toBe("#ff0000");
-        expect(objects.find(n => n.caption == "N2")?.color).not.toBe("#ff0000");
-        expect(graph.edges.filter(e => !e.isPointerEdge).map(e => e.caption)).toEqual(["next", "next", "next"]);
-        expect(graph.edges.map(e => e.direction)).toEqual(["right", "right", "right", "bottom"]);
-        let pointers = graph.nodes.filter(n => n.isPointer);
-        expect(pointers.map(n => n.caption)).toEqual(["p", "q"]);
-        let pointerEdges = graph.edges.filter(e => e.isPointerEdge);
-        expect(pointerEdges.length).toBe(1);
-        expect(graph.nodes.find(n => n.id == pointerEdges[0].to)?.caption).toBe("N2");
+        let graph = await p.graph({ startObject: { expression: "a" }, pointers: [{ expression: "p" }, { expression: "q" }, { expression: "unknown" }] });
+        let objects = Array.from(graph.objects.values());
+        expect(objects.map(o => o.caption)).toEqual(["N1", "N2", "N3"]);
+        expect(graph.graph.start).toBe(objects[0].id);
+        // the only primitive field is shown below the name
+        expect(objects.map(o => o.value)).toEqual(["1", "2", "3"]);
+        expect(objects[0].tooltip).toEqual(["Node", "value = 1", "N1"]);
+        expect(graph.graph.edges.map(e => [e.property, e.preferred[0], e.meaning])).toEqual([["next", "E", "forward"], ["next", "E", "forward"], ["next", "E", "forward"]]);
+        // references whose value is null are not shown, errors are reported
+        expect(graph.graph.references).toEqual([{ key: "pointer0", label: "p", target: objects[1].id }]);
+        expect(Object.keys(graph.errors)).toEqual(["pointer2"]);
         expect(graph.legend.map(l => l.className)).toEqual(["Node"]);
-        expect(objects.find(n => n.caption == "N1")?.details).toEqual([{ name: "value", value: "1" }, { name: "next", value: "N2" }]);
 
-        let limited = await p.graph({ maxDepth: 1, captionFieldIdentifier: "value", startObjects: [{ expression: "a" }], pointers: [] });
-        expect(limited.nodes.map(n => [n.caption, n.hasMore])).toEqual([["1", false], ["2", true]]);
+        let limited = await p.graph({ maxDepth: 1, captionFieldIdentifier: "value", startObject: { expression: "a" }, pointers: [] });
+        expect(Array.from(limited.objects.values()).map(o => [o.caption, o.value, o.hasMore])).toEqual([["1", undefined, false], ["2", undefined, true]]);
+    });
+
+    test("object graph: the object whose method runs (this) is handed to the renderer", async () => {
+        const p = new PausedProgram();
+        await p.start(`Node a = new Node(1);
+a.next = new Node(2);
+Node[] nodes = {a, a.next};
+a.next.touch(nodes);
+println("end");
+
+class Node {
+    int value; Node next;
+    Node(int value) { this.value = value; }
+    void touch(Node[] list) {
+        println(value);
+    }
+    public String toString() { return "N" + value; }
+}`, 11);
+        let graph = await p.graph({ startObject: { expression: "list[0]", lock: false }, pointers: [] });
+        let objects = Array.from(graph.objects.values());
+        expect(objects.map(o => o.caption)).toEqual(["N1", "N2"]);
+        expect(graph.thisId).toBe(objects[1].id);
+        expect(graph.errors).toEqual({});
+
+        // only the identity of this is fetched, it isn't described
+        let fetched = <FetchResult>await p.fetcher.fetch({ roots: [{ key: "this", expression: "this", identityOnly: true }], maxObjects: 10 });
+        expect(fetched.roots["this"]).toEqual({ value: { kind: "ref", id: objects[1].id }, stale: false });
+        expect(fetched.objects).toEqual({});
+
+        // main program: there's no this (and no error, no stale value)
+        p.frame = 1;
+        let inMain = await p.graph({ startObject: { expression: "a", lock: false }, pointers: [] });
+        expect(inMain.objects.size).toBe(2);
+        expect(inMain.thisId).toBeUndefined();
+        expect(inMain.errors).toEqual({});
     });
 
     test("object graph: class name as caption instead of ---", async () => {
@@ -324,26 +376,70 @@ class Node {
         await p.start(`Plain a = new Plain();
 println("end");
 
-class Plain { int x = 1; }`, 2);
-        let graph = await p.graph({ startObjects: [{ expression: "a" }], pointers: [] });
-        expect(graph.nodes.map(n => n.caption)).toEqual(["Plain"]);
-        let withMissingField = await p.graph({ captionFieldIdentifier: "name", startObjects: [{ expression: "a" }], pointers: [] });
-        expect(withMissingField.nodes.map(n => n.caption)).toEqual(["Plain"]);
+class Plain { int x = 1; String s = "a"; }`, 2);
+        let graph = await p.graph({ startObject: { expression: "a" }, pointers: [] });
+        expect(Array.from(graph.objects.values()).map(o => [o.caption, o.value])).toEqual([["Plain", undefined]]);
+        let withMissingField = await p.graph({ captionFieldIdentifier: "name", startObject: { expression: "a" }, pointers: [] });
+        expect(Array.from(withMissingField.objects.values()).map(o => o.caption)).toEqual(["Plain"]);
     });
 
-    test("containers in the object graph", async () => {
+    test("containers in the object graph: elements of lists, maps without entries", async () => {
         const p = new PausedProgram();
         await p.start(`ArrayList<Item> items = new ArrayList<>();
 items.add(new Item()); items.add(null); items.add(new Item());
 HashMap<String, Item> map = new HashMap<>();
-map.put("first", items.get(0));
+map.put("first", new Item());
 println("end");
 
 class Item { }`, 5);
-        let graph = await p.graph({ startObjects: [{ expression: "items" }, { expression: "map" }], pointers: [] });
-        expect(graph.nodes.map(n => n.className)).toEqual(["ArrayList", "HashMap", "Item", "Item"]);
-        expect(graph.edges.map(e => e.caption)).toEqual(["0", "2", "first"]);
-        expect(graph.edges.every(e => e.direction == "bottom")).toBe(true);
+        let graph = await p.graph({ startObject: { expression: "items" }, pointers: [{ expression: "map" }] });
+        expect(Array.from(graph.objects.values()).map(o => o.className)).toEqual(["ArrayList", "HashMap", "Item", "Item"]);
+        expect(graph.graph.edges.map(e => [e.property, e.element])).toEqual([["0", true], ["2", true]]);
+    });
+
+    test("lock: the start object keeps its identity, its content is fetched fresh", async () => {
+        const p = new PausedProgram();
+        await p.start(`Node a = new Node(1);
+Node b = new Node(2);
+println("first");
+a.value = 3;
+a = b;
+println("second");
+
+class Node { int value; Node(int value) { this.value = value; } }`, 3);
+        let locked = { startObject: { expression: "a" }, pointers: [] };
+        let first = await p.graph(locked);
+        p.continueTo(6);
+        let second = await p.graph(locked);
+        expect(second.graph.start).toBe(first.graph.start);
+        expect(Array.from(second.objects.values()).map(o => o.value)).toEqual(["3"]);
+        let unlocked = await p.graph({ startObject: { expression: "a", lock: false }, pointers: [] });
+        expect(unlocked.graph.start).not.toBe(first.graph.start);
+        // now the value of the last evaluation is locked
+        let lockedAgain = await p.graph(locked);
+        expect(lockedAgain.graph.start).toBe(unlocked.graph.start);
+        // the stored value is kept if the configuration changes elsewhere, it is dropped if the expression changes
+        p.fetcher.releaseReferences(["start"]);
+        expect((await p.graph(locked)).graph.start).toBe(unlocked.graph.start);
+        let other = await p.graph({ startObject: { expression: "new Node(5)" }, pointers: [] });
+        expect(Array.from(other.objects.values()).map(o => o.value)).toEqual(["5"]);
+        p.fetcher.releaseReferences();
+        expect((await p.graph({ startObject: { expression: "b" }, pointers: [] })).graph.start).toBe(unlocked.graph.start);
+    });
+
+    test("lock of the array: no error and not stale where the expression can't be evaluated", async () => {
+        const p = new PausedProgram();
+        await p.start(`fill();
+println("end");
+
+void fill() {
+    int[] local = {4, 5};
+    println("in fill");
+}`, 6);
+        let inside = await p.array({ expression: "local", indices: [], temporaryValues: [] });
+        p.frame = 1;
+        let outside = await p.array({ expression: "local", indices: [], temporaryValues: [] });
+        expect([outside.stale, outside.errors, outside.arrayId]).toEqual([false, {}, inside.arrayId]);
     });
 
     test("stale references: values of expressions which can't be evaluated any more", async () => {
@@ -356,7 +452,7 @@ void fill() {
     int[] local = {4, 5};
     println("in fill");
 }`, 7);
-        let configuration = { expression: "local", indices: [], temporaryValues: [] };
+        let configuration = { expression: "local", lock: false, indices: [], temporaryValues: [] };
         let inside = await p.array(configuration);
         expect(inside.stale).toBe(false);
         expect(inside.rows[0].cells.map(c => c.caption)).toEqual(["4", "5"]);

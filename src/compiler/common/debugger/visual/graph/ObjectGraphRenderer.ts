@@ -1,82 +1,44 @@
-import { DataSet, Network } from "vis-network/standalone";
 import { DOM } from "../../../../../tools/DOM";
 import { VDM } from "../VisualDebuggerMessages";
-import type { EdgeDirection } from "./EdgeDirections";
-import type { GraphEdgeData, GraphNodeData, ObjectGraphData } from "./ObjectGraphExtractor";
+import { EdgePath, edgePath, pointOnPath, REFERENCE_FONT_SIZE, REFERENCE_LINE_HEIGHT, routeGraph, tangentPoint } from "./EdgeRouting";
+import { Cell, CELL_HEIGHT, CELL_WIDTH, cellDirection, cellKey, CORNER_RADIUS, OBJECT_HEIGHT, OBJECT_WIDTH, Point } from "./GraphGeometry";
+import type { GraphLayout, LayoutResult, Pin, RoutedEdge, RoutedReferenceGroup } from "./GraphLayout";
+import { centerOfGravity, pinKey, StructuralGridLayout } from "./GridLayout";
+import type { GraphObjectData, ObjectGraphData } from "./ObjectGraphExtractor";
 
-const POINTER_EDGE_COLOR = "#e53935";
-const EDGE_COLOR = "#9e9e9e";
-const SETTLE_ITERATIONS = 200;
-/** distance of a new node from the neighbour it is placed next to */
-const PLACEMENT_DISTANCE = 150;
-const ARROW_LENGTH = 9;
-const LABEL_FONT = "11px arial";
+const SVG_NS = "http://www.w3.org/2000/svg";
 
-type Point = { x: number, y: number };
-type Box = { left: number, right: number, top: number, bottom: number };
+/** pixels per unit at zoom 1 */
+const UNIT_PIXELS = 28;
+/** the automatic zoom ("fit") stays in this range: larger graphs are panned instead of shrunk until unreadable */
+const MIN_FIT_ZOOM = 0.4;
+const MAX_FIT_ZOOM = 1;
+const MIN_ZOOM = 0.1;
+const MAX_ZOOM = 4;
 
-const VECTORS: Record<EdgeDirection, Point> = {
-    top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 }
-};
+const FONT_FAMILY = "'Segoe UI', Roboto, Arial, sans-serif";
+const CAPTION_FONT_SIZE = 0.46;
+const VALUE_FONT_SIZE = 0.4;
+const EDGE_LABEL_FONT_SIZE = 0.36;
+const TEXT_PADDING = 0.18;
+const ARROW_LENGTH = 0.34;
+const ARROW_WIDTH = 0.26;
+/** margin around the graph when it is fitted into the view (units) */
+const FIT_MARGIN = 0.8;
+const ANIMATION_MS = 350;
 
-const OPPOSITE: Record<EdgeDirection, EdgeDirection> = { top: "bottom", right: "left", bottom: "top", left: "right" };
-
-/** an arrow while it is drawn */
-type DrawnEdge = {
-    data: GraphEdgeData;
-    from: Box;
-    to: Box;
-    startSide: EdgeDirection;
-    endSide: EdgeDirection;
-    start?: Point;
-    end?: Point;
-};
-
-/** all arrow ends at one side of a node */
-type SideAnchors = {
-    box: Box;
-    side: EdgeDirection;
-    anchors: { edge: DrawnEdge, isStart: boolean, other: Point }[];
-};
-
-function center(box: Box): Point {
-    return { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 };
+function svg<K extends keyof SVGElementTagNameMap>(parent: Element, tag: K, classes: string[] = []): SVGElementTagNameMap[K] {
+    let element = document.createElementNS(SVG_NS, tag);
+    if (classes.length > 0) element.classList.add(...classes);
+    parent.appendChild(element);
+    return element;
 }
 
-function isHorizontalSide(side: EdgeDirection): boolean {
-    return side == "top" || side == "bottom";
+function format(n: number): string {
+    return (Math.round(n * 1000) / 1000).toString();
 }
 
-/** point on a side of a box; along is the x (top, bottom) or y (left, right) coordinate */
-function pointOnSide(box: Box, side: EdgeDirection, along: number): Point {
-    switch (side) {
-        case "top": return { x: along, y: box.top };
-        case "bottom": return { x: along, y: box.bottom };
-        case "left": return { x: box.left, y: along };
-        case "right": return { x: box.right, y: along };
-    }
-}
-
-function middleOfSide(box: Box, side: EdgeDirection): Point {
-    let c = center(box);
-    return pointOnSide(box, side, isHorizontalSide(side) ? c.x : c.y);
-}
-
-function add(p: Point, v: Point, factor: number): Point {
-    return { x: p.x + v.x * factor, y: p.y + v.y * factor };
-}
-
-function clamp(value: number, min: number, max: number): number {
-    return Math.max(min, Math.min(max, value));
-}
-
-function bezierPoint(p0: Point, p1: Point, p2: Point, p3: Point, t: number): Point {
-    let u = 1 - t;
-    let a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
-    return { x: a * p0.x + b * p1.x + c * p2.x + d * p3.x, y: a * p0.y + b * p1.y + c * p2.y + d * p3.y };
-}
-
-/** darker shade of a css color for borders */
+/** darker shade of a #rrggbb color for borders */
 function borderColor(color: string): string {
     let match = /^#([0-9a-f]{6})$/i.exec(color);
     if (!match) return "#606060";
@@ -86,442 +48,706 @@ function borderColor(color: string): string {
     return "#" + ((r << 16) | (g << 8) | b).toString(16).padStart(6, "0");
 }
 
+/** widths of texts, measured once per text and font size */
+class TextMeasure {
+    #context?: CanvasRenderingContext2D | null;
+    #cache: Map<string, number> = new Map();
+
+    /** width of the text in units at the given font size (units) */
+    width(text: string, fontSize: number): number {
+        let key = fontSize + "\u0000" + text;
+        let width = this.#cache.get(key);
+        if (width !== undefined) return width;
+        if (this.#context === undefined) {
+            try {
+                this.#context = document.createElement("canvas").getContext("2d");
+            } catch (e) {
+                this.#context = null;
+            }
+        }
+        if (this.#context) {
+            this.#context.font = `100px ${FONT_FAMILY}`;
+            width = this.#context.measureText(text).width / 100 * fontSize;
+        } else {
+            width = text.length * fontSize * 0.55;
+        }
+        if (this.#cache.size > 5000) this.#cache.clear();
+        this.#cache.set(key, width);
+        return width;
+    }
+
+    /** the text, shortened with an ellipsis so that it fits into maxWidth */
+    truncate(text: string, fontSize: number, maxWidth: number): string {
+        if (this.width(text, fontSize) <= maxWidth) return text;
+        let low = 0, high = text.length;
+        while (low < high) {
+            let middle = Math.ceil((low + high) / 2);
+            if (this.width(text.substring(0, middle) + "…", fontSize) <= maxWidth) low = middle;
+            else high = middle - 1;
+        }
+        return text.substring(0, low) + "…";
+    }
+}
+
+type ObjectElement = {
+    group: SVGGElement;
+    rect: SVGRectElement;
+    caption: SVGTextElement;
+    value: SVGTextElement;
+    title: SVGTitleElement;
+};
+
+type EdgeElement = {
+    group: SVGGElement;
+    line: SVGPathElement;
+    heads: SVGPathElement;
+    labelBackground: SVGRectElement;
+    label: SVGTextElement;
+    edge: RoutedEdge;
+};
+
+type Gesture =
+    | { kind: "pan", pointerId: number, startX: number, startY: number, panX: number, panY: number }
+    | { kind: "drag", pointerId: number, id: string, grab: Point, startCell: Cell, startPosition: Point, moved: boolean }
+    | { kind: "pinch", distance: number, middle: Point, zoom: number, panX: number, panY: number };
+
 /**
- * Renderer of the visualizer "Object graph with pointers" (vis-network): force-directed layout. Nodes with known ids
- * keep their position, new nodes are placed next to a neighbour in the direction of the arrow between them and
- * physics settles briefly (old nodes are fixed meanwhile). Afterwards physics is switched off, so nodes the user
- * drags stay where they are.
- *
- * vis-network can't let an edge leave its node at a given side, so its edges are hidden (they still are springs of
- * the physics) and the arrows are drawn after each redraw (#drawEdges): each one leaves its node at the side given by
- * its direction (GraphEdgeData.direction), the ends of several arrows at the same side are spread along it.
+ * Renderer of the visualizer "Object graph" (see optimize_visual_debugger.md): an SVG whose coordinates are units of the
+ * layout's grid (one unit is UNIT_PIXELS * zoom pixels). The layout (GraphLayout) gives the positions of the objects and
+ * the routes of the edges, the renderer only draws them.
+ * - Stability: each layout is computed from scratch and translated to the center of gravity of the previous rendering;
+ *   objects which moved glide to their new positions.
+ * - Zoom: mouse wheel, pinch; pan: right mouse button, left mouse button on the background, one-finger drag; button
+ *   "fit" (also the default after the program starts) fits the graph into the view, but zooms not below 40 %.
+ * - The user can drag objects to other cells; objects in the way evade. The arrangement is remembered as direction
+ *   from object to object along the edges of the dragged object (pins, see GraphLayout.Pin) until the program restarts.
  */
 export class ObjectGraphRenderer {
 
     #root: HTMLDivElement;
     #legendDiv: HTMLDivElement;
     #messageDiv: HTMLDivElement;
-    #graphDiv: HTMLDivElement;
+    #canvasDiv: HTMLDivElement;
+    #svg: SVGSVGElement;
+    #viewport: SVGGElement;
+    #edgeLayer: SVGGElement;
+    #objectLayer: SVGGElement;
+    #labelLayer: SVGGElement;
 
-    #nodes: DataSet<any> = new DataSet<any>();
-    #edges: DataSet<any> = new DataSet<any>();
-    #network?: Network;
-    #settling: boolean = false;
-    #settleTimer?: any;
+    #layout: GraphLayout = new StructuralGridLayout();
+    #measure = new TextMeasure();
 
-    /** the arrows drawn by #drawEdges */
-    #edgeList: GraphEdgeData[] = [];
-    #hoveredNode?: string;
-    #fontColor: string = "#c0c0c0";
-    #labelBackground: string = "#1e1e1e";
+    #data?: ObjectGraphData;
+    #result?: LayoutResult;
+    /** final positions of the objects (the drawn ones may be interpolated while objects glide) */
+    #positions: Map<string, Point> = new Map();
+    #drawnPositions: Map<string, Point> = new Map();
+    #origin: Point = { x: 0, y: 0 };
+    #lastCenter?: Point;
+    #edges: RoutedEdge[] = [];
+    #references: RoutedReferenceGroup[] = [];
+    #pins: Map<string, Pin> = new Map();
+
+    #objectElements: Map<string, ObjectElement> = new Map();
+    #edgeElements: Map<string, EdgeElement> = new Map();
+    #hovered?: string;
+
+    #zoom: number = 1;
+    #panX: number = 0;
+    #panY: number = 0;
+    #fitPending: boolean = true;
+
+    #animationFrame?: number;
+    #lastRenderTime: number = 0;
+    #gesture?: Gesture;
+    #touches: Map<number, Point> = new Map();
+    /** data which came while the user dragged an object: rendered after the drop */
+    #pendingData?: ObjectGraphData;
 
     constructor(panel: HTMLDivElement) {
         this.#root = DOM.makeDiv(panel, "jo_vd_graph");
-        this.#legendDiv = DOM.makeDiv(this.#root, "jo_vd_legend");
+        let header = DOM.makeDiv(this.#root, "jo_vd_graphHeader");
+        this.#legendDiv = DOM.makeDiv(header, "jo_vd_legend");
+        let fitButton = DOM.makeDiv(header, "img_zoom-fit", "jo_button", "jo_active", "jo_vd_fitButton");
+        fitButton.title = VDM.fit();
+        fitButton.addEventListener("click", () => this.fit());
         this.#messageDiv = DOM.makeDiv(this.#root, "jo_vd_message", "jo_vd_errorText");
-        this.#graphDiv = DOM.makeDiv(this.#root, "jo_vd_graphCanvas");
-    }
+        this.#canvasDiv = DOM.makeDiv(this.#root, "jo_vd_graphCanvas");
 
-    #createNetwork() {
-        this.#network = new Network(this.#graphDiv, { nodes: this.#nodes, edges: this.#edges }, {
-            autoResize: true,
-            layout: { improvedLayout: false },
-            interaction: { hover: true, tooltipDelay: 200, dragNodes: true, dragView: true, zoomView: true },
-            physics: {
-                enabled: true,
-                solver: "forceAtlas2Based",
-                forceAtlas2Based: { gravitationalConstant: -60, springLength: 110, springConstant: 0.06, avoidOverlap: 0.6 },
-                stabilization: { enabled: false }
-            },
-            nodes: {
-                shape: "box",
-                margin: { top: 6, right: 8, bottom: 6, left: 8 },
-                font: { face: "Consolas, Roboto Mono, monospace", size: 13, color: "#000000" },
-                borderWidth: 1
-            },
-            edges: {
-                // drawn by #drawEdges
-                hidden: true,
-                physics: true,
-                smooth: false
-            }
-        });
-        this.#network.on("stabilized", () => this.#endSettling());
-        this.#network.on("afterDrawing", (ctx: CanvasRenderingContext2D) => this.#drawEdges(ctx));
-        this.#network.on("hoverNode", (params: { node: string }) => {
-            this.#hoveredNode = "" + params.node;
-            this.#network?.redraw();
-        });
-        this.#network.on("blurNode", () => {
-            this.#hoveredNode = undefined;
-            this.#network?.redraw();
-        });
+        this.#svg = svg(this.#canvasDiv, "svg", ["jo_vd_graphSvg"]);
+        this.#viewport = svg(this.#svg, "g");
+        this.#edgeLayer = svg(this.#viewport, "g", ["jo_vd_edges"]);
+        this.#objectLayer = svg(this.#viewport, "g", ["jo_vd_objects"]);
+        this.#labelLayer = svg(this.#viewport, "g", ["jo_vd_labels"]);
+        this.#applyView();
+        this.#installInteraction();
     }
 
     destroy() {
-        clearTimeout(this.#settleTimer);
-        this.#network?.destroy();
-        this.#network = undefined;
+        this.#stopAnimation();
         this.#root.remove();
     }
 
+    /**
+     * The program starts: no graph, no arrangement of the user, the next rendering is fitted into the view
+     */
     clear() {
-        this.#nodes.clear();
-        this.#edges.clear();
-        this.#edgeList = [];
-        this.#legendDiv.innerHTML = "";
+        this.#stopAnimation();
+        this.#data = undefined;
+        this.#pendingData = undefined;
+        this.#result = undefined;
+        this.#positions = new Map();
+        this.#drawnPositions = new Map();
+        this.#lastCenter = undefined;
+        this.#edges = [];
+        this.#references = [];
+        this.#pins.clear();
+        this.#objectElements.clear();
+        this.#edgeElements.clear();
+        this.#objectLayer.replaceChildren();
+        this.#edgeLayer.replaceChildren();
+        this.#labelLayer.replaceChildren();
+        this.#legendDiv.replaceChildren();
         this.#messageDiv.textContent = "";
+        this.#fitPending = true;
+    }
+
+    /** the next rendering is fitted into the view (e.g. another start object: another graph) */
+    requestFit() {
+        this.#fitPending = true;
     }
 
     render(data: ObjectGraphData) {
-        if (!this.#network) this.#createNetwork();
-        let network = this.#network!;
-        this.#fontColor = getComputedStyle(this.#root).getPropertyValue("--fontColorNormal").trim() || "#c0c0c0";
-        this.#labelBackground = getComputedStyle(this.#root).getPropertyValue("--backgroundDark").trim() || "#1e1e1e";
-
+        if (this.#gesture?.kind == "drag") {
+            this.#pendingData = data;
+            return;
+        }
+        this.#data = data;
         this.#renderLegend(data);
         let errors = Object.values(data.errors);
-        this.#messageDiv.textContent = data.nodes.length == 0 && errors.length > 0 ? errors[0] : "";
+        this.#messageDiv.textContent = data.graph.objects.length == 0 && errors.length > 0 ? errors[0] : "";
 
-        let known: Set<string> = new Set(this.#nodes.getIds().map(id => "" + id));
-        let newIds: Set<string> = new Set(data.nodes.map(n => n.id));
-
-        // removed nodes and edges
-        let removed = Array.from(known).filter(id => !newIds.has(id));
-        this.#nodes.remove(removed);
-        removed.forEach(id => known.delete(id));
-        let edgeIds: Set<string> = new Set(data.edges.map(e => e.id));
-        this.#edges.remove(this.#edges.getIds().filter(id => !edgeIds.has("" + id)));
-
-        // half width and height: drawn nodes have a bounding box, the size of new ones is estimated from the caption
-        let captions: Map<string, string> = new Map(data.nodes.map(n => [n.id, n.caption]));
-        let halfSize = (id: string): Point => {
-            let box = known.has(id) ? network.getBoundingBox(id) : undefined;
-            if (box) return { x: (box.right - box.left) / 2, y: (box.bottom - box.top) / 2 };
-            // monospace font of size 13: about 8 pixels per character, plus margins
-            return { x: (captions.get(id)?.length ?? 3) * 4 + 10, y: 14 };
-        };
-        let newPositions = this.#placeNewNodes(data, known, known.size > 0 ? network.getPositions() : {}, halfSize);
-        let addedNodes: any[] = [];
-        let updatedNodes: any[] = [];
-        for (let node of data.nodes) {
-            let visNode = this.#visNode(node);
-            if (known.has(node.id)) {
-                updatedNodes.push(visNode);
-            } else {
-                let position = newPositions.get(node.id);
-                if (position) {
-                    visNode.x = position.x;
-                    visNode.y = position.y;
-                }
-                addedNodes.push(visNode);
-            }
+        // arrangements of edges which don't exist any more are forgotten
+        let edgeKeys: Set<string> = new Set(data.graph.edges.map(e => pinKey(e.from, e.to, e.property)));
+        for (let key of Array.from(this.#pins.keys())) {
+            if (!edgeKeys.has(key)) this.#pins.delete(key);
         }
 
-        // existing nodes keep their position while the new ones settle
-        let settle = addedNodes.length > 0;
-        if (settle && known.size > 0) {
-            updatedNodes.forEach(n => n.fixed = { x: true, y: true });
-        }
-        this.#nodes.update(updatedNodes);
-        this.#nodes.add(addedNodes);
+        // the center of gravity stays where it was (also if the graph was empty in between)
+        this.#lastCenter = centerOfGravity(this.#positions.values()) ?? this.#lastCenter;
+        let result = this.#layout.layout(data.graph, { pins: Array.from(this.#pins.values()), previousCenter: this.#lastCenter });
+        let start = new Map(this.#drawnPositions);
+        let isFirst = this.#positions.size == 0;
+        this.#result = result;
+        this.#positions = result.positions;
+        this.#origin = result.origin;
+        this.#edges = result.edges;
+        this.#references = result.references;
 
-        this.#edgeList = data.edges;
-        this.#edges.update(data.edges.map(edge => ({ id: edge.id, from: edge.from, to: edge.to })));
-        network.redraw();
+        this.#updateObjectElements(data, !isFirst);
+        if (this.#fitPending && this.#positions.size > 0) this.fit();
 
-        if (settle) {
-            this.#settling = true;
-            network.setOptions({ physics: { enabled: true } });
-            network.stabilize(SETTLE_ITERATIONS);
-            clearTimeout(this.#settleTimer);
-            // in case the event doesn't come
-            this.#settleTimer = setTimeout(() => this.#endSettling(), 1500);
-            if (known.size == 0) setTimeout(() => network.fit({ animation: false }), 50);
-        }
-    }
-
-    #endSettling() {
-        if (!this.#settling) return;
-        this.#settling = false;
-        clearTimeout(this.#settleTimer);
-        this.#network?.setOptions({ physics: { enabled: false } });
-        this.#nodes.update(this.#nodes.getIds().map(id => ({ id: id, fixed: { x: false, y: false } })));
-    }
-
-    /**
-     * Positions of new nodes: breadth-first from the nodes which already have a position, each new node next to a
-     * neighbour in the direction of the arrow between them (the target of an arrow leaving at the right is placed
-     * right of its source, a pointer above its object). Nodes without placed neighbours start a new group right of
-     * the others.
-     */
-    #placeNewNodes(data: ObjectGraphData, known: Set<string>, positions: Record<string, Point>,
-        halfSizeOf: (id: string) => Point): Map<string, Point> {
-        let placed: Map<string, Point> = new Map();
-        for (let id of known) {
-            if (positions[id]) placed.set(id, positions[id]);
-        }
-        let result: Map<string, Point> = new Map();
-
-        let neighbours: Map<string, { other: string, direction: EdgeDirection, outgoing: boolean }[]> = new Map();
-        let link = (id: string, other: string, direction: EdgeDirection, outgoing: boolean) => {
-            let list = neighbours.get(id);
-            if (!list) neighbours.set(id, list = []);
-            list.push({ other: other, direction: direction, outgoing: outgoing });
-        };
-        for (let edge of data.edges) {
-            if (edge.from == edge.to) continue;
-            link(edge.from, edge.to, edge.direction, true);
-            link(edge.to, edge.from, edge.direction, false);
-        }
-
-        let halfSizes: Map<string, Point> = new Map();
-        let halfSize = (id: string) => {
-            let size = halfSizes.get(id);
-            if (!size) halfSizes.set(id, size = halfSizeOf(id));
-            return size;
-        };
-        let isFree = (id: string, p: Point) => {
-            let size = halfSize(id);
-            for (let [other, q] of placed) {
-                let otherSize = halfSize(other);
-                if (Math.abs(q.x - p.x) < size.x + otherSize.x + 20 && Math.abs(q.y - p.y) < size.y + otherSize.y + 15) return false;
-            }
-            return true;
-        };
-        let queue: string[] = Array.from(placed.keys());
-        let place = (id: string, p: Point) => {
-            placed.set(id, p);
-            result.set(id, p);
-            queue.push(id);
-        };
-
-        let newNodes = data.nodes.filter(node => !known.has(node.id));
-        while (true) {
-            while (queue.length > 0) {
-                let id = queue.shift()!;
-                let p = placed.get(id)!;
-                // new neighbours in the same direction (e.g. elements of a list) side by side, in the order of
-                // their arrows
-                let groups: Map<string, { direction: EdgeDirection, outgoing: boolean, others: string[] }> = new Map();
-                for (let neighbour of neighbours.get(id) ?? []) {
-                    if (placed.has(neighbour.other)) continue;
-                    let key = neighbour.direction + neighbour.outgoing;
-                    let group = groups.get(key);
-                    if (!group) groups.set(key, group = { direction: neighbour.direction, outgoing: neighbour.outgoing, others: [] });
-                    if (!group.others.includes(neighbour.other)) group.others.push(neighbour.other);
-                }
-                for (let group of groups.values()) {
-                    let v = VECTORS[group.direction];
-                    let others = group.others.filter(other => !placed.has(other));
-                    let sideways: Point = v.x == 0
-                        ? { x: Math.max(110, ...others.map(other => 2 * halfSize(other).x + 30)), y: 0 }
-                        : { x: 0, y: Math.max(60, ...others.map(other => 2 * halfSize(other).y + 30)) };
-                    others.forEach((other, index) => {
-                        let candidate = add(add(p, v, group.outgoing ? PLACEMENT_DISTANCE : -PLACEMENT_DISTANCE),
-                            sideways, index - (others.length - 1) / 2);
-                        // occupied: move it sideways
-                        let position = candidate;
-                        for (let i = 1; i < 12 && !isFree(other, position); i++) {
-                            position = add(candidate, sideways, (i % 2 == 1 ? 1 : -1) * Math.ceil(i / 2));
-                        }
-                        place(other, position);
-                    });
-                }
-            }
-            let next = newNodes.find(node => !placed.has(node.id));
-            if (!next) break;
-            let all = Array.from(placed.entries());
-            place(next.id, all.length == 0 ? { x: 0, y: 0 } : {
-                x: Math.max(...all.map(([id, p]) => p.x + halfSize(id).x)) + halfSize(next.id).x + 100,
-                y: Math.min(...all.map(([, p]) => p.y))
-            });
-        }
-        return result;
-    }
-
-    /**
-     * Draws the arrows (called after vis-network has drawn the nodes, so the bounding boxes are up to date).
-     * "destination-over" puts them below the nodes, so everything is drawn in reverse order: label texts, label
-     * backgrounds, arrows.
-     */
-    #drawEdges(ctx: CanvasRenderingContext2D) {
-        let network = this.#network;
-        if (!network || this.#edgeList.length == 0) return;
-
-        let boxes: Map<string, Box | undefined> = new Map();
-        let boxOf = (id: string) => {
-            if (!boxes.has(id)) boxes.set(id, network.getBoundingBox(id));
-            return boxes.get(id);
-        };
-
-        let sides: Map<string, SideAnchors> = new Map();
-        let addAnchor = (nodeId: string, box: Box, side: EdgeDirection, edge: DrawnEdge, isStart: boolean, other: Point) => {
-            let key = nodeId + "\u0000" + side;
-            let entry = sides.get(key);
-            if (!entry) sides.set(key, entry = { box: box, side: side, anchors: [] });
-            entry.anchors.push({ edge: edge, isStart: isStart, other: other });
-        };
-
-        let edges: DrawnEdge[] = [];
-        for (let data of this.#edgeList) {
-            let from = boxOf(data.from), to = boxOf(data.to);
-            if (!from || !to) continue;
-            let endSide = data.from == data.to ? data.direction : this.#entrySide(from, data.direction, to);
-            let edge: DrawnEdge = { data: data, from: from, to: to, startSide: data.direction, endSide: endSide };
-            edges.push(edge);
-            addAnchor(data.from, from, data.direction, edge, true, center(to));
-            addAnchor(data.to, to, endSide, edge, false, center(from));
-        }
-
-        // spread the ends at each side along it, ordered by the position of the node at the other end; arrows between
-        // the same nodes by id, so their order stays the same and is the same at both ends (they don't cross)
-        for (let { box, side, anchors } of sides.values()) {
-            let horizontal = isHorizontalSide(side);
-            anchors.sort((a, b) => (horizontal ? a.other.x - b.other.x : a.other.y - b.other.y)
-                || (a.edge.data.id < b.edge.data.id ? -1 : a.edge.data.id > b.edge.data.id ? 1 : 0));
-            let begin = horizontal ? box.left : box.top;
-            let length = horizontal ? box.right - box.left : box.bottom - box.top;
-            let margin = Math.min(8, length / 4);
-            anchors.forEach((anchor, i) => {
-                let point = pointOnSide(box, side, begin + margin + (length - 2 * margin) * (i + 0.5) / anchors.length);
-                if (anchor.isStart) anchor.edge.start = point;
-                else anchor.edge.end = point;
-            });
-        }
-
-        let highlighted: Set<string> = new Set(network.getSelectedNodes().map(id => "" + id));
-        if (this.#hoveredNode) highlighted.add(this.#hoveredNode);
-
-        let curves = edges.map(edge => ({ edge: edge, points: this.#controlPoints(edge) }));
-
-        ctx.save();
-        ctx.globalCompositeOperation = "destination-over";
-        ctx.font = LABEL_FONT;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        let labels = curves.filter(c => c.edge.data.caption != "").map(c => {
-            let middle = bezierPoint(c.points[0], c.points[1], c.points[2], c.points[3], 0.5);
-            let isLoop = c.edge.data.from == c.edge.data.to;
-            // the label of a loop goes beyond its tip, so that it doesn't hide the loop
-            let width = ctx.measureText(c.edge.data.caption).width;
-            let v = VECTORS[c.edge.startSide];
-            return {
-                text: c.edge.data.caption,
-                position: isLoop ? add(middle, v, (v.x != 0 ? width / 2 : 7) + 4) : middle
-            };
+        // renderings in quick succession (slow program run): shorter animations
+        let now = performance.now();
+        let duration = Math.min(ANIMATION_MS, (now - this.#lastRenderTime) * 0.8);
+        this.#lastRenderTime = now;
+        let moved = Array.from(this.#positions.entries()).some(([id, p]) => {
+            let q = start.get(id);
+            return q && (q.x != p.x || q.y != p.y);
         });
-        ctx.fillStyle = this.#fontColor;
-        for (let label of labels) ctx.fillText(label.text, label.position.x, label.position.y);
-        ctx.fillStyle = this.#labelBackground;
-        for (let label of labels) {
-            let width = ctx.measureText(label.text).width;
-            ctx.fillRect(label.position.x - width / 2 - 2, label.position.y - 7, width + 4, 14);
+        if (moved && duration > 40 && this.#positions.size <= 300) {
+            this.#animate(start, duration);
+        } else {
+            this.#stopAnimation();
+            this.#draw(this.#positions);
         }
+    }
 
-        for (let { edge, points } of curves) {
-            let isHighlighted = highlighted.has(edge.data.from) || highlighted.has(edge.data.to);
-            let color = edge.data.isPointerEdge ? POINTER_EDGE_COLOR : isHighlighted ? this.#fontColor : EDGE_COLOR;
-            let [p0, p1, p2, p3] = points;
-            // arrow head pointing into the target node
-            let outward = VECTORS[edge.endSide];
-            let base = add(p3, outward, ARROW_LENGTH);
-            let across = { x: -outward.y, y: outward.x };
-            ctx.fillStyle = color;
-            ctx.beginPath();
-            ctx.moveTo(p3.x, p3.y);
-            ctx.lineTo(base.x + across.x * 4.5, base.y + across.y * 4.5);
-            ctx.lineTo(base.x - across.x * 4.5, base.y - across.y * 4.5);
-            ctx.closePath();
-            ctx.fill();
+    // ----------------------------- view ------------------------------------------------
 
-            ctx.strokeStyle = color;
-            ctx.lineWidth = (edge.data.isPointerEdge ? 2 : 1.2) + (isHighlighted ? 0.8 : 0);
-            ctx.beginPath();
-            ctx.moveTo(p0.x, p0.y);
-            ctx.bezierCurveTo(p1.x, p1.y, p2.x, p2.y, base.x, base.y);
-            ctx.stroke();
+    #scale(): number {
+        return this.#zoom * UNIT_PIXELS;
+    }
+
+    #applyView() {
+        let scale = this.#scale();
+        this.#viewport.setAttribute("transform", `translate(${format(this.#panX)} ${format(this.#panY)}) scale(${format(scale)})`);
+        // lines at least about one pixel wide
+        let stroke = Math.max(0.045, 1.1 / scale);
+        this.#viewport.style.setProperty("--jo_vd_stroke", format(stroke));
+        this.#edgeLayer.setAttribute("stroke-width", format(stroke));
+        this.#objectLayer.setAttribute("stroke-width", format(stroke));
+        this.#labelLayer.setAttribute("stroke-width", format(stroke * 1.2));
+    }
+
+    /** sets the zoom, the point at (x, y) (pixels in the canvas) stays where it is */
+    #zoomAt(zoom: number, x: number, y: number) {
+        zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
+        let ux = (x - this.#panX) / this.#scale(), uy = (y - this.#panY) / this.#scale();
+        this.#zoom = zoom;
+        this.#panX = x - ux * this.#scale();
+        this.#panY = y - uy * this.#scale();
+        this.#applyView();
+    }
+
+    /** bounding box of objects and reference labels (units) */
+    #boundingBox(): { left: number, top: number, right: number, bottom: number } | undefined {
+        if (this.#positions.size == 0) return undefined;
+        let box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+        let include = (left: number, top: number, right: number, bottom: number) => {
+            box.left = Math.min(box.left, left);
+            box.top = Math.min(box.top, top);
+            box.right = Math.max(box.right, right);
+            box.bottom = Math.max(box.bottom, bottom);
+        };
+        for (let p of this.#positions.values()) include(p.x - OBJECT_WIDTH / 2, p.y - OBJECT_HEIGHT / 2, p.x + OBJECT_WIDTH / 2, p.y + OBJECT_HEIGHT / 2);
+        for (let group of this.#references) {
+            let p = this.#positions.get(group.target);
+            if (!p) continue;
+            let x = p.x + group.center.x, y = p.y + group.center.y;
+            include(x - group.width / 2, y - group.height / 2, x + group.width / 2, y + group.height / 2);
         }
-        ctx.restore();
+        return box;
     }
 
     /**
-     * Side where an arrow enters its target: if the target lies ahead in the direction of the arrow, the side facing
-     * its source, otherwise the one facing the point where the arrow leaves its source. If the target lies behind
-     * that point (and the arrow would have to cross the source), it enters at the side of the target which is turned
-     * to the way around.
+     * Zoom (between 40 % and 100 %) and pan so that the whole graph is visible; if it is too large, its top left part
      */
-    #entrySide(from: Box, direction: EdgeDirection, to: Box): EdgeDirection {
-        let v = VECTORS[direction];
-        let exit = add(middleOfSide(from, direction), v, 10);
-        let c = center(to);
-        let width = to.right - to.left, height = to.bottom - to.top;
-        let ahead = (c.x - exit.x) * v.x + (c.y - exit.y) * v.y - (v.x != 0 ? width : height) / 2;
-        if (ahead > 15) return OPPOSITE[direction];
-
-        let dx = exit.x - c.x, dy = exit.y - c.y;
-        let side: EdgeDirection = Math.abs(dx) * height >= Math.abs(dy) * width
-            ? (dx >= 0 ? "right" : "left")
-            : (dy >= 0 ? "bottom" : "top");
-        if (side != direction) return side;
-
-        let horizontal = v.y == 0;
-        let overlapping = horizontal
-            ? to.top < from.bottom + 10 && to.bottom > from.top - 10
-            : to.left < from.right + 10 && to.right > from.left - 10;
-        if (!overlapping) return side;
-        let fromCenter = center(from);
-        return horizontal ? (c.y < fromCenter.y - 1 ? "top" : "bottom") : (c.x < fromCenter.x - 1 ? "left" : "right");
+    fit() {
+        let box = this.#boundingBox();
+        let width = this.#canvasDiv.clientWidth, height = this.#canvasDiv.clientHeight;
+        if (!box || width == 0 || height == 0) {
+            this.#fitPending = true;
+            return;
+        }
+        this.#fitPending = false;
+        let w = box.right - box.left + 2 * FIT_MARGIN, h = box.bottom - box.top + 2 * FIT_MARGIN;
+        let zoom = Math.min(width / (w * UNIT_PIXELS), height / (h * UNIT_PIXELS));
+        this.#zoom = Math.max(MIN_FIT_ZOOM, Math.min(MAX_FIT_ZOOM, zoom));
+        let scale = this.#scale();
+        this.#panX = w * scale <= width ? (width - w * scale) / 2 - (box.left - FIT_MARGIN) * scale : -(box.left - FIT_MARGIN) * scale;
+        this.#panY = h * scale <= height ? (height - h * scale) / 2 - (box.top - FIT_MARGIN) * scale : -(box.top - FIT_MARGIN) * scale;
+        this.#applyView();
     }
 
-    /** start point, two control points and end point of the bezier curve of an arrow */
-    #controlPoints(edge: DrawnEdge): Point[] {
-        let start = edge.start!, end = edge.end!;
-        let v = VECTORS[edge.startSide];
-        if (edge.data.from == edge.data.to) {
-            // loop leaving and entering the same side
-            let along = isHorizontalSide(edge.startSide) ? { x: 1, y: 0 } : { x: 0, y: 1 };
-            let sign = (end.x - start.x) * along.x + (end.y - start.y) * along.y >= 0 ? 1 : -1;
-            return [start, add(add(start, v, 40), along, -15 * sign), add(add(end, v, 40), along, 15 * sign), end];
+    // ----------------------------- drawing ---------------------------------------------
+
+    #updateObjectElements(data: ObjectGraphData, animateNew: boolean) {
+        for (let [id, element] of Array.from(this.#objectElements.entries())) {
+            if (!data.objects.has(id)) {
+                element.group.remove();
+                this.#objectElements.delete(id);
+            }
         }
-        let k = clamp(Math.hypot(end.x - start.x, end.y - start.y) * 0.45, 25, 120);
-        return [start, add(start, v, k), add(end, VECTORS[edge.endSide], k), end];
+        for (let object of data.objects.values()) {
+            let element = this.#objectElements.get(object.id);
+            if (!element) {
+                element = this.#createObjectElement(object.id);
+                if (animateNew) element.group.classList.add("jo_vd_appearing");
+                this.#objectElements.set(object.id, element);
+            }
+            this.#updateObjectElement(element, object);
+            // the object whose method runs in the selected frame (this/self): thick green border
+            element.group.classList.toggle("jo_vd_thisObject", object.id == data.thisId);
+        }
     }
 
-    #visNode(node: GraphNodeData): any {
-        let tooltip = document.createElement("div");
-        tooltip.classList.add("jo_vd_tooltip");
-        let heading = DOM.makeDiv(tooltip, "jo_vd_tooltipHeading");
-        heading.textContent = node.isPointer ? node.caption : node.className;
-        if (node.stale) {
-            let stale = DOM.makeDiv(tooltip, "jo_vd_tooltipStale");
-            stale.textContent = VDM.stale();
-        }
-        for (let detail of node.details) {
-            let line = DOM.makeDiv(tooltip, "jo_vd_tooltipLine");
-            line.textContent = `${detail.name} = ${detail.value}`;
-        }
+    #createObjectElement(id: string): ObjectElement {
+        let group = svg(this.#objectLayer, "g", ["jo_vd_object"]);
+        group.dataset.id = id;
+        let title = svg(group, "title");
+        let rect = svg(group, "rect", ["jo_vd_objectRect"]);
+        rect.setAttribute("x", format(-OBJECT_WIDTH / 2));
+        rect.setAttribute("y", format(-OBJECT_HEIGHT / 2));
+        rect.setAttribute("width", format(OBJECT_WIDTH));
+        rect.setAttribute("height", format(OBJECT_HEIGHT));
+        rect.setAttribute("rx", format(CORNER_RADIUS));
+        let caption = svg(group, "text", ["jo_vd_objectCaption"]);
+        caption.setAttribute("font-size", format(CAPTION_FONT_SIZE));
+        let value = svg(group, "text", ["jo_vd_objectValue"]);
+        value.setAttribute("font-size", format(VALUE_FONT_SIZE));
+        value.setAttribute("y", "0.42");
+        group.addEventListener("pointerenter", () => this.#setHovered(id));
+        group.addEventListener("pointerleave", () => this.#setHovered(undefined));
+        return { group: group, rect: rect, caption: caption, value: value, title: title };
+    }
 
-        return {
-            id: node.id,
-            label: node.caption,
-            title: tooltip,
-            shape: node.isPointer ? "ellipse" : "box",
-            opacity: node.stale ? 0.4 : 1,
-            color: {
-                background: node.color,
-                border: node.isPointer ? POINTER_EDGE_COLOR : borderColor(node.color),
-                highlight: { background: node.color, border: "#ffffff" },
-                hover: { background: node.color, border: "#ffffff" }
-            },
-            font: { bold: node.isPointer ? { color: "#000000" } : undefined },
-            borderWidth: node.hasMore ? 2 : 1,
-            shapeProperties: { borderDashes: node.hasMore ? [5, 4] : false }
+    #updateObjectElement(element: ObjectElement, object: GraphObjectData) {
+        let maxWidth = OBJECT_WIDTH - 2 * TEXT_PADDING;
+        element.rect.setAttribute("fill", object.color);
+        element.rect.setAttribute("stroke", borderColor(object.color));
+        element.rect.classList.toggle("jo_vd_hasMore", object.hasMore);
+        element.group.classList.toggle("jo_vd_staleObject", object.stale);
+        element.caption.textContent = this.#measure.truncate(object.caption, CAPTION_FONT_SIZE, maxWidth);
+        element.caption.setAttribute("y", object.value === undefined ? "0" : "-0.24");
+        element.value.textContent = object.value === undefined ? "" : this.#measure.truncate(object.value, VALUE_FONT_SIZE, maxWidth);
+        element.title.textContent = object.tooltip.join("\n");
+    }
+
+    #draw(positions: Map<string, Point>) {
+        this.#drawnPositions = positions;
+        for (let [id, element] of this.#objectElements) {
+            let p = positions.get(id);
+            if (p) element.group.setAttribute("transform", `translate(${format(p.x)} ${format(p.y)})`);
+        }
+        this.#drawEdges(positions);
+        this.#drawReferences(positions);
+    }
+
+    #drawEdges(positions: Map<string, Point>) {
+        let seen: Set<string> = new Set();
+        for (let edge of this.#edges) {
+            let from = positions.get(edge.from), to = positions.get(edge.to);
+            if (!from || !to) continue;
+            seen.add(edge.id);
+            let element = this.#edgeElements.get(edge.id);
+            if (!element) {
+                let group = svg(this.#edgeLayer, "g", ["jo_vd_edge"]);
+                element = {
+                    group: group, line: svg(group, "path", ["jo_vd_edgeLine"]), heads: svg(group, "path", ["jo_vd_arrowHeads"]),
+                    labelBackground: svg(group, "rect", ["jo_vd_edgeLabelBackground"]), label: svg(group, "text", ["jo_vd_edgeLabel"]),
+                    edge: edge
+                };
+                element.label.setAttribute("font-size", format(EDGE_LABEL_FONT_SIZE));
+                this.#edgeElements.set(edge.id, element);
+            }
+            element.edge = edge;
+            element.group.classList.toggle("jo_vd_highlighted", this.#hovered !== undefined && (edge.from == this.#hovered || edge.to == this.#hovered));
+            this.#drawEdge(element, edgePath(edge, from, to));
+        }
+        for (let [id, element] of Array.from(this.#edgeElements.entries())) {
+            if (!seen.has(id)) {
+                element.group.remove();
+                this.#edgeElements.delete(id);
+            }
+        }
+    }
+
+    #drawEdge(element: EdgeElement, path: EdgePath) {
+        let edge = element.edge;
+        let heads: string[] = [];
+        // arrow head at a point, coming from the direction of the tangent point; returns the base of the head
+        let head = (tip: Point, from: Point): Point => {
+            let dx = tip.x - from.x, dy = tip.y - from.y;
+            let length = Math.hypot(dx, dy) || 1;
+            let ux = dx / length, uy = dy / length;
+            let base = { x: tip.x - ux * ARROW_LENGTH, y: tip.y - uy * ARROW_LENGTH };
+            let nx = -uy * ARROW_WIDTH / 2, ny = ux * ARROW_WIDTH / 2;
+            heads.push(`M${format(tip.x)} ${format(tip.y)}L${format(base.x + nx)} ${format(base.y + ny)}L${format(base.x - nx)} ${format(base.y - ny)}Z`);
+            return { x: tip.x - ux * ARROW_LENGTH * 0.8, y: tip.y - uy * ARROW_LENGTH * 0.8 };
+        };
+        let p = path.p, q = path.q;
+        if (edge.arrows != "none") q = head(path.q, tangentPoint(path, false));
+        if (edge.arrows == "both") p = head(path.p, tangentPoint(path, true));
+
+        let d: string;
+        switch (path.kind) {
+            case "line": d = `M${format(p.x)} ${format(p.y)}L${format(q.x)} ${format(q.y)}`; break;
+            case "quadratic": d = `M${format(p.x)} ${format(p.y)}Q${format(path.c.x)} ${format(path.c.y)} ${format(q.x)} ${format(q.y)}`; break;
+            case "cubic": d = `M${format(p.x)} ${format(p.y)}C${format(path.c1.x)} ${format(path.c1.y)} ${format(path.c2.x)} ${format(path.c2.y)} ${format(q.x)} ${format(q.y)}`; break;
+        }
+        element.line.setAttribute("d", d);
+        element.heads.setAttribute("d", heads.join(""));
+
+        let showLabel = edge.showLabel && edge.label != "";
+        element.label.style.display = showLabel ? "" : "none";
+        element.labelBackground.style.display = showLabel ? "" : "none";
+        if (showLabel) {
+            let middle = pointOnPath(path, 0.5);
+            if (edge.loop) {
+                // beyond the arc's apex
+                let corner = pointOnPath(path, 0.5);
+                let anchorMiddle = { x: (path.p.x + path.q.x) / 2, y: (path.p.y + path.q.y) / 2 };
+                let dx = corner.x - anchorMiddle.x, dy = corner.y - anchorMiddle.y, length = Math.hypot(dx, dy) || 1;
+                middle = { x: corner.x + dx / length * 0.35, y: corner.y + dy / length * 0.35 };
+            }
+            let width = this.#measure.width(edge.label, EDGE_LABEL_FONT_SIZE);
+            element.label.textContent = edge.label;
+            element.label.setAttribute("x", format(middle.x));
+            element.label.setAttribute("y", format(middle.y));
+            element.labelBackground.setAttribute("x", format(middle.x - width / 2 - 0.08));
+            element.labelBackground.setAttribute("y", format(middle.y - EDGE_LABEL_FONT_SIZE * 0.65));
+            element.labelBackground.setAttribute("width", format(width + 0.16));
+            element.labelBackground.setAttribute("height", format(EDGE_LABEL_FONT_SIZE * 1.3));
+        }
+    }
+
+    #drawReferences(positions: Map<string, Point>) {
+        this.#labelLayer.replaceChildren();
+        for (let group of this.#references) {
+            let p = positions.get(group.target);
+            if (!p) continue;
+            let g = svg(this.#labelLayer, "g", ["jo_vd_reference"]);
+            let line = svg(g, "line", ["jo_vd_referenceLine"]);
+            line.setAttribute("x1", format(p.x + group.lineFrom.x));
+            line.setAttribute("y1", format(p.y + group.lineFrom.y));
+            line.setAttribute("x2", format(p.x + group.lineTo.x));
+            line.setAttribute("y2", format(p.y + group.lineTo.y));
+            let cx = p.x + group.center.x, cy = p.y + group.center.y;
+            let anchor = group.side == "W" ? "end" : group.side == "E" ? "start" : "middle";
+            let x = group.side == "W" ? cx + group.width / 2 : group.side == "E" ? cx - group.width / 2 : cx;
+            group.labels.forEach((label, i) => {
+                let text = svg(g, "text", ["jo_vd_referenceLabel"]);
+                text.setAttribute("font-size", format(REFERENCE_FONT_SIZE));
+                text.setAttribute("text-anchor", anchor);
+                text.setAttribute("x", format(x));
+                text.setAttribute("y", format(cy - group.height / 2 + (i + 0.5) * REFERENCE_LINE_HEIGHT));
+                text.textContent = label.label;
+            });
+        }
+    }
+
+    #setHovered(id: string | undefined) {
+        if (this.#gesture) return;
+        this.#hovered = id;
+        for (let element of this.#edgeElements.values()) {
+            element.group.classList.toggle("jo_vd_highlighted", id !== undefined && (element.edge.from == id || element.edge.to == id));
+        }
+    }
+
+    // ----------------------------- animation -------------------------------------------
+
+    #stopAnimation() {
+        if (this.#animationFrame !== undefined) cancelAnimationFrame(this.#animationFrame);
+        this.#animationFrame = undefined;
+    }
+
+    /** objects glide from their positions in start to their new positions */
+    #animate(start: Map<string, Point>, duration: number) {
+        this.#stopAnimation();
+        let target = this.#positions;
+        let begin = performance.now();
+        let frame = (now: number) => {
+            let t = Math.min(1, (now - begin) / duration);
+            let e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+            let positions: Map<string, Point> = new Map();
+            for (let [id, p] of target) {
+                let s = start.get(id);
+                positions.set(id, s ? { x: s.x + (p.x - s.x) * e, y: s.y + (p.y - s.y) * e } : p);
+            }
+            this.#draw(t < 1 ? positions : target);
+            this.#animationFrame = t < 1 ? requestAnimationFrame(frame) : undefined;
+        };
+        this.#animationFrame = requestAnimationFrame(frame);
+    }
+
+    // ----------------------------- interaction -----------------------------------------
+
+    #canvasPoint(event: { clientX: number, clientY: number }): Point {
+        let rect = this.#svg.getBoundingClientRect();
+        return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    }
+
+    #unitPoint(p: Point): Point {
+        return { x: (p.x - this.#panX) / this.#scale(), y: (p.y - this.#panY) / this.#scale() };
+    }
+
+    #cellOf(p: Point): Cell {
+        return { c: Math.round((p.x - this.#origin.x) / CELL_WIDTH), r: Math.round((p.y - this.#origin.y) / CELL_HEIGHT) };
+    }
+
+    #positionOf(cell: Cell): Point {
+        return { x: this.#origin.x + cell.c * CELL_WIDTH, y: this.#origin.y + cell.r * CELL_HEIGHT };
+    }
+
+    #installInteraction() {
+        let svgElement = this.#svg;
+        svgElement.addEventListener("contextmenu", (event) => event.preventDefault());
+
+        svgElement.addEventListener("wheel", (event) => {
+            event.preventDefault();
+            let p = this.#canvasPoint(event);
+            // pinch on touchpads comes as wheel event with ctrlKey
+            let factor = Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.0015) * (event.deltaMode == 1 ? 20 : 1));
+            this.#zoomAt(this.#zoom * factor, p.x, p.y);
+        }, { passive: false });
+
+        svgElement.addEventListener("pointerdown", (event) => {
+            let p = this.#canvasPoint(event);
+            if (event.pointerType == "touch") {
+                this.#touches.set(event.pointerId, p);
+                if (this.#touches.size == 2) {
+                    this.#cancelDrag();
+                    this.#startPinch();
+                    return;
+                }
+                if (this.#touches.size > 2) return;
+            }
+            let objectGroup = (<Element>event.target).closest?.(".jo_vd_object") as SVGGElement | null;
+            let id = objectGroup?.dataset.id;
+            if ((event.button == 0 || event.pointerType == "touch") && id && this.#positions.has(id)) {
+                if (this.#animationFrame !== undefined) {
+                    this.#stopAnimation();
+                    this.#draw(this.#positions);
+                }
+                let position = this.#positions.get(id)!;
+                let u = this.#unitPoint(p);
+                this.#gesture = {
+                    kind: "drag", pointerId: event.pointerId, id: id, grab: { x: u.x - position.x, y: u.y - position.y },
+                    startCell: this.#cellOf(position), startPosition: position, moved: false
+                };
+                objectGroup!.classList.add("jo_vd_dragged");
+            } else if (event.button == 0 || event.button == 1 || event.button == 2) {
+                this.#gesture = { kind: "pan", pointerId: event.pointerId, startX: p.x, startY: p.y, panX: this.#panX, panY: this.#panY };
+                svgElement.classList.add("jo_vd_panning");
+            } else {
+                return;
+            }
+            event.preventDefault();
+            svgElement.setPointerCapture?.(event.pointerId);
+        });
+
+        svgElement.addEventListener("pointermove", (event) => {
+            let p = this.#canvasPoint(event);
+            if (event.pointerType == "touch" && this.#touches.has(event.pointerId)) {
+                this.#touches.set(event.pointerId, p);
+                if (this.#gesture?.kind == "pinch") {
+                    this.#updatePinch();
+                    return;
+                }
+            }
+            let gesture = this.#gesture;
+            if (!gesture || gesture.kind == "pinch" || gesture.pointerId != event.pointerId) return;
+            if (gesture.kind == "pan") {
+                this.#panX = gesture.panX + p.x - gesture.startX;
+                this.#panY = gesture.panY + p.y - gesture.startY;
+                this.#applyView();
+                return;
+            }
+            // dragging an object: it snaps to the cells of the grid
+            let u = this.#unitPoint(p);
+            let cell = this.#cellOf({ x: u.x - gesture.grab.x, y: u.y - gesture.grab.y });
+            let current = this.#cellOf(this.#positions.get(gesture.id)!);
+            if (cell.c == current.c && cell.r == current.r) return;
+            gesture.moved = cell.c != gesture.startCell.c || cell.r != gesture.startCell.r;
+            this.#positions.set(gesture.id, this.#positionOf(cell));
+            this.#reroute();
+        });
+
+        let end = (event: PointerEvent) => {
+            if (event.pointerType == "touch") {
+                this.#touches.delete(event.pointerId);
+                if (this.#gesture?.kind == "pinch") {
+                    if (this.#touches.size < 2) this.#gesture = undefined;
+                    return;
+                }
+            }
+            let gesture = this.#gesture;
+            if (!gesture || gesture.kind == "pinch" || gesture.pointerId != event.pointerId) return;
+            this.#gesture = undefined;
+            svgElement.classList.remove("jo_vd_panning");
+            if (gesture.kind == "drag") {
+                this.#objectElements.get(gesture.id)?.group.classList.remove("jo_vd_dragged");
+                if (gesture.moved) this.#drop(gesture.id);
+                if (this.#pendingData) {
+                    let data = this.#pendingData;
+                    this.#pendingData = undefined;
+                    this.render(data);
+                }
+            }
+        };
+        svgElement.addEventListener("pointerup", end);
+        svgElement.addEventListener("pointercancel", (event) => {
+            if (this.#gesture?.kind == "drag" && this.#gesture.pointerId == event.pointerId) this.#cancelDrag();
+            end(event);
+        });
+    }
+
+    #startPinch() {
+        let [a, b] = Array.from(this.#touches.values());
+        this.#gesture = {
+            kind: "pinch", distance: Math.hypot(a.x - b.x, a.y - b.y) || 1, middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+            zoom: this.#zoom, panX: this.#panX, panY: this.#panY
         };
     }
+
+    #updatePinch() {
+        let gesture = this.#gesture;
+        if (gesture?.kind != "pinch") return;
+        let [a, b] = Array.from(this.#touches.values());
+        let distance = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+        let middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        // zoom around the start's middle, then move with the fingers
+        this.#zoom = gesture.zoom;
+        this.#panX = gesture.panX;
+        this.#panY = gesture.panY;
+        this.#zoomAt(gesture.zoom * distance / gesture.distance, gesture.middle.x, gesture.middle.y);
+        this.#panX += middle.x - gesture.middle.x;
+        this.#panY += middle.y - gesture.middle.y;
+        this.#applyView();
+    }
+
+    /** the dragged object goes back to where it was */
+    #cancelDrag() {
+        let gesture = this.#gesture;
+        if (gesture?.kind != "drag") return;
+        this.#gesture = undefined;
+        this.#objectElements.get(gesture.id)?.group.classList.remove("jo_vd_dragged");
+        this.#positions.set(gesture.id, gesture.startPosition);
+        this.#reroute();
+    }
+
+    /** routes the edges for the current positions (after dragging) and draws everything */
+    #reroute() {
+        if (!this.#data || !this.#result) return;
+        let routing = routeGraph(this.#data.graph, this.#positions, this.#result.anchorHints, Array.from(this.#pins.values()));
+        this.#edges = routing.edges;
+        this.#references = routing.references;
+        this.#stopAnimation();
+        this.#draw(new Map(this.#positions));
+    }
+
+    /**
+     * The user dropped an object in another cell: an object lying there evades to the nearest free cell, the
+     * directions to the objects connected to the dropped one are remembered (pins).
+     */
+    #drop(id: string) {
+        let cell = this.#cellOf(this.#positions.get(id)!);
+        let occupied: Map<string, string> = new Map();
+        for (let [other, p] of this.#positions) {
+            if (other == id) continue;
+            let c = this.#cellOf(p);
+            occupied.set(cellKey(c.c, c.r), other);
+        }
+        let occupant = occupied.get(cellKey(cell.c, cell.r));
+        if (occupant) {
+            occupied.delete(cellKey(cell.c, cell.r));
+            occupied.set(cellKey(cell.c, cell.r), id);
+            this.#positions.set(occupant, this.#positionOf(this.#nearestFreeCell(cell, occupied)));
+        }
+
+        for (let edge of this.#data?.graph.edges ?? []) {
+            if (edge.from == edge.to || (edge.from != id && edge.to != id)) continue;
+            let from = this.#positions.get(edge.from), to = this.#positions.get(edge.to);
+            if (!from || !to) continue;
+            let a = this.#cellOf(from), b = this.#cellOf(to);
+            this.#pins.set(pinKey(edge.from, edge.to, edge.property), {
+                from: edge.from, to: edge.to, property: edge.property, direction: cellDirection(b.c - a.c, b.r - a.r)
+            });
+        }
+        this.#reroute();
+    }
+
+    #nearestFreeCell(cell: Cell, occupied: Map<string, string>): Cell {
+        for (let d = 1; d < 1000; d++) {
+            // below before right before left before above
+            for (let [dc, dr] of [[0, d], [d, 0], [-d, 0], [0, -d]]) {
+                if (!occupied.has(cellKey(cell.c + dc, cell.r + dr))) return { c: cell.c + dc, r: cell.r + dr };
+            }
+            for (let dc = -d + 1; dc < d; dc++) {
+                let rest = d - Math.abs(dc);
+                for (let dr of [rest, -rest]) {
+                    if (dc != 0 && !occupied.has(cellKey(cell.c + dc, cell.r + dr))) return { c: cell.c + dc, r: cell.r + dr };
+                }
+            }
+        }
+        return { c: cell.c, r: cell.r + 1 };
+    }
+
+    // ----------------------------- legend ----------------------------------------------
 
     #renderLegend(data: ObjectGraphData) {
-        this.#legendDiv.innerHTML = "";
+        this.#legendDiv.replaceChildren();
         if (data.legend.length == 0) return;
         let caption = DOM.makeSpan(this.#legendDiv, "jo_vd_legendCaption");
         caption.textContent = VDM.legend();

@@ -60,8 +60,8 @@ def _input(prompt="") -> str:
 
 time.sleep = sleep
 builtins.input = _input
-# configures the visual debugger (like print, no import needed)
-builtins.visualDebugger = ide_visual.visual_debugger
+# controls the visual debugger, e.g. VisualDebugger.configure(dict) (like print, no import needed)
+builtins.VisualDebugger = ide_visual.VisualDebugger
 
 # pygame is adapted to the IDE right after it has been imported for the first time (ide_pygame replaces some of its
 # functions). It stays imported for later runs. numpy is only needed for pygame.surfarray (see

@@ -1,3 +1,14 @@
+/* objects of the object graph which appear (ObjectGraphRenderer) */
+@keyframes jo_vd_appear {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
 .joeCssFence {
 
     /* tabs "Symbolic" and "Visualized" around the debugger view (DebuggerTabs) */
@@ -41,11 +52,11 @@
     }
 
     /* copy button, header, options and datasource lines: one grid, so that the components of the header and of the
-       lines line up in the columns "label/role" | "type/expression" | settings button | delete button */
+       lines line up in the columns "label/role" | "type/expression" | lock button | settings button | delete button */
     .jo_vd_configuration {
         flex: 0 0 auto;
         display: grid;
-        grid-template-columns: max-content minmax(0, 1fr) auto auto;
+        grid-template-columns: max-content minmax(0, 1fr) auto auto auto;
         align-items: center;
         column-gap: 6px;
         row-gap: 4px;
@@ -78,13 +89,21 @@
         grid-column: 2;
     }
 
-    .jo_vd_optionsButton {
+    .jo_vd_lockButton {
         grid-column: 3;
+    }
+
+    .jo_vd_lockButton.jo_vd_unlocked {
+        opacity: 0.6;
+    }
+
+    .jo_vd_optionsButton {
+        grid-column: 4;
     }
 
     .jo_vd_deleteButton,
     .jo_vd_copyButton {
-        grid-column: 4;
+        grid-column: 5;
     }
 
     .jo_vd_separator {
@@ -158,18 +177,6 @@
     .jo_vd_numberInput {
         flex: 0 0 auto;
         width: 90px;
-    }
-
-    .jo_vd_colorInput {
-        width: 36px;
-        height: 22px;
-        padding: 0;
-        border: none;
-        background: none;
-    }
-
-    .jo_vd_colorInput:disabled {
-        opacity: 0.4;
     }
 
     .jo_vd_expression {
@@ -374,20 +381,29 @@
     /* object graph (ObjectGraphRenderer) */
 
     .jo_vd_graph {
+        position: absolute;
+        inset: 0;
         display: flex;
         flex-direction: column;
-        width: 100%;
-        height: 100%;
+        overflow: hidden;
+    }
+
+    .jo_vd_graphHeader {
+        flex: 0 0 auto;
+        display: flex;
+        flex-direction: row;
+        align-items: flex-start;
     }
 
     .jo_vd_legend {
-        flex: 0 0 auto;
+        flex: 1 1 auto;
         padding: 2px 6px;
         font-size: 11px;
     }
 
-    .jo_vd_legend:empty {
-        display: none;
+    .jo_vd_fitButton {
+        flex: 0 0 auto;
+        margin: 3px 6px 0 0;
     }
 
     .jo_vd_legendCaption {
@@ -405,31 +421,108 @@
 
     .jo_vd_graphCanvas {
         flex: 1 1 auto;
-        min-height: 150px;
+        min-height: 0;
         position: relative;
+        overflow: hidden;
     }
 
-    .jo_vd_graphCanvas .vis-tooltip {
+    .jo_vd_graphSvg {
         position: absolute;
-        visibility: hidden;
-        padding: 4px 6px;
-        white-space: nowrap;
-        font-size: 12px;
-        font-family: Consolas, "Roboto Mono", monospace;
-        color: var(--fontColorNormal);
-        background-color: var(--editorTooltip-background, #252526);
-        border: 1px solid var(--editorTooltip-border, #454545);
-        border-radius: 3px;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+        user-select: none;
+        cursor: grab;
+    }
+
+    .jo_vd_graphSvg.jo_vd_panning {
+        cursor: grabbing;
+    }
+
+    .jo_vd_graphSvg text {
+        font-family: 'Segoe UI', Roboto, Arial, sans-serif;
+    }
+
+    .jo_vd_object {
+        cursor: move;
+    }
+
+    .jo_vd_object.jo_vd_dragged {
+        opacity: 0.85;
+    }
+
+    .jo_vd_object.jo_vd_appearing {
+        animation: jo_vd_appear 0.35s ease-in;
+    }
+
+    .jo_vd_object.jo_vd_staleObject {
+        opacity: 0.4;
+    }
+
+    .jo_vd_objectRect.jo_vd_hasMore {
+        stroke-dasharray: 0.15 0.1;
+    }
+
+    /* the object whose method runs in the selected frame (this/self) */
+    .jo_vd_object.jo_vd_thisObject .jo_vd_objectRect {
+        stroke: #1e9e1e;
+        stroke-width: calc(var(--jo_vd_stroke, 0.05) * 3.5);
+    }
+
+    .jo_vd_objectCaption,
+    .jo_vd_objectValue {
+        fill: #000000;
+        text-anchor: middle;
+        dominant-baseline: central;
         pointer-events: none;
-        z-index: 10;
     }
 
-    .jo_vd_tooltipHeading {
+    .jo_vd_objectValue {
+        fill: #303030;
+    }
+
+    .jo_vd_edgeLine {
+        fill: none;
+        stroke: #9e9e9e;
+    }
+
+    .jo_vd_arrowHeads {
+        fill: #9e9e9e;
+        stroke: none;
+    }
+
+    /* the svg's coordinates are units of the grid: --jo_vd_stroke is the width of a line (ObjectGraphRenderer) */
+    .jo_vd_edge.jo_vd_highlighted .jo_vd_edgeLine {
+        stroke: var(--fontColorNormal);
+        stroke-width: calc(var(--jo_vd_stroke, 0.05) * 1.8);
+    }
+
+    .jo_vd_edge.jo_vd_highlighted .jo_vd_arrowHeads {
+        fill: var(--fontColorNormal);
+    }
+
+    .jo_vd_edgeLabel {
+        fill: var(--fontColorNormal);
+        text-anchor: middle;
+        dominant-baseline: central;
+        pointer-events: none;
+    }
+
+    .jo_vd_edgeLabelBackground {
+        fill: var(--backgroundDark, #1e1e1e);
+        opacity: 0.85;
+        stroke: none;
+    }
+
+    .jo_vd_referenceLine {
+        stroke: #e53935;
+        stroke-dasharray: 0.12 0.08;
+    }
+
+    .jo_vd_referenceLabel {
+        fill: #ef5350;
+        dominant-baseline: central;
         font-weight: bold;
-    }
-
-    .jo_vd_tooltipStale {
-        font-style: italic;
-        color: var(--fontColorLight);
     }
 }
