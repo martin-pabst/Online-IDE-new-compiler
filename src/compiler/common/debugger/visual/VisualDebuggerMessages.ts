@@ -34,7 +34,6 @@ export class VDM {
     // options
     static caption = () => lm({ "de": "Beschriftung (Attribut):", "en": "Caption (field):" });
     static captionTooltip = () => lm({ "de": "Bezeichner des Attributs, dessen Wert als Beschriftung von Objekten angezeigt wird", "en": "Identifier of the field whose value is shown as caption of objects" });
-    static captionFieldIdentifier = () => lm({ "de": "Beschriftung (Attribut):", "en": "Caption (field):" });
     static maxDepth = () => lm({ "de": "Max. Tiefe:", "en": "Max. depth:" });
     static unlimited = () => lm({ "de": "unbegrenzt", "en": "unlimited" });
     static locked = () => lm({

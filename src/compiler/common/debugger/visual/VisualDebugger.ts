@@ -102,6 +102,7 @@ export class VisualDebugger {
     #typeSelect: HTMLSelectElement;
     #typeOptionsDiv: HTMLDivElement;
     #typeOptionsOpen: boolean = false;
+    #typeOptionsButton: HTMLElement;
     #linesDiv: HTMLDivElement;
     #panel: HTMLDivElement;
     #placeholder: HTMLDivElement;
@@ -147,6 +148,7 @@ export class VisualDebugger {
         this.#typeSelect.addEventListener("change", () => this.#changeType(<VisualizerType>this.#typeSelect.value));
 
         let optionsButton = DOM.makeDiv(this.#headerDiv, "img_gear", "jo_button", "jo_active", "jo_vd_optionsButton");
+        this.#typeOptionsButton = optionsButton;
         optionsButton.title = VDM.settings();
         optionsButton.addEventListener("click", () => {
             this.#typeOptionsOpen = !this.#typeOptionsOpen;
@@ -345,28 +347,26 @@ export class VisualDebugger {
     #renderTypeOptions() {
         let div = this.#typeOptionsDiv;
         DOM.clear(div);
-        div.style.display = this.#typeOptionsOpen ? "" : "none";
-        if (!this.#typeOptionsOpen) return;
+        // only the object graph has settings (max. depth)
+        let hasOptions = this.#type == "objects";
+        this.#typeOptionsButton.style.visibility = hasOptions ? "" : "hidden";
+        div.style.display = this.#typeOptionsOpen && hasOptions ? "" : "none";
+        if (!this.#typeOptionsOpen || !hasOptions) return;
 
-        if (this.#type == "array") {
-            this.#textOption(div, VDM.caption(), this.#options.caption, VDM.captionTooltip(), (value) => this.#options.caption = value);
-        } else {
-            this.#textOption(div, VDM.captionFieldIdentifier(), this.#options.captionFieldIdentifier, VDM.captionTooltip(), (value) => this.#options.captionFieldIdentifier = value);
-            let row = DOM.makeDiv(div, "jo_vd_optionRow");
-            let label = DOM.makeSpan(row, "jo_vd_optionLabel");
-            label.textContent = VDM.maxDepth();
-            let input = <HTMLInputElement>DOM.makeElement(row, "input", "jo_vd_input", "jo_vd_numberInput");
-            input.type = "number";
-            input.min = "0";
-            input.placeholder = VDM.unlimited();
-            input.value = this.#options.maxDepth === undefined ? "" : "" + this.#options.maxDepth;
-            input.addEventListener("change", () => {
-                let value = parseInt(input.value);
-                this.#options.maxDepth = Number.isFinite(value) && value >= 0 ? value : undefined;
-                if (this.#options.maxDepth === undefined) input.value = "";
-                this.#onConfigurationEdited();
-            });
-        }
+        let row = DOM.makeDiv(div, "jo_vd_optionRow");
+        let label = DOM.makeSpan(row, "jo_vd_optionLabel");
+        label.textContent = VDM.maxDepth();
+        let input = <HTMLInputElement>DOM.makeElement(row, "input", "jo_vd_input", "jo_vd_numberInput");
+        input.type = "number";
+        input.min = "0";
+        input.placeholder = VDM.unlimited();
+        input.value = this.#options.maxDepth === undefined ? "" : "" + this.#options.maxDepth;
+        input.addEventListener("change", () => {
+            let value = parseInt(input.value);
+            this.#options.maxDepth = Number.isFinite(value) && value >= 0 ? value : undefined;
+            if (this.#options.maxDepth === undefined) input.value = "";
+            this.#onConfigurationEdited();
+        });
     }
 
     #textOption(parent: HTMLElement, caption: string, value: string | undefined, tooltip: string, setter: (value: string | undefined) => void) {
