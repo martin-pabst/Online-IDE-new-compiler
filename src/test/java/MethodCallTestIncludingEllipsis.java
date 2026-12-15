@@ -71,6 +71,62 @@ class B extends A {
 }
 
 /**::
+ * Static method called via an expression: the expression is evaluated, its value discarded (JLS 15.12.4.1)
+ * {"expectedOutput": "fggf"}
+ */
+
+Chain.f().g().g();
+
+Chain c = null;
+assertEquals("g", c.name(), "static method via variable which is null");
+
+Base x = new Derived();
+assertEquals("Base", x.who(), "static method is chosen by the declared type, not by the runtime class");
+Derived d = new Derived();
+assertEquals("Derived", d.who(), "static method of the declared type hides the one of the base class");
+assertEquals("Base", x.callWho(), "unqualified call in method of base class calls the method of the base class");
+
+Chain.log = "";
+assertEquals("g", Chain.f().name(Chain.arg()), "static method via method call");
+assertEquals("fa", Chain.log, "expression in front of the dot is evaluated before the arguments");
+
+Chain.log = "";
+assertEquals(12, Chain.integer().parseInt("12"), "static library method via method call");
+assertEquals("i", Chain.log, "expression in front of library method is evaluated");
+
+Holder h = null;
+boolean exceptionThrown = false;
+try {
+   h.chain.name();
+} catch (Exception e) {
+   exceptionThrown = true;
+}
+assertTrue(exceptionThrown, "evaluating h.chain with h == null throws an exception");
+
+class Chain {
+   static String log = "";
+   static Chain f() { System.out.print("f"); log += "f"; return null; }
+   static Chain g() { System.out.print("g"); return null; }
+   static String name() { return "g"; }
+   static String name(String s) { return "g"; }
+   static String arg() { log += "a"; return "a"; }
+   static Integer integer() { log += "i"; return 5; }
+}
+
+class Holder {
+   Chain chain;
+}
+
+class Base {
+   static String who() { return "Base"; }
+   String callWho() { return who(); }
+}
+
+class Derived extends Base {
+   static String who() { return "Derived"; }
+}
+
+/**::
  * Calling methods of non-static inner classes
  */
 

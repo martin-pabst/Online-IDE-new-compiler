@@ -1771,6 +1771,26 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
      * Last part of compileMethodCall: calls method (with the type arguments inferred for this call) on the receiver
      */
     private invokeMethod(node: ASTMethodCallNode, method: JavaMethod, receiver: Receiver, parameterValueSnippets: (Expr | undefined)[]): Expr {
+        let objectSnippet = receiver.snippet;
+        if (!method.isStatic || receiver.isMethodOfOuterType || objectSnippet.type instanceof StaticNonPrimitiveType
+            || objectSnippet.superLevel) {
+            return this.invokeMethodOnReceiver(node, method, receiver, parameterValueSnippets);
+        }
+
+        // static method called via an expression (a.g(), f().g(), g() in an instance method): as in java (JLS
+        // 15.12.4.1) the expression is evaluated and its value is discarded, so it may be null. The method is
+        // chosen by the declared type, not by the class of the object at runtime (static methods may be hidden).
+        let discardedObject: Code = objectSnippet.stable || isConstant(objectSnippet) ? [] : toStatement(objectSnippet);
+        let declaringClass = <NonPrimitiveType><unknown>method.declaration.classEnumInterface;
+        let classSnippet: Expr = { ...term(classObject(declaringClass), declaringClass.staticType, objectSnippet.range), stable: true };
+        let call = this.invokeMethodOnReceiver(node, method,
+            { ...receiver, snippet: classSnippet, checkObject: noCheck, needsNullCheck: false }, parameterValueSnippets);
+        // a folded constant (e.g. Math.abs(-1)) is no constant any more if the expression has to be evaluated
+        return discardedObject.length == 0 ? call
+            : { ...call, pre: [...discardedObject, ...call.pre], constant: undefined, stable: false };
+    }
+
+    private invokeMethodOnReceiver(node: ASTMethodCallNode, method: JavaMethod, receiver: Receiver, parameterValueSnippets: (Expr | undefined)[]): Expr {
         let { snippet: objectSnippet, checkObject, needsNullCheck: objectNeedsNullCheck,
             isMethodOfOuterType: methodOfOuterType, outerTypeTemplate } = receiver;
 
