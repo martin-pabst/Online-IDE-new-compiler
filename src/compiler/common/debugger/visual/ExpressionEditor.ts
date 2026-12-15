@@ -114,8 +114,17 @@ export class ExpressionEditor {
         });
         this.#editor = editor;
 
+        // The mouse wheel zoom of the main editor is global in monaco and scales the font of all editors:
+        // compensate it so that this editor keeps its fixed font size.
+        let compensateZoom = () => {
+            let multiplier = 1 + monaco.editor.EditorZoom.getZoomLevel() * 0.1;
+            editor.updateOptions({ fontSize: 13 / multiplier });
+        };
+        compensateZoom();
+        let zoomListener = monaco.editor.EditorZoom.onDidChangeZoomLevel(compensateZoom);
+
         let finished = false;
-        let keyActions: monaco.IDisposable[] = [];
+        let keyActions: monaco.IDisposable[] = [zoomListener];
         let finish = (commit: boolean) => {
             if (finished) return;
             finished = true;
