@@ -658,7 +658,7 @@ export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
                 this.#onDebugResponse(message.response);
                 break;
             case "visualDebugger":
-                // checked by the engine already (an invalid configuration raises an error in the program)
+                // built by the engine (an invalid call raises an error in the program)
                 this.main?.getDebugger()?.visualDebugger?.configureFromProgram(message.configuration);
                 break;
             case "resumed":

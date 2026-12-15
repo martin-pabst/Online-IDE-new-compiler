@@ -19,7 +19,7 @@ import spritelibraryPy from "./scripts/spritelibrary.py?raw";
 import systemPy from "./scripts/system.py?raw";
 import { PygameEngineSupport } from "./pygame/PygameEngineSupport";
 import { SystemEngineSupport } from "./system/SystemEngineSupport";
-import { parseConfiguration } from "../../common/debugger/visual/VisualDebuggerConfiguration";
+import { PYTHON_API_NAMES, VisualDebuggerApi, VisualDebuggerApiError, VisualDebuggerApiMethod } from "../../common/debugger/visual/VisualDebuggerApi";
 
 /** the package graphics2d (python modules in ./graphics, see PythonLibraries.ts) */
 const graphics2dModules: Record<string, string> = import.meta.glob<string>("./graphics/*.py",
@@ -67,6 +67,8 @@ export class PythonEngine {
     #runId: number = -1;
     /** language of the IDE (messages of VisualDebugger.configure) */
     #languageId: string = "de";
+    /** configuration of the visual debugger the current run builds */
+    #visualDebuggerApi: VisualDebuggerApi = new VisualDebuggerApi(PYTHON_API_NAMES);
     #files: string[] = [];
 
     // mode "sab":
@@ -270,11 +272,16 @@ export class PythonEngine {
                 this.flush();
                 this.post({ type: "testEvent", runId: this.#runId, event: JSON.parse(eventJson) });
             },
-            // VisualDebugger.configure(dict) (see ide_visual.py): returns the error message if the configuration is invalid
-            visualDebugger: (configurationJson: string) => {
-                const result = parseConfiguration(configurationJson);
-                if (result.error) return this.#languageId == "en" ? result.error.en : result.error.de;
-                this.post({ type: "visualDebugger", runId: this.#runId, configuration: JSON.stringify(result.configuration) });
+            // VisualDebugger.set_type(...) etc. (see ide_visual.py): method name (camel case, see VisualDebuggerApi) and
+            // arguments as json; returns the error message if a call is invalid
+            visualDebugger: (method: string, argsJson: string) => {
+                try {
+                    const configuration = this.#visualDebuggerApi.call(<VisualDebuggerApiMethod>method, JSON.parse(argsJson));
+                    this.post({ type: "visualDebugger", runId: this.#runId, configuration: JSON.stringify(configuration) });
+                } catch (error) {
+                    if (!(error instanceof VisualDebuggerApiError)) throw error;
+                    return this.#languageId == "en" ? error.text.en : error.text.de;
+                }
                 // undefined, not null: pyodide converts null to jsnull, not to None
                 return undefined;
             }
@@ -689,6 +696,8 @@ export class PythonEngine {
     #prepare(request: RunRequest) {
         this.#runId = request.runId;
         if (request.languageId) this.#languageId = request.languageId;
+        // each run builds a configuration of its own (VisualDebugger.set_type(...)...)
+        this.#visualDebuggerApi = new VisualDebuggerApi(PYTHON_API_NAMES);
         this.#files = request.files.map(f => f.path);
         this.#control = request.control;
         this.#controlDirty = true;

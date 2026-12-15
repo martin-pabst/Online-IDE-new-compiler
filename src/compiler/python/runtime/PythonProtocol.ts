@@ -146,11 +146,12 @@ export type DebugRequest =
      * visual debugger (see PythonDataFetcher, ide_visual.py): evaluates the datasource expressions and describes the
      * objects reachable from their values (FetchResult). reset: forget the values stored by previous requests, except
      * those of the roots in keep. lock: use the stored value instead of evaluating the expression, identityOnly: only
-     * the identity of the value is needed, nothing is stored (see DataFetcher).
+     * the identity of the value is needed, nothing is stored (see DataFetcher). programValue: the value is the one the
+     * program has passed (VisualDebugger.set_array/set_start_object, ide_visual.PROGRAM_VALUES), no value if there is none.
      */
     | {
         id: number, kind: "visualize", frame: number,
-        roots: { key: string, expression: string, lock: boolean, identityOnly: boolean }[],
+        roots: { key: string, expression: string, lock: boolean, identityOnly: boolean, programValue: boolean }[],
         maxDepth: number | null, maxObjects: number, reset: boolean, keep: string[]
     };
 
@@ -422,7 +423,7 @@ export type FromEngine =
     | { type: "testEvent", runId: number, event: TestEvent }
     | { type: "paused", runId: number, snapshot: PauseSnapshot }
     | { type: "debugResponse", runId: number, response: DebugResponse }
-    /** VisualDebugger.configure(...): configuration of the visual debugger (JSON, checked by the engine) */
+    /** VisualDebugger.set_type(...) etc.: configuration of the visual debugger (JSON, built by the engine with VisualDebuggerApi) */
     | { type: "visualDebugger", runId: number, configuration: string }
     /** mode "jspi": engine waits for permits (paced mode) at given position */
     | { type: "waitingForPermit", runId: number, file: number, line: number, consumed: number }

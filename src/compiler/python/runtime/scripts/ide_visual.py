@@ -3,8 +3,8 @@
 - visualize(): answers the request {"kind": "visualize", ...} of the visual debugger (passed on by ide_inspect.py):
   it evaluates the datasource expressions in the selected stack frame and describes the objects reachable from their
   values (FetchResult in DataFetcher.ts) - everything in one request.
-- VisualDebugger: the builtin class with which programs control the visual debugger, e.g.
-  VisualDebugger.configure(dict) configures it.
+- VisualDebugger: the builtin class with which programs configure the visual debugger by method chaining, e.g.
+  VisualDebugger.set_type(VisualDebugger.ARRAY_TYPE).set_array_expression("numbers").
 
 The values of the datasource expressions are kept (STORED): if an expression can't be evaluated any more (e.g. a local
 variable after its function has returned), the stored value is shown instead (marked as stale). They are released when
@@ -30,11 +30,19 @@ MAX_ELEMENTS = 500
 # datasource key -> (expression, value of the expression at the last request)
 STORED = {}
 
+# values the program has passed (VisualDebugger.set_array, set_start_object): datasource key -> value. Roots with
+# "programValue" take their value from here instead of evaluating their expression (see FetchRoot.programValue).
+PROGRAM_VALUES = {}
+# keys of these datasources (see VisualDebuggerApi.ts)
+ARRAY_KEY = "array"
+START_KEY = "start"
+
 _HIDDEN_TYPES = (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, types.MethodType, type)
 
 
 def release() -> None:
     STORED.clear()
+    PROGRAM_VALUES.clear()
 
 
 def _shorten(text: str) -> str:
@@ -206,6 +214,10 @@ def visualize(request: dict, globals_: dict, locals_) -> dict:
             except Exception as error:
                 roots[key] = {"error": f"{type(error).__name__}: {error}", "stale": False}
             continue
+        if root.get("programValue"):
+            # no value: PythonDataFetcher reports that the value passed by the program is missing
+            roots[key] = {"value": fetch.value(PROGRAM_VALUES[key], 0), "stale": False} if key in PROGRAM_VALUES else {"stale": False}
+            continue
         stored = STORED.get(key)
         if stored is not None and stored[0] != expression:
             # the user edited the expression
@@ -228,17 +240,98 @@ def visualize(request: dict, globals_: dict, locals_) -> dict:
     return {"roots": roots, "objects": fetch.objects}
 
 
-class VisualDebugger:
-    """Builtin class (see ide_runner.py): static methods with which programs control the visual debugger of the IDE."""
+def _snake_case(name: str) -> str:
+    return "".join("_" + c.lower() if c.isupper() else c for c in name)
 
-    @staticmethod
-    def configure(definition) -> None:
-        """Configures the visual debugger of the IDE (see visual_debugger.md). It doesn't pause the program. An invalid
-        configuration raises an error."""
-        try:
-            text = json.dumps(definition)
-        except (TypeError, ValueError) as error:
-            raise TypeError(f"VisualDebugger.configure: {error}") from None
-        error = ide_ctl.visualDebugger(text)
-        if error is not None:
-            raise ValueError(str(error))
+
+def _call(method: str, *args) -> None:
+    """Passes a call of the configuration api to the engine (VisualDebuggerApi.ts, method name in camel case), which
+    hands the new configuration to the visual debugger. Raises ValueError if the call is invalid."""
+    error = ide_ctl.visualDebugger(method, json.dumps(args))
+    if error is not None:
+        raise ValueError(str(error))
+
+
+def _text(value, method: str, name: str = "expression") -> str:
+    if not isinstance(value, str):
+        raise TypeError(f"VisualDebugger.{_snake_case(method)}: {name} has to be a str, not {type(value).__name__}.")
+    return value
+
+
+class VisualDebugger:
+    """Builtin class (see ide_runner.py): class methods with which programs configure the visual debugger of the IDE by
+    method chaining (each method returns the class), e.g.
+
+        VisualDebugger.set_type(VisualDebugger.ARRAY_TYPE).set_array_expression("numbers").add_index_expressions("i", "j")
+
+    The configuration belongs to the program run. A method which doesn't fit to the current visualizer type raises
+    ValueError; the first method of a run which isn't set_type chooses the type it needs."""
+
+    ARRAY_TYPE = "array"
+    OBJECT_TYPE = "objectGraph"
+
+    @classmethod
+    def set_type(cls, visualizer_type: str):
+        _call("setType", _text(visualizer_type, "setType", "the type"))
+        PROGRAM_VALUES.clear()
+        return cls
+
+    @classmethod
+    def set_array_expression(cls, expression: str):
+        _call("setArrayExpression", _text(expression, "setArrayExpression"))
+        PROGRAM_VALUES.pop(ARRAY_KEY, None)
+        return cls
+
+    @classmethod
+    def set_array(cls, array):
+        if not isinstance(array, (list, tuple)):
+            raise TypeError(f"VisualDebugger.set_array: the array has to be a list or a tuple, not {type(array).__name__}.")
+        _call("setArray")
+        PROGRAM_VALUES[ARRAY_KEY] = array
+        return cls
+
+    @classmethod
+    def add_index_expressions(cls, *expressions: str):
+        _call("addIndexExpressions", [_text(e, "addIndexExpressions") for e in expressions])
+        return cls
+
+    @classmethod
+    def add_index_expression(cls, expression: str, dimension: int):
+        if isinstance(dimension, bool) or not isinstance(dimension, int):
+            raise TypeError(f"VisualDebugger.add_index_expression: dimension has to be an int, not {type(dimension).__name__}.")
+        _call("addIndexExpression", _text(expression, "addIndexExpression"), dimension)
+        return cls
+
+    @classmethod
+    def add_temp_value_expressions(cls, *expressions: str):
+        _call("addTempValueExpressions", [_text(e, "addTempValueExpressions") for e in expressions])
+        return cls
+
+    @classmethod
+    def set_start_object_expression(cls, expression: str):
+        _call("setStartObjectExpression", _text(expression, "setStartObjectExpression"))
+        PROGRAM_VALUES.pop(START_KEY, None)
+        return cls
+
+    @classmethod
+    def set_start_object(cls, start_object):
+        if start_object is None:
+            raise ValueError("VisualDebugger.set_start_object: the start object must not be None.")
+        if isinstance(start_object, (list, tuple)):
+            raise TypeError(f"VisualDebugger.set_start_object: the start object must not be a {type(start_object).__name__} "
+                            "(use VisualDebugger.set_array for arrays).")
+        _call("setStartObject")
+        PROGRAM_VALUES[START_KEY] = start_object
+        return cls
+
+    @classmethod
+    def add_reference_expression(cls, expression: str):
+        _call("addReferenceExpression", _text(expression, "addReferenceExpression"))
+        return cls
+
+    @classmethod
+    def set_max_depth(cls, max_depth: int):
+        if isinstance(max_depth, bool) or not isinstance(max_depth, int):
+            raise TypeError(f"VisualDebugger.set_max_depth: max_depth has to be an int, not {type(max_depth).__name__}.")
+        _call("setMaxDepth", max_depth)
+        return cls

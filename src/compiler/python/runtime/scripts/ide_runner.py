@@ -60,7 +60,7 @@ def _input(prompt="") -> str:
 
 time.sleep = sleep
 builtins.input = _input
-# controls the visual debugger, e.g. VisualDebugger.configure(dict) (like print, no import needed)
+# configures the visual debugger, e.g. VisualDebugger.set_type(VisualDebugger.ARRAY_TYPE) (like print, no import needed)
 builtins.VisualDebugger = ide_visual.VisualDebugger
 
 # pygame is adapted to the IDE right after it has been imported for the first time (ide_pygame replaces some of its

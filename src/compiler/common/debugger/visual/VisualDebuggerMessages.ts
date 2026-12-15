@@ -32,8 +32,6 @@ export class VDM {
     static rolePointer = () => lm({ "de": "Referenz", "en": "Reference" });
 
     // options
-    static caption = () => lm({ "de": "Beschriftung (Attribut):", "en": "Caption (field):" });
-    static captionTooltip = () => lm({ "de": "Bezeichner des Attributs, dessen Wert als Beschriftung von Objekten angezeigt wird", "en": "Identifier of the field whose value is shown as caption of objects" });
     static maxDepth = () => lm({ "de": "Max. Tiefe:", "en": "Max. depth:" });
     static unlimited = () => lm({ "de": "unbegrenzt", "en": "unlimited" });
     static locked = () => lm({
@@ -62,7 +60,16 @@ export class VDM {
     static noValue = () => lm({ "de": "Der Ausdruck hat keinen Wert.", "en": "The expression has no value." });
     static notPaused = () => lm({ "de": "Das Programm ist nicht pausiert.", "en": "The program isn't paused." });
 
-    static invalidConfiguration = () => lm({ "de": "Ungültige Konfiguration des visuellen Debuggers: ", "en": "Invalid configuration of the visual debugger: " });
+    // values passed by the program (VisualDebugger.setArray, setStartObject)
+    static programValue = () => lm({ "de": "‹Wert vom Programm übergeben›", "en": "‹value passed by the program›" });
+    static programValueTooltip = () => lm({
+        "de": "Der Wert wurde vom Programm mit VisualDebugger.setArray(...) bzw. setStartObject(...) übergeben. Klicken, um stattdessen einen Ausdruck einzugeben.",
+        "en": "The value has been passed by the program with VisualDebugger.setArray(...) or setStartObject(...). Click to enter an expression instead."
+    });
+    static programValueMissing = () => lm({
+        "de": "Der vom Programm übergebene Wert ist nicht mehr verfügbar (z. B. weil das Programm neu gestartet wurde).",
+        "en": "The value passed by the program isn't available any more (e.g. because the program has been restarted)."
+    });
 
     /** text of an error of VisualDebuggerConfiguration in the IDE's current language */
     static bilingual(text: BilingualText): string {

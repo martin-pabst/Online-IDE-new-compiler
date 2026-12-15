@@ -3,6 +3,7 @@ import { DOM } from "../../../../tools/DOM";
 import type { Error } from "../../Error";
 import { ErrorMarker } from "../../monacoproviders/ErrorMarker";
 import { ExpressionEditorContext, ExpressionEditorRegistry } from "./ExpressionEditorRegistry";
+import { PROGRAM_VALUE_EXPRESSION } from "./VisualDebuggerApi";
 import { VDM } from "./VisualDebuggerMessages";
 
 export type ExpressionEditorOptions = {
@@ -63,6 +64,12 @@ export class ExpressionEditor {
 
     #renderDisplay() {
         let text = this.#text;
+        if (text == PROGRAM_VALUE_EXPRESSION) {
+            this.#display.innerHTML = "";
+            DOM.makeSpan(this.#display, "jo_vd_programValue").textContent = VDM.programValue();
+            if (!this.#error) this.element.title = VDM.programValueTooltip();
+            return;
+        }
         if (text.trim() == "") {
             this.#display.innerHTML = "";
             let placeholder = DOM.makeSpan(this.#display, "jo_vd_placeholder");
@@ -81,7 +88,9 @@ export class ExpressionEditor {
         this.#display.style.display = "none";
         let editorDiv = DOM.makeDiv(this.element, "jo_vd_expressionEditor", "monaco-component");
 
-        let model = monaco.editor.createModel(this.#text, this.options.monacoLanguageId);
+        // value passed by the program: the user enters an expression instead (leaving it empty keeps the value)
+        let isProgramValue = this.#text == PROGRAM_VALUE_EXPRESSION;
+        let model = monaco.editor.createModel(isProgramValue ? "" : this.#text, this.options.monacoLanguageId);
         let context = this.options.codeAssistance?.();
         if (context) ExpressionEditorRegistry.register(model, context);
 
@@ -137,7 +146,7 @@ export class ExpressionEditor {
             model.dispose();
             editorDiv.remove();
             this.#display.style.display = "";
-            if (commit && text != this.#text) {
+            if (commit && text != this.#text && !(isProgramValue && text.trim() == "")) {
                 this.#text = text;
                 this.#renderDisplay();
                 this.options.onCommit(text);

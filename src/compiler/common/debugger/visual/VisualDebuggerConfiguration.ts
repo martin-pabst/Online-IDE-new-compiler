@@ -1,10 +1,11 @@
 /**
  * Configuration of the visual debugger (see documentation/claude-tasks/done/visual_debugger/visual_debugger.md and
  * documentation/claude-tasks/optimize_visual_debugger/optimize_visual_debugger.md): the visualizer type and its
- * datasources. The GUI edits it, VisualDebugger.configure(...) in java and python programs sets it.
+ * datasources. The GUI edits it (and stores it as JSON in the workspace), programs set it by method chaining (see
+ * VisualDebuggerApi.ts).
  *
- * This module has no dependencies on the GUI or on LanguageManager: the python engine (web worker) validates the
- * configurations of python programs with it, too. Error messages are therefore returned in both languages.
+ * This module has no dependencies on the GUI or on LanguageManager: the python engine (web worker) uses it, too.
+ * Error messages are therefore returned in both languages.
  */
 
 export type VisualDebuggerConfiguration = ArrayWithIndicesConfiguration | ObjectGraphWithPointersConfiguration;
@@ -330,31 +331,3 @@ export function configurationToJson(configuration: VisualDebuggerConfiguration):
     return "{\n" + lines.join(",\n") + "\n}";
 }
 
-/**
- * Call of VisualDebugger.configure with a text block (java)
- */
-export function configurationToJava(configuration: VisualDebuggerConfiguration): string {
-    // in a text block a backslash starts an escape sequence
-    let json = configurationToJson(configuration).replace(/\\/g, "\\\\");
-    let indented = json.split("\n").map(line => "    " + line).join("\n");
-    return `VisualDebugger.configure("""\n${indented}\n    """);`;
-}
-
-function pythonLiteral(value: any): string {
-    if (Array.isArray(value)) return "[" + value.map(pythonLiteral).join(", ") + "]";
-    if (value === null || value === undefined) return "None";
-    if (value === true) return "True";
-    if (value === false) return "False";
-    if (typeof value == "object") {
-        return "{" + Object.keys(value).map(key => JSON.stringify(key) + ": " + pythonLiteral(value[key])).join(", ") + "}";
-    }
-    // JSON strings are python string literals (\uXXXX escapes included)
-    return JSON.stringify(value);
-}
-
-/**
- * Call of VisualDebugger.configure with a dict literal (python)
- */
-export function configurationToPython(configuration: VisualDebuggerConfiguration): string {
-    return `VisualDebugger.configure(${pythonLiteral(normalizeConfiguration(configuration))})`;
-}

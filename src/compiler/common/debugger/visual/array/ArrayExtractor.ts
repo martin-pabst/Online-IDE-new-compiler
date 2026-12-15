@@ -1,5 +1,6 @@
 import { captionOfValue, DataExtractor, identityOfValue } from "../DataExtractor";
 import type { FetchRequest, FetchResult, FetchRoot, VObject, VValue } from "../DataFetcher";
+import { ARRAY_KEY, PROGRAM_VALUE_EXPRESSION } from "../VisualDebuggerApi";
 import { ArrayWithIndicesConfiguration, isLocked } from "../VisualDebuggerConfiguration";
 import { VDM } from "../VisualDebuggerMessages";
 
@@ -63,7 +64,8 @@ const ARRAY_KINDS = ["array", "list"];
 export class ArrayExtractor implements DataExtractor<ArrayWithIndicesConfiguration, ArrayVisualizationData> {
 
     request(configuration: ArrayWithIndicesConfiguration): FetchRequest {
-        let roots: FetchRoot[] = [{ key: "array", expression: configuration.expression, lock: isLocked(configuration) }];
+        let roots: FetchRoot[] = [{ key: ARRAY_KEY, expression: configuration.expression, lock: isLocked(configuration) }];
+        if (configuration.expression == PROGRAM_VALUE_EXPRESSION) roots[0].programValue = true;
         configuration.indices.forEach((index, i) => roots.push({ key: "index" + i, expression: index.expression }));
         configuration.temporaryValues.forEach((tv, i) => roots.push({ key: "temp" + i, expression: tv.expression }));        // array (0) -> rows (1) -> elements of rows that are objects (2): their fields give the captions
         return { roots: roots, maxDepth: 2, maxObjects: 2000 };

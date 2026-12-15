@@ -1,77 +1,80 @@
 """::
-VisualDebugger.configure with a valid configuration doesn't pause and doesn't print
+VisualDebugger: method chain for a list doesn't pause and doesn't print, the methods return the class
 {"expectedOutput": "before\nafter\n"}
 """
 print("before")
 numbers = [3, 1, 2]
 i = 0
-VisualDebugger.configure({"type": "array", "expression": "numbers", "indices": [{"expression": "i"}, {"expression": "j", "dimension": 2}],
-                "temporaryValues": [{"expression": "t", "caption": "name"}]})
+result = (VisualDebugger.set_type(VisualDebugger.ARRAY_TYPE)
+          .set_array_expression("numbers")
+          .add_index_expressions("i", "i + 1")
+          .add_index_expression("j", 2)
+          .add_temp_value_expressions("t", "numbers[0]"))
+assert result is VisualDebugger
+assert VisualDebugger.ARRAY_TYPE == "array" and VisualDebugger.OBJECT_TYPE == "objectGraph"
 print("after")
 
 """::
-VisualDebugger.configure: start objects, pointers, indices and temporary values may be given as strings (their expressions)
+VisualDebugger: method chain for an object graph; values passed directly
 {"expectedOutput": "ok\n"}
 """
-tree = {"left": None}
-current = tree
-VisualDebugger.configure({"type": "objects", "startObjects": ["tree"], "pointers": ["current", {"expression": "tree", "color": "red"}]})
-numbers = [3, 1, 2]
-i = 0
-VisualDebugger.configure({"type": "array", "expression": "numbers", "indices": ["i", {"expression": "i + 1"}], "temporaryValues": ["numbers[0]"]})
-for definition, part in [({"type": "objects", "pointers": [1]}, "pointers[0]"),
-                         ({"type": "array", "expression": "numbers", "indices": [None]}, "indices[0]"),
-                         ({"type": "array", "expression": "numbers", "temporaryValues": ["t", 2]}, "temporaryValues[1]")]:
-    try:
-        VisualDebugger.configure(definition)
-        assert False, definition
-    except ValueError as error:
-        assert part in str(error), (part, str(error))
+import ide_visual
+
+class Tree:
+    def __init__(self):
+        self.left = None
+
+    def show(self):
+        VisualDebugger.set_type(VisualDebugger.OBJECT_TYPE).set_start_object_expression("self").add_reference_expression("self.left")
+        VisualDebugger.set_type(VisualDebugger.OBJECT_TYPE).set_start_object(self).add_reference_expression("self.left").set_max_depth(2)
+
+tree = Tree()
+tree.show()
+assert ide_visual.PROGRAM_VALUES == {"start": tree}
+numbers = (3, 1, 2)
+VisualDebugger.set_type(VisualDebugger.ARRAY_TYPE).set_array(numbers).add_index_expressions("0")
+# set_type forgets the start object
+assert ide_visual.PROGRAM_VALUES == {"array": numbers}
+VisualDebugger.set_array_expression("numbers")
+assert ide_visual.PROGRAM_VALUES == {}
 print("ok")
 
 """::
-VisualDebugger.configure: start object with lock, references, array without lock, the former list "startObjects"
-{"expectedOutput": "ok\n"}
+VisualDebugger: the first method of a run without set_type chooses the type it needs
 """
-tree = {"left": None}
-numbers = [3, 1, 2]
-VisualDebugger.configure({"type": "objects", "startObject": {"expression": "tree", "lock": False}, "pointers": [{"expression": "tree"}]})
-VisualDebugger.configure({"type": "array", "expression": "numbers", "lock": False, "indices": ["0"]})
-VisualDebugger.configure({"type": "objects", "startObjects": [{"expression": "tree", "color": "red"}], "defaultColor": "blue"})
+VisualDebugger.add_reference_expression("p")
 try:
-    VisualDebugger.configure({"type": "array", "expression": "numbers", "lock": 1})
+    VisualDebugger.set_array_expression("a")
     assert False
 except ValueError as error:
-    assert "lock" in str(error), str(error)
-try:
-    VisualDebugger.configure({"type": "objects", "startObject": "tree", "pointers": [{"expression": "tree", "name": "t"}]})
-    assert False
-except ValueError as error:
-    assert "name" in str(error), str(error)
-print("ok")
+    assert "VisualDebugger.set_array_expression" in str(error) and "ARRAY_TYPE" in str(error), str(error)
 
 """::
-VisualDebugger.configure with an invalid configuration raises ValueError
+VisualDebugger: a method which doesn't fit to the current type raises ValueError
 {"expectedError": {"type": "ValueError", "line": 5}}
 """
-VisualDebugger.configure({"type": "tree"})
+VisualDebugger.set_type(VisualDebugger.ARRAY_TYPE).set_start_object_expression("a")
 
 """::
-VisualDebugger.configure: error messages tell what's wrong
+VisualDebugger: invalid arguments raise errors that tell what's wrong
 """
-for definition, part in [({"type": "array"}, "expression"), ({"type": "objects", "startObjects": [{"expression": "a", "colour": "red"}]}, "colour"),
-                         ({"type": "objects", "maxDepth": -2}, "maxDepth"), ([1, 2], "")]:
+VisualDebugger.set_type(VisualDebugger.ARRAY_TYPE)
+for call, error_type, part in [(lambda: VisualDebugger.set_type("tree"), ValueError, '"tree"'),
+                               (lambda: VisualDebugger.add_index_expressions("i", " "), ValueError, "2"),
+                               (lambda: VisualDebugger.add_index_expression("i", 3), ValueError, "3"),
+                               (lambda: VisualDebugger.add_index_expression("i", "2"), TypeError, "dimension"),
+                               (lambda: VisualDebugger.set_array_expression(None), TypeError, "str"),
+                               (lambda: VisualDebugger.set_array({"a": 1}), TypeError, "list"),
+                               (lambda: VisualDebugger.set_start_object(None), ValueError, "None"),
+                               (lambda: VisualDebugger.set_start_object([1]), TypeError, "set_array"),
+                               (lambda: VisualDebugger.set_max_depth(2), ValueError, "OBJECT_TYPE"),
+                               (lambda: VisualDebugger.set_type(VisualDebugger.OBJECT_TYPE).set_max_depth(-1), ValueError, "-1"),
+                               (lambda: VisualDebugger.set_max_depth(1.5), TypeError, "int")]:
     try:
-        VisualDebugger.configure(definition)
-        assert False, definition
-    except ValueError as error:
+        call()
+        assert False, part
+    except error_type as error:
         assert part in str(error), (part, str(error))
-
-try:
-    VisualDebugger.configure({"type": "array", "expression": object()})
-    assert False
-except TypeError:
-    pass
 
 """::
 Visual debugger: values of an array, indices and temporary values in one request
@@ -256,8 +259,36 @@ assert "this" not in ide_visual.STORED
 ide_visual.release()
 
 """::
-VisualDebugger is a builtin class, there is no builtin function visualDebugger (any more)
+Visual debugger: roots with "programValue" take the value passed by the program
+"""
+import json
+import sys
+from ide_inspect import Inspector
+import ide_visual
+
+def ask(roots):
+    inspector = Inspector([sys._getframe(1)])
+    response = json.loads(inspector.handle(json.dumps({"id": 1, "kind": "visualize", "frame": 0, "maxObjects": 100,
+                                                       "maxDepth": None, "reset": True, "keep": [], "roots": roots})))
+    return response["visual"]
+
+ARRAY = {"key": "array", "expression": "«program value»", "lock": True, "programValue": True}
+visual = ask([ARRAY])
+# no value: PythonDataFetcher shows that it's missing
+assert visual["roots"]["array"] == {"stale": False}, visual
+VisualDebugger.set_type(VisualDebugger.ARRAY_TYPE).set_array([7, 8])
+visual = ask([ARRAY])
+array = visual["objects"][visual["roots"]["array"]["value"]["id"]]
+assert [e["text"] for e in array["elements"]] == ["7", "8"], array
+# a reset forgets stored values, not the values passed by the program
+assert "value" in ask([ARRAY])["roots"]["array"]
+ide_visual.release()
+assert ide_visual.PROGRAM_VALUES == {}
+
+"""::
+VisualDebugger is a builtin class, there is no builtin function visualDebugger and no method configure (any more)
 """
 import builtins
 assert isinstance(VisualDebugger, type) and builtins.VisualDebugger is VisualDebugger
 assert not hasattr(builtins, "visualDebugger")
+assert not hasattr(VisualDebugger, "configure")

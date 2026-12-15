@@ -1,133 +1,167 @@
 /**::
- * VisualDebugger.configure with a valid configuration (text block) doesn't pause and doesn't print
+ * VisualDebugger: method chain for an array doesn't pause and doesn't print
  * { "expectedOutput": "before after\n" }
  */
 print("before ");
 int[] numbers = {3, 1, 2};
 int i = 0;
-VisualDebugger.configure("""
-    {
-      "type": "array",
-      "expression": "numbers",
-      "indices": [ {"expression": "i"}, {"expression": "j", "dimension": 2} ],
-      "temporaryValues": [ {"expression": "t", "caption": "name"} ]
-    }
-    """);
+VisualDebugger.setType(VisualDebugger.arrayType)
+    .setArrayExpression("numbers")
+    .addIndexExpressions("i", "i + 1")
+    .addIndexExpression("j", 2)
+    .addTempValueExpressions("t", "numbers[0]");
 println("after");
 
 
 /**::
- * VisualDebugger.configure inside methods and with an object graph configuration
+ * VisualDebugger: method chain for an object graph, inside a method; values passed directly
  * { "expectedOutput": "ok\n" }
  */
 new Tree().show();
+int[] numbers = {3, 1, 2};
+VisualDebugger.setType(VisualDebugger.arrayType).setArray(numbers).addIndexExpressions("0");
 println("ok");
 
 class Tree {
     Tree left;
     void show() {
-        String definition = "{\"type\": \"objects\", \"maxDepth\": 3, \"startObjects\": [{\"expression\": \"this\", \"color\": \"orange\"}], \"pointers\": []}";
-        VisualDebugger.configure(definition);
+        VisualDebugger.setType(VisualDebugger.objectType).setStartObjectExpression("this").addReferenceExpression("left");
+        VisualDebugger.setType(VisualDebugger.objectType).setStartObject(this).addReferenceExpression("this.left").setMaxDepth(2);
     }
 }
 
 
 /**::
- * Start objects, pointers, indices and temporary values may be given as strings (their expressions)
- * { "expectedOutput": "ok\n" }
+ * VisualDebugger.setMaxDepth: only for object graphs, only values >= 0
+ * { "expectedOutput": "array\nnegative\n" }
  */
-Tree tree = new Tree();
-Tree current = tree;
-VisualDebugger.configure("""
-    {"type": "objects", "startObjects": ["tree"], "pointers": ["current", {"expression": "tree.left", "color": "red"}]}
-    """);
-int[] numbers = {3, 1, 2};
-int i = 0;
-VisualDebugger.configure("""
-    {"type": "array", "expression": "numbers", "indices": ["i", {"expression": "i + 1"}], "temporaryValues": ["numbers[0]"]}
-    """);
-println("ok");
-
-class Tree {
-    Tree left;
-}
-
-
-/**::
- * Start object with lock, references, array without lock; the former list "startObjects" is still read
- * { "expectedOutput": "ok\n" }
- */
-Tree tree = new Tree();
-VisualDebugger.configure("""
-    {"type": "objects", "startObject": {"expression": "tree", "lock": false}, "pointers": [{"expression": "tree.left"}]}
-    """);
-VisualDebugger.configure("""
-    {"type": "objects", "startObject": "tree", "maxDepth": 2, "captionFieldIdentifier": "name"}
-    """);
-int[] numbers = {3, 1, 2};
-VisualDebugger.configure("""
-    {"type": "array", "expression": "numbers", "lock": false, "indices": ["0"]}
-    """);
-VisualDebugger.configure("""
-    {"type": "objects", "startObjects": [{"expression": "tree", "color": "red"}, "tree.left"], "defaultColor": "blue"}
-    """);
-println("ok");
-
-class Tree {
-    Tree left;
-    String name = "root";
-}
-
-
-/**::
- * "lock" has to be true or false; references have no "name"
- * { "expectedOutput": "caught\ncaught\n" }
- */
+VisualDebugger.setType(VisualDebugger.objectType).setMaxDepth(0).setMaxDepth(5);
 try {
-    VisualDebugger.configure("{\"type\": \"array\", \"expression\": \"a\", \"lock\": \"yes\"}");
-} catch (RuntimeException e) {
-    if (e.getMessage().contains("lock")) println("caught");
+    VisualDebugger.setType(VisualDebugger.arrayType).setMaxDepth(2);
+} catch (IllegalStateException e) {
+    println("array");
 }
 try {
-    VisualDebugger.configure("{\"type\": \"objects\", \"startObject\": \"a\", \"pointers\": [{\"expression\": \"b\", \"name\": \"c\"}]}");
-} catch (RuntimeException e) {
-    if (e.getMessage().contains("name")) println("caught");
+    VisualDebugger.setType(VisualDebugger.objectType).setMaxDepth(-1);
+} catch (IllegalArgumentException e) {
+    if (e.getMessage().contains("-1")) println("negative");
 }
 
 
 /**::
- * Invalid JSON throws an exception
+ * VisualDebugger: constants and return value null
+ * { "expectedOutput": "ok\n" }
+ */
+assertEquals("array", VisualDebugger.arrayType, "arrayType");
+assertEquals("objectGraph", VisualDebugger.objectType, "objectType");
+assertTrue(VisualDebugger.setType(VisualDebugger.objectType) == null, "methods return null");
+assertTrue(VisualDebugger.addReferenceExpression("p") == null, "methods return null");
+println("ok");
+
+
+/**::
+ * VisualDebugger: the first method of a run without setType chooses the type it needs
  * { "expectedOutput": "caught\n" }
  */
+VisualDebugger.setStartObjectExpression("a").addReferenceExpression("b");
 try {
-    VisualDebugger.configure("{ \"type\": ");
-    println("not caught");
-} catch (RuntimeException e) {
-    assertTrue(e.getMessage().length() > 0, "message of the exception");
+    VisualDebugger.setArrayExpression("a");
+} catch (IllegalStateException e) {
     println("caught");
 }
 
 
 /**::
- * Invalid configuration throws an exception
- * { "expectedOutput": "caught: tree\n" }
+ * VisualDebugger: a method which doesn't fit to the current type throws an IllegalStateException
+ * { "expectedOutput": "setStartObjectExpression\naddReferenceExpression\naddIndexExpressions\nsetArray\naddTempValueExpressions\n" }
  */
+int[] numbers = {1};
+VisualDebugger.setType(VisualDebugger.arrayType);
 try {
-    VisualDebugger.configure("{ \"type\": \"tree\" }");
-} catch (RuntimeException e) {
-    if (e.getMessage().contains("\"tree\"")) println("caught: tree");
+    VisualDebugger.setStartObjectExpression("a");
+} catch (IllegalStateException e) {
+    if (e.getMessage().contains("objectType")) println("setStartObjectExpression");
+}
+try {
+    VisualDebugger.addReferenceExpression("a");
+} catch (IllegalStateException e) {
+    println("addReferenceExpression");
+}
+VisualDebugger.setType(VisualDebugger.objectType);
+try {
+    VisualDebugger.addIndexExpressions("i");
+} catch (IllegalStateException e) {
+    if (e.getMessage().contains("arrayType")) println("addIndexExpressions");
+}
+try {
+    VisualDebugger.setArray(numbers);
+} catch (IllegalStateException e) {
+    println("setArray");
+}
+try {
+    VisualDebugger.setStartObjectExpression("a").addTempValueExpressions("t");
+} catch (IllegalStateException e) {
+    println("addTempValueExpressions");
 }
 
 
 /**::
- * VisualDebugger.configure needs exactly one string
- * { "expectedCompilationErrors": [{"id": "cantFindMethod", "line": 5}] }
+ * VisualDebugger: invalid arguments throw an IllegalArgumentException
+ * { "expectedOutput": "type\nempty\nnull\ndimension\nnot an array\nnull array\nnull start object\narray as start object\n" }
  */
-VisualDebugger.configure(3);
+try {
+    VisualDebugger.setType("tree");
+} catch (IllegalArgumentException e) {
+    if (e.getMessage().contains("\"tree\"")) println("type");
+}
+try {
+    VisualDebugger.setType(VisualDebugger.arrayType).addIndexExpressions("i", " ");
+} catch (IllegalArgumentException e) {
+    println("empty");
+}
+try {
+    VisualDebugger.setArrayExpression(null);
+} catch (IllegalArgumentException e) {
+    println("null");
+}
+try {
+    VisualDebugger.addIndexExpression("i", 3);
+} catch (IllegalArgumentException e) {
+    if (e.getMessage().contains("3")) println("dimension");
+}
+try {
+    VisualDebugger.setArray("abc");
+} catch (IllegalArgumentException e) {
+    println("not an array");
+}
+try {
+    VisualDebugger.setArray(null);
+} catch (IllegalArgumentException e) {
+    println("null array");
+}
+VisualDebugger.setType(VisualDebugger.objectType);
+try {
+    VisualDebugger.setStartObject(null);
+} catch (IllegalArgumentException e) {
+    println("null start object");
+}
+try {
+    int[][] grid = new int[2][2];
+    VisualDebugger.setStartObject(grid);
+} catch (IllegalArgumentException e) {
+    println("array as start object");
+}
 
 
 /**::
- * There is no global function visualDebugger (any more): VisualDebugger.configure has to be used
+ * VisualDebugger.configure doesn't exist any more
+ * { "expectedCompilationErrors": [{"id": "cantFindMethod", "line": 5}] }
+ */
+VisualDebugger.configure("{ \"type\": \"array\", \"expression\": \"a\" }");
+
+
+/**::
+ * There is no global function visualDebugger (any more)
  * { "expectedCompilationErrors": [{"id": "cantFindMethod", "line": 5}] }
  */
 visualDebugger("{ \"type\": \"array\", \"expression\": \"a\" }");

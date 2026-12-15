@@ -74,7 +74,6 @@
 
     .jo_vd_separator,
     .jo_vd_typeOptions,
-    .jo_vd_lineOptions,
     .jo_vd_addLine {
         grid-column: 1 / -1;
     }
@@ -140,8 +139,7 @@
         border-radius: 3px;
     }
 
-    .jo_vd_typeOptions,
-    .jo_vd_lineOptions {
+    .jo_vd_typeOptions {
         padding: 4px 6px;
         border: 1px dashed var(--slider, #606060);
         border-radius: 3px;
@@ -218,6 +216,12 @@
         color: var(--fontColorLight);
         font-style: italic;
         opacity: 0.6;
+    }
+
+    /* value passed by the program (VisualDebugger.setArray, setStartObject) instead of an expression */
+    .jo_vd_programValue {
+        color: var(--fontColorLight);
+        font-style: italic;
     }
 
     .jo_vd_expressionEditor {

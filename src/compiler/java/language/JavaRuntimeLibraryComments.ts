@@ -6543,24 +6543,94 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
 
 
     static visualDebuggerClassComment = () => lm({
-        "de": "Steuert den visuellen Debugger (Reiter \"Visualisiert\" im Debugger), z. B. VisualDebugger.configure(...).",
-        "en": "Controls the visual debugger (tab \"Visualized\" of the debugger), e.g. VisualDebugger.configure(...).",
+        "de": "Konfiguriert den visuellen Debugger (Reiter \"Visualisiert\" im Debugger) durch Verkettung von Methodenaufrufen, z. B.\n" +
+            "VisualDebugger.setType(VisualDebugger.arrayType).setArrayExpression(\"zahlen\").addIndexExpressions(\"i\", \"j\");\n" +
+            "oder VisualDebugger.setType(VisualDebugger.objectType).setStartObjectExpression(\"liste\").addReferenceExpression(\"aktuell\");\n" +
+            "Den Aufruf für die aktuelle Konfiguration kopiert der Button \"copy\" des visuellen Debuggers in die Zwischenablage. Die Aufrufe halten das Programm nicht an.",
+        "en": "Configures the visual debugger (tab \"Visualized\" of the debugger) by method chaining, e.g.\n" +
+            "VisualDebugger.setType(VisualDebugger.arrayType).setArrayExpression(\"numbers\").addIndexExpressions(\"i\", \"j\");\n" +
+            "or VisualDebugger.setType(VisualDebugger.objectType).setStartObjectExpression(\"list\").addReferenceExpression(\"current\");\n" +
+            "Button \"copy\" of the visual debugger copies the calls for the current configuration to the clipboard. The calls don't pause the program.",
     })
 
-    static visualDebuggerConfigureComment = () => lm({
-        "de": "Konfiguriert den visuellen Debugger (Reiter \"Visualisiert\" im Debugger). Der Parameter ist ein JSON-Objekt, z. B. " +
-            "VisualDebugger.configure(\"\"\"\n{ \"type\": \"array\", \"expression\": \"zahlen\", \"indices\": [ {\"expression\": \"i\"} ], \"temporaryValues\": [] }\n\"\"\");\n" +
-            "oder VisualDebugger.configure(\"\"\"\n{ \"type\": \"objects\", \"startObject\": \"liste\", \"pointers\": [ {\"expression\": \"aktuell\"} ] }\n\"\"\");\n" +
-            "Das Array und das Startobjekt sind gesperrt (\"lock\": true, Standard): Ihr Ausdruck wird nur ausgewertet, solange noch kein Objekt gespeichert ist; " +
-            "mit \"lock\": false wird er jedes Mal ausgewertet.\n" +
-            "Die Definition kann man mit dem Button \"copy\" des visuellen Debuggers in die Zwischenablage kopieren. Der Aufruf hält das Programm nicht an.",
-        "en": "Configures the visual debugger (tab \"Visualized\" of the debugger). The parameter is a JSON object, e.g. " +
-            "VisualDebugger.configure(\"\"\"\n{ \"type\": \"array\", \"expression\": \"numbers\", \"indices\": [ {\"expression\": \"i\"} ], \"temporaryValues\": [] }\n\"\"\");\n" +
-            "or VisualDebugger.configure(\"\"\"\n{ \"type\": \"objects\", \"startObject\": \"list\", \"pointers\": [ {\"expression\": \"current\"} ] }\n\"\"\");\n" +
-            "The array and the start object are locked (\"lock\": true, default): their expression is only evaluated while no object is stored; " +
-            "with \"lock\": false it is evaluated each time.\n" +
-            "Button \"copy\" of the visual debugger copies the definition to the clipboard. The call doesn't pause the program.",
+    static visualDebuggerArrayTypeComment = () => lm({
+        "de": "Visualisierungstyp \"Array\" (Array mit Indizes und Zwischenwerten), siehe VisualDebugger.setType.",
+        "en": "Visualizer type \"array\" (array with indices and temporary values), see VisualDebugger.setType.",
     })
+
+    static visualDebuggerObjectTypeComment = () => lm({
+        "de": "Visualisierungstyp \"Objektgraph\" (Objekte ab einem Startobjekt und Referenzen darauf), siehe VisualDebugger.setType.",
+        "en": "Visualizer type \"object graph\" (objects reachable from a start object, references to them), see VisualDebugger.setType.",
+    })
+
+    static #visualDebuggerChaining = () => lm({
+        "de": " Gibt null zurück, damit weitere Methoden angehängt werden können: VisualDebugger.setType(...).setArrayExpression(...)...",
+        "en": " Returns null so that further methods can be chained: VisualDebugger.setType(...).setArrayExpression(...)...",
+    })
+
+    static #visualDebuggerArrayOnly = () => lm({
+        "de": " Nur beim Visualisierungstyp VisualDebugger.arrayType möglich, sonst wird eine IllegalStateException geworfen.",
+        "en": " Only possible with visualizer type VisualDebugger.arrayType, otherwise an IllegalStateException is thrown.",
+    })
+
+    static #visualDebuggerObjectsOnly = () => lm({
+        "de": " Nur beim Visualisierungstyp VisualDebugger.objectType möglich, sonst wird eine IllegalStateException geworfen.",
+        "en": " Only possible with visualizer type VisualDebugger.objectType, otherwise an IllegalStateException is thrown.",
+    })
+
+    static visualDebuggerSetTypeComment = () => lm({
+        "de": "Beginnt eine neue Konfiguration des visuellen Debuggers mit dem Visualisierungstyp VisualDebugger.arrayType oder VisualDebugger.objectType " +
+            "(ohne Datenquellen).",
+        "en": "Starts a new configuration of the visual debugger with visualizer type VisualDebugger.arrayType or VisualDebugger.objectType " +
+            "(without datasources).",
+    }) + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerSetArrayExpressionComment = () => lm({
+        "de": "Legt den Ausdruck fest, dessen Wert (Array oder Liste) dargestellt wird, z. B. \"zahlen\".",
+        "en": "Sets the expression whose value (array or list) is shown, e.g. \"numbers\".",
+    }) + JRC.#visualDebuggerArrayOnly() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerSetArrayComment = () => lm({
+        "de": "Legt das dargestellte Array direkt fest (statt durch einen Ausdruck). Ist der Wert kein Array, wird eine IllegalArgumentException geworfen.",
+        "en": "Sets the array that is shown directly (instead of by an expression). If the value is no array, an IllegalArgumentException is thrown.",
+    }) + JRC.#visualDebuggerArrayOnly() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerAddIndexExpressionsComment = () => lm({
+        "de": "Fügt Indizes hinzu, die am Array angezeigt werden, z. B. addIndexExpressions(\"i\", \"j\").",
+        "en": "Adds indices which are shown at the array, e.g. addIndexExpressions(\"i\", \"j\").",
+    }) + JRC.#visualDebuggerArrayOnly() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerAddIndexExpressionComment = () => lm({
+        "de": "Fügt einen Index hinzu (oder ändert seine Dimension). Dimension 1: erster Index (Zeile), 2: zweiter Index (Spalte) eines zweidimensionalen Arrays.",
+        "en": "Adds an index (or changes its dimension). Dimension 1: first index (row), 2: second index (column) of a two-dimensional array.",
+    }) + JRC.#visualDebuggerArrayOnly() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerAddTempValueExpressionsComment = () => lm({
+        "de": "Fügt Zwischenwerte hinzu, die neben dem Array angezeigt werden, z. B. addTempValueExpressions(\"temp\").",
+        "en": "Adds temporary values which are shown next to the array, e.g. addTempValueExpressions(\"temp\").",
+    }) + JRC.#visualDebuggerArrayOnly() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerSetStartObjectExpressionComment = () => lm({
+        "de": "Legt den Ausdruck des Startobjekts fest, z. B. \"liste\": Der Objektgraph zeigt die Objekte, die von ihm aus erreichbar sind.",
+        "en": "Sets the expression of the start object, e.g. \"list\": the object graph shows the objects that are reachable from it.",
+    }) + JRC.#visualDebuggerObjectsOnly() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerSetStartObjectComment = () => lm({
+        "de": "Legt das Startobjekt direkt fest (statt durch einen Ausdruck). Bei null oder einem Array wird eine IllegalArgumentException geworfen.",
+        "en": "Sets the start object directly (instead of by an expression). null or an array cause an IllegalArgumentException.",
+    }) + JRC.#visualDebuggerObjectsOnly() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerAddReferenceExpressionComment = () => lm({
+        "de": "Fügt eine Referenz hinzu, z. B. \"aktuell\": Sie wird als Pfeil auf das Objekt dargestellt, auf das der Ausdruck verweist.",
+        "en": "Adds a reference, e.g. \"current\": it is shown as arrow to the object which the expression refers to.",
+    }) + JRC.#visualDebuggerObjectsOnly() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerSetMaxDepthComment = () => lm({
+        "de": "Legt fest, wie weit der Objektgraph vom Startobjekt und den Referenzen aus verfolgt wird (0: nur diese Objekte selbst; Standard: unbegrenzt). " +
+            "Bei einem Wert < 0 wird eine IllegalArgumentException geworfen.",
+        "en": "Sets how far the object graph is followed from the start object and the references (0: only these objects themselves; default: unlimited). " +
+            "A value < 0 causes an IllegalArgumentException.",
+    }) + JRC.#visualDebuggerObjectsOnly() + JRC.#visualDebuggerChaining()
 
     /**
      * Assertions class

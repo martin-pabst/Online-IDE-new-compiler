@@ -72,6 +72,11 @@ export interface FetchRoot {
     lock?: boolean;
     /** only the identity of the value is needed: its object isn't described, no value is stored (no lock, never stale) */
     identityOnly?: boolean;
+    /**
+     * the expression isn't evaluated: the value is the one the program has passed for this key (VisualDebugger.setArray,
+     * setStartObject, see VisualDebuggerApi.ts); error VDM.programValueMissing() if there is none
+     */
+    programValue?: boolean;
 }
 
 export interface FetchRequest {
@@ -108,6 +113,11 @@ export interface DataFetcher {
      * @param keep keys of roots whose values are kept
      */
     releaseReferences(keep?: string[]): void;
+    /**
+     * Values the program has passed (key -> value, see FetchRoot.programValue): java hands them over here, python keeps
+     * them in the engine (ide_visual.py). They are forgotten by releaseReferences() without keep (program start and end).
+     */
+    setProgramValues?(values: Record<string, any>): void;
 }
 
 /** maximum length of captions (toString, repr, values) */

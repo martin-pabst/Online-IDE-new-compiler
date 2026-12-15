@@ -42,7 +42,10 @@ export class PythonDataFetcher implements DataFetcher {
 
         // empty expressions aren't sent
         const roots = request.roots.filter(root => root.expression.trim() != "")
-            .map(root => ({ key: root.key, expression: root.expression, lock: root.lock === true, identityOnly: root.identityOnly === true }));
+            .map(root => ({
+                key: root.key, expression: root.expression, lock: root.lock === true, identityOnly: root.identityOnly === true,
+                programValue: root.programValue === true
+            }));
         const reset = this.#reset;
         const keep = this.#keep ?? [];
         this.#reset = false;
@@ -61,6 +64,8 @@ export class PythonDataFetcher implements DataFetcher {
         const result = response.visual;
         for (const root of request.roots) {
             if (root.expression.trim() == "") result.roots[root.key] = { error: VDM.emptyExpression(), stale: false };
+            // the engine has no value passed by the program for this root (see ide_visual.PROGRAM_VALUES)
+            if (root.programValue && !result.roots[root.key]?.value) result.roots[root.key] = { error: VDM.programValueMissing(), stale: false };
         }
         return result;
     }

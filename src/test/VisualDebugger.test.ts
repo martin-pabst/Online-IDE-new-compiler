@@ -12,11 +12,17 @@ import type { JavaExecutable } from "../compiler/java/JavaExecutable";
 import { JavaRepl } from "../compiler/java/parser/repl/JavaRepl";
 import { StoreOutputPrintManager } from "./StoreOutputPrintManager";
 import {
-    ArrayWithIndicesConfiguration, configurationsEqual, configurationToJava, configurationToJson, configurationToPython,
-    ObjectGraphWithPointersConfiguration, parseConfiguration, validateConfiguration
+    ArrayWithIndicesConfiguration, configurationsEqual, configurationToJson, ObjectGraphWithPointersConfiguration, parseConfiguration,
+    validateConfiguration, VisualDebuggerConfiguration
 } from "../compiler/common/debugger/visual/VisualDebuggerConfiguration";
+import {
+    configurationToJava, configurationToPython, JAVA_API_NAMES, PROGRAM_VALUE_EXPRESSION, PYTHON_API_NAMES, VisualDebuggerApi,
+    VisualDebuggerApiError, VisualDebuggerApiMethod
+} from "../compiler/common/debugger/visual/VisualDebuggerApi";
 import { JavaDataFetcher } from "../compiler/java/debugger/visual/JavaDataFetcher";
 import type { JavaEvaluationContext } from "../compiler/java/debugger/visual/JavaExpressionEvaluator";
+import { JavaSynchronousRunner } from "../compiler/java/debugger/visual/JavaSynchronousRunner";
+import { VDM } from "../compiler/common/debugger/visual/VisualDebuggerMessages";
 import { ArrayExtractor } from "../compiler/common/debugger/visual/array/ArrayExtractor";
 import { ObjectGraphExtractor } from "../compiler/common/debugger/visual/graph/ObjectGraphExtractor";
 import type { FetchResult } from "../compiler/common/debugger/visual/DataFetcher";
@@ -67,9 +73,6 @@ describe("visual debugger configuration", () => {
         expect(parseConfiguration(`{"type": "objects", "startObject": {"expression": "a", "lock": 0}}`).error?.en).toContain(`"lock"`);
         // references can't be locked
         expect(parseConfiguration(`{"type": "objects", "pointers": [{"expression": "a", "lock": true}]}`).error?.en).toContain(`"lock"`);
-        let unlocked: ObjectGraphWithPointersConfiguration = { type: "objects", startObject: { expression: "a", lock: false }, pointers: [] };
-        expect(configurationToJava(unlocked)).toContain(`"startObject": {"expression": "a", "lock": false}`);
-        expect(configurationToPython(unlocked)).toContain(`"startObject": {"expression": "a", "lock": False}`);
     });
 
     test("indices and temporary values may be given as strings (their expressions)", () => {
@@ -109,25 +112,151 @@ describe("visual debugger configuration", () => {
         expect(configurationsEqual(<any>{ type: "objects", startObjects: [{ expression: "head" }], pointers: [{ expression: "p" }] }, d)).toBe(true);
     });
 
-    test("source code for java (text block) and python (dict literal)", () => {
+    test("JSON text of a configuration can be parsed again", () => {
+        let withQuotes: ObjectGraphWithPointersConfiguration = { type: "objects", startObject: { expression: 'map.get("a")' }, pointers: [] };
+        expect(parseConfiguration(configurationToJson(withQuotes)).configuration).toEqual(withQuotes);
+    });
+});
+
+describe("visual debugger configuration by method chaining (VisualDebuggerApi)", () => {
+
+    test("array: methods build the configuration", () => {
+        let api = new VisualDebuggerApi(JAVA_API_NAMES);
+        api.call("setType", ["array"]);
+        api.call("setArrayExpression", [" numbers "]);
+        api.call("addIndexExpressions", [["i", "j"]]);
+        api.call("addIndexExpression", ["k", 2]);
+        // an existing index gets the new dimension
+        api.call("addIndexExpression", ["i", 2]);
+        let configuration = api.call("addTempValueExpressions", [["t"]]);
+        expect(configuration).toEqual({
+            type: "array", expression: "numbers",
+            indices: [{ expression: "i", dimension: 2 }, { expression: "j" }, { expression: "k", dimension: 2 }],
+            temporaryValues: [{ expression: "t" }]
+        });
+        // addIndexExpressions and addTempValueExpressions append, expressions which are there already aren't added again
+        expect(api.call("addIndexExpressions", [["m", "j"]])).toMatchObject({
+            indices: [{ expression: "i", dimension: 2 }, { expression: "j" }, { expression: "k", dimension: 2 }, { expression: "m" }]
+        });
+        expect(api.call("addTempValueExpressions", [["t", "u"]])).toMatchObject({ temporaryValues: [{ expression: "t" }, { expression: "u" }] });
+        expect(api.call("setArray", [])).toMatchObject({ expression: PROGRAM_VALUE_EXPRESSION });
+        // setType starts a new configuration
+        expect(api.call("setType", ["array"])).toEqual({ type: "array", expression: "", indices: [], temporaryValues: [] });
+    });
+
+    test("object graph: methods build the configuration", () => {
+        let api = new VisualDebuggerApi(JAVA_API_NAMES);
+        api.call("setType", ["objectGraph"]);
+        api.call("setStartObjectExpression", ["list"]);
+        api.call("addReferenceExpression", ["current"]);
+        api.call("addReferenceExpression", ["previous"]);
+        let configuration = api.call("addReferenceExpression", ["current"]);
+        expect(configuration).toEqual({ type: "objects", startObject: { expression: "list" }, pointers: [{ expression: "current" }, { expression: "previous" }] });
+        expect(api.call("setStartObject", [])).toMatchObject({ startObject: { expression: PROGRAM_VALUE_EXPRESSION } });
+        expect(api.call("setMaxDepth", [0])).toMatchObject({ maxDepth: 0 });
+        expect(api.call("setMaxDepth", [3])).toMatchObject({ maxDepth: 3 });
+    });
+
+    test("the first method of a run without setType chooses the type it needs", () => {
+        let api = new VisualDebuggerApi(JAVA_API_NAMES);
+        expect(api.call("addReferenceExpression", ["p"])).toEqual({ type: "objects", startObject: { expression: "" }, pointers: [{ expression: "p" }] });
+    });
+
+    test("invalid calls give helpful messages", () => {
+        let error = (api: VisualDebuggerApi, method: VisualDebuggerApiMethod, args: any[]): VisualDebuggerApiError => {
+            try {
+                api.call(method, args);
+            } catch (e) {
+                expect(e).toBeInstanceOf(VisualDebuggerApiError);
+                return e;
+            }
+            throw new Error(`${method} didn't fail`);
+        };
+        let api = new VisualDebuggerApi(JAVA_API_NAMES);
+        api.call("setType", ["array"]);
+        let typeError = error(api, "addReferenceExpression", ["p"]);
+        expect(typeError.kind).toBe("type");
+        expect(typeError.text.en).toContain("VisualDebugger.addReferenceExpression is only possible with visualizer type VisualDebugger.objectType");
+        expect(typeError.text.en).toContain("current type is VisualDebugger.arrayType");
+        expect(error(api, "setType", ["objects"]).text.en).toContain(`Unknown visualizer type "objects"`);
+        expect(error(api, "setType", [null]).kind).toBe("argument");
+        expect(error(api, "setArrayExpression", [" "]).text.en).toContain("The expression is empty");
+        expect(error(api, "setArrayExpression", [null]).text.en).toContain("has to be a string");
+        expect(error(api, "addIndexExpressions", [["i", ""]]).text.en).toContain("Expression no. 2 is empty");
+        expect(error(api, "addIndexExpression", ["i", 3]).text.en).toContain("dimension has to be 1");
+        expect(error(api, "setMaxDepth", [2]).kind).toBe("type");
+        let graphApi = new VisualDebuggerApi(JAVA_API_NAMES);
+        expect(error(graphApi, "setMaxDepth", [-1]).text.en).toContain("maximum depth has to be an integer >= 0, not -1");
+        expect(error(graphApi, "setMaxDepth", [1.5]).kind).toBe("argument");
+        // a failed call doesn't change the configuration
+        expect(api.configuration).toEqual({ type: "array", expression: "", indices: [], temporaryValues: [] });
+
+        let python = new VisualDebuggerApi(PYTHON_API_NAMES);
+        python.call("setType", ["objectGraph"]);
+        expect(error(python, "addTempValueExpressions", [["t"]]).text.en)
+            .toContain("VisualDebugger.add_temp_value_expressions is only possible with visualizer type VisualDebugger.ARRAY_TYPE");
+    });
+
+    test("source code for java and python (button copy)", () => {
         let configuration: ArrayWithIndicesConfiguration = {
-            type: "array", expression: "numbers", indices: [{ expression: "i" }, { expression: "j" }], temporaryValues: []
+            type: "array", expression: "numbers", indices: [{ expression: "i" }, { expression: "j" }, { expression: "" }],
+            temporaryValues: [{ expression: "t", caption: "name" }]
         };
         expect(configurationToJava(configuration)).toBe(
-            'VisualDebugger.configure("""\n' +
-            '    {\n' +
-            '      "type": "array",\n' +
-            '      "expression": "numbers",\n' +
-            '      "indices": [ {"expression": "i"}, {"expression": "j"} ],\n' +
-            '      "temporaryValues": []\n' +
-            '    }\n' +
-            '    """);');
+            'VisualDebugger.setType(VisualDebugger.arrayType)\n' +
+            '    .setArrayExpression("numbers")\n' +
+            '    .addIndexExpressions("i", "j")\n' +
+            '    .addTempValueExpressions("t");');
         expect(configurationToPython(configuration)).toBe(
-            'VisualDebugger.configure({"type": "array", "expression": "numbers", "indices": [{"expression": "i"}, {"expression": "j"}], "temporaryValues": []})');
-        // backslashes start escape sequences in text blocks
-        let withQuotes: ObjectGraphWithPointersConfiguration = { type: "objects", startObject: { expression: 'map.get("a")' }, pointers: [] };
-        expect(configurationToJava(withQuotes)).toContain('"map.get(\\\\"a\\\\")"');
-        expect(parseConfiguration(configurationToJson(withQuotes)).configuration).toEqual(withQuotes);
+            '(VisualDebugger.set_type(VisualDebugger.ARRAY_TYPE)\n' +
+            '    .set_array_expression("numbers")\n' +
+            '    .add_index_expressions("i", "j")\n' +
+            '    .add_temp_value_expressions("t"))');
+        // second indices: one call per index, in their order
+        let twoDimensional: ArrayWithIndicesConfiguration = {
+            type: "array", expression: "grid", indices: [{ expression: "r" }, { expression: "c", dimension: 2 }], temporaryValues: []
+        };
+        expect(configurationToJava(twoDimensional)).toBe(
+            'VisualDebugger.setType(VisualDebugger.arrayType)\n' +
+            '    .setArrayExpression("grid")\n' +
+            '    .addIndexExpression("r", 1)\n' +
+            '    .addIndexExpression("c", 2);');
+        let graph: ObjectGraphWithPointersConfiguration = {
+            type: "objects", startObject: { expression: 'map.get("a")' }, pointers: [{ expression: "p" }, { expression: "q" }], maxDepth: 2
+        };
+        expect(configurationToJava(graph)).toBe(
+            'VisualDebugger.setType(VisualDebugger.objectType)\n' +
+            '    .setStartObjectExpression("map.get(\\"a\\")")\n' +
+            '    .addReferenceExpression("p")\n' +
+            '    .addReferenceExpression("q")\n' +
+            '    .setMaxDepth(2);');
+        expect(configurationToPython(graph)).toContain('    .set_max_depth(2))');
+        expect(configurationToPython({ type: "objects", startObject: { expression: "" }, pointers: [] }))
+            .toBe("VisualDebugger.set_type(VisualDebugger.OBJECT_TYPE)");
+        // a value passed by the program can't be written as source code
+        expect(configurationToJava({ type: "array", expression: PROGRAM_VALUE_EXPRESSION, indices: [{ expression: "i" }], temporaryValues: [] })).toBe(
+            '// the array is a value passed by VisualDebugger.setArray(...)\n' +
+            'VisualDebugger.setType(VisualDebugger.arrayType)\n' +
+            '    .addIndexExpressions("i");');
+    });
+
+    test("the source code builds the same configuration again", () => {
+        let configurations: VisualDebuggerConfiguration[] = [
+            { type: "array", expression: "a", indices: [{ expression: "i" }, { expression: "j", dimension: 2 }], temporaryValues: [{ expression: "t" }] },
+            { type: "objects", startObject: { expression: "head" }, pointers: [{ expression: "p" }], maxDepth: 0 }
+        ];
+        for (let configuration of configurations) {
+            let api = new VisualDebuggerApi(JAVA_API_NAMES);
+            let source = configurationToJava(configuration);
+            let result: VisualDebuggerConfiguration | undefined;
+            for (let match of source.matchAll(/((?:set|add)\w+)\(([^)]*)\)/g)) {
+                let args = match[2].replace(/VisualDebugger\.arrayType/, '"array"').replace(/VisualDebugger\.objectType/, '"objectGraph"');
+                let values = JSON.parse("[" + args + "]");
+                let method = <VisualDebuggerApiMethod>match[1];
+                result = api.call(method, method == "addIndexExpressions" || method == "addTempValueExpressions" ? [values] : values);
+            }
+            expect(configurationsEqual(result, configuration)).toBe(true);
+        }
     });
 });
 
@@ -440,6 +569,35 @@ void fill() {
         p.frame = 1;
         let outside = await p.array({ expression: "local", indices: [], temporaryValues: [] });
         expect([outside.stale, outside.errors, outside.arrayId]).toEqual([false, {}, inside.arrayId]);
+    });
+
+    test("values passed by the program (setArray, setStartObject) are used instead of an expression", async () => {
+        const p = new PausedProgram();
+        await p.start(`int[] numbers = {4, 5};
+Node n = new Node();
+println("end");
+
+class Node {
+    Node next;
+}`, 3);
+        let missing = await p.array({ expression: PROGRAM_VALUE_EXPRESSION, indices: [], temporaryValues: [] });
+        expect(missing.errors["array"]).toBe(VDM.programValueMissing());
+
+        p.fetcher.setProgramValues({ "array": [7, 8, 9] });
+        let array = await p.array({ expression: PROGRAM_VALUE_EXPRESSION, indices: [{ expression: "1" }], temporaryValues: [] });
+        expect(array.errors).toEqual({});
+        expect(array.rows[0].cells.map(c => c.caption)).toEqual(["7", "8", "9"]);
+
+        let evaluation = p.fetcher.getEvaluator().evaluate("n", p.context(), new JavaSynchronousRunner(p.interpreter.scheduler));
+        expect(evaluation.ok).toBe(true);
+        p.fetcher.setProgramValues({ "start": (<any>evaluation).value });
+        let graph = await p.graph({ startObject: { expression: PROGRAM_VALUE_EXPRESSION }, pointers: [] });
+        expect(graph.errors).toEqual({});
+        expect([...graph.objects.values()].map(o => o.className)).toEqual(["Node"]);
+
+        // program start and end forget the values
+        p.fetcher.releaseReferences();
+        expect((await p.array({ expression: PROGRAM_VALUE_EXPRESSION, indices: [], temporaryValues: [] })).errors["array"]).toBeDefined();
     });
 
     test("stale references: values of expressions which can't be evaluated any more", async () => {

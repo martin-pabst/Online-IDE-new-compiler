@@ -1,5 +1,6 @@
 import type { DataFetcher, FetchedRoot, FetchRequest, FetchResult, VObject, VValue } from "../../../common/debugger/visual/DataFetcher";
 import { shorten } from "../../../common/debugger/visual/DataFetcher";
+import { VDM } from "../../../common/debugger/visual/VisualDebuggerMessages";
 import type { IMain } from "../../../common/IMain";
 import type { KlassObjectRegistry } from "../../../common/interpreter/StepFunction";
 import { HashMapClass } from "../../runtime/system/collections/HashMapClass";
@@ -59,6 +60,8 @@ export class JavaDataFetcher implements DataFetcher {
     #nextId: number = 1;
     /** values of the datasource expressions of the last fetch (stale references, locked roots) */
     #stored: Map<string, { raw: any, typeHint?: string, expression: string }> = new Map();
+    /** values passed by the program (VisualDebugger.setArray, setStartObject), see FetchRoot.programValue */
+    #programValues: Map<string, any> = new Map();
 
     constructor(private main: IMain, private getContext: () => JavaEvaluationContext | undefined) {
         this.#evaluator = new JavaExpressionEvaluator(main);
@@ -72,6 +75,11 @@ export class JavaDataFetcher implements DataFetcher {
         for (let key of Array.from(this.#stored.keys())) {
             if (!keep?.includes(key)) this.#stored.delete(key);
         }
+        if (!keep) this.#programValues.clear();
+    }
+
+    setProgramValues(values: Record<string, any>): void {
+        for (let key of Object.keys(values)) this.#programValues.set(key, values[key]);
     }
 
     #idOf(object: object): string {
@@ -159,6 +167,13 @@ export class JavaDataFetcher implements DataFetcher {
                 result.roots[root.key] = evaluation.ok === true
                     ? { value: toValue(evaluation.value, evaluation.type.toString(), 0, false), stale: false }
                     : { error: evaluation.error, stale: false };
+                continue;
+            }
+            if (root.programValue) {
+                // the static type of the value is lost (parameter type Object), the runtime value tells enough
+                result.roots[root.key] = this.#programValues.has(root.key)
+                    ? { value: toValue(this.#programValues.get(root.key), undefined, 0), stale: false }
+                    : { error: VDM.programValueMissing(), stale: false };
                 continue;
             }
             let stored = this.#stored.get(root.key);

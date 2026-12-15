@@ -29,7 +29,7 @@ export interface VisualDebuggerLanguageSupport {
      * object graph
      */
     thisExpression: string;
-    /** source code calling VisualDebugger.configure(...) with the configuration (button "copy") */
+    /** source code building the configuration by method chaining (button "copy", see VisualDebuggerApi) */
     toSource(configuration: VisualDebuggerConfiguration): string;
     /** errors of an expression for markers in the expression editor; undefined: can't be checked now */
     checkExpression?(expression: string): Error[] | undefined;
@@ -42,13 +42,12 @@ export type DatasourceRole = "array" | "index" | "index1" | "index2" | "temporar
 type DatasourceLine = {
     expression: string;
     role: DatasourceRole;
-    /** temporary values: caption field */
+    /** temporary values: caption field (can't be edited in the GUI any more, kept from stored configurations) */
     caption?: string;
     /** array, start object: lock (undefined = locked) */
     lock?: boolean;
     /** key of the datasource in the configuration (see #buildConfiguration) */
     key?: string;
-    optionsOpen?: boolean;
     editor?: ExpressionEditor;
 };
 
@@ -118,10 +117,11 @@ export class VisualDebugger {
     #dirty: boolean = false;
     #generation: number = 0;
 
-    // VisualDebugger.configure(...) of the program
+    // configuration by the program (VisualDebugger.setType(...)...)
     #shownInIDE: boolean = false;
     #editedSinceStart: boolean = false;
     #lastProgramConfiguration?: VisualDebuggerConfiguration;
+    #pendingProgramConfiguration?: { configuration: VisualDebuggerConfiguration, programValues?: Record<string, any> };
 
     constructor(private main: IMain, private container: HTMLElement, private support: VisualDebuggerLanguageSupport,
         private language: string, private isVisible: () => boolean, private activateTab: () => void) {
@@ -369,25 +369,6 @@ export class VisualDebugger {
         });
     }
 
-    #textOption(parent: HTMLElement, caption: string, value: string | undefined, tooltip: string, setter: (value: string | undefined) => void) {
-        let row = DOM.makeDiv(parent, "jo_vd_optionRow");
-        let label = DOM.makeSpan(row, "jo_vd_optionLabel");
-        label.textContent = caption;
-        let input = <HTMLInputElement>DOM.makeElement(row, "input", "jo_vd_input");
-        input.type = "text";
-        input.value = value ?? "";
-        input.title = tooltip;
-        input.spellcheck = false;
-        input.addEventListener("change", () => {
-            let text = input.value.trim();
-            setter(text == "" ? undefined : text);
-            this.#onConfigurationEdited();
-        });
-        input.addEventListener("keydown", (event) => {
-            if (event.key == "Enter") input.blur();
-        });
-    }
-
     #renderLines() {
         DOM.clear(this.#linesDiv);
         this.#lines.forEach((line, index) => this.#renderLine(line, index));
@@ -440,11 +421,6 @@ export class VisualDebugger {
             this.#onConfigurationEdited();
         });
 
-        let hasOptions = roleHasCaption(line.role);
-        let optionsButton = DOM.makeDiv(lineDiv, "img_gear", "jo_button", "jo_active", "jo_vd_optionsButton");
-        optionsButton.title = VDM.settings();
-        optionsButton.style.visibility = hasOptions ? "" : "hidden";
-
         let deleteButton = DOM.makeDiv(lineDiv, "img_delete", "jo_button", "jo_active", "jo_vd_deleteButton");
         deleteButton.title = VDM.deleteDatasource();
         deleteButton.style.visibility = index == 0 ? "hidden" : "";
@@ -453,21 +429,6 @@ export class VisualDebugger {
             this.#renderLines();
             this.#onConfigurationEdited();
         });
-
-        let optionsDiv = DOM.makeDiv(this.#linesDiv, "jo_vd_lineOptions");
-        let renderOptions = () => {
-            DOM.clear(optionsDiv);
-            optionsDiv.style.display = line.optionsOpen && hasOptions ? "" : "none";
-            if (!line.optionsOpen || !hasOptions) return;
-            if (roleHasCaption(line.role)) {
-                this.#textOption(optionsDiv, VDM.caption(), line.caption, VDM.captionTooltip(), (value) => line.caption = value);
-            }
-        };
-        optionsButton.addEventListener("click", () => {
-            line.optionsOpen = !line.optionsOpen;
-            renderOptions();
-        });
-        renderOptions();
     }
 
     #showErrors(errors: Record<string, string>) {
@@ -525,6 +486,8 @@ export class VisualDebugger {
 
     async #update() {
         this.#updating = true;
+        // e.g. java program: method chain and breakpoint in the same step
+        if (this.#pendingProgramConfiguration) this.#applyProgramConfiguration();
         let generation = ++this.#generation;
         let configuration = this.#buildConfiguration();
         let type = configuration.type;
@@ -557,6 +520,7 @@ export class VisualDebugger {
         this.#shownInIDE = true;
         this.#editedSinceStart = false;
         this.#lastProgramConfiguration = undefined;
+        this.#pendingProgramConfiguration = undefined;
         this.support.fetcher.releaseReferences();
         this.#arrayRenderer?.clear();
         this.#graphRenderer?.clear();
@@ -573,25 +537,44 @@ export class VisualDebugger {
     }
 
     /**
-     * VisualDebugger.configure(...) has been called by the program (the configuration has been checked already). It replaces the
-     * current configuration if it differs from the one of the GUI (if the user edited it since the program started)
-     * or from the one of the program's last call.
+     * A method of class VisualDebugger has changed the program's configuration (see VisualDebuggerApi). The calls of a
+     * method chain come one by one: only the last configuration is applied, after the current java step resp. after
+     * the messages of the python engine which arrived together (or right before the next update).
      * @param configurationJson normalized configuration
+     * @param programValues values the program has passed (VisualDebugger.setArray, setStartObject; java only)
      */
-    configureFromProgram(configurationJson: string) {
+    configureFromProgram(configurationJson: string, programValues?: Record<string, any>) {
         if (!this.#shownInIDE) return;
-        let configuration: VisualDebuggerConfiguration = JSON.parse(configurationJson);
+        let first = !this.#pendingProgramConfiguration;
+        this.#pendingProgramConfiguration = {
+            configuration: JSON.parse(configurationJson),
+            programValues: programValues ?? this.#pendingProgramConfiguration?.programValues
+        };
+        if (first) setTimeout(() => this.#applyProgramConfiguration(), 0);
+    }
+
+    /**
+     * The program's configuration replaces the current configuration if it differs from the one of the GUI (if the
+     * user edited it since the program started) or from the one the program set last.
+     */
+    #applyProgramConfiguration() {
+        let pending = this.#pendingProgramConfiguration;
+        this.#pendingProgramConfiguration = undefined;
+        if (!pending || !this.#shownInIDE) return;
+
+        let configuration = pending.configuration;
         let reference = this.#editedSinceStart || !this.#lastProgramConfiguration ? this.#buildConfiguration() : this.#lastProgramConfiguration;
         this.#lastProgramConfiguration = configuration;
-        if (configurationsEqual(configuration, reference)) return;
-
-        this.#clearRenderers();
-        this.#applyConfiguration(configuration);
-        // values of locked datasources stay as long as their expressions are the same
-        this.support.fetcher.releaseReferences(this.#lockedKeys());
-        this.activateTab();
-        // java calls this in the middle of a step: the expressions are evaluated at the next pause or step
-        this.#dirty = true;
+        if (!configurationsEqual(configuration, reference)) {
+            this.#clearRenderers();
+            this.#applyConfiguration(configuration);
+            // values of locked datasources stay as long as their expressions are the same
+            this.support.fetcher.releaseReferences(this.#lockedKeys());
+            this.activateTab();
+            // the expressions are evaluated at the next pause or step
+            this.#dirty = true;
+        }
+        if (pending.programValues) this.support.fetcher.setProgramValues?.(pending.programValues);
     }
 
     destroy() {

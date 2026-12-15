@@ -1,6 +1,7 @@
 import type { IMain } from "../../../common/IMain";
 import type { VisualDebuggerLanguageSupport } from "../../../common/debugger/visual/VisualDebugger";
-import { configurationToPython, VisualDebuggerConfiguration } from "../../../common/debugger/visual/VisualDebuggerConfiguration";
+import { configurationToPython } from "../../../common/debugger/visual/VisualDebuggerApi";
+import type { VisualDebuggerConfiguration } from "../../../common/debugger/visual/VisualDebuggerConfiguration";
 import { PythonDataFetcher } from "./PythonDataFetcher";
 
 /**

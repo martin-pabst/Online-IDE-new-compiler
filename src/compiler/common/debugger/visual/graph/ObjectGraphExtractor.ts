@@ -1,5 +1,6 @@
 import { captionOfObject, DataExtractor } from "../DataExtractor";
 import { FetchRequest, FetchResult, FetchRoot, shorten, VObject, VPrimitive } from "../DataFetcher";
+import { PROGRAM_VALUE_EXPRESSION, START_KEY } from "../VisualDebuggerApi";
 import { isLocked, ObjectGraphWithPointersConfiguration } from "../VisualDebuggerConfiguration";
 import { VDM } from "../VisualDebuggerMessages";
 import type { LayoutEdge, LayoutGraph, LayoutReference } from "./GraphLayout";
@@ -38,7 +39,7 @@ export type ObjectGraphData = {
 export const CLASS_PALETTE = ["#8ecae6", "#90be6d", "#f4a3a8", "#cdb4db", "#f6bd60", "#84a59d", "#a2d2ff", "#e5989b",
     "#b5e48c", "#ffc8dd", "#c9ada7", "#99d98c"];
 
-export const START_KEY = "start";
+export { START_KEY };
 export function referenceKey(index: number): string {
     return "pointer" + index;
 }
@@ -79,6 +80,7 @@ export class ObjectGraphExtractor implements DataExtractor<ObjectGraphWithPointe
 
     request(configuration: ObjectGraphWithPointersConfiguration): FetchRequest {
         let roots: FetchRoot[] = [{ key: START_KEY, expression: configuration.startObject.expression, lock: isLocked(configuration.startObject) }];
+        if (configuration.startObject.expression == PROGRAM_VALUE_EXPRESSION) roots[0].programValue = true;
         configuration.pointers.forEach((p, i) => roots.push({ key: referenceKey(i), expression: p.expression, lock: false }));
         if (this.thisExpression) roots.push({ key: THIS_KEY, expression: this.thisExpression, identityOnly: true });
         return { roots: roots, maxDepth: configuration.maxDepth, maxObjects: 500 };
