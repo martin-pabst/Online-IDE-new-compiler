@@ -11,42 +11,55 @@
  * This module has no dependencies on the GUI or on LanguageManager: the python engine (web worker) uses it, too.
  */
 
-import { BilingualText, emptyConfiguration, normalizeConfiguration, VisualDebuggerConfiguration, VisualizerType } from "./VisualDebuggerConfiguration";
+import { BilingualText, emptyConfiguration, normalizeConfiguration, VisualDebuggerConfiguration, VISUALIZER_TYPES, VisualizerType } from "./VisualDebuggerConfiguration";
 import type { VisualDebuggerMarkMethod } from "./VisualDebuggerMarks";
 
 /**
- * Expression of the array or start object whose value the program has passed (setArray, setStartObject): it isn't
- * evaluated, the DataFetcher uses the value of the program instead (FetchRoot.programValue).
+ * Expression of the array, start object or node names whose value the program has passed (setArray, setStartObject,
+ * setNodeNames): it isn't evaluated, the DataFetcher uses the value of the program instead (FetchRoot.programValue).
  */
 export const PROGRAM_VALUE_EXPRESSION = "«program value»";
 
-/** keys of the datasources whose value a program may pass (see ArrayExtractor, ObjectGraphExtractor) */
+/**
+ * keys of the datasources whose value a program may pass (see ArrayExtractor, ObjectGraphExtractor,
+ * AdjacencyMatrixExtractor): the array resp. the matrix of the adjacency matrix, the start object, the node names
+ */
 export const ARRAY_KEY = "array";
 export const START_KEY = "start";
+export const NODE_NAMES_KEY = "nodeNames";
 
-/** values of the constants VisualDebugger.arrayType and VisualDebugger.objectType */
-export const API_TYPE_VALUES: Record<VisualizerType, string> = { "array": "array", "objects": "objectGraph" };
+/** values of the constants VisualDebugger.arrayType, objectType and adjacencyMatrixType */
+export const API_TYPE_VALUES: Record<VisualizerType, string> = { "array": "array", "objects": "objectGraph", "adjacencyMatrix": "adjacencyMatrix" };
 
 export type VisualDebuggerApiMethod = "setType" | "setArrayExpression" | "setArray" | "addIndexExpressions" | "addIndexExpression"
-    | "addTempValueExpressions" | "setStartObjectExpression" | "setStartObject" | "addReferenceExpression" | "setMaxDepth";
+    | "addTempValueExpressions" | "setStartObjectExpression" | "setStartObject" | "addReferenceExpression" | "setMaxDepth"
+    | "setNodeNames";
 
-/** visualizer type a method needs; undefined: setType */
-const TYPE_OF_METHOD: Record<VisualDebuggerApiMethod, VisualizerType | undefined> = {
+/**
+ * visualizer types a method is possible with; the first call of a run which isn't setType starts a configuration of
+ * the first one. undefined: setType
+ */
+const TYPES_OF_METHOD: Record<VisualDebuggerApiMethod, VisualizerType[] | undefined> = {
     setType: undefined,
-    setArrayExpression: "array", setArray: "array", addIndexExpressions: "array", addIndexExpression: "array", addTempValueExpressions: "array",
-    setStartObjectExpression: "objects", setStartObject: "objects", addReferenceExpression: "objects", setMaxDepth: "objects"
+    setArrayExpression: ["array", "adjacencyMatrix"], setArray: ["array", "adjacencyMatrix"],
+    addIndexExpressions: ["array"], addIndexExpression: ["array"], addTempValueExpressions: ["array"],
+    setStartObjectExpression: ["objects"], setStartObject: ["objects"], addReferenceExpression: ["objects"], setMaxDepth: ["objects"],
+    setNodeNames: ["adjacencyMatrix"]
 };
 
 /** how a language writes the names of the api */
 export type VisualDebuggerApiNames = {
     method: (method: VisualDebuggerApiMethod | VisualDebuggerMarkMethod) => string;
-    /** the constant VisualDebugger.arrayType resp. VisualDebugger.objectType */
+    /** the constant VisualDebugger.arrayType, objectType resp. adjacencyMatrixType */
     typeConstant: (type: VisualizerType) => string;
 };
 
+const JAVA_TYPE_CONSTANTS: Record<VisualizerType, string> = { "array": "arrayType", "objects": "objectType", "adjacencyMatrix": "adjacencyMatrixType" };
+const PYTHON_TYPE_CONSTANTS: Record<VisualizerType, string> = { "array": "ARRAY_TYPE", "objects": "OBJECT_TYPE", "adjacencyMatrix": "ADJACENCY_MATRIX_TYPE" };
+
 export const JAVA_API_NAMES: VisualDebuggerApiNames = {
     method: method => "VisualDebugger." + method,
-    typeConstant: type => type == "array" ? "VisualDebugger.arrayType" : "VisualDebugger.objectType"
+    typeConstant: type => "VisualDebugger." + JAVA_TYPE_CONSTANTS[type]
 };
 
 export function camelCaseToSnakeCase(name: string): string {
@@ -55,7 +68,7 @@ export function camelCaseToSnakeCase(name: string): string {
 
 export const PYTHON_API_NAMES: VisualDebuggerApiNames = {
     method: method => "VisualDebugger." + camelCaseToSnakeCase(method),
-    typeConstant: type => type == "array" ? "VisualDebugger.ARRAY_TYPE" : "VisualDebugger.OBJECT_TYPE"
+    typeConstant: type => "VisualDebugger." + PYTHON_TYPE_CONSTANTS[type]
 };
 
 /**
@@ -83,14 +96,16 @@ export class VisualDebuggerApi {
      */
     call(method: VisualDebuggerApiMethod, args: any[]): VisualDebuggerConfiguration {
         let name = this.names.method(method);
-        let type = TYPE_OF_METHOD[method];
+        let types = TYPES_OF_METHOD[method];
 
-        if (type && this.configuration && this.configuration.type != type) {
-            let needed = this.names.typeConstant(type);
+        if (types && this.configuration && !types.includes(this.configuration.type)) {
+            let needed = types.map(t => this.names.typeConstant(t));
             let current = this.names.typeConstant(this.configuration.type);
+            let neededDe = needed.length == 1 ? `beim Visualisierungstyp ${needed[0]}` : `bei den Visualisierungstypen ${needed.join(" und ")}`;
+            let neededEn = needed.length == 1 ? `with visualizer type ${needed[0]}` : `with visualizer types ${needed.join(" and ")}`;
             throw new VisualDebuggerApiError("type", {
-                de: `${name} ist nur beim Visualisierungstyp ${needed} möglich. Der aktuelle Typ ist ${current}. Ändere ihn vorher mit ${this.names.method("setType")}(${needed}).`,
-                en: `${name} is only possible with visualizer type ${needed}. The current type is ${current}. Change it first by calling ${this.names.method("setType")}(${needed}).`
+                de: `${name} ist nur ${neededDe} möglich. Der aktuelle Typ ist ${current}. Ändere ihn vorher mit ${this.names.method("setType")}(${needed[0]}).`,
+                en: `${name} is only possible ${neededEn}. The current type is ${current}. Change it first by calling ${this.names.method("setType")}(${needed[0]}).`
             });
         }
 
@@ -122,11 +137,11 @@ export class VisualDebuggerApi {
             let newType = (Object.keys(API_TYPE_VALUES) as VisualizerType[]).find(t => API_TYPE_VALUES[t] === args[0]);
             if (!newType) {
                 let given = typeof args[0] == "string" ? `"${args[0]}"` : String(args[0]);
-                let array = `${this.names.typeConstant("array")} ("${API_TYPE_VALUES.array}")`;
-                let objects = `${this.names.typeConstant("objects")} ("${API_TYPE_VALUES.objects}")`;
+                let allowed = VISUALIZER_TYPES.map(t => `${this.names.typeConstant(t)} ("${API_TYPE_VALUES[t]}")`);
+                let last = allowed.pop();
                 throw new VisualDebuggerApiError("argument", {
-                    de: `${name}: Unbekannter Visualisierungstyp ${given}. Erlaubt sind ${array} und ${objects}.`,
-                    en: `${name}: Unknown visualizer type ${given}. Allowed are ${array} and ${objects}.`
+                    de: `${name}: Unbekannter Visualisierungstyp ${given}. Erlaubt sind ${allowed.join(", ")} und ${last}.`,
+                    en: `${name}: Unknown visualizer type ${given}. Allowed are ${allowed.join(", ")} and ${last}.`
                 });
             }
             this.configuration = emptyConfiguration(newType);
@@ -163,9 +178,15 @@ export class VisualDebuggerApi {
                 break;
         }
 
-        this.configuration ??= emptyConfiguration(type!);
+        this.configuration ??= emptyConfiguration(types![0]);
         let c = this.configuration;
-        if (c.type == "array") {
+        if (c.type == "adjacencyMatrix") {
+            switch (method) {
+                case "setArrayExpression": c.expression = values[0]; delete c.lock; break;
+                case "setArray": c.expression = PROGRAM_VALUE_EXPRESSION; delete c.lock; break;
+                case "setNodeNames": c.nodeNames = { expression: PROGRAM_VALUE_EXPRESSION }; break;
+            }
+        } else if (c.type == "array") {
             switch (method) {
                 case "setArrayExpression": c.expression = values[0]; delete c.lock; break;
                 case "setArray": c.expression = PROGRAM_VALUE_EXPRESSION; delete c.lock; break;
@@ -202,12 +223,20 @@ export class VisualDebuggerApi {
 
 // ------------------------------- source code (button "copy") ------------------------------
 
+/** argument of a method call in the source code: a literal, or source code (the expression of the node names) */
+type ApiArgument = string | number | { code: string };
+
 /** method calls which build the configuration (calls of the api) */
-function apiCalls(configuration: VisualDebuggerConfiguration): { method: VisualDebuggerApiMethod, args: (string | number)[] }[] {
+function apiCalls(configuration: VisualDebuggerConfiguration): { method: VisualDebuggerApiMethod, args: ApiArgument[] }[] {
     let c = normalizeConfiguration(configuration);
     let nonEmpty = (expressions: string[]) => expressions.map(e => e.trim()).filter(e => e != "");
-    let calls: { method: VisualDebuggerApiMethod, args: (string | number)[] }[] = [];
-    if (c.type == "array") {
+    let calls: { method: VisualDebuggerApiMethod, args: ApiArgument[] }[] = [];
+    if (c.type == "adjacencyMatrix") {
+        if (c.expression.trim() != "" && c.expression != PROGRAM_VALUE_EXPRESSION) calls.push({ method: "setArrayExpression", args: [c.expression.trim()] });
+        // setNodeNames takes the names themselves: the expression becomes the argument
+        let names = c.nodeNames?.expression.trim() ?? "";
+        if (names != "" && names != PROGRAM_VALUE_EXPRESSION) calls.push({ method: "setNodeNames", args: [{ code: names }] });
+    } else if (c.type == "array") {
         if (c.expression.trim() != "" && c.expression != PROGRAM_VALUE_EXPRESSION) calls.push({ method: "setArrayExpression", args: [c.expression.trim()] });
         let indices = c.indices.filter(i => i.expression.trim() != "");
         if (indices.some(i => i.dimension == 2)) {
@@ -226,14 +255,30 @@ function apiCalls(configuration: VisualDebuggerConfiguration): { method: VisualD
     return calls;
 }
 
-/** the value of the array resp. start object has been passed by the program (setArray, setStartObject) */
-function hasProgramValue(configuration: VisualDebuggerConfiguration): boolean {
-    return configuration.type == "array" ? configuration.expression == PROGRAM_VALUE_EXPRESSION
-        : configuration.startObject?.expression == PROGRAM_VALUE_EXPRESSION;
+/**
+ * Comments about values the program has passed (setArray, setStartObject, setNodeNames): they aren't part of the source
+ * @param method how the language writes the name of the method that passes the value
+ */
+function programValueComments(configuration: VisualDebuggerConfiguration, method: (name: VisualDebuggerApiMethod) => string): string[] {
+    let comments: string[] = [];
+    switch (configuration.type) {
+        case "array":
+            if (configuration.expression == PROGRAM_VALUE_EXPRESSION) comments.push(`the array is a value passed by ${method("setArray")}(...)`);
+            break;
+        case "objects":
+            if (configuration.startObject?.expression == PROGRAM_VALUE_EXPRESSION) comments.push(`the start object is a value passed by ${method("setStartObject")}(...)`);
+            break;
+        case "adjacencyMatrix":
+            if (configuration.expression == PROGRAM_VALUE_EXPRESSION) comments.push(`the matrix is a value passed by ${method("setArray")}(...)`);
+            if (configuration.nodeNames?.expression == PROGRAM_VALUE_EXPRESSION) comments.push(`the node names are a value passed by ${method("setNodeNames")}(...)`);
+            break;
+    }
+    return comments;
 }
 
 /** JSON string literals are java and python string literals (\uXXXX escapes included) */
-function literal(value: string | number): string {
+function literal(value: ApiArgument): string {
+    if (typeof value == "object") return value.code;
     return typeof value == "number" ? "" + value : JSON.stringify(value);
 }
 
@@ -245,11 +290,7 @@ function literal(value: string | number): string {
  *         .addIndexExpressions("i", "j");
  */
 export function configurationToJava(configuration: VisualDebuggerConfiguration): string {
-    let lines: string[] = [];
-    if (hasProgramValue(configuration)) {
-        lines.push(configuration.type == "array" ? "// the array is a value passed by VisualDebugger.setArray(...)"
-            : "// the start object is a value passed by VisualDebugger.setStartObject(...)");
-    }
+    let lines: string[] = programValueComments(configuration, method => "VisualDebugger." + method).map(comment => "// " + comment);
     lines.push(`VisualDebugger.setType(${JAVA_API_NAMES.typeConstant(configuration.type)})`);
     for (let call of apiCalls(configuration)) {
         lines.push(`    .${call.method}(${call.args.map(literal).join(", ")})`);
@@ -261,11 +302,7 @@ export function configurationToJava(configuration: VisualDebuggerConfiguration):
  * Method chain which builds the configuration (python), in parentheses if it has more than one line
  */
 export function configurationToPython(configuration: VisualDebuggerConfiguration): string {
-    let lines: string[] = [];
-    if (hasProgramValue(configuration)) {
-        lines.push(configuration.type == "array" ? "# the array is a value passed by VisualDebugger.set_array(...)"
-            : "# the start object is a value passed by VisualDebugger.set_start_object(...)");
-    }
+    let lines: string[] = programValueComments(configuration, method => "VisualDebugger." + camelCaseToSnakeCase(method)).map(comment => "# " + comment);
     let calls = apiCalls(configuration);
     let first = `VisualDebugger.set_type(${PYTHON_API_NAMES.typeConstant(configuration.type)})`;
     if (calls.length == 0) {

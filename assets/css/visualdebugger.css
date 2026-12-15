@@ -554,4 +554,76 @@
         dominant-baseline: central;
         font-weight: bold;
     }
+
+    /* adjacency matrix (AdjacencyMatrixRenderer); edges, labels and marks share the classes of the object graph */
+
+    .jo_vd_matrixInfo {
+        padding-top: 4px;
+        user-select: none;
+    }
+
+    .jo_vd_arrangeButton {
+        margin-right: 2px;
+    }
+
+    .jo_vd_matrixGraph.jo_vd_staleGraph .jo_vd_nodes,
+    .jo_vd_matrixGraph.jo_vd_staleGraph .jo_vd_edges {
+        opacity: 0.45;
+    }
+
+    .jo_vd_matrixNode {
+        cursor: move;
+    }
+
+    .jo_vd_matrixNode.jo_vd_dragged {
+        opacity: 0.85;
+    }
+
+    .jo_vd_matrixNode.jo_vd_appearing {
+        animation: jo_vd_appear 0.35s ease-in;
+    }
+
+    .jo_vd_matrixNode .jo_vd_markBorder {
+        pointer-events: none;
+    }
+
+    .jo_vd_matrixNodeCaption {
+        fill: #000000;
+        text-anchor: middle;
+        dominant-baseline: central;
+        pointer-events: none;
+    }
+
+    .jo_vd_matrixNodeCaption.jo_vd_onDarkColor,
+    .jo_vd_edgeLabel.jo_vd_onDarkColor {
+        fill: #ffffff;
+    }
+
+    .jo_vd_edgeLabel.jo_vd_onLightColor {
+        fill: #000000;
+    }
+
+    /* invisible wide path along an edge: shows its tooltip */
+    .jo_vd_edgeHit {
+        fill: none;
+        stroke: transparent;
+        stroke-width: 0.45;
+        pointer-events: stroke;
+    }
+
+    /* border set by the program (VisualDebugger.setArrayElementsBorder2D): color of the edge's line */
+    .jo_vd_edge.jo_vd_markedEdge .jo_vd_edgeLine,
+    .jo_vd_edge.jo_vd_markedEdge.jo_vd_highlighted .jo_vd_edgeLine {
+        stroke-width: calc(var(--jo_vd_stroke, 0.05) * 3);
+    }
+
+    /* fill color set by the program (VisualDebugger.fillArrayElements2D): background of the label, or a dot */
+    .jo_vd_edgeLabelBackground.jo_vd_filledLabel {
+        opacity: 1;
+    }
+
+    .jo_vd_edgeDot {
+        stroke: none;
+        pointer-events: none;
+    }
 }

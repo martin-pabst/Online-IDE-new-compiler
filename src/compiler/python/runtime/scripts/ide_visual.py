@@ -5,7 +5,8 @@
   values (FetchResult in DataFetcher.ts) - everything in one request.
 - VisualDebugger: the builtin class with which programs configure the visual debugger by method chaining, e.g.
   VisualDebugger.set_type(VisualDebugger.ARRAY_TYPE).set_array_expression("numbers"), and mark objects and elements of
-  the array (borders, fill colors, ribbons, see VisualDebuggerMarks.ts). visualize() delivers the marks.
+  the array resp. nodes and edges of the adjacency matrix (borders, fill colors, ribbons, see VisualDebuggerMarks.ts).
+  visualize() delivers the marks.
 
 The values of the datasource expressions are kept (STORED): if an expression can't be evaluated any more (e.g. a local
 variable after its function has returned), the stored value is shown instead (marked as stale). They are released when
@@ -32,12 +33,13 @@ MAX_ELEMENTS = 500
 # datasource key -> (expression, value of the expression at the last request)
 STORED = {}
 
-# values the program has passed (VisualDebugger.set_array, set_start_object): datasource key -> value. Roots with
-# "programValue" take their value from here instead of evaluating their expression (see FetchRoot.programValue).
+# values the program has passed (VisualDebugger.set_array, set_start_object, set_node_names): datasource key -> value.
+# Roots with "programValue" take their value from here instead of evaluating their expression (see FetchRoot.programValue).
 PROGRAM_VALUES = {}
 # keys of these datasources (see VisualDebuggerApi.ts)
 ARRAY_KEY = "array"
 START_KEY = "start"
+NODE_NAMES_KEY = "nodeNames"
 
 _HIDDEN_TYPES = (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, types.MethodType, type)
 
@@ -52,13 +54,15 @@ def release() -> None:
 # weak reference removes the mark together with its object, objects without weak references (e.g. lists) are kept alive.
 OBJECT_MARKS = {}
 # ArrayMarks: "ranges" of elements {"from", "to" (inclusive), "color"} which don't overlap, "cells" of two-dimensional
-# lists whose color differs from the one of their row ("row,column" -> color, None: no color)
+# lists whose color differs from the one of their row ("row,column" -> color, None: no color); "cellMarks": colors of
+# cells as the methods ..._2d have set them, independent of the rows (edges of the adjacency matrix, see CellMarks)
 ARRAY_MARKS = {}
 
 
 def clear_marks() -> None:
     OBJECT_MARKS.clear()
     ARRAY_MARKS.update({kind: {"ranges": [], "cells": {}} for kind in ("borders", "fills")})
+    ARRAY_MARKS["cellMarks"] = {"borders": {}, "fills": {}}
 
 
 clear_marks()
@@ -327,6 +331,7 @@ class VisualDebugger:
 
     ARRAY_TYPE = "array"
     OBJECT_TYPE = "objectGraph"
+    ADJACENCY_MATRIX_TYPE = "adjacencyMatrix"
     TOP_LEFT = "top-left"
     TOP_RIGHT = "top-right"
     BOTTOM_LEFT = "bottom-left"
@@ -392,6 +397,17 @@ class VisualDebugger:
         return cls
 
     @classmethod
+    def set_node_names(cls, names):
+        if not isinstance(names, (list, tuple)):
+            raise TypeError(f"VisualDebugger.set_node_names: the names have to be a list or a tuple, not {type(names).__name__}.")
+        for name in names:
+            if not isinstance(name, str):
+                raise TypeError(f"VisualDebugger.set_node_names: the names have to be strings, not {type(name).__name__} ({name!r}).")
+        _call("setNodeNames")
+        PROGRAM_VALUES[NODE_NAMES_KEY] = names
+        return cls
+
+    @classmethod
     def set_max_depth(cls, max_depth: int):
         if isinstance(max_depth, bool) or not isinstance(max_depth, int):
             raise TypeError(f"VisualDebugger.set_max_depth: max_depth has to be an int, not {type(max_depth).__name__}.")
@@ -441,6 +457,7 @@ class VisualDebugger:
         args = [_int(index1, method, "index1"), _int(index2, method, "index2"), _int(color, method, "color")]
         _call(method, *args)
         ARRAY_MARKS[kind]["cells"][f"{args[0]},{args[1]}"] = args[2]
+        ARRAY_MARKS["cellMarks"][kind][f"{args[0]},{args[1]}"] = args[2]
         return cls
 
     @classmethod
@@ -452,6 +469,7 @@ class VisualDebugger:
             colors["cells"][f"{row},{column}"] = None
         else:
             colors["cells"].pop(f"{row},{column}", None)
+        ARRAY_MARKS["cellMarks"][kind].pop(f"{row},{column}", None)
         return cls
 
     @classmethod

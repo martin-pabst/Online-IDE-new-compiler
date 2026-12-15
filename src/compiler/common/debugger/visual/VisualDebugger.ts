@@ -10,8 +10,11 @@ import { ExpressionEditor } from "./ExpressionEditor";
 import type { ExpressionEditorContext } from "./ExpressionEditorRegistry";
 import { ObjectGraphData, ObjectGraphExtractor, referenceKey, START_KEY } from "./graph/ObjectGraphExtractor";
 import { ObjectGraphRenderer } from "./graph/ObjectGraphRenderer";
+import { AdjacencyMatrixData, AdjacencyMatrixExtractor } from "./matrix/AdjacencyMatrixExtractor";
+import { AdjacencyMatrixRenderer } from "./matrix/AdjacencyMatrixRenderer";
+import { ARRAY_KEY, NODE_NAMES_KEY } from "./VisualDebuggerApi";
 import {
-    ArrayWithIndicesConfiguration, cloneConfiguration, configurationsEqual, emptyConfiguration,
+    AdjacencyMatrixConfiguration, ArrayWithIndicesConfiguration, cloneConfiguration, configurationsEqual, emptyConfiguration,
     ObjectGraphWithPointersConfiguration, validateConfiguration, VisualDebuggerConfiguration, VisualizerType
 } from "./VisualDebuggerConfiguration";
 import type { VisualDebuggerMarkMethod } from "./VisualDebuggerMarks";
@@ -38,7 +41,7 @@ export interface VisualDebuggerLanguageSupport {
     codeAssistance?(): ExpressionEditorContext | undefined;
 }
 
-export type DatasourceRole = "array" | "index" | "index1" | "index2" | "temporary" | "startObject" | "pointer";
+export type DatasourceRole = "array" | "index" | "index1" | "index2" | "temporary" | "startObject" | "pointer" | "matrix" | "nodeNames";
 
 type DatasourceLine = {
     expression: string;
@@ -58,11 +61,18 @@ type WideOptions = {
     maxDepth?: number;
 };
 
+/** role of the first datasource */
+const FIRST_ROLE: Record<VisualizerType, DatasourceRole> = { "array": "array", "objects": "startObject", "adjacencyMatrix": "matrix" };
+
 /** roles of the datasources after the first one (array: the array, object graph: the start object) */
 const ROLES: Record<VisualizerType, DatasourceRole[]> = {
     "array": ["index", "index1", "index2", "temporary"],
-    "objects": ["pointer"]
+    "objects": ["pointer"],
+    "adjacencyMatrix": ["nodeNames"]
 };
+
+/** at most this many datasources (adjacency matrix: matrix and node names) */
+const MAX_LINES: Record<VisualizerType, number> = { "array": Infinity, "objects": Infinity, "adjacencyMatrix": 2 };
 
 function roleCaption(role: DatasourceRole): string {
     switch (role) {
@@ -73,6 +83,8 @@ function roleCaption(role: DatasourceRole): string {
         case "temporary": return VDM.roleTemporary();
         case "startObject": return VDM.roleStartObject();
         case "pointer": return VDM.rolePointer();
+        case "matrix": return VDM.roleMatrix();
+        case "nodeNames": return VDM.roleNodeNames();
     }
 }
 
@@ -81,7 +93,7 @@ function roleHasCaption(role: DatasourceRole) {
 }
 
 function roleHasLock(role: DatasourceRole) {
-    return role == "array" || role == "startObject";
+    return role == "array" || role == "startObject" || role == "matrix" || role == "nodeNames";
 }
 
 /**
@@ -104,13 +116,16 @@ export class VisualDebugger {
     #typeOptionsOpen: boolean = false;
     #typeOptionsButton: HTMLElement;
     #linesDiv: HTMLDivElement;
+    #addDiv: HTMLDivElement;
     #panel: HTMLDivElement;
     #placeholder: HTMLDivElement;
 
     #arrayExtractor: ArrayExtractor;
     #graphExtractor: ObjectGraphExtractor;
+    #matrixExtractor: AdjacencyMatrixExtractor = new AdjacencyMatrixExtractor();
     #arrayRenderer?: ArrayRenderer;
     #graphRenderer?: ObjectGraphRenderer;
+    #matrixRenderer?: AdjacencyMatrixRenderer;
 
     // updates
     #updating: boolean = false;
@@ -140,7 +155,7 @@ export class VisualDebugger {
         let label = DOM.makeSpan(this.#headerDiv, "jo_vd_headerLabel");
         label.textContent = VDM.visualizer();
         this.#typeSelect = <HTMLSelectElement>DOM.makeElement(this.#headerDiv, "select", "jo_vd_select", "jo_vd_typeSelect");
-        for (let [value, caption] of [["array", VDM.arrayWithIndices()], ["objects", VDM.objectGraph()]]) {
+        for (let [value, caption] of [["array", VDM.arrayWithIndices()], ["objects", VDM.objectGraph()], ["adjacencyMatrix", VDM.adjacencyMatrix()]]) {
             let option = document.createElement("option");
             option.value = value;
             option.textContent = caption;
@@ -172,6 +187,7 @@ export class VisualDebugger {
         this.#linesDiv = DOM.makeDiv(configurationDiv, "jo_vd_lines");
 
         let addDiv = DOM.makeDiv(configurationDiv, "jo_vd_addLine");
+        this.#addDiv = addDiv;
         let addButton = DOM.makeDiv(addDiv, "jo_vd_addButton");
         addButton.textContent = "+";
         addButton.title = VDM.addDatasource();
@@ -194,6 +210,22 @@ export class VisualDebugger {
     }
 
     #buildConfiguration(): VisualDebuggerConfiguration {
+        if (this.#type == "adjacencyMatrix") {
+            let configuration: AdjacencyMatrixConfiguration = { type: "adjacencyMatrix", expression: "" };
+            this.#lines.forEach((line, i) => {
+                if (i == 0) {
+                    line.key = ARRAY_KEY;
+                    configuration.expression = line.expression;
+                    if (line.lock === false) configuration.lock = false;
+                } else if (!configuration.nodeNames) {
+                    line.key = NODE_NAMES_KEY;
+                    configuration.nodeNames = line.lock === false ? { expression: line.expression, lock: false } : { expression: line.expression };
+                } else {
+                    line.key = undefined;
+                }
+            });
+            return configuration;
+        }
         if (this.#type == "array") {
             let configuration: ArrayWithIndicesConfiguration = { type: "array", expression: "", indices: [], temporaryValues: [] };
             if (this.#options.caption) configuration.caption = this.#options.caption;
@@ -242,7 +274,12 @@ export class VisualDebugger {
     #applyConfiguration(configuration: VisualDebuggerConfiguration) {
         this.#type = configuration.type;
         this.#lines = [];
-        if (configuration.type == "array") {
+        if (configuration.type == "adjacencyMatrix") {
+            this.#options = {};
+            this.#lines.push({ expression: configuration.expression, role: "matrix", lock: configuration.lock });
+            let names = configuration.nodeNames;
+            if (names) this.#lines.push({ expression: names.expression, role: "nodeNames", lock: names.lock });
+        } else if (configuration.type == "array") {
             this.#options = { caption: configuration.caption };
             this.#lines.push({ expression: configuration.expression, role: "array", lock: configuration.lock });
             for (let index of configuration.indices) {
@@ -311,8 +348,11 @@ export class VisualDebugger {
      */
     #onConfigurationEdited(editedLine?: DatasourceLine) {
         this.#editedSinceStart = true;
-        // another start object: another graph
-        if (editedLine && editedLine == this.#lines[0]) this.#graphRenderer?.requestFit();
+        // another start object resp. matrix: another graph
+        if (editedLine && editedLine == this.#lines[0]) {
+            this.#graphRenderer?.requestFit();
+            this.#matrixRenderer?.resetLayout();
+        }
         this.#storeInSession();
         this.support.fetcher.releaseReferences(this.#lockedKeys().filter(key => key != editedLine?.key));
         this.scheduleUpdate();
@@ -323,9 +363,8 @@ export class VisualDebugger {
         let expressions = this.#lines.map(l => l.expression).filter(e => e.trim() != "");
         this.#type = type;
         this.#options = {};
-        let first: DatasourceRole = type == "array" ? "array" : "startObject";
-        this.#lines = [{ expression: expressions[0] ?? "", role: first }];
-        expressions.slice(1).forEach(e => this.#lines.push({ expression: e, role: type == "array" ? "index" : "pointer" }));
+        this.#lines = [{ expression: expressions[0] ?? "", role: FIRST_ROLE[type] }];
+        expressions.slice(1, MAX_LINES[type]).forEach(e => this.#lines.push({ expression: e, role: ROLES[type][0] }));
         this.#clearRenderers();
         this.#renderTypeOptions();
         this.#renderLines();
@@ -333,8 +372,8 @@ export class VisualDebugger {
     }
 
     #addLine() {
-        let role: DatasourceRole = this.#lines.length == 0 ? (this.#type == "array" ? "array" : "startObject")
-            : (this.#type == "array" ? "index" : "pointer");
+        if (this.#lines.length >= MAX_LINES[this.#type]) return;
+        let role: DatasourceRole = this.#lines.length == 0 ? FIRST_ROLE[this.#type] : ROLES[this.#type][0];
         let line: DatasourceLine = { expression: "", role: role };
         this.#lines.push(line);
         this.#renderLines();
@@ -373,13 +412,14 @@ export class VisualDebugger {
     #renderLines() {
         DOM.clear(this.#linesDiv);
         this.#lines.forEach((line, index) => this.#renderLine(line, index));
+        this.#addDiv.style.display = this.#lines.length >= MAX_LINES[this.#type] ? "none" : "";
     }
 
     #renderLine(line: DatasourceLine, index: number) {
         let lineDiv = DOM.makeDiv(this.#linesDiv, "jo_vd_line");
         let select = <HTMLSelectElement>DOM.makeElement(lineDiv, "select", "jo_vd_select", "jo_vd_roleSelect");
-        // the first datasource is always the array resp. the start object
-        let roles: DatasourceRole[] = index == 0 ? [this.#type == "array" ? "array" : "startObject"] : ROLES[this.#type];
+        // the first datasource is always the array, the start object resp. the matrix
+        let roles: DatasourceRole[] = index == 0 ? [FIRST_ROLE[this.#type]] : ROLES[this.#type];
         for (let role of roles) {
             let option = document.createElement("option");
             option.value = role;
@@ -443,6 +483,8 @@ export class VisualDebugger {
         this.#arrayRenderer = undefined;
         this.#graphRenderer?.destroy();
         this.#graphRenderer = undefined;
+        this.#matrixRenderer?.destroy();
+        this.#matrixRenderer = undefined;
         this.#placeholder.style.display = "";
     }
 
@@ -492,8 +534,9 @@ export class VisualDebugger {
         let generation = ++this.#generation;
         let configuration = this.#buildConfiguration();
         let type = configuration.type;
-        let extractor = type == "array" ? this.#arrayExtractor : this.#graphExtractor;
-        let request = extractor.request(<any>configuration);
+        let request = configuration.type == "array" ? this.#arrayExtractor.request(configuration)
+            : configuration.type == "objects" ? this.#graphExtractor.request(configuration)
+                : this.#matrixExtractor.request(configuration);
 
         let fetched = await this.support.fetcher.fetch(request);
         if (!fetched || generation != this.#generation || type != this.#type) return;
@@ -503,6 +546,11 @@ export class VisualDebugger {
             let data: ArrayVisualizationData = this.#arrayExtractor.extract(<ArrayWithIndicesConfiguration>configuration, fetched);
             if (!this.#arrayRenderer) this.#arrayRenderer = new ArrayRenderer(this.#panel);
             this.#arrayRenderer.render(data);
+            this.#showErrors(data.errors);
+        } else if (type == "adjacencyMatrix") {
+            let data: AdjacencyMatrixData = this.#matrixExtractor.extract(<AdjacencyMatrixConfiguration>configuration, fetched);
+            if (!this.#matrixRenderer) this.#matrixRenderer = new AdjacencyMatrixRenderer(this.#panel);
+            this.#matrixRenderer.render(data);
             this.#showErrors(data.errors);
         } else {
             let data: ObjectGraphData = this.#graphExtractor.extract(<ObjectGraphWithPointersConfiguration>configuration, fetched);
@@ -526,6 +574,7 @@ export class VisualDebugger {
         this.support.fetcher.clearMarks?.();
         this.#arrayRenderer?.clear();
         this.#graphRenderer?.clear();
+        this.#matrixRenderer?.clear();
         this.#placeholder.style.display = "";
         this.#showErrors({});
     }

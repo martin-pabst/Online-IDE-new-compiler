@@ -8,7 +8,7 @@
  * Error messages are therefore returned in both languages.
  */
 
-export type VisualDebuggerConfiguration = ArrayWithIndicesConfiguration | ObjectGraphWithPointersConfiguration;
+export type VisualDebuggerConfiguration = ArrayWithIndicesConfiguration | ObjectGraphWithPointersConfiguration | AdjacencyMatrixConfiguration;
 
 export type ArrayIndexConfiguration = { expression: string, dimension?: 1 | 2 };
 export type TemporaryValueConfiguration = { expression: string, caption?: string };
@@ -56,7 +56,30 @@ export type ObjectGraphWithPointersConfiguration = {
     pointers: ReferenceConfiguration[];
 };
 
+/** omitted lock = true, see ArrayWithIndicesConfiguration.lock */
+export type NodeNamesConfiguration = { expression: string, lock?: boolean };
+
+/**
+ * Graph given by its adjacency matrix (see documentation/claude-tasks/optimize_visual_debugger/adjacency_matrix_visualizer.md):
+ * node i -> node j iff matrix[i][j] is an edge weight (see AdjacencyMatrixExtractor).
+ */
+export type AdjacencyMatrixConfiguration = {
+    type: "adjacencyMatrix";
+    /** the matrix (two-dimensional array or list of numbers or booleans) */
+    expression: string;
+    /** omitted = true, see ArrayWithIndicesConfiguration.lock */
+    lock?: boolean;
+    /**
+     * optional: array or list whose element i is the name of node i (shown instead of the index). A program may give it
+     * as string (its expression); validateConfiguration turns it into an object.
+     */
+    nodeNames?: NodeNamesConfiguration;
+};
+
 export type VisualizerType = VisualDebuggerConfiguration["type"];
+
+/** all visualizer types, in the order of the GUI's type selection */
+export const VISUALIZER_TYPES: VisualizerType[] = ["array", "objects", "adjacencyMatrix"];
 
 /** text in both languages of the IDE (the python engine can't use LanguageManager) */
 export type BilingualText = { de: string, en: string };
@@ -65,8 +88,11 @@ export type ValidationResult = { configuration: VisualDebuggerConfiguration, err
     | { configuration?: undefined, error: BilingualText };
 
 export function emptyConfiguration(type: VisualizerType): VisualDebuggerConfiguration {
-    if (type == "array") return { type: "array", expression: "", indices: [], temporaryValues: [] };
-    return { type: "objects", startObject: { expression: "" }, pointers: [] };
+    switch (type) {
+        case "array": return { type: "array", expression: "", indices: [], temporaryValues: [] };
+        case "objects": return { type: "objects", startObject: { expression: "" }, pointers: [] };
+        case "adjacencyMatrix": return { type: "adjacencyMatrix", expression: "" };
+    }
 }
 
 /** lock of the array expression or of the start object (default: true) */
@@ -98,6 +124,18 @@ export function normalizeConfiguration(configuration: VisualDebuggerConfiguratio
             if (isNonEmptyString(t.caption)) tv.caption = t.caption.trim();
             return tv;
         });
+        return result;
+    }
+
+    if (configuration.type == "adjacencyMatrix") {
+        let result: AdjacencyMatrixConfiguration = { type: "adjacencyMatrix", expression: configuration.expression ?? "" };
+        if (!isLocked(configuration)) result.lock = false;
+        // an empty line for the node names in the GUI is kept
+        let names = configuration.nodeNames;
+        if (names) {
+            result.nodeNames = { expression: names.expression ?? "" };
+            if (!isLocked(names)) result.nodeNames.lock = false;
+        }
         return result;
     }
 
@@ -267,21 +305,41 @@ function validateGraphConfiguration(object: any): ObjectGraphWithPointersConfigu
     }) as ObjectGraphWithPointersConfiguration;
 }
 
+function validateAdjacencyMatrixConfiguration(object: any): AdjacencyMatrixConfiguration {
+    checkKeys(object, ["type", "expression", "lock", "nodeNames"], CONFIGURATION);
+    checkString(object, "expression", CONFIGURATION, true);
+    checkBoolean(object, "lock", CONFIGURATION);
+    let names: NodeNamesConfiguration | undefined = object.nodeNames;
+    if (typeof names == "string") {
+        // short form: the expression alone
+        names = { expression: names };
+    } else if (names !== undefined) {
+        let where: BilingualText = { de: "nodeNames", en: "nodeNames" };
+        checkDatasourceObject(names, where);
+        checkKeys(names, ["expression", "lock"], where);
+        checkString(names, "expression", where, true);
+        checkBoolean(names, "lock", where);
+    }
+    return normalizeConfiguration({ ...object, nodeNames: names }) as AdjacencyMatrixConfiguration;
+}
+
 /**
  * Checks a configuration given as javascript object (e.g. parsed JSON) and returns it normalized.
  */
 export function validateConfiguration(object: any): ValidationResult {
     try {
         checkObject(object, { de: "Die Konfiguration", en: "The configuration" });
+        let allowed = VISUALIZER_TYPES.map(type => `"${type}"`);
         switch (object.type) {
             case "array": return { configuration: validateArrayConfiguration(object) };
             case "objects": return { configuration: validateGraphConfiguration(object) };
+            case "adjacencyMatrix": return { configuration: validateAdjacencyMatrixConfiguration(object) };
             case undefined:
-                fail(`In der Konfiguration fehlt das Attribut "type" ("array" oder "objects").`,
-                    `Attribute "type" ("array" or "objects") is missing in the configuration.`);
+                fail(`In der Konfiguration fehlt das Attribut "type" (${allowed.join(", ")}).`,
+                    `Attribute "type" (${allowed.join(", ")}) is missing in the configuration.`);
             default:
-                fail(`Unbekannter Visualisierungstyp "${object.type}". Erlaubt sind "array" und "objects".`,
-                    `Unknown visualizer type "${object.type}". Allowed are "array" and "objects".`);
+                fail(`Unbekannter Visualisierungstyp "${object.type}". Erlaubt sind ${allowed.join(", ")}.`,
+                    `Unknown visualizer type "${object.type}". Allowed are ${allowed.join(", ")}.`);
         }
     } catch (error) {
         if (error instanceof ValidationError) return { error: error.text };

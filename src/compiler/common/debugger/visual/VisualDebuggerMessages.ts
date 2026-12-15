@@ -12,6 +12,7 @@ export class VDM {
     static visualizer = () => lm({ "de": "Visualisierung:", "en": "Visualizer:" });
     static arrayWithIndices = () => lm({ "de": "Array", "en": "Array" });
     static objectGraph = () => lm({ "de": "Objektgraph", "en": "Object graph" });
+    static adjacencyMatrix = () => lm({ "de": "Adjazenzmatrix", "en": "Adjacency matrix" });
 
     static copy = () => lm({ "de": "copy", "en": "copy" });
     static copyDefinition = () => lm({ "de": "Visualisierungs-Definition in die Zwischenablage kopieren", "en": "Copy visualizer definition to clipboard" });
@@ -30,6 +31,8 @@ export class VDM {
     static roleTemporary = () => lm({ "de": "Zwischenwert", "en": "Temporary value" });
     static roleStartObject = () => lm({ "de": "Startobjekt", "en": "Start object" });
     static rolePointer = () => lm({ "de": "Referenz", "en": "Reference" });
+    static roleMatrix = () => lm({ "de": "Matrix", "en": "Matrix" });
+    static roleNodeNames = () => lm({ "de": "Knotennamen", "en": "Node names" });
 
     // options
     static maxDepth = () => lm({ "de": "Max. Tiefe:", "en": "Max. depth:" });
@@ -49,6 +52,34 @@ export class VDM {
     static fit = () => lm({ "de": "Alles anzeigen (Zoom: Mausrad, Verschieben: rechte Maustaste)", "en": "Show everything (zoom: mouse wheel, pan: right mouse button)" });
     static stale = () => lm({ "de": "(veralteter Wert)", "en": "(stale value)" });
 
+    // adjacency matrix
+    static rearrange = () => lm({
+        "de": "Knoten neu anordnen (auch die mit der Maus verschobenen)",
+        "en": "Arrange the nodes anew (also the ones moved with the mouse)"
+    });
+    static directed = () => lm({ "de": "gerichtet", "en": "directed" });
+    static undirected = () => lm({ "de": "ungerichtet", "en": "undirected" });
+    static weighted = () => lm({ "de": "gewichtet", "en": "weighted" });
+    static unweighted = () => lm({ "de": "ungewichtet", "en": "unweighted" });
+    static node = (index: number) => lm({ "de": `Knoten ${index}`, "en": `Node ${index}` });
+    static noMatrix = (expression: string) => lm({
+        "de": `Der Wert von ${expression} ist keine zweidimensionale Matrix (Array oder Liste, deren Elemente Arrays oder Listen sind).`,
+        "en": `The value of ${expression} is no two-dimensional matrix (array or list whose elements are arrays or lists).`
+    });
+    static noWeight = (expression: string, row: number, column: number, text: string) => lm({
+        "de": `${expression}[${row}][${column}] ist weder eine Zahl noch ein Wahrheitswert: ${text}`,
+        "en": `${expression}[${row}][${column}] is neither a number nor a boolean value: ${text}`
+    });
+    static notSquare = (expression: string, rows: number) => lm({
+        "de": `${expression} ist nicht quadratisch (${rows} Zeilen): Fehlende Einträge bedeuten "keine Kante", überzählige Spalten werden ignoriert.`,
+        "en": `${expression} isn't square (${rows} rows): missing entries mean "no edge", surplus columns are ignored.`
+    });
+    static tooManyNodes = (expression: string, rows: number, max: number) => lm({
+        "de": `${expression} hat ${rows} Zeilen. Es werden höchstens ${max} Knoten dargestellt.`,
+        "en": `${expression} has ${rows} rows. At most ${max} nodes are shown.`
+    });
+    static noNodes = (expression: string) => lm({ "de": `${expression} hat keine Zeilen, der Graph hat also keine Knoten.`, "en": `${expression} has no rows, so the graph has no nodes.` });
+
     // evaluation errors
     static notEvaluated = () => lm({ "de": "Der Ausdruck konnte nicht ausgewertet werden.", "en": "The expression couldn't be evaluated." });
     static noArray = (expression: string) => lm({ "de": `Der Wert von ${expression} ist kein Array und keine Liste.`, "en": `The value of ${expression} is no array and no list.` });
@@ -60,11 +91,11 @@ export class VDM {
     static noValue = () => lm({ "de": "Der Ausdruck hat keinen Wert.", "en": "The expression has no value." });
     static notPaused = () => lm({ "de": "Das Programm ist nicht pausiert.", "en": "The program isn't paused." });
 
-    // values passed by the program (VisualDebugger.setArray, setStartObject)
+    // values passed by the program (VisualDebugger.setArray, setStartObject, setNodeNames)
     static programValue = () => lm({ "de": "‹Wert vom Programm übergeben›", "en": "‹value passed by the program›" });
     static programValueTooltip = () => lm({
-        "de": "Der Wert wurde vom Programm mit VisualDebugger.setArray(...) bzw. setStartObject(...) übergeben. Klicken, um stattdessen einen Ausdruck einzugeben.",
-        "en": "The value has been passed by the program with VisualDebugger.setArray(...) or setStartObject(...). Click to enter an expression instead."
+        "de": "Der Wert wurde vom Programm mit VisualDebugger.setArray(...), setStartObject(...) bzw. setNodeNames(...) übergeben. Klicken, um stattdessen einen Ausdruck einzugeben.",
+        "en": "The value has been passed by the program with VisualDebugger.setArray(...), setStartObject(...) or setNodeNames(...). Click to enter an expression instead."
     });
     static programValueMissing = () => lm({
         "de": "Der vom Programm übergebene Wert ist nicht mehr verfügbar (z. B. weil das Programm neu gestartet wurde).",

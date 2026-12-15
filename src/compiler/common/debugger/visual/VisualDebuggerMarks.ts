@@ -11,6 +11,9 @@
  *   the values: they stay where they are if values are swapped. indexTo is inclusive, indices outside of the array are
  *   ignored. In a two-dimensional array an element is a whole row; the methods ...2D mark a single cell of it. The last
  *   call wins: marking a row (or removing its marks) also removes the marks of its cells.
+ * - The adjacency matrix visualizer shows the marks of elements (rows) i as marks of node i, the marks of cell (i, j) as
+ *   marks of the edge i -> j (border: the edge's line, fill: its weight label). Here the marks of nodes and edges are
+ *   independent of each other (CellMarks).
  *
  * The marks aren't part of the configuration. They don't depend on the visualizer type and are removed when the next
  * program starts. The renderings show them from the next update on (pause, step): the DataFetcher delivers them with
@@ -38,10 +41,17 @@ export type MarkRange = { from: number, to: number, color: number };
  */
 export type ElementColors = { ranges: MarkRange[], cells: Record<string, number | null> };
 
-export type ArrayMarks = { borders: ElementColors, fills: ElementColors };
+/**
+ * colors of cells (key: see cellKeyOf) exactly as the methods ...2D have set them: unlike ElementColors.cells they don't
+ * depend on the marks of the rows. The adjacency matrix visualizer shows them as marks of the edges (row -> column),
+ * the marks of rows as marks of the nodes.
+ */
+export type CellMarks = { borders: Record<string, number>, fills: Record<string, number> };
+
+export type ArrayMarks = { borders: ElementColors, fills: ElementColors, cellMarks?: CellMarks };
 
 function noArrayMarks(): ArrayMarks {
-    return { borders: { ranges: [], cells: {} }, fills: { ranges: [], cells: {} } };
+    return { borders: { ranges: [], cells: {} }, fills: { ranges: [], cells: {} }, cellMarks: { borders: {}, fills: {} } };
 }
 
 /** methods that mark an object, with their arguments after the object */
@@ -107,8 +117,8 @@ export function colorAt(ranges: MarkRange[] | undefined, index: number): number 
     return ranges?.find(range => range.from <= index && index <= range.to)?.color;
 }
 
-/** key of a cell in ElementColors.cells (also used by ide_visual.py) */
-function cellKeyOf(row: number, column: number): string {
+/** key of a cell in ElementColors.cells and CellMarks (also used by ide_visual.py) */
+export function cellKeyOf(row: number, column: number): string {
     return row + "," + column;
 }
 
@@ -165,15 +175,28 @@ export class VisualDebuggerMarks {
      */
     apply(method: VisualDebuggerMarkMethod, args: any[], object?: any) {
         let { borders, fills } = this.#array;
+        let cellMarks = this.#array.cellMarks!;
         switch (method) {
             case "setArrayElementsBorder": colorElements(borders, args[0], args[1], args[2]); return;
             case "removeBorderFromArrayElements": colorElements(borders, args[0], args[1], undefined); return;
-            case "setArrayElementsBorder2D": borders.cells[cellKeyOf(args[0], args[1])] = args[2]; return;
-            case "removeBorderFromArrayElements2D": uncolorCell(borders, args[0], args[1]); return;
+            case "setArrayElementsBorder2D":
+                borders.cells[cellKeyOf(args[0], args[1])] = args[2];
+                cellMarks.borders[cellKeyOf(args[0], args[1])] = args[2];
+                return;
+            case "removeBorderFromArrayElements2D":
+                uncolorCell(borders, args[0], args[1]);
+                delete cellMarks.borders[cellKeyOf(args[0], args[1])];
+                return;
             case "fillArrayElements": colorElements(fills, args[0], args[1], args[2]); return;
             case "removeFillFromArrayElements": colorElements(fills, args[0], args[1], undefined); return;
-            case "fillArrayElements2D": fills.cells[cellKeyOf(args[0], args[1])] = args[2]; return;
-            case "removeFillFromArrayElements2D": uncolorCell(fills, args[0], args[1]); return;
+            case "fillArrayElements2D":
+                fills.cells[cellKeyOf(args[0], args[1])] = args[2];
+                cellMarks.fills[cellKeyOf(args[0], args[1])] = args[2];
+                return;
+            case "removeFillFromArrayElements2D":
+                uncolorCell(fills, args[0], args[1]);
+                delete cellMarks.fills[cellKeyOf(args[0], args[1])];
+                return;
         }
 
         if (object === null || typeof object != "object") return;

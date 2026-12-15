@@ -6546,10 +6546,12 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
         "de": "Konfiguriert den visuellen Debugger (Reiter \"Visualisiert\" im Debugger) durch Verkettung von Methodenaufrufen, z. B.\n" +
             "VisualDebugger.setType(VisualDebugger.arrayType).setArrayExpression(\"zahlen\").addIndexExpressions(\"i\", \"j\");\n" +
             "oder VisualDebugger.setType(VisualDebugger.objectType).setStartObjectExpression(\"liste\").addReferenceExpression(\"aktuell\");\n" +
+            "oder VisualDebugger.setType(VisualDebugger.adjacencyMatrixType).setArrayExpression(\"adjazenz\").setNodeNames(staedte);\n" +
             "Den Aufruf für die aktuelle Konfiguration kopiert der Button \"copy\" des visuellen Debuggers in die Zwischenablage. Die Aufrufe halten das Programm nicht an.",
         "en": "Configures the visual debugger (tab \"Visualized\" of the debugger) by method chaining, e.g.\n" +
             "VisualDebugger.setType(VisualDebugger.arrayType).setArrayExpression(\"numbers\").addIndexExpressions(\"i\", \"j\");\n" +
             "or VisualDebugger.setType(VisualDebugger.objectType).setStartObjectExpression(\"list\").addReferenceExpression(\"current\");\n" +
+            "or VisualDebugger.setType(VisualDebugger.adjacencyMatrixType).setArrayExpression(\"adjacency\").setNodeNames(cities);\n" +
             "Button \"copy\" of the visual debugger copies the calls for the current configuration to the clipboard. The calls don't pause the program.",
     })
 
@@ -6563,6 +6565,15 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
         "en": "Visualizer type \"object graph\" (objects reachable from a start object, references to them), see VisualDebugger.setType.",
     })
 
+    static visualDebuggerAdjacencyMatrixTypeComment = () => lm({
+        "de": "Visualisierungstyp \"Adjazenzmatrix\" (Graph, gegeben durch seine Adjazenzmatrix), siehe VisualDebugger.setType. " +
+            "Die Matrix legt man mit setArrayExpression oder setArray fest: Eine Kante von Knoten i zu Knoten j gibt es, wenn matrix[i][j] " +
+            "nicht 0, false, unendlich, NaN, Integer.MAX_VALUE oder Long.MAX_VALUE ist; der Wert ist das Gewicht der Kante.",
+        "en": "Visualizer type \"adjacency matrix\" (graph given by its adjacency matrix), see VisualDebugger.setType. " +
+            "The matrix is set with setArrayExpression or setArray: there's an edge from node i to node j if matrix[i][j] is not 0, false, " +
+            "infinity, NaN, Integer.MAX_VALUE or Long.MAX_VALUE; the value is the weight of the edge.",
+    })
+
     static #visualDebuggerChaining = () => lm({
         "de": " Gibt null zurück, damit weitere Methoden angehängt werden können: VisualDebugger.setType(...).setArrayExpression(...)...",
         "en": " Returns null so that further methods can be chained: VisualDebugger.setType(...).setArrayExpression(...)...",
@@ -6573,27 +6584,37 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
         "en": " Only possible with visualizer type VisualDebugger.arrayType, otherwise an IllegalStateException is thrown.",
     })
 
+    static #visualDebuggerArrayOrMatrixOnly = () => lm({
+        "de": " Nur bei den Visualisierungstypen VisualDebugger.arrayType und VisualDebugger.adjacencyMatrixType möglich, sonst wird eine IllegalStateException geworfen.",
+        "en": " Only possible with visualizer types VisualDebugger.arrayType and VisualDebugger.adjacencyMatrixType, otherwise an IllegalStateException is thrown.",
+    })
+
+    static #visualDebuggerMatrixOnly = () => lm({
+        "de": " Nur beim Visualisierungstyp VisualDebugger.adjacencyMatrixType möglich, sonst wird eine IllegalStateException geworfen.",
+        "en": " Only possible with visualizer type VisualDebugger.adjacencyMatrixType, otherwise an IllegalStateException is thrown.",
+    })
+
     static #visualDebuggerObjectsOnly = () => lm({
         "de": " Nur beim Visualisierungstyp VisualDebugger.objectType möglich, sonst wird eine IllegalStateException geworfen.",
         "en": " Only possible with visualizer type VisualDebugger.objectType, otherwise an IllegalStateException is thrown.",
     })
 
     static visualDebuggerSetTypeComment = () => lm({
-        "de": "Beginnt eine neue Konfiguration des visuellen Debuggers mit dem Visualisierungstyp VisualDebugger.arrayType oder VisualDebugger.objectType " +
-            "(ohne Datenquellen).",
-        "en": "Starts a new configuration of the visual debugger with visualizer type VisualDebugger.arrayType or VisualDebugger.objectType " +
-            "(without datasources).",
+        "de": "Beginnt eine neue Konfiguration des visuellen Debuggers mit dem Visualisierungstyp VisualDebugger.arrayType, VisualDebugger.objectType " +
+            "oder VisualDebugger.adjacencyMatrixType (ohne Datenquellen).",
+        "en": "Starts a new configuration of the visual debugger with visualizer type VisualDebugger.arrayType, VisualDebugger.objectType " +
+            "or VisualDebugger.adjacencyMatrixType (without datasources).",
     }) + JRC.#visualDebuggerChaining()
 
     static visualDebuggerSetArrayExpressionComment = () => lm({
-        "de": "Legt den Ausdruck fest, dessen Wert (Array oder Liste) dargestellt wird, z. B. \"zahlen\".",
-        "en": "Sets the expression whose value (array or list) is shown, e.g. \"numbers\".",
-    }) + JRC.#visualDebuggerArrayOnly() + JRC.#visualDebuggerChaining()
+        "de": "Legt den Ausdruck fest, dessen Wert (Array oder Liste, bei einer Adjazenzmatrix ein zweidimensionales Array bzw. eine Liste von Listen) dargestellt wird, z. B. \"zahlen\".",
+        "en": "Sets the expression whose value (array or list, with an adjacency matrix a two-dimensional array or a list of lists) is shown, e.g. \"numbers\".",
+    }) + JRC.#visualDebuggerArrayOrMatrixOnly() + JRC.#visualDebuggerChaining()
 
     static visualDebuggerSetArrayComment = () => lm({
-        "de": "Legt das dargestellte Array direkt fest (statt durch einen Ausdruck). Ist der Wert kein Array, wird eine IllegalArgumentException geworfen.",
-        "en": "Sets the array that is shown directly (instead of by an expression). If the value is no array, an IllegalArgumentException is thrown.",
-    }) + JRC.#visualDebuggerArrayOnly() + JRC.#visualDebuggerChaining()
+        "de": "Legt das dargestellte Array (bzw. die Adjazenzmatrix) direkt fest (statt durch einen Ausdruck). Ist der Wert kein Array, wird eine IllegalArgumentException geworfen.",
+        "en": "Sets the array (resp. the adjacency matrix) that is shown directly (instead of by an expression). If the value is no array, an IllegalArgumentException is thrown.",
+    }) + JRC.#visualDebuggerArrayOrMatrixOnly() + JRC.#visualDebuggerChaining()
 
     static visualDebuggerAddIndexExpressionsComment = () => lm({
         "de": "Fügt Indizes hinzu, die am Array angezeigt werden, z. B. addIndexExpressions(\"i\", \"j\").",
@@ -6632,6 +6653,11 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
             "A value < 0 causes an IllegalArgumentException.",
     }) + JRC.#visualDebuggerObjectsOnly() + JRC.#visualDebuggerChaining()
 
+    static visualDebuggerSetNodeNamesComment = () => lm({
+        "de": "Legt die Namen der Knoten der Adjazenzmatrix fest: names[i] ist der Name von Knoten i (statt seines Index). Bei null wird eine IllegalArgumentException geworfen.",
+        "en": "Sets the names of the nodes of the adjacency matrix: names[i] is the name of node i (instead of its index). null causes an IllegalArgumentException.",
+    }) + JRC.#visualDebuggerMatrixOnly() + JRC.#visualDebuggerChaining()
+
     static visualDebuggerCornerComment = () => lm({
         "de": "Ecke eines Objekts, siehe VisualDebugger.addObjectRibbon.",
         "en": "Corner of an object, see VisualDebugger.addObjectRibbon.",
@@ -6649,9 +6675,9 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
 
     static #visualDebuggerElementRange = () => lm({
         "de": " mit den Indizes von indexFrom bis indexTo (jeweils einschließlich). Indizes außerhalb des Arrays werden ignoriert. " +
-            "Bei zweidimensionalen Arrays sind die Elemente ganze Zeilen.",
+            "Bei zweidimensionalen Arrays sind die Elemente ganze Zeilen, bei einer Adjazenzmatrix die Knoten.",
         "en": " with indices from indexFrom to indexTo (both inclusive). Indices outside of the array are ignored. " +
-            "The elements of two-dimensional arrays are whole rows.",
+            "The elements of two-dimensional arrays are whole rows, those of an adjacency matrix the nodes.",
     })
 
     static visualDebuggerSetObjectBorderComment = () => lm({
@@ -6687,8 +6713,10 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     }) + JRC.#visualDebuggerElementRange() + JRC.#visualDebuggerMarkRemoved() + JRC.#visualDebuggerChaining()
 
     static #visualDebuggerCell = () => lm({
-        "de": " in Zeile index1 und Spalte index2 des dargestellten zweidimensionalen Arrays. Indizes außerhalb des Arrays werden ignoriert.",
-        "en": " in row index1 and column index2 of the two-dimensional array shown. Indices outside of the array are ignored.",
+        "de": " in Zeile index1 und Spalte index2 des dargestellten zweidimensionalen Arrays. Indizes außerhalb des Arrays werden ignoriert. " +
+            "Bei einer Adjazenzmatrix ist das Element die Kante von Knoten index1 zu Knoten index2: Der Rand färbt ihre Linie, die Hintergrundfarbe ihr Gewicht.",
+        "en": " in row index1 and column index2 of the two-dimensional array shown. Indices outside of the array are ignored. " +
+            "With an adjacency matrix the element is the edge from node index1 to node index2: the border colors its line, the background color its weight.",
     })
 
     static visualDebuggerSetArrayElementsBorder2DComment = () => lm({

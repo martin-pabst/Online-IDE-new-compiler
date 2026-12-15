@@ -1,6 +1,6 @@
 /**
  * Visual debugger: configuration (validation, comparison, source code for the clipboard) and the data pipeline for java
- * programs (JavaDataFetcher -> ArrayExtractor/ObjectGraphExtractor) on a paused program.
+ * programs (JavaDataFetcher -> ArrayExtractor/ObjectGraphExtractor/AdjacencyMatrixExtractor) on a paused program.
  */
 import { Interpreter } from "../compiler/common/interpreter/Interpreter";
 import { describe, expect, test } from "vitest";
@@ -12,7 +12,7 @@ import type { JavaExecutable } from "../compiler/java/JavaExecutable";
 import { JavaRepl } from "../compiler/java/parser/repl/JavaRepl";
 import { StoreOutputPrintManager } from "./StoreOutputPrintManager";
 import {
-    ArrayWithIndicesConfiguration, configurationsEqual, configurationToJson, ObjectGraphWithPointersConfiguration, parseConfiguration,
+    AdjacencyMatrixConfiguration, ArrayWithIndicesConfiguration, configurationsEqual, configurationToJson, ObjectGraphWithPointersConfiguration, parseConfiguration,
     validateConfiguration, VisualDebuggerConfiguration
 } from "../compiler/common/debugger/visual/VisualDebuggerConfiguration";
 import {
@@ -26,6 +26,7 @@ import { checkMarkCall, colorAt, markRange, MarkRange, VisualDebuggerMarks } fro
 import { VDM } from "../compiler/common/debugger/visual/VisualDebuggerMessages";
 import { ArrayExtractor } from "../compiler/common/debugger/visual/array/ArrayExtractor";
 import { ObjectGraphExtractor } from "../compiler/common/debugger/visual/graph/ObjectGraphExtractor";
+import { AdjacencyMatrixExtractor, isNoEdge, MAX_NODES, weightOf } from "../compiler/common/debugger/visual/matrix/AdjacencyMatrixExtractor";
 import type { FetchResult } from "../compiler/common/debugger/visual/DataFetcher";
 
 describe("visual debugger configuration", () => {
@@ -261,6 +262,100 @@ describe("visual debugger configuration by method chaining (VisualDebuggerApi)",
     });
 });
 
+describe("adjacency matrix: configuration and method chaining", () => {
+
+    test("configurations are validated and normalized; node names may be given as string", () => {
+        expect(validateConfiguration({ type: "adjacencyMatrix", expression: " a ", nodeNames: "cities" }).configuration)
+            .toEqual({ type: "adjacencyMatrix", expression: " a ", nodeNames: { expression: "cities" } });
+        expect(validateConfiguration({ type: "adjacencyMatrix", expression: "a", lock: false, nodeNames: { expression: "n", lock: false } }).configuration)
+            .toEqual({ type: "adjacencyMatrix", expression: "a", lock: false, nodeNames: { expression: "n", lock: false } });
+        expect(validateConfiguration({ type: "adjacencyMatrix", expression: "a", indices: [] }).error?.en).toContain('Unknown attribute "indices"');
+        expect(validateConfiguration({ type: "adjacencyMatrix", expression: "a", nodeNames: { expression: "n", color: 1 } }).error?.en).toContain('"color"');
+        expect(validateConfiguration({ type: "matrix", expression: "a" }).error?.en).toContain('"adjacencyMatrix"');
+        // an empty line for the node names is kept, lock true is omitted
+        expect(configurationsEqual({ type: "adjacencyMatrix", expression: "a", lock: true, nodeNames: { expression: "" } },
+            { type: "adjacencyMatrix", expression: "a", nodeNames: { expression: "", lock: true } })).toBe(true);
+        expect(configurationsEqual({ type: "adjacencyMatrix", expression: "a" }, { type: "adjacencyMatrix", expression: "a", nodeNames: { expression: "" } })).toBe(false);
+    });
+
+    test("methods build the configuration; setArrayExpression and setArray work for arrays and adjacency matrices", () => {
+        let api = new VisualDebuggerApi(JAVA_API_NAMES);
+        expect(api.call("setType", ["adjacencyMatrix"])).toEqual({ type: "adjacencyMatrix", expression: "" });
+        expect(api.call("setArrayExpression", ["graph"])).toEqual({ type: "adjacencyMatrix", expression: "graph" });
+        expect(api.call("setNodeNames", [])).toEqual({ type: "adjacencyMatrix", expression: "graph", nodeNames: { expression: PROGRAM_VALUE_EXPRESSION } });
+        expect(api.call("setArray", [])).toMatchObject({ expression: PROGRAM_VALUE_EXPRESSION });
+        // the first method of a run chooses the type: setArrayExpression the array, setNodeNames the adjacency matrix
+        expect(new VisualDebuggerApi(JAVA_API_NAMES).call("setArrayExpression", ["a"]).type).toBe("array");
+        expect(new VisualDebuggerApi(JAVA_API_NAMES).call("setNodeNames", []).type).toBe("adjacencyMatrix");
+    });
+
+    test("methods which don't fit to the type give helpful messages", () => {
+        let error = (api: VisualDebuggerApi, method: VisualDebuggerApiMethod, args: any[]): VisualDebuggerApiError => {
+            try {
+                api.call(method, args);
+            } catch (e) {
+                expect(e).toBeInstanceOf(VisualDebuggerApiError);
+                return e;
+            }
+            throw new Error(`${method} didn't fail`);
+        };
+        let api = new VisualDebuggerApi(JAVA_API_NAMES);
+        api.call("setType", ["adjacencyMatrix"]);
+        expect(error(api, "addIndexExpressions", [["i"]]).text.en).toContain("only possible with visualizer type VisualDebugger.arrayType");
+        api.call("setType", ["objectGraph"]);
+        let setArray = error(api, "setArrayExpression", ["a"]);
+        expect(setArray.kind).toBe("type");
+        expect(setArray.text.en).toContain("only possible with visualizer types VisualDebugger.arrayType and VisualDebugger.adjacencyMatrixType");
+        expect(setArray.text.de).toContain("bei den Visualisierungstypen VisualDebugger.arrayType und VisualDebugger.adjacencyMatrixType");
+        let python = new VisualDebuggerApi(PYTHON_API_NAMES);
+        python.call("setType", ["array"]);
+        expect(error(python, "setNodeNames", []).text.en)
+            .toContain("VisualDebugger.set_node_names is only possible with visualizer type VisualDebugger.ADJACENCY_MATRIX_TYPE");
+        expect(error(python, "setType", ["adjacency matrix"]).text.en)
+            .toContain('Allowed are VisualDebugger.ARRAY_TYPE ("array"), VisualDebugger.OBJECT_TYPE ("objectGraph") and VisualDebugger.ADJACENCY_MATRIX_TYPE ("adjacencyMatrix")');
+    });
+
+    test("source code (button copy): the expression of the node names becomes the argument of setNodeNames", () => {
+        let configuration: AdjacencyMatrixConfiguration = { type: "adjacencyMatrix", expression: "graph", nodeNames: { expression: "cities" } };
+        expect(configurationToJava(configuration)).toBe(
+            'VisualDebugger.setType(VisualDebugger.adjacencyMatrixType)\n' +
+            '    .setArrayExpression("graph")\n' +
+            '    .setNodeNames(cities);');
+        expect(configurationToPython(configuration)).toBe(
+            '(VisualDebugger.set_type(VisualDebugger.ADJACENCY_MATRIX_TYPE)\n' +
+            '    .set_array_expression("graph")\n' +
+            '    .set_node_names(cities))');
+        expect(configurationToJava({ type: "adjacencyMatrix", expression: PROGRAM_VALUE_EXPRESSION, nodeNames: { expression: PROGRAM_VALUE_EXPRESSION } })).toBe(
+            '// the matrix is a value passed by VisualDebugger.setArray(...)\n' +
+            '// the node names are a value passed by VisualDebugger.setNodeNames(...)\n' +
+            'VisualDebugger.setType(VisualDebugger.adjacencyMatrixType);');
+        expect(configurationToPython({ type: "adjacencyMatrix", expression: "g", nodeNames: { expression: " " } })).toBe(
+            '(VisualDebugger.set_type(VisualDebugger.ADJACENCY_MATRIX_TYPE)\n' +
+            '    .set_array_expression("g"))');
+    });
+
+    test("weights of entries: 0, false, null, infinity, NaN, Integer.MAX_VALUE and Long.MAX_VALUE (sys.maxsize) are no edge", () => {
+        let int = (value: number | string) => ({ kind: "primitive" as const, type: "int" as const, value: value, text: "" + value });
+        let float = (value: number | string, text: string) => ({ kind: "primitive" as const, type: "float" as const, value: value, text: text });
+        expect(weightOf(int(3))).toEqual({ weight: 3, text: "3" });
+        expect(weightOf(float(-1.5, "-1.5"))).toEqual({ weight: -1.5, text: "-1.5" });
+        expect(weightOf(int(0))).toBeUndefined();
+        expect(weightOf(int(2147483647))).toBeUndefined();
+        // python sends big ints and infinity as text
+        expect(weightOf(int("9223372036854775807"))).toBeUndefined();
+        expect(weightOf(float("inf", "inf"))).toBeUndefined();
+        expect(weightOf(float("nan", "nan"))).toBeUndefined();
+        expect(weightOf(float(-Infinity, "-Infinity"))).toBeUndefined();
+        expect(weightOf({ kind: "primitive", type: "boolean", value: true, text: "true" })).toEqual({ weight: 1, text: "true" });
+        expect(weightOf({ kind: "primitive", type: "boolean", value: false, text: "false" })).toBeUndefined();
+        expect(weightOf({ kind: "null" })).toBeUndefined();
+        expect(weightOf({ kind: "primitive", type: "string", value: "1", text: "1" })).toBe("invalid");
+        expect(weightOf({ kind: "ref", id: "j1" })).toBe("invalid");
+        expect(isNoEdge(2147483646)).toBe(false);
+        expect(isNoEdge(Number.MAX_SAFE_INTEGER)).toBe(true);
+    });
+});
+
 describe("visual debugger marks (VisualDebuggerMarks)", () => {
 
     test("ranges of array elements: later colors replace earlier ones, colors can be removed from a part", () => {
@@ -274,6 +369,22 @@ describe("visual debugger marks (VisualDebuggerMarks)", () => {
         expect(colors(markRange(ranges, -2000000000, 2000000000, undefined))).toEqual([0, 0, 0, 0, 0, 0, 0]);
         // empty range, e.g. of a recursive call with left > right
         expect(markRange(ranges, 3, 2, 9)).toEqual(ranges);
+    });
+
+    test("cell marks as set by the methods ...2D, independent of the marks of rows (edges of the adjacency matrix)", () => {
+        let marks = new VisualDebuggerMarks();
+        marks.apply("setArrayElementsBorder2D", [0, 1, 7]);
+        marks.apply("fillArrayElements2D", [1, 2, 8]);
+        marks.apply("setArrayElementsBorder", [0, 2, 9]);
+        marks.apply("fillArrayElements", [1, 1, 5]);
+        // the array visualizer: marking the row removed the marks of its cells
+        expect(marks.ofArray().borders.cells).toEqual({});
+        expect(marks.ofArray().cellMarks).toEqual({ borders: { "0,1": 7 }, fills: { "1,2": 8 } });
+        marks.apply("removeBorderFromArrayElements2D", [0, 1]);
+        marks.apply("removeFillFromArrayElements", [0, 5]);
+        expect(marks.ofArray().cellMarks).toEqual({ borders: {}, fills: { "1,2": 8 } });
+        marks.clear();
+        expect(marks.ofArray().cellMarks).toEqual({ borders: {}, fills: {} });
     });
 
     test("null and values which are no objects are ignored", () => {
@@ -338,7 +449,8 @@ class PausedProgram {
             getDebugger: () => ({
                 updateView: () => { },
                 visualDebugger: {
-                    configureFromProgram: () => { }, onDebuggerViewUpdated: () => { },
+                    configureFromProgram: (json: string, values?: Record<string, any>) => { if (values) this.fetcher.setProgramValues(values); },
+                    onDebuggerViewUpdated: () => { },
                     markFromProgram: (method: any, args: any[], object: any) => this.fetcher.mark(method, args, object)
                 }
             }),
@@ -377,6 +489,13 @@ class PausedProgram {
     async array(configuration: Omit<ArrayWithIndicesConfiguration, "type">) {
         let c: ArrayWithIndicesConfiguration = { type: "array", ...configuration };
         let extractor = new ArrayExtractor();
+        let fetched = <FetchResult>await this.fetcher.fetch(extractor.request(c));
+        return extractor.extract(c, fetched);
+    }
+
+    async matrix(configuration: Omit<AdjacencyMatrixConfiguration, "type">) {
+        let c: AdjacencyMatrixConfiguration = { type: "adjacencyMatrix", ...configuration };
+        let extractor = new AdjacencyMatrixExtractor();
         let fetched = <FetchResult>await this.fetcher.fetch(extractor.request(c));
         return extractor.extract(c, fetched);
     }
@@ -747,3 +866,115 @@ void fill() {
         expect(released.arrayId).toBeUndefined();
     });
 });
+
+describe("visual debugger: adjacency matrices of java programs", () => {
+
+    let edges = (data: { entries: { from: number, to: number, text: string }[] }) => data.entries.map(e => `${e.from}>${e.to}:${e.text}`);
+
+    test("matrices of numbers and booleans, arrays and lists: edges, weights, directed, weighted", async () => {
+        const p = new PausedProgram();
+        await p.start(`int[][] undirected = {{0, 1, 1}, {1, 0, 0}, {1, 0, 0}};
+double[][] distances = {{0, 2.5, Double.POSITIVE_INFINITY}, {2.5, 0, 4}, {1, Double.POSITIVE_INFINITY, 0}};
+boolean[][] relation = {{false, true}, {false, true}};
+long[][] longs = {{0, Long.MAX_VALUE}, {Integer.MAX_VALUE, 3}};
+ArrayList<ArrayList<Integer>> lists = new ArrayList<>();
+lists.add(new ArrayList<Integer>());
+lists.add(new ArrayList<Integer>());
+lists.get(0).add(0);
+lists.get(0).add(7);
+lists.get(1).add(7);
+lists.get(1).add(0);
+println("end");`, 12);
+        let undirected = await p.matrix({ expression: "undirected" });
+        expect(undirected.errors).toEqual({});
+        expect(undirected.nodes.map(n => n.index)).toEqual([0, 1, 2]);
+        expect(edges(undirected)).toEqual(["0>1:1", "0>2:1", "1>0:1", "2>0:1"]);
+        expect([undirected.directed, undirected.weighted]).toEqual([false, false]);
+
+        let distances = await p.matrix({ expression: "distances" });
+        expect(edges(distances)).toEqual(["0>1:2.5", "1>0:2.5", "1>2:4.0", "2>0:1.0"]);
+        expect([distances.directed, distances.weighted]).toEqual([true, true]);
+
+        let relation = await p.matrix({ expression: "relation" });
+        expect(edges(relation)).toEqual(["0>1:true", "1>1:true"]);
+        expect([relation.directed, relation.weighted]).toEqual([true, false]);
+
+        let longs = await p.matrix({ expression: "longs" });
+        expect(edges(longs)).toEqual(["1>1:3"]);
+        expect([longs.directed, longs.weighted]).toEqual([false, true]);
+
+        let lists = await p.matrix({ expression: "lists" });
+        expect(edges(lists)).toEqual(["0>1:7", "1>0:7"]);
+        expect([lists.directed, lists.weighted]).toEqual([false, true]);
+    });
+
+    test("errors and warnings: no matrix, entries which are no numbers, not square, null", async () => {
+        const p = new PausedProgram();
+        await p.start(`int[] flat = {1, 2};
+String[][] words = {{"a", "b"}, {"c", "d"}};
+int[][] ragged = {{0, 1, 5, 9}, {1}, null};
+int[][] empty = new int[0][0];
+int[][] none = null;
+int[][] large = new int[${MAX_NODES + 1}][${MAX_NODES + 1}];
+large[0][${MAX_NODES}] = 1;
+println("end");`, 8);
+        expect((await p.matrix({ expression: "flat" })).errors["array"]).toBe(VDM.noMatrix("flat"));
+        let words = await p.matrix({ expression: "words" });
+        expect(words.errors["array"]).toBe(VDM.noWeight("words", 0, 0, "a"));
+        expect(words.nodes).toEqual([]);
+        let ragged = await p.matrix({ expression: "ragged" });
+        expect(ragged.errors).toEqual({});
+        expect(ragged.warning).toBe(VDM.notSquare("ragged", 3));
+        expect(edges(ragged)).toEqual(["0>1:1", "0>2:5", "1>0:1"]);
+        expect((await p.matrix({ expression: "empty" })).warning).toBe(VDM.noNodes("empty"));
+        expect((await p.matrix({ expression: "none" })).errors["array"]).toBe(VDM.isNull("none"));
+        let large = await p.matrix({ expression: "large" });
+        expect(large.nodes.length).toBe(MAX_NODES);
+        expect(large.entries).toEqual([]);
+        expect(large.warning).toBe(VDM.tooManyNodes("large", MAX_NODES + 1, MAX_NODES));
+    });
+
+    test("node names: elements of an array or list; missing ones: the index", async () => {
+        const p = new PausedProgram();
+        await p.start(`int[][] graph = {{0, 1, 0}, {1, 0, 1}, {0, 1, 0}};
+String[] cities = {"Berlin", "Hamburg", "München"};
+String[] two = {"A", "B"};
+int number = 3;
+println("end");`, 5);
+        let named = await p.matrix({ expression: "graph", nodeNames: { expression: "cities" } });
+        expect(named.errors).toEqual({});
+        expect(named.nodes.map(n => n.name)).toEqual(["Berlin", "Hamburg", "München"]);
+        expect((await p.matrix({ expression: "graph", nodeNames: { expression: "two" } })).nodes.map(n => n.name)).toEqual(["A", "B", undefined]);
+        let wrong = await p.matrix({ expression: "graph", nodeNames: { expression: "number" } });
+        expect(wrong.errors).toEqual({ nodeNames: VDM.noArray("number") });
+        expect(wrong.nodes.map(n => n.name)).toEqual([undefined, undefined, undefined]);
+        // an empty line for the names isn't evaluated
+        expect((await p.matrix({ expression: "graph", nodeNames: { expression: "" } })).errors).toEqual({});
+    });
+
+    test("values passed by the program: setArray, setNodeNames", async () => {
+        const p = new PausedProgram();
+        await p.start(`int[][] g = {{0, 3}, {3, 0}};
+String[] names = {"A", "B"};
+VisualDebugger.setType(VisualDebugger.adjacencyMatrixType).setArray(g).setNodeNames(names);
+println("end");`, 4);
+        let data = await p.matrix({ expression: PROGRAM_VALUE_EXPRESSION, nodeNames: { expression: PROGRAM_VALUE_EXPRESSION } });
+        expect(data.errors).toEqual({});
+        expect(data.nodes.map(n => n.name)).toEqual(["A", "B"]);
+        expect(edges(data)).toEqual(["0>1:3", "1>0:3"]);
+    });
+
+    test("marks: elements (rows) are nodes, cells are edges; marks of nodes don't remove those of edges", async () => {
+        const p = new PausedProgram();
+        await p.start(`int[][] g = {{0, 1, 0}, {1, 0, 1}, {0, 1, 0}};
+VisualDebugger.setArrayElementsBorder(0, 0, 0xff0000).fillArrayElements(1, 2, 0xff).setArrayElementsBorder2D(0, 1, 0xff00).fillArrayElements2D(1, 2, 0xffff00);
+VisualDebugger.fillArrayElements(1, 1, 0x123456);
+println("end");`, 4);
+        let data = await p.matrix({ expression: "g" });
+        expect(data.nodes.map(n => [n.border, n.fill])).toEqual([[0xff0000, undefined], [undefined, 0x123456], [undefined, 0xff]]);
+        expect(data.entries.map(e => [`${e.from}>${e.to}`, e.border, e.fill])).toEqual([
+            ["0>1", 0xff00, undefined], ["1>0", undefined, undefined], ["1>2", undefined, 0xffff00], ["2>1", undefined, undefined]
+        ]);
+    });
+});
+

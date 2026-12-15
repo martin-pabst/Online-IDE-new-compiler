@@ -323,7 +323,7 @@ class Slots:
 
 # marks of the last program are gone
 assert ide_visual.OBJECT_MARKS == {}
-assert ide_visual.ARRAY_MARKS == {"borders": {"ranges": [], "cells": {}}, "fills": {"ranges": [], "cells": {}}}
+assert ide_visual.ARRAY_MARKS == {"borders": {"ranges": [], "cells": {}}, "fills": {"ranges": [], "cells": {}}, "cellMarks": {"borders": {}, "fills": {}}}
 
 a = Node()
 a.next = Node()
@@ -359,7 +359,7 @@ from ide_inspect import Inspector
 import ide_visual
 
 assert ide_visual.OBJECT_MARKS == {}
-assert ide_visual.ARRAY_MARKS == {"borders": {"ranges": [], "cells": {}}, "fills": {"ranges": [], "cells": {}}}
+assert ide_visual.ARRAY_MARKS == {"borders": {"ranges": [], "cells": {}}, "fills": {"ranges": [], "cells": {}}, "cellMarks": {"borders": {}, "fills": {}}}
 
 def colors(kind):
     inspector = Inspector([sys._getframe(1)])
@@ -417,3 +417,54 @@ for call, error_type, part in [(lambda: VisualDebugger.set_object_border(o, -1),
         assert False, part
     except error_type as error:
         assert part in str(error), (part, str(error))
+
+"""::
+VisualDebugger: adjacency matrix with set_array and set_node_names; invalid calls
+{"expectedOutput": "ok\n"}
+"""
+import ide_visual
+
+graph = [[0, 1], [1, 0]]
+names = ("A", "B")
+assert VisualDebugger.ADJACENCY_MATRIX_TYPE == "adjacencyMatrix"
+result = VisualDebugger.set_type(VisualDebugger.ADJACENCY_MATRIX_TYPE).set_array_expression("graph").set_array(graph).set_node_names(names)
+assert result is VisualDebugger
+assert ide_visual.PROGRAM_VALUES == {"array": graph, "nodeNames": names}, ide_visual.PROGRAM_VALUES
+for call, error_type, part in [(lambda: VisualDebugger.set_node_names("AB"), TypeError, "list"),
+                               (lambda: VisualDebugger.set_node_names(["A", 1]), TypeError, "int"),
+                               (lambda: VisualDebugger.add_index_expressions("i"), ValueError, "ARRAY_TYPE"),
+                               (lambda: VisualDebugger.set_type(VisualDebugger.ARRAY_TYPE).set_node_names([]), ValueError, "ADJACENCY_MATRIX_TYPE")]:
+    try:
+        call()
+        assert False, part
+    except error_type as error:
+        assert part in str(error), (part, str(error))
+print("ok")
+
+"""::
+Visual debugger: adjacency matrix with infinity and big ints; marks of nodes and edges are independent
+"""
+import json
+import math
+import sys
+from ide_inspect import Inspector
+
+def f():
+    # sys.maxsize is 2**31 - 1 in pyodide; ints beyond 2**53 come as text
+    matrix = [[0, 2.5, math.inf], [2 ** 63 - 1, 0, 1], [True, None, 0]]
+    (VisualDebugger.fill_array_elements_2d(0, 1, 0xff).fill_array_elements(0, 0, 0xff0000)
+     .set_array_elements_border_2d(1, 2, 7).remove_border_from_array_elements_2d(1, 2))
+    inspector = Inspector([sys._getframe()])
+    response = json.loads(inspector.handle(json.dumps({"id": 1, "kind": "visualize", "frame": 0, "maxDepth": 1, "maxObjects": 100,
+                                                       "reset": False, "roots": [{"key": "array", "expression": "matrix"}]})))
+    visual = response["visual"]
+    objects = visual["objects"]
+    rows = [objects[row["id"]]["elements"] for row in objects[visual["roots"]["array"]["value"]["id"]]["elements"]]
+    assert rows[0][2] == {"kind": "primitive", "type": "float", "value": "inf", "text": "inf"}, rows[0]
+    assert rows[1][0]["value"] == str(2 ** 63 - 1), rows[1]
+    assert rows[2][0]["type"] == "boolean" and rows[2][1] == {"kind": "null"}, rows[2]
+    # marking the row 0 removed the cell's mark for the array visualizer, not for the edge
+    assert visual["arrayMarks"]["fills"] == {"ranges": [{"from": 0, "to": 0, "color": 0xff0000}], "cells": {}}, visual["arrayMarks"]
+    assert visual["arrayMarks"]["cellMarks"] == {"borders": {}, "fills": {"0,1": 0xff}}, visual["arrayMarks"]
+
+f()

@@ -362,6 +362,13 @@
       background-image: url('../icons/dark/goto-cursor.svg');
    }
 
+   .img_graph-layout {
+      width: 16px;
+      height: 16px;
+      background-repeat: no-repeat;
+      background-image: url('../icons/dark/graph-layout.svg');
+   }
+
    .img_grid {
       width: 16px;
       height: 16px;
@@ -940,6 +947,7 @@
    .img_flag-german { background-image: url('../icons/light/flag-german.svg'); }
    .img_gear { background-image: url('../icons/light/gear.svg'); }
    .img_goto-cursor { background-image: url('../icons/light/goto-cursor.svg'); }
+   .img_graph-layout { background-image: url('../icons/light/graph-layout.svg'); }
    .img_grid { background-image: url('../icons/light/grid.svg'); }
    .img_help { background-image: url('../icons/light/help.svg'); }
    .img_home { background-image: url('../icons/light/home.svg'); }

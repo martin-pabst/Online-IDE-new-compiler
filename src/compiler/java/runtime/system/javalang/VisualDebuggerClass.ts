@@ -1,5 +1,5 @@
 import {
-    API_TYPE_VALUES, ARRAY_KEY, JAVA_API_NAMES, START_KEY, VisualDebuggerApi, VisualDebuggerApiError, VisualDebuggerApiMethod
+    API_TYPE_VALUES, ARRAY_KEY, JAVA_API_NAMES, NODE_NAMES_KEY, START_KEY, VisualDebuggerApi, VisualDebuggerApiError, VisualDebuggerApiMethod
 } from "../../../../common/debugger/visual/VisualDebuggerApi";
 import type { VisualDebuggerConfiguration } from "../../../../common/debugger/visual/VisualDebuggerConfiguration";
 import { checkMarkCall, RibbonCorner, VisualDebuggerMarkMethod } from "../../../../common/debugger/visual/VisualDebuggerMarks";
@@ -37,7 +37,8 @@ function cornerConstant(identifier: string, corner: RibbonCorner): LibraryDeclar
  * TermCodeGenerator.invokeMethod). The configuration is built by VisualDebuggerApi. Where no visual debugger is shown
  * (test runner, console without running program) the calls are checked, but have no effect.
  *
- * Further methods mark objects of the object graph and elements of the array (see VisualDebuggerMarks), e.g.
+ * Further methods mark objects of the object graph and elements of the array resp. nodes and edges of the adjacency
+ * matrix (see VisualDebuggerMarks), e.g.
  *
  *     VisualDebugger.setObjectBorder(node, 0xff0000).addObjectRibbon(node, 0x0000ff, VisualDebugger.topLeft);
  */
@@ -47,6 +48,7 @@ export class VisualDebuggerClass extends ObjectClass {
         { type: "declaration", signature: "class VisualDebugger extends Object", comment: JRC.visualDebuggerClassComment },
         { type: "field", signature: "public static final string arrayType", template: `"${API_TYPE_VALUES.array}"`, constantValue: API_TYPE_VALUES.array, comment: JRC.visualDebuggerArrayTypeComment },
         { type: "field", signature: "public static final string objectType", template: `"${API_TYPE_VALUES.objects}"`, constantValue: API_TYPE_VALUES.objects, comment: JRC.visualDebuggerObjectTypeComment },
+        { type: "field", signature: "public static final string adjacencyMatrixType", template: `"${API_TYPE_VALUES.adjacencyMatrix}"`, constantValue: API_TYPE_VALUES.adjacencyMatrix, comment: JRC.visualDebuggerAdjacencyMatrixTypeComment },
         cornerConstant("topLeft", "top-left"),
         cornerConstant("topRight", "top-right"),
         cornerConstant("bottomLeft", "bottom-left"),
@@ -62,6 +64,7 @@ export class VisualDebuggerClass extends ObjectClass {
         { type: "method", signature: "public static VisualDebugger setStartObject(Object startObject)", java: VisualDebuggerClass._mj$setStartObject$VisualDebugger$Object, comment: JRC.visualDebuggerSetStartObjectComment },
         { type: "method", signature: "public static VisualDebugger addReferenceExpression(string expression)", java: VisualDebuggerClass._mj$addReferenceExpression$VisualDebugger$string, comment: JRC.visualDebuggerAddReferenceExpressionComment },
         { type: "method", signature: "public static VisualDebugger setMaxDepth(int maxDepth)", java: VisualDebuggerClass._mj$setMaxDepth$VisualDebugger$int, comment: JRC.visualDebuggerSetMaxDepthComment },
+        { type: "method", signature: "public static VisualDebugger setNodeNames(string[] names)", java: VisualDebuggerClass._mj$setNodeNames$VisualDebugger$string_I, comment: JRC.visualDebuggerSetNodeNamesComment },
 
         { type: "method", signature: "public static VisualDebugger setObjectBorder(Object object, int color)", java: VisualDebuggerClass._mj$setObjectBorder$VisualDebugger$Object$int, comment: JRC.visualDebuggerSetObjectBorderComment },
         { type: "method", signature: "public static VisualDebugger addObjectRibbon(Object object, int color, string corner)", java: VisualDebuggerClass._mj$addObjectRibbon$VisualDebugger$Object$int$string, comment: JRC.visualDebuggerAddObjectRibbonComment },
@@ -165,6 +168,16 @@ export class VisualDebuggerClass extends ObjectClass {
 
     static _mj$setMaxDepth$VisualDebugger$int(t: Thread, maxDepth: number) {
         VisualDebuggerClass.#call(t, "setMaxDepth", [maxDepth]);
+    }
+
+    static _mj$setNodeNames$VisualDebugger$string_I(t: Thread, names: any) {
+        if (!Array.isArray(names)) {
+            throw new IllegalArgumentExceptionClass(lm({
+                "de": "VisualDebugger.setNodeNames: Das Array der Knotennamen darf nicht null sein.",
+                "en": "VisualDebugger.setNodeNames: The array of node names must not be null."
+            }));
+        }
+        VisualDebuggerClass.#call(t, "setNodeNames", [], { key: NODE_NAMES_KEY, value: names });
     }
 
     /**

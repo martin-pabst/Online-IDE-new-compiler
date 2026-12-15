@@ -215,3 +215,38 @@ try {
 } catch (IllegalArgumentException e) {
     println("fill");
 }
+
+
+/**::
+ * VisualDebugger: adjacency matrix with setArrayExpression, setArray and setNodeNames
+ * { "expectedOutput": "ok\n" }
+ */
+assertEquals("adjacencyMatrix", VisualDebugger.adjacencyMatrixType, "adjacencyMatrixType");
+int[][] graph = {{0, 1}, {1, 0}};
+String[] names = {"A", "B"};
+VisualDebugger.setType(VisualDebugger.adjacencyMatrixType).setArrayExpression("graph").setArray(graph).setNodeNames(names);
+assertTrue(VisualDebugger.setNodeNames(names) == null, "methods return null");
+VisualDebugger.fillArrayElements(0, 0, 0xff0000).setArrayElementsBorder2D(0, 1, 0x00ff00);
+println("ok");
+
+
+/**::
+ * VisualDebugger: methods which don't fit to the adjacency matrix; setNodeNames(null)
+ * { "expectedOutput": "index\nnames\nnull\n" }
+ */
+String[] names = {"a"};
+try {
+    VisualDebugger.setType(VisualDebugger.adjacencyMatrixType).addIndexExpressions("i");
+} catch (IllegalStateException e) {
+    if (e.getMessage().contains("VisualDebugger.arrayType")) println("index");
+}
+try {
+    VisualDebugger.setType(VisualDebugger.arrayType).setNodeNames(names);
+} catch (IllegalStateException e) {
+    if (e.getMessage().contains("VisualDebugger.adjacencyMatrixType")) println("names");
+}
+try {
+    VisualDebugger.setType(VisualDebugger.adjacencyMatrixType).setNodeNames(null);
+} catch (IllegalArgumentException e) {
+    println("null");
+}
