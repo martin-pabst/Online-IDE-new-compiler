@@ -22,6 +22,7 @@ import {
 import { JavaDataFetcher } from "../compiler/java/debugger/visual/JavaDataFetcher";
 import type { JavaEvaluationContext } from "../compiler/java/debugger/visual/JavaExpressionEvaluator";
 import { JavaSynchronousRunner } from "../compiler/java/debugger/visual/JavaSynchronousRunner";
+import { checkMarkCall, colorAt, markRange, MarkRange, VisualDebuggerMarks } from "../compiler/common/debugger/visual/VisualDebuggerMarks";
 import { VDM } from "../compiler/common/debugger/visual/VisualDebuggerMessages";
 import { ArrayExtractor } from "../compiler/common/debugger/visual/array/ArrayExtractor";
 import { ObjectGraphExtractor } from "../compiler/common/debugger/visual/graph/ObjectGraphExtractor";
@@ -260,6 +261,50 @@ describe("visual debugger configuration by method chaining (VisualDebuggerApi)",
     });
 });
 
+describe("visual debugger marks (VisualDebuggerMarks)", () => {
+
+    test("ranges of array elements: later colors replace earlier ones, colors can be removed from a part", () => {
+        let colors = (ranges: MarkRange[]) => [0, 1, 2, 3, 4, 5, 6].map(i => colorAt(ranges, i) ?? 0);
+        let ranges = markRange([], 1, 5, 7);
+        expect(colors(ranges)).toEqual([0, 7, 7, 7, 7, 7, 0]);
+        ranges = markRange(ranges, 2, 3, 8);
+        expect(colors(ranges)).toEqual([0, 7, 8, 8, 7, 7, 0]);
+        expect(colors(markRange(ranges, 3, 4, undefined))).toEqual([0, 7, 8, 0, 0, 7, 0]);
+        expect(colors(markRange(ranges, -10, 1, 9))).toEqual([9, 9, 8, 8, 7, 7, 0]);
+        expect(colors(markRange(ranges, -2000000000, 2000000000, undefined))).toEqual([0, 0, 0, 0, 0, 0, 0]);
+        // empty range, e.g. of a recursive call with left > right
+        expect(markRange(ranges, 3, 2, 9)).toEqual(ranges);
+    });
+
+    test("null and values which are no objects are ignored", () => {
+        let marks = new VisualDebuggerMarks();
+        for (let value of [null, undefined, 3, "text"]) {
+            marks.apply("setObjectBorder", [1], value);
+            marks.apply("removeObjectRibbon", ["top-left"], value);
+        }
+    });
+
+    test("invalid colors and corners give helpful messages", () => {
+        let error = (names: typeof JAVA_API_NAMES, method: Parameters<typeof checkMarkCall>[1], args: any[]): VisualDebuggerApiError => {
+            try {
+                checkMarkCall(names, method, args);
+            } catch (e) {
+                expect(e).toBeInstanceOf(VisualDebuggerApiError);
+                expect(e.kind).toBe("argument");
+                return e;
+            }
+            throw new Error(`${method} didn't fail`);
+        };
+        expect(error(JAVA_API_NAMES, "setObjectBorder", [-1]).text.en).toContain("VisualDebugger.setObjectBorder: The color has to be");
+        expect(error(JAVA_API_NAMES, "fillArrayElements", [0, 1, 0x1000000]).text.en).toContain("not 16777216");
+        expect(error(PYTHON_API_NAMES, "addObjectRibbon", [0, "top"]).text.en).toContain(`VisualDebugger.add_object_ribbon: Unknown corner "top"`);
+        expect(error(JAVA_API_NAMES, "removeObjectRibbon", [null]).text.en).toContain("Unknown corner null");
+        expect(error(PYTHON_API_NAMES, "setArrayElementsBorder2D", [0, 0, -1]).text.en).toContain("VisualDebugger.set_array_elements_border_2d: The color");
+        checkMarkCall(JAVA_API_NAMES, "addObjectRibbon", [0xffffff, "bottom-right"]);
+        checkMarkCall(JAVA_API_NAMES, "removeFillFromArrayElements", [-5, 100]);
+    });
+});
+
 /**
  * Compiles a program, runs it until a breakpoint and fetches data like the visual debugger does
  */
@@ -289,10 +334,18 @@ class PausedProgram {
             getRepl: () => this.repl,
             getCurrentWorkspace: () => undefined,
             getBottomDiv: () => undefined,
-            getDebugger: () => undefined,
+            // methods like VisualDebugger.setObjectBorder of the program
+            getDebugger: () => ({
+                updateView: () => { },
+                visualDebugger: {
+                    configureFromProgram: () => { }, onDebuggerViewUpdated: () => { },
+                    markFromProgram: (method: any, args: any[], object: any) => this.fetcher.mark(method, args, object)
+                }
+            }),
             hideDebugger: () => { },
             showDebugger: () => { }
         };
+        this.interpreter.getMain = () => main;
         this.interpreter.setExecutable(executable);
         this.repl = new JavaRepl(main, this.compiler);
         this.repl.init(executable);
@@ -598,6 +651,74 @@ class Node {
         // program start and end forget the values
         p.fetcher.releaseReferences();
         expect((await p.array({ expression: PROGRAM_VALUE_EXPRESSION, indices: [], temporaryValues: [] })).errors["array"]).toBeDefined();
+    });
+
+    test("marks of objects: border and ribbons belong to the object", async () => {
+        const p = new PausedProgram();
+        await p.start(`Node a = new Node();
+a.next = new Node();
+VisualDebugger.setObjectBorder(a.next, 0xff0000).addObjectRibbon(a.next, 0xff, VisualDebugger.topLeft)
+    .addObjectRibbon(a.next, 0xff00, VisualDebugger.bottomRight).addObjectRibbon(a.next, 0xee, VisualDebugger.topLeft);
+VisualDebugger.setObjectBorder(a.next.next, 0xff0000);
+println("first");
+a = a.next;
+VisualDebugger.removeObjectBorder(a).removeObjectRibbon(a, VisualDebugger.topLeft);
+println("second");
+
+class Node { Node next; }`, 6);
+        let configuration = { startObject: { expression: "a", lock: false }, pointers: [] };
+        let first = [...(await p.graph(configuration)).objects.values()];
+        expect(first.map(o => o.marks)).toEqual([undefined, { border: 0xff0000, ribbons: { "top-left": 0xee, "bottom-right": 0xff00 } }]);
+        p.continueTo(9);
+        let second = [...(await p.graph(configuration)).objects.values()];
+        expect(second.map(o => [o.id, o.marks])).toEqual([[first[1].id, { ribbons: { "bottom-right": 0xff00 } }]]);
+        // the data of the first rendering didn't change
+        expect(first[1].marks?.border).toBe(0xff0000);
+        // the next program starts
+        p.fetcher.clearMarks();
+        expect([...(await p.graph(configuration)).objects.values()].map(o => o.marks)).toEqual([undefined]);
+    });
+
+    test("marks of array elements belong to the indices, in two-dimensional arrays to the rows", async () => {
+        const p = new PausedProgram();
+        await p.start(`int[] numbers = {12, 8, 5};
+int[][] grid = {{1, 2}, null, {3}};
+VisualDebugger.setArrayElementsBorder(0, 1, 0xff0000).fillArrayElements(1, 100, 0xff).removeFillFromArrayElements(2, 2)
+    .removeBorderFromArrayElements(-5, 0);
+println("end");`, 5);
+        let data = await p.array({ expression: "numbers", indices: [], temporaryValues: [] });
+        expect(data.rows[0].cells.map(c => c.marks)).toEqual([undefined, { border: 0xff0000, fill: 0xff }, undefined]);
+        expect(data.rows[0].marks).toBeUndefined();
+        let grid = await p.array({ expression: "grid", lock: false, indices: [], temporaryValues: [] });
+        expect(grid.rows.map(r => r.marks)).toEqual([undefined, { border: 0xff0000, fill: 0xff }, undefined]);
+        expect(grid.rows.map(r => r.cells.map(c => c.marks))).toEqual([[undefined, undefined], [], [undefined]]);
+    });
+
+    test("marks of single cells of two-dimensional arrays; the last call for a cell or its row wins", async () => {
+        const p = new PausedProgram();
+        await p.start(`int[][] grid = {{1, 2}, {3, 4}, {5}};
+int[] numbers = {1, 2};
+VisualDebugger.fillArrayElements(0, 1, 7).fillArrayElements2D(0, 1, 8).setArrayElementsBorder2D(1, 0, 9).fillArrayElements2D(2, 5, 1);
+println("first");
+VisualDebugger.fillArrayElements2D(1, 1, 6).fillArrayElements(0, 0, 5).removeBorderFromArrayElements(1, 1);
+println("second");
+VisualDebugger.removeFillFromArrayElements2D(1, 1).removeFillFromArrayElements2D(0, 0).removeBorderFromArrayElements2D(0, 0)
+    .setArrayElementsBorder2D(2, 0, 4).setArrayElementsBorder2D(0, 1, 3).removeBorderFromArrayElements2D(2, 0);
+println("third");
+VisualDebugger.fillArrayElements(1, 1, 2);
+println("fourth");`, 4);
+        let marks = async () => (await p.array({ expression: "grid", indices: [], temporaryValues: [] })).rows.map(r => r.cells.map(c => c.marks));
+        expect(await marks()).toEqual([[{ fill: 7 }, { fill: 8 }], [{ border: 9, fill: 7 }, { fill: 7 }], [undefined]]);
+        // cells don't exist in one-dimensional arrays
+        let numbers = await p.array({ expression: "numbers", indices: [], temporaryValues: [] });
+        expect(numbers.rows[0].cells.map(c => c.marks)).toEqual([{ fill: 7 }, { fill: 7 }]);
+        p.continueTo(6);
+        expect(await marks()).toEqual([[{ fill: 5 }, { fill: 5 }], [{ fill: 7 }, { fill: 6 }], [undefined]]);
+        // a cell loses the color of its row, too; the rest of the row keeps it
+        p.continueTo(9);
+        expect(await marks()).toEqual([[undefined, { border: 3, fill: 5 }], [{ fill: 7 }, undefined], [undefined]]);
+        p.continueTo(11);
+        expect(await marks()).toEqual([[undefined, { border: 3, fill: 5 }], [{ fill: 2 }, { fill: 2 }], [undefined]]);
     });
 
     test("stale references: values of expressions which can't be evaluated any more", async () => {

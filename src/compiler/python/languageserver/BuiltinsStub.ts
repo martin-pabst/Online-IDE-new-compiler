@@ -24,6 +24,23 @@ export function getBuiltinsStub(): string {
         "en": " Only possible with visualizer type VisualDebugger.OBJECT_TYPE, otherwise ValueError."
     }) + chaining;
 
+    const markStays = lm({
+        "de": " Die Markierung bleibt, bis sie entfernt wird oder das nächste Programm startet.",
+        "en": " The mark stays until it is removed or the next program starts."
+    });
+    const objectMark = lm({ "de": " Bei None geschieht nichts.", "en": " Nothing happens with None." }) + chaining;
+    const elementRange = lm({
+        "de": " mit den Indizes von index_from bis index_to (jeweils einschließlich). Indizes außerhalb der Liste werden ignoriert. " +
+            "Bei einer Liste von Listen sind die Elemente ganze Zeilen.",
+        "en": " with indices from index_from to index_to (both inclusive). Indices outside of the list are ignored. " +
+            "The elements of a list of lists are whole rows."
+    });
+
+    const cell = lm({
+        "de": " in Zeile index1 und Spalte index2 der dargestellten Liste von Listen. Indizes außerhalb der Liste werden ignoriert.",
+        "en": " in row index1 and column index2 of the list of lists shown. Indices outside of the list are ignored."
+    });
+
     const classDoc = lm({
         "de": 'Konfiguriert den visuellen Debugger (Reiter "Visualisiert" im Debugger) durch Verkettung von Methodenaufrufen, z. B. ' +
             'VisualDebugger.set_type(VisualDebugger.ARRAY_TYPE).set_array_expression("zahlen").add_index_expressions("i", "j") oder ' +
@@ -106,8 +123,98 @@ export function getBuiltinsStub(): string {
                 "de": "Legt fest, wie weit der Objektgraph vom Startobjekt und den Referenzen aus verfolgt wird (0: nur diese Objekte selbst; Standard: unbegrenzt). Ein Wert < 0 führt zu einem ValueError.",
                 "en": "Sets how far the object graph is followed from the start object and the references (0: only these objects themselves; default: unlimited). A value < 0 raises a ValueError."
             }) + objectsOnly
+        },
+        {
+            signature: "set_object_border(cls, obj: object, color: int)",
+            doc: lm({
+                "de": "Zeichnet das Objekt im Objektgraphen mit einem dicken Rand in der angegebenen Farbe, z. B. set_object_border(knoten, 0xff0000).",
+                "en": "Draws the object in the object graph with a thick border in the given color, e.g. set_object_border(node, 0xff0000)."
+            }) + markStays + objectMark
+        },
+        {
+            signature: "add_object_ribbon(cls, obj: object, color: int, corner: str)",
+            doc: lm({
+                "de": "Zeichnet im Objektgraphen einen schrägen farbigen Streifen über eine Ecke des Objekts, z. B. add_object_ribbon(knoten, 0xff0000, VisualDebugger.TOP_LEFT). " +
+                    "Mögliche Ecken: VisualDebugger.TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT und BOTTOM_RIGHT. Jede Ecke kann einen Streifen haben.",
+                "en": "Draws a diagonal colored ribbon across a corner of the object in the object graph, e.g. add_object_ribbon(node, 0xff0000, VisualDebugger.TOP_LEFT). " +
+                    "Possible corners: VisualDebugger.TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT and BOTTOM_RIGHT. Each corner may have one ribbon."
+            }) + markStays + objectMark
+        },
+        {
+            signature: "remove_object_border(cls, obj: object)",
+            doc: lm({
+                "de": "Entfernt den mit set_object_border gesetzten Rand des Objekts.",
+                "en": "Removes the border of the object set by set_object_border."
+            }) + objectMark
+        },
+        {
+            signature: "remove_object_ribbon(cls, obj: object, corner: str)",
+            doc: lm({
+                "de": "Entfernt den mit add_object_ribbon gesetzten Streifen an der angegebenen Ecke des Objekts.",
+                "en": "Removes the ribbon set by add_object_ribbon from the given corner of the object."
+            }) + objectMark
+        },
+        {
+            signature: "set_array_elements_border(cls, index_from: int, index_to: int, color: int)",
+            doc: lm({
+                "de": "Zeichnet einen dicken farbigen Rand um die Elemente der dargestellten Liste",
+                "en": "Draws a thick colored border around the elements of the list shown"
+            }) + elementRange + markStays + chaining
+        },
+        {
+            signature: "fill_array_elements(cls, index_from: int, index_to: int, color: int)",
+            doc: lm({
+                "de": "Setzt die Hintergrundfarbe der Elemente der dargestellten Liste",
+                "en": "Sets the background color of the elements of the list shown"
+            }) + elementRange + markStays + chaining
+        },
+        {
+            signature: "set_array_elements_border_2d(cls, index1: int, index2: int, color: int)",
+            doc: lm({
+                "de": "Zeichnet einen dicken farbigen Rand um das Element",
+                "en": "Draws a thick colored border around the element"
+            }) + cell + markStays + chaining
+        },
+        {
+            signature: "fill_array_elements_2d(cls, index1: int, index2: int, color: int)",
+            doc: lm({
+                "de": "Setzt die Hintergrundfarbe des Elements",
+                "en": "Sets the background color of the element"
+            }) + cell + markStays + chaining
+        },
+        {
+            signature: "remove_border_from_array_elements(cls, index_from: int, index_to: int)",
+            doc: lm({
+                "de": "Entfernt den mit set_array_elements_border gesetzten Rand der Elemente",
+                "en": "Removes the border set by set_array_elements_border from the elements"
+            }) + elementRange + chaining
+        },
+        {
+            signature: "remove_fill_from_array_elements(cls, index_from: int, index_to: int)",
+            doc: lm({
+                "de": "Entfernt die mit fill_array_elements gesetzte Hintergrundfarbe der Elemente",
+                "en": "Removes the background color set by fill_array_elements from the elements"
+            }) + elementRange + chaining
+        },
+        {
+            signature: "remove_border_from_array_elements_2d(cls, index1: int, index2: int)",
+            doc: lm({
+                "de": "Entfernt den mit set_array_elements_border_2d oder set_array_elements_border gesetzten Rand des Elements",
+                "en": "Removes the border set by set_array_elements_border_2d or set_array_elements_border from the element"
+            }) + cell + chaining
+        },
+        {
+            signature: "remove_fill_from_array_elements_2d(cls, index1: int, index2: int)",
+            doc: lm({
+                "de": "Entfernt die mit fill_array_elements_2d oder fill_array_elements gesetzte Hintergrundfarbe des Elements",
+                "en": "Removes the background color set by fill_array_elements_2d or fill_array_elements from the element"
+            }) + cell + chaining
         }
     ];
+    const cornerDoc = lm({
+        "de": "Ecke eines Objekts, siehe VisualDebugger.add_object_ribbon",
+        "en": "Corner of an object, see VisualDebugger.add_object_ribbon"
+    });
     const docstring = (text: string) => `"""${text.replace(/"""/g, "'''")}"""`;
     return `from typing import Any
 
@@ -118,6 +225,8 @@ class VisualDebugger:
     ${docstring(lm({ "de": 'Visualisierungstyp "Array" (Liste mit Indizes und Zwischenwerten)', "en": 'Visualizer type "array" (list with indices and temporary values)' }))}
     OBJECT_TYPE: str = "objectGraph"
     ${docstring(lm({ "de": 'Visualisierungstyp "Objektgraph" (Objekte ab einem Startobjekt, Referenzen darauf)', "en": 'Visualizer type "object graph" (objects reachable from a start object, references to them)' }))}
+${["top-left", "top-right", "bottom-left", "bottom-right"].map(corner =>
+        `    ${corner.replace("-", "_").toUpperCase()}: str = "${corner}"\n    ${docstring(cornerDoc)}`).join("\n")}
 ${methods.map(m => `
     @classmethod
     def ${m.signature} -> type[VisualDebugger]:

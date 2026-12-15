@@ -6632,6 +6632,95 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
             "A value < 0 causes an IllegalArgumentException.",
     }) + JRC.#visualDebuggerObjectsOnly() + JRC.#visualDebuggerChaining()
 
+    static visualDebuggerCornerComment = () => lm({
+        "de": "Ecke eines Objekts, siehe VisualDebugger.addObjectRibbon.",
+        "en": "Corner of an object, see VisualDebugger.addObjectRibbon.",
+    })
+
+    static #visualDebuggerObjectMark = () => lm({
+        "de": " Ist das Objekt null, geschieht nichts.",
+        "en": " If the object is null, nothing happens.",
+    })
+
+    static #visualDebuggerMarkRemoved = () => lm({
+        "de": " Die Markierung bleibt, bis sie entfernt wird oder das nächste Programm startet.",
+        "en": " The mark stays until it is removed or the next program starts.",
+    })
+
+    static #visualDebuggerElementRange = () => lm({
+        "de": " mit den Indizes von indexFrom bis indexTo (jeweils einschließlich). Indizes außerhalb des Arrays werden ignoriert. " +
+            "Bei zweidimensionalen Arrays sind die Elemente ganze Zeilen.",
+        "en": " with indices from indexFrom to indexTo (both inclusive). Indices outside of the array are ignored. " +
+            "The elements of two-dimensional arrays are whole rows.",
+    })
+
+    static visualDebuggerSetObjectBorderComment = () => lm({
+        "de": "Zeichnet das Objekt im Objektgraphen mit einem dicken Rand in der angegebenen Farbe, z. B. setObjectBorder(knoten, 0xff0000).",
+        "en": "Draws the object in the object graph with a thick border in the given color, e.g. setObjectBorder(node, 0xff0000).",
+    }) + JRC.#visualDebuggerMarkRemoved() + JRC.#visualDebuggerObjectMark() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerAddObjectRibbonComment = () => lm({
+        "de": "Zeichnet im Objektgraphen einen schrägen farbigen Streifen über eine Ecke des Objekts, z. B. addObjectRibbon(knoten, 0xff0000, VisualDebugger.topLeft). " +
+            "Mögliche Ecken: VisualDebugger.topLeft, topRight, bottomLeft und bottomRight. Jede Ecke kann einen Streifen haben.",
+        "en": "Draws a diagonal colored ribbon across a corner of the object in the object graph, e.g. addObjectRibbon(node, 0xff0000, VisualDebugger.topLeft). " +
+            "Possible corners: VisualDebugger.topLeft, topRight, bottomLeft and bottomRight. Each corner may have one ribbon.",
+    }) + JRC.#visualDebuggerMarkRemoved() + JRC.#visualDebuggerObjectMark() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerRemoveObjectBorderComment = () => lm({
+        "de": "Entfernt den mit setObjectBorder gesetzten Rand des Objekts.",
+        "en": "Removes the border of the object set by setObjectBorder.",
+    }) + JRC.#visualDebuggerObjectMark() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerRemoveObjectRibbonComment = () => lm({
+        "de": "Entfernt den mit addObjectRibbon gesetzten Streifen an der angegebenen Ecke des Objekts.",
+        "en": "Removes the ribbon set by addObjectRibbon from the given corner of the object.",
+    }) + JRC.#visualDebuggerObjectMark() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerSetArrayElementsBorderComment = () => lm({
+        "de": "Zeichnet einen dicken farbigen Rand um die Elemente des dargestellten Arrays",
+        "en": "Draws a thick colored border around the elements of the array shown",
+    }) + JRC.#visualDebuggerElementRange() + JRC.#visualDebuggerMarkRemoved() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerFillArrayElementsComment = () => lm({
+        "de": "Setzt die Hintergrundfarbe der Elemente des dargestellten Arrays",
+        "en": "Sets the background color of the elements of the array shown",
+    }) + JRC.#visualDebuggerElementRange() + JRC.#visualDebuggerMarkRemoved() + JRC.#visualDebuggerChaining()
+
+    static #visualDebuggerCell = () => lm({
+        "de": " in Zeile index1 und Spalte index2 des dargestellten zweidimensionalen Arrays. Indizes außerhalb des Arrays werden ignoriert.",
+        "en": " in row index1 and column index2 of the two-dimensional array shown. Indices outside of the array are ignored.",
+    })
+
+    static visualDebuggerSetArrayElementsBorder2DComment = () => lm({
+        "de": "Zeichnet einen dicken farbigen Rand um das Element",
+        "en": "Draws a thick colored border around the element",
+    }) + JRC.#visualDebuggerCell() + JRC.#visualDebuggerMarkRemoved() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerFillArrayElements2DComment = () => lm({
+        "de": "Setzt die Hintergrundfarbe des Elements",
+        "en": "Sets the background color of the element",
+    }) + JRC.#visualDebuggerCell() + JRC.#visualDebuggerMarkRemoved() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerRemoveBorderFromArrayElements2DComment = () => lm({
+        "de": "Entfernt den mit setArrayElementsBorder2D oder setArrayElementsBorder gesetzten Rand des Elements",
+        "en": "Removes the border set by setArrayElementsBorder2D or setArrayElementsBorder from the element",
+    }) + JRC.#visualDebuggerCell() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerRemoveFillFromArrayElements2DComment = () => lm({
+        "de": "Entfernt die mit fillArrayElements2D oder fillArrayElements gesetzte Hintergrundfarbe des Elements",
+        "en": "Removes the background color set by fillArrayElements2D or fillArrayElements from the element",
+    }) + JRC.#visualDebuggerCell() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerRemoveBorderFromArrayElementsComment = () => lm({
+        "de": "Entfernt den mit setArrayElementsBorder gesetzten Rand der Elemente",
+        "en": "Removes the border set by setArrayElementsBorder from the elements",
+    }) + JRC.#visualDebuggerElementRange() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerRemoveFillFromArrayElementsComment = () => lm({
+        "de": "Entfernt die mit fillArrayElements gesetzte Hintergrundfarbe der Elemente",
+        "en": "Removes the background color set by fillArrayElements from the elements",
+    }) + JRC.#visualDebuggerElementRange() + JRC.#visualDebuggerChaining()
+
     /**
      * Assertions class
      */

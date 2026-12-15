@@ -4,7 +4,8 @@
   it evaluates the datasource expressions in the selected stack frame and describes the objects reachable from their
   values (FetchResult in DataFetcher.ts) - everything in one request.
 - VisualDebugger: the builtin class with which programs configure the visual debugger by method chaining, e.g.
-  VisualDebugger.set_type(VisualDebugger.ARRAY_TYPE).set_array_expression("numbers").
+  VisualDebugger.set_type(VisualDebugger.ARRAY_TYPE).set_array_expression("numbers"), and mark objects and elements of
+  the array (borders, fill colors, ribbons, see VisualDebuggerMarks.ts). visualize() delivers the marks.
 
 The values of the datasource expressions are kept (STORED): if an expression can't be evaluated any more (e.g. a local
 variable after its function has returned), the stored value is shown instead (marked as stale). They are released when
@@ -19,6 +20,7 @@ import json
 import math
 import sys
 import types
+import weakref
 
 import ide_ctl
 from ide_base import is_user_file
@@ -43,6 +45,53 @@ _HIDDEN_TYPES = (types.ModuleType, types.FunctionType, types.BuiltinFunctionType
 def release() -> None:
     STORED.clear()
     PROGRAM_VALUES.clear()
+
+
+# Marks set by the program, removed when the next one starts (clear_marks). Objects: id(object) -> (reference to the
+# object, its ObjectMarks). The reference makes sure that the id isn't reused by another object while the mark exists: a
+# weak reference removes the mark together with its object, objects without weak references (e.g. lists) are kept alive.
+OBJECT_MARKS = {}
+# ArrayMarks: "ranges" of elements {"from", "to" (inclusive), "color"} which don't overlap, "cells" of two-dimensional
+# lists whose color differs from the one of their row ("row,column" -> color, None: no color)
+ARRAY_MARKS = {}
+
+
+def clear_marks() -> None:
+    OBJECT_MARKS.clear()
+    ARRAY_MARKS.update({kind: {"ranges": [], "cells": {}} for kind in ("borders", "fills")})
+
+
+clear_marks()
+
+
+def _marks_of(value) -> dict:
+    """marks of an object that is going to be marked"""
+    key = id(value)
+    if key not in OBJECT_MARKS:
+        try:
+            reference = weakref.ref(value, lambda _: OBJECT_MARKS.pop(key, None))
+        except TypeError:
+            reference = value
+        OBJECT_MARKS[key] = (reference, {"ribbons": {}})
+    return OBJECT_MARKS[key][1]
+
+
+def _mark_elements(kind: str, index_from: int, index_to: int, color) -> None:
+    """color of the array elements index_from..index_to (None: remove it), like colorElements in VisualDebuggerMarks.ts"""
+    if index_from > index_to:
+        return
+    colors = ARRAY_MARKS[kind]
+    # rows lose the colors of their cells
+    colors["cells"] = {key: c for key, c in colors["cells"].items() if not index_from <= int(key.split(",")[0]) <= index_to}
+    ranges = []
+    for r in colors["ranges"]:
+        if r["from"] < index_from:
+            ranges.append({**r, "to": min(r["to"], index_from - 1)})
+        if r["to"] > index_to:
+            ranges.append({**r, "from": max(r["from"], index_to + 1)})
+    if color is not None:
+        ranges.append({"from": index_from, "to": index_to, "color": color})
+    colors["ranges"] = ranges
 
 
 def _shorten(text: str) -> str:
@@ -152,6 +201,8 @@ class _Fetch:
             self.expanded += 1
         description = {"id": object_id, "kind": "object", "className": type(value).__name__, "isUserClass": False,
                        "expanded": expanded}
+        if id(value) in OBJECT_MARKS:
+            description["marks"] = OBJECT_MARKS[id(value)][1]
         child = depth + 1
         if isinstance(value, (list, tuple)):
             description["kind"] = "list"
@@ -237,16 +288,17 @@ def visualize(request: dict, globals_: dict, locals_) -> dict:
             else:
                 roots[key] = {"error": message, "stale": False}
     fetch.run()
-    return {"roots": roots, "objects": fetch.objects}
+    return {"roots": roots, "objects": fetch.objects, "arrayMarks": ARRAY_MARKS}
 
 
 def _snake_case(name: str) -> str:
-    return "".join("_" + c.lower() if c.isupper() else c for c in name)
+    return "".join("_" + c.lower() if c.isupper() else c for c in name.replace("2D", "_2d"))
 
 
 def _call(method: str, *args) -> None:
     """Passes a call of the configuration api to the engine (VisualDebuggerApi.ts, method name in camel case), which
-    hands the new configuration to the visual debugger. Raises ValueError if the call is invalid."""
+    hands the new configuration to the visual debugger. Raises ValueError if the call is invalid. Methods that mark
+    something are only checked by the engine (color and corner, see checkMarkCall in VisualDebuggerMarks.ts)."""
     error = ide_ctl.visualDebugger(method, json.dumps(args))
     if error is not None:
         raise ValueError(str(error))
@@ -256,6 +308,12 @@ def _text(value, method: str, name: str = "expression") -> str:
     if not isinstance(value, str):
         raise TypeError(f"VisualDebugger.{_snake_case(method)}: {name} has to be a str, not {type(value).__name__}.")
     return value
+
+
+def _int(value, method: str, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"VisualDebugger.{_snake_case(method)}: {name} has to be an int, not {type(value).__name__}.")
+    return int(value)
 
 
 class VisualDebugger:
@@ -269,6 +327,10 @@ class VisualDebugger:
 
     ARRAY_TYPE = "array"
     OBJECT_TYPE = "objectGraph"
+    TOP_LEFT = "top-left"
+    TOP_RIGHT = "top-right"
+    BOTTOM_LEFT = "bottom-left"
+    BOTTOM_RIGHT = "bottom-right"
 
     @classmethod
     def set_type(cls, visualizer_type: str):
@@ -335,3 +397,96 @@ class VisualDebugger:
             raise TypeError(f"VisualDebugger.set_max_depth: max_depth has to be an int, not {type(max_depth).__name__}.")
         _call("setMaxDepth", max_depth)
         return cls
+
+    # marks of objects (None: nothing happens) and of array elements
+
+    @classmethod
+    def set_object_border(cls, obj, color: int):
+        color = _int(color, "setObjectBorder", "color")
+        _call("setObjectBorder", color)
+        if obj is not None:
+            _marks_of(obj)["border"] = color
+        return cls
+
+    @classmethod
+    def add_object_ribbon(cls, obj, color: int, corner: str):
+        color = _int(color, "addObjectRibbon", "color")
+        _call("addObjectRibbon", color, _text(corner, "addObjectRibbon", "corner"))
+        if obj is not None:
+            _marks_of(obj)["ribbons"][corner] = color
+        return cls
+
+    @classmethod
+    def remove_object_border(cls, obj):
+        if id(obj) in OBJECT_MARKS:
+            _marks_of(obj).pop("border", None)
+        return cls
+
+    @classmethod
+    def remove_object_ribbon(cls, obj, corner: str):
+        _call("removeObjectRibbon", _text(corner, "removeObjectRibbon", "corner"))
+        if id(obj) in OBJECT_MARKS:
+            _marks_of(obj)["ribbons"].pop(corner, None)
+        return cls
+
+    @classmethod
+    def _color_elements(cls, method: str, kind: str, index_from: int, index_to: int, color: int):
+        args = [_int(index_from, method, "index_from"), _int(index_to, method, "index_to"), _int(color, method, "color")]
+        _call(method, *args)
+        _mark_elements(kind, *args)
+        return cls
+
+    @classmethod
+    def _color_cell(cls, method: str, kind: str, index1: int, index2: int, color: int):
+        args = [_int(index1, method, "index1"), _int(index2, method, "index2"), _int(color, method, "color")]
+        _call(method, *args)
+        ARRAY_MARKS[kind]["cells"][f"{args[0]},{args[1]}"] = args[2]
+        return cls
+
+    @classmethod
+    def _uncolor_cell(cls, method: str, kind: str, index1: int, index2: int):
+        row, column = _int(index1, method, "index1"), _int(index2, method, "index2")
+        colors = ARRAY_MARKS[kind]
+        if any(r["from"] <= row <= r["to"] for r in colors["ranges"]):
+            # the row keeps its color
+            colors["cells"][f"{row},{column}"] = None
+        else:
+            colors["cells"].pop(f"{row},{column}", None)
+        return cls
+
+    @classmethod
+    def _uncolor_elements(cls, method: str, kind: str, index_from: int, index_to: int):
+        _mark_elements(kind, _int(index_from, method, "index_from"), _int(index_to, method, "index_to"), None)
+        return cls
+
+    @classmethod
+    def set_array_elements_border(cls, index_from: int, index_to: int, color: int):
+        return cls._color_elements("setArrayElementsBorder", "borders", index_from, index_to, color)
+
+    @classmethod
+    def fill_array_elements(cls, index_from: int, index_to: int, color: int):
+        return cls._color_elements("fillArrayElements", "fills", index_from, index_to, color)
+
+    @classmethod
+    def set_array_elements_border_2d(cls, index1: int, index2: int, color: int):
+        return cls._color_cell("setArrayElementsBorder2D", "borders", index1, index2, color)
+
+    @classmethod
+    def fill_array_elements_2d(cls, index1: int, index2: int, color: int):
+        return cls._color_cell("fillArrayElements2D", "fills", index1, index2, color)
+
+    @classmethod
+    def remove_border_from_array_elements(cls, index_from: int, index_to: int):
+        return cls._uncolor_elements("removeBorderFromArrayElements", "borders", index_from, index_to)
+
+    @classmethod
+    def remove_fill_from_array_elements(cls, index_from: int, index_to: int):
+        return cls._uncolor_elements("removeFillFromArrayElements", "fills", index_from, index_to)
+
+    @classmethod
+    def remove_border_from_array_elements_2d(cls, index1: int, index2: int):
+        return cls._uncolor_cell("removeBorderFromArrayElements2D", "borders", index1, index2)
+
+    @classmethod
+    def remove_fill_from_array_elements_2d(cls, index1: int, index2: int):
+        return cls._uncolor_cell("removeFillFromArrayElements2D", "fills", index1, index2)

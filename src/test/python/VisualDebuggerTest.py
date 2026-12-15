@@ -292,3 +292,128 @@ import builtins
 assert isinstance(VisualDebugger, type) and builtins.VisualDebugger is VisualDebugger
 assert not hasattr(builtins, "visualDebugger")
 assert not hasattr(VisualDebugger, "configure")
+
+"""::
+VisualDebugger: marks of objects (border, ribbons) are delivered with the objects
+"""
+import gc
+import json
+import sys
+from ide_inspect import Inspector
+import ide_visual
+
+def marks(expression):
+    """marks of the objects reachable from the expression's value, in the order of the traversal"""
+    inspector = Inspector([sys._getframe(1)])
+    response = json.loads(inspector.handle(json.dumps({"id": 1, "kind": "visualize", "frame": 0, "maxObjects": 100,
+                                                       "maxDepth": None, "reset": True, "keep": [],
+                                                       "roots": [{"key": "start", "expression": expression, "lock": False}]})))
+    return [o.get("marks") for o in response["visual"]["objects"].values()]
+
+class Node:
+    def __init__(self):
+        self.next = None
+
+    def __eq__(self, other):
+        # marks belong to the identity of an object; objects with __eq__ and without __hash__ can be marked, too
+        return True
+
+class Slots:
+    __slots__ = ("next",)
+
+# marks of the last program are gone
+assert ide_visual.OBJECT_MARKS == {}
+assert ide_visual.ARRAY_MARKS == {"borders": {"ranges": [], "cells": {}}, "fills": {"ranges": [], "cells": {}}}
+
+a = Node()
+a.next = Node()
+result = (VisualDebugger.set_object_border(a.next, 0xff0000).add_object_ribbon(a.next, 0xff, VisualDebugger.TOP_LEFT)
+          .add_object_ribbon(a.next, 0xff00, VisualDebugger.BOTTOM_RIGHT).add_object_ribbon(a.next, 0xee, "top-left"))
+assert result is VisualDebugger
+assert marks("a") == [None, {"border": 0xff0000, "ribbons": {"top-left": 0xee, "bottom-right": 0xff00}}], marks("a")
+VisualDebugger.remove_object_border(a.next).remove_object_ribbon(a.next, VisualDebugger.TOP_LEFT).remove_object_border(a)
+assert marks("a") == [None, {"ribbons": {"bottom-right": 0xff00}}], marks("a")
+VisualDebugger.set_object_border(None, 0).add_object_ribbon(None, 0, VisualDebugger.TOP_RIGHT).remove_object_border(None)
+
+# a mark disappears together with its object: another object may get the same id
+a.next = None
+gc.collect()
+assert ide_visual.OBJECT_MARKS == {}
+
+# objects without weak references
+items = [Slots()]
+VisualDebugger.set_object_border(items, 1).set_object_border(items[0], 2)
+assert [m["border"] for m in marks("items")] == [1, 2]
+ide_visual.release()
+assert len(ide_visual.OBJECT_MARKS) == 2
+ide_visual.clear_marks()
+assert marks("items") == [None, None]
+ide_visual.release()
+
+"""::
+VisualDebugger: marks of array elements (border, fill color) belong to ranges of indices
+"""
+import json
+import sys
+from ide_inspect import Inspector
+import ide_visual
+
+assert ide_visual.OBJECT_MARKS == {}
+assert ide_visual.ARRAY_MARKS == {"borders": {"ranges": [], "cells": {}}, "fills": {"ranges": [], "cells": {}}}
+
+def colors(kind):
+    inspector = Inspector([sys._getframe(1)])
+    response = json.loads(inspector.handle(json.dumps({"id": 1, "kind": "visualize", "frame": 0, "maxObjects": 100,
+                                                       "maxDepth": None, "reset": True, "keep": [], "roots": []})))
+    ranges = response["visual"]["arrayMarks"][kind]["ranges"]
+    result = []
+    for i in range(7):
+        fitting = [r["color"] for r in ranges if r["from"] <= i <= r["to"]]
+        assert len(fitting) < 2, ranges
+        result.append(fitting[0] if fitting else 0)
+    return result
+
+assert VisualDebugger.fill_array_elements(1, 5, 7) is VisualDebugger
+assert colors("fills") == [0, 7, 7, 7, 7, 7, 0]
+VisualDebugger.fill_array_elements(2, 3, 8).set_array_elements_border(0, 10**12, 9)
+assert colors("fills") == [0, 7, 8, 8, 7, 7, 0]
+VisualDebugger.remove_fill_from_array_elements(3, 4).remove_border_from_array_elements(-3, 5)
+assert colors("fills") == [0, 7, 8, 0, 0, 7, 0]
+assert colors("borders") == [0, 0, 0, 0, 0, 0, 9]
+VisualDebugger.fill_array_elements(3, 2, 1)
+assert colors("fills") == [0, 7, 8, 0, 0, 7, 0]
+# cells of two-dimensional lists: marking a row or removing its marks also removes the marks of its cells
+cells = lambda kind: ide_visual.ARRAY_MARKS[kind]["cells"]
+assert VisualDebugger.fill_array_elements_2d(0, 1, 5).fill_array_elements_2d(1, 0, 6).fill_array_elements_2d(10, 2, 7) is VisualDebugger
+VisualDebugger.set_array_elements_border_2d(1, 1, 8).set_array_elements_border_2d(1, 1, 9)
+assert cells("fills") == {"0,1": 5, "1,0": 6, "10,2": 7} and cells("borders") == {"1,1": 9}
+VisualDebugger.fill_array_elements(1, 2, 1)
+assert cells("fills") == {"0,1": 5, "10,2": 7} and cells("borders") == {"1,1": 9}
+# a cell loses the color of its row, too (None); cells of rows without color are simply forgotten
+VisualDebugger.remove_fill_from_array_elements_2d(1, 3).remove_fill_from_array_elements_2d(10, 2).remove_border_from_array_elements_2d(1, 1)
+assert cells("fills") == {"0,1": 5, "1,3": None} and cells("borders") == {}
+VisualDebugger.set_array_elements_border_2d(1, 1, 9)
+VisualDebugger.remove_fill_from_array_elements(0, 100).remove_border_from_array_elements(1, 1)
+assert cells("fills") == {} and cells("borders") == {}
+ide_visual.release()
+
+"""::
+VisualDebugger: marks with invalid arguments raise errors that tell what's wrong
+"""
+o = [1]
+for call, error_type, part in [(lambda: VisualDebugger.set_object_border(o, -1), ValueError, "-1"),
+                               (lambda: VisualDebugger.set_object_border(o, "red"), TypeError, "color has to be an int"),
+                               (lambda: VisualDebugger.add_object_ribbon(o, 1, "middle"), ValueError, '"middle"'),
+                               (lambda: VisualDebugger.add_object_ribbon(o, 1, None), TypeError, "corner has to be a str"),
+                               (lambda: VisualDebugger.remove_object_ribbon(o, "left"), ValueError, "remove_object_ribbon"),
+                               (lambda: VisualDebugger.set_array_elements_border(0, 1, 0x1000000), ValueError, "set_array_elements_border"),
+                               (lambda: VisualDebugger.fill_array_elements(0, 1.5, 0), TypeError, "index_to"),
+                               (lambda: VisualDebugger.fill_array_elements_2d(0, "1", 0), TypeError, "fill_array_elements_2d: index2"),
+                               (lambda: VisualDebugger.remove_fill_from_array_elements_2d(0, None), TypeError, "remove_fill_from_array_elements_2d: index2"),
+                               (lambda: VisualDebugger.set_array_elements_border_2d(0, 1, -1), ValueError, "set_array_elements_border_2d"),
+                               (lambda: VisualDebugger.remove_fill_from_array_elements(True, 1), TypeError, "index_from")]:
+    try:
+        call()
+        assert False, part
+    except error_type as error:
+        assert part in str(error), (part, str(error))

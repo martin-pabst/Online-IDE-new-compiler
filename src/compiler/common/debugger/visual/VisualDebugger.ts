@@ -14,6 +14,7 @@ import {
     ArrayWithIndicesConfiguration, cloneConfiguration, configurationsEqual, emptyConfiguration,
     ObjectGraphWithPointersConfiguration, validateConfiguration, VisualDebuggerConfiguration, VisualizerType
 } from "./VisualDebuggerConfiguration";
+import type { VisualDebuggerMarkMethod } from "./VisualDebuggerMarks";
 import { VDM } from "./VisualDebuggerMessages";
 import '/assets/css/visualdebugger.css';
 
@@ -522,6 +523,7 @@ export class VisualDebugger {
         this.#lastProgramConfiguration = undefined;
         this.#pendingProgramConfiguration = undefined;
         this.support.fetcher.releaseReferences();
+        this.support.fetcher.clearMarks?.();
         this.#arrayRenderer?.clear();
         this.#graphRenderer?.clear();
         this.#placeholder.style.display = "";
@@ -551,6 +553,14 @@ export class VisualDebugger {
             programValues: programValues ?? this.#pendingProgramConfiguration?.programValues
         };
         if (first) setTimeout(() => this.#applyProgramConfiguration(), 0);
+    }
+
+    /**
+     * A java program marks an object or array elements (see VisualDebuggerMarks): shown from the next update on
+     * @param args arguments without the object
+     */
+    markFromProgram(method: VisualDebuggerMarkMethod, args: any[], object?: any) {
+        this.support.fetcher.mark?.(method, args, object);
     }
 
     /**

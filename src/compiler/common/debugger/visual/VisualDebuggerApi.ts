@@ -5,12 +5,14 @@
  *     VisualDebugger.setType(VisualDebugger.arrayType).setArrayExpression("numbers").addIndexExpressions("i", "j");
  *
  * (java: static methods returning null; python: VisualDebugger.set_type(...).set_array_expression(...), class methods
- * returning the class). Each call changes the configuration and hands it to the visual debugger.
+ * returning the class). Each call changes the configuration and hands it to the visual debugger. Methods that mark objects
+ * and array elements are not part of the configuration, see VisualDebuggerMarks.ts.
  *
  * This module has no dependencies on the GUI or on LanguageManager: the python engine (web worker) uses it, too.
  */
 
 import { BilingualText, emptyConfiguration, normalizeConfiguration, VisualDebuggerConfiguration, VisualizerType } from "./VisualDebuggerConfiguration";
+import type { VisualDebuggerMarkMethod } from "./VisualDebuggerMarks";
 
 /**
  * Expression of the array or start object whose value the program has passed (setArray, setStartObject): it isn't
@@ -37,7 +39,7 @@ const TYPE_OF_METHOD: Record<VisualDebuggerApiMethod, VisualizerType | undefined
 
 /** how a language writes the names of the api */
 export type VisualDebuggerApiNames = {
-    method: (method: VisualDebuggerApiMethod) => string;
+    method: (method: VisualDebuggerApiMethod | VisualDebuggerMarkMethod) => string;
     /** the constant VisualDebugger.arrayType resp. VisualDebugger.objectType */
     typeConstant: (type: VisualizerType) => string;
 };
@@ -48,7 +50,7 @@ export const JAVA_API_NAMES: VisualDebuggerApiNames = {
 };
 
 export function camelCaseToSnakeCase(name: string): string {
-    return name.replace(/[A-Z]/g, c => "_" + c.toLowerCase());
+    return name.replace("2D", "_2d").replace(/[A-Z]/g, c => "_" + c.toLowerCase());
 }
 
 export const PYTHON_API_NAMES: VisualDebuggerApiNames = {

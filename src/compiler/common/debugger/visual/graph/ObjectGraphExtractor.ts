@@ -2,6 +2,7 @@ import { captionOfObject, DataExtractor } from "../DataExtractor";
 import { FetchRequest, FetchResult, FetchRoot, shorten, VObject, VPrimitive } from "../DataFetcher";
 import { PROGRAM_VALUE_EXPRESSION, START_KEY } from "../VisualDebuggerApi";
 import { isLocked, ObjectGraphWithPointersConfiguration } from "../VisualDebuggerConfiguration";
+import type { ObjectMarks } from "../VisualDebuggerMarks";
 import { VDM } from "../VisualDebuggerMessages";
 import type { LayoutEdge, LayoutGraph, LayoutReference } from "./GraphLayout";
 import { directionsOfProperty } from "./PropertyDirections";
@@ -21,6 +22,8 @@ export type GraphObjectData = {
     stale: boolean;
     /** the traversal stopped at this object (maxDepth): it references objects which aren't shown */
     hasMore: boolean;
+    /** border and ribbons set by the program */
+    marks?: ObjectMarks;
 };
 
 export type ObjectGraphData = {
@@ -219,7 +222,8 @@ export class ObjectGraphExtractor implements DataExtractor<ObjectGraphWithPointe
             color: this.colorOfClass(object.className),
             tooltip: tooltip,
             stale: stale,
-            hasMore: !object.expanded
+            hasMore: !object.expanded,
+            marks: object.marks
         };
     }
 

@@ -6,7 +6,7 @@ import { describe, expect, test } from "vitest";
 import { directionsOfProperty } from "../compiler/common/debugger/visual/graph/PropertyDirections";
 import { centerOfGravity, StructuralGridLayout } from "../compiler/common/debugger/visual/graph/GridLayout";
 import type { LayoutEdge, LayoutGraph, LayoutOptions, LayoutResult } from "../compiler/common/debugger/visual/graph/GraphLayout";
-import { cellOffset } from "../compiler/common/debugger/visual/graph/GraphGeometry";
+import { cellOffset, ribbonPolygon, ribbonWidth } from "../compiler/common/debugger/visual/graph/GraphGeometry";
 
 /**
  * Graph from edges "from.property -> to"; elements of containers are given as "from[] -> to"
@@ -234,6 +234,15 @@ describe("visual debugger: layout of the object graph", () => {
         expect(cellOf(result, "N2")).toEqual([1, 1]);
         let next = result.edges.find(e => e.from == "N1")!;
         expect([next.fromAnchor, next.toAnchor]).toEqual(["S", "N"]);
+    });
+
+    test("ribbons at the corners of an object (center at 0, 0, 3 x 2 units)", () => {
+        let points = (corner: Parameters<typeof ribbonPolygon>[0]) => ribbonPolygon(corner, 0.12).map(p => [+p.x.toFixed(6), +p.y.toFixed(6)]);
+        expect(points("top-left")).toEqual([[-1.2, -1], [-1.08, -1], [-1.5, -0.58], [-1.5, -0.7]]);
+        expect(points("bottom-right")).toEqual([[1.2, 1], [1.08, 1], [1.5, 0.58], [1.5, 0.7]]);
+        // 6 % of the height, but at least 2 pixels across the ribbon
+        expect(ribbonWidth(28)).toBeCloseTo(0.12);
+        expect(ribbonWidth(5) * 5 / Math.SQRT2).toBeCloseTo(2);
     });
 
     test("a large random graph is laid out without overlaps", () => {

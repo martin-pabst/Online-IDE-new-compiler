@@ -29,7 +29,11 @@
  * Identity roots (FetchRoot.identityOnly, e.g. "this"/"self", see THIS_KEY in ObjectGraphExtractor.ts): only the identity of
  * the value is needed. Its object isn't described (unless another root reaches it), and no value is stored for it, so
  * it is neither locked nor stale.
+ *
+ * Marks (borders, fill colors, ribbons, see VisualDebuggerMarks.ts) which the program has set are delivered with the
+ * objects and with the result as a whole (array elements).
  */
+import type { ArrayMarks, ObjectMarks, VisualDebuggerMarkMethod } from "./VisualDebuggerMarks";
 
 export type VPrimitiveType = "int" | "float" | "boolean" | "char" | "string" | "other";
 
@@ -62,6 +66,8 @@ export interface VObject {
      * undefined: not overridden
      */
     str?: string;
+    /** border and ribbons set by the program */
+    marks?: ObjectMarks;
 }
 
 export interface FetchRoot {
@@ -100,6 +106,8 @@ export interface FetchedRoot {
 export interface FetchResult {
     roots: Record<string, FetchedRoot>;
     objects: Record<string, VObject>;
+    /** borders and fill colors of array elements set by the program */
+    arrayMarks?: ArrayMarks;
 }
 
 export interface DataFetcher {
@@ -118,6 +126,13 @@ export interface DataFetcher {
      * them in the engine (ide_visual.py). They are forgotten by releaseReferences() without keep (program start and end).
      */
     setProgramValues?(values: Record<string, any>): void;
+    /**
+     * The program marks an object or array elements (see VisualDebuggerMarks.apply). Only java: python keeps the marks in
+     * the engine (ide_visual.py), which also removes them when the next program starts.
+     */
+    mark?(method: VisualDebuggerMarkMethod, args: any[], object?: any): void;
+    /** a program starts: removes all marks */
+    clearMarks?(): void;
 }
 
 /** maximum length of captions (toString, repr, values) */

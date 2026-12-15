@@ -1,7 +1,8 @@
 import { DOM } from "../../../../../tools/DOM";
+import { cssColor, RIBBON_CORNERS, RibbonCorner } from "../VisualDebuggerMarks";
 import { VDM } from "../VisualDebuggerMessages";
 import { EdgePath, edgePath, pointOnPath, REFERENCE_FONT_SIZE, REFERENCE_LINE_HEIGHT, routeGraph, tangentPoint } from "./EdgeRouting";
-import { Cell, CELL_HEIGHT, CELL_WIDTH, cellDirection, cellKey, CORNER_RADIUS, OBJECT_HEIGHT, OBJECT_WIDTH, Point } from "./GraphGeometry";
+import { Cell, CELL_HEIGHT, CELL_WIDTH, cellDirection, cellKey, CORNER_RADIUS, OBJECT_HEIGHT, OBJECT_WIDTH, Point, ribbonPolygon, ribbonWidth } from "./GraphGeometry";
 import type { GraphLayout, LayoutResult, Pin, RoutedEdge, RoutedReferenceGroup } from "./GraphLayout";
 import { centerOfGravity, pinKey, StructuralGridLayout } from "./GridLayout";
 import type { GraphObjectData, ObjectGraphData } from "./ObjectGraphExtractor";
@@ -92,6 +93,8 @@ class TextMeasure {
 type ObjectElement = {
     group: SVGGElement;
     rect: SVGRectElement;
+    /** border and ribbons set by the program (see VisualDebuggerMarks) */
+    marks: SVGGElement;
     caption: SVGTextElement;
     value: SVGTextElement;
     title: SVGTitleElement;
@@ -156,6 +159,8 @@ export class ObjectGraphRenderer {
     #panX: number = 0;
     #panY: number = 0;
     #fitPending: boolean = true;
+    /** width of the ribbons at the current zoom (units) */
+    #ribbonWidth: number = ribbonWidth(UNIT_PIXELS);
 
     #animationFrame?: number;
     #lastRenderTime: number = 0;
@@ -278,6 +283,17 @@ export class ObjectGraphRenderer {
         this.#edgeLayer.setAttribute("stroke-width", format(stroke));
         this.#objectLayer.setAttribute("stroke-width", format(stroke));
         this.#labelLayer.setAttribute("stroke-width", format(stroke * 1.2));
+        // ribbons keep a minimum width in pixels
+        let width = ribbonWidth(scale);
+        if (width != this.#ribbonWidth) {
+            this.#ribbonWidth = width;
+            this.#objectLayer.querySelectorAll<SVGPolygonElement>(".jo_vd_ribbon").forEach(polygon => this.#drawRibbon(polygon));
+        }
+    }
+
+    #drawRibbon(polygon: SVGPolygonElement) {
+        let points = ribbonPolygon(<RibbonCorner>polygon.dataset.corner, this.#ribbonWidth);
+        polygon.setAttribute("points", points.map(p => format(p.x) + "," + format(p.y)).join(" "));
     }
 
     /** sets the zoom, the point at (x, y) (pixels in the canvas) stays where it is */
@@ -356,12 +372,8 @@ export class ObjectGraphRenderer {
         let group = svg(this.#objectLayer, "g", ["jo_vd_object"]);
         group.dataset.id = id;
         let title = svg(group, "title");
-        let rect = svg(group, "rect", ["jo_vd_objectRect"]);
-        rect.setAttribute("x", format(-OBJECT_WIDTH / 2));
-        rect.setAttribute("y", format(-OBJECT_HEIGHT / 2));
-        rect.setAttribute("width", format(OBJECT_WIDTH));
-        rect.setAttribute("height", format(OBJECT_HEIGHT));
-        rect.setAttribute("rx", format(CORNER_RADIUS));
+        let rect = this.#objectRect(group, "jo_vd_objectRect");
+        let marks = svg(group, "g", ["jo_vd_marks"]);
         let caption = svg(group, "text", ["jo_vd_objectCaption"]);
         caption.setAttribute("font-size", format(CAPTION_FONT_SIZE));
         let value = svg(group, "text", ["jo_vd_objectValue"]);
@@ -369,7 +381,35 @@ export class ObjectGraphRenderer {
         value.setAttribute("y", "0.42");
         group.addEventListener("pointerenter", () => this.#setHovered(id));
         group.addEventListener("pointerleave", () => this.#setHovered(undefined));
-        return { group: group, rect: rect, caption: caption, value: value, title: title };
+        return { group: group, rect: rect, marks: marks, caption: caption, value: value, title: title };
+    }
+
+    #objectRect(parent: Element, cssClass: string): SVGRectElement {
+        let rect = svg(parent, "rect", [cssClass]);
+        rect.setAttribute("x", format(-OBJECT_WIDTH / 2));
+        rect.setAttribute("y", format(-OBJECT_HEIGHT / 2));
+        rect.setAttribute("width", format(OBJECT_WIDTH));
+        rect.setAttribute("height", format(OBJECT_HEIGHT));
+        rect.setAttribute("rx", format(CORNER_RADIUS));
+        return rect;
+    }
+
+    /** border and ribbons: above the object's rectangle (ribbons above the border), below its texts */
+    #updateMarks(element: ObjectElement, object: GraphObjectData) {
+        element.marks.replaceChildren();
+        let border = object.marks?.border;
+        element.group.classList.toggle("jo_vd_markedObject", border !== undefined);
+        if (border !== undefined) {
+            this.#objectRect(element.marks, "jo_vd_markBorder").setAttribute("stroke", cssColor(border));
+        }
+        for (let corner of RIBBON_CORNERS) {
+            let color = object.marks?.ribbons?.[corner];
+            if (color === undefined) continue;
+            let polygon = svg(element.marks, "polygon", ["jo_vd_ribbon"]);
+            polygon.dataset.corner = corner;
+            this.#drawRibbon(polygon);
+            polygon.setAttribute("fill", cssColor(color));
+        }
     }
 
     #updateObjectElement(element: ObjectElement, object: GraphObjectData) {
@@ -382,6 +422,7 @@ export class ObjectGraphRenderer {
         element.caption.setAttribute("y", object.value === undefined ? "0" : "-0.24");
         element.value.textContent = object.value === undefined ? "" : this.#measure.truncate(object.value, VALUE_FONT_SIZE, maxWidth);
         element.title.textContent = object.tooltip.join("\n");
+        this.#updateMarks(element, object);
     }
 
     #draw(positions: Map<string, Point>) {

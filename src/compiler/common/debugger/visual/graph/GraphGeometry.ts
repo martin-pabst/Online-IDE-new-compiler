@@ -6,6 +6,7 @@
  * All coordinates are in units, y grows downwards (screen coordinates). Angles are in degrees: right == 0, up == 90,
  * left == 180, down == 270.
  */
+import type { RibbonCorner } from "../VisualDebuggerMarks";
 
 export type Direction = "E" | "ENE" | "NE" | "NNE" | "N" | "NNW" | "NW" | "WNW" | "W" | "WSW" | "SW" | "SSW" | "S" | "SSE" | "SE" | "ESE";
 
@@ -29,6 +30,30 @@ export const CELL_HEIGHT = 4;
 export const OBJECT_WIDTH = 3;
 export const OBJECT_HEIGHT = 2;
 export const CORNER_RADIUS = 0.35;
+
+/** distance of a ribbon from its corner, width of the ribbon (both measured along the edges of the object) */
+const RIBBON_DISTANCE = OBJECT_HEIGHT * 0.15;
+const RIBBON_WIDTH = OBJECT_HEIGHT * 0.06;
+/** a ribbon is at least this many pixels thick (measured across the ribbon) */
+const MIN_RIBBON_PIXELS = 2;
+
+/**
+ * Width of the ribbons (units, measured along the edges of the object)
+ * @param scale pixels per unit
+ */
+export function ribbonWidth(scale: number): number {
+    return Math.max(RIBBON_WIDTH, MIN_RIBBON_PIXELS * Math.SQRT2 / scale);
+}
+
+/** polygon of the ribbon (45 degrees) at a corner of an object whose center is at (0, 0) */
+export function ribbonPolygon(corner: RibbonCorner, width: number): Point[] {
+    // the corner and the directions from there into the object
+    let left = corner.endsWith("left"), top = corner.startsWith("top");
+    let x = left ? -OBJECT_WIDTH / 2 : OBJECT_WIDTH / 2, y = top ? -OBJECT_HEIGHT / 2 : OBJECT_HEIGHT / 2;
+    let dx = left ? 1 : -1, dy = top ? 1 : -1;
+    let near = RIBBON_DISTANCE, far = RIBBON_DISTANCE + width;
+    return [{ x: x + dx * near, y: y }, { x: x + dx * far, y: y }, { x: x, y: y + dy * far }, { x: x, y: y + dy * near }];
+}
 
 export function angleOf(direction: Direction): number {
     return DIRECTIONS.indexOf(direction) * 22.5;

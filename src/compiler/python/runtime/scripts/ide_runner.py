@@ -144,6 +144,8 @@ def run(request_json: str):
 
     if new_console:
         _forget_user_modules()
+        # borders, fill colors and ribbons set by the last program
+        ide_visual.clear_marks()
     ide_imports.prepare(request["libraryModules"])
     os.chdir(PROJECT)
     if PROJECT not in sys.path:

@@ -1,6 +1,7 @@
 import { DOM } from "../../../../../tools/DOM";
+import { cssColor, isDarkColor } from "../VisualDebuggerMarks";
 import { VDM } from "../VisualDebuggerMessages";
-import type { ArrayIndexData, ArrayVisualizationData } from "./ArrayExtractor";
+import type { ArrayIndexData, ArrayVisualizationData, ElementMarks } from "./ArrayExtractor";
 
 type Rect = { x: number, y: number, w: number, h: number };
 
@@ -88,12 +89,13 @@ export class ArrayRenderer {
             let y = rowY(r);
             if (twoDim) this.#box(content, { x: rowHeaderX, y: y, w: CELL_W, h: CELL_H }, "" + r, "jo_vd_indexCell");
             if (row.isNull) {
-                this.#box(content, { x: columnX(0), y: y, w: CELL_W, h: CELL_H }, "null", "jo_vd_nullRow");
+                this.#mark(this.#box(content, { x: columnX(0), y: y, w: CELL_W, h: CELL_H }, "null", "jo_vd_nullRow"), row.marks);
             }
             row.cells.forEach((cell, c) => {
                 let rect = { x: columnX(c), y: y, w: CELL_W, h: CELL_H };
                 let div = this.#box(content, rect, cell.caption, "jo_vd_elementCell");
                 div.dataset.id = cell.id;
+                this.#mark(div, cell.marks);
                 state.items.set(cell.id, { rect: rect, identity: cell.identity, caption: cell.caption, kind: "cell" });
             });
         });
@@ -219,6 +221,18 @@ export class ArrayRenderer {
         div.textContent = caption;
         div.title = caption;
         return div;
+    }
+
+    /** border and fill color set by the program (see VisualDebuggerMarks) */
+    #mark(div: HTMLDivElement, marks: ElementMarks | undefined) {
+        if (marks?.border !== undefined) {
+            div.classList.add("jo_vd_markedBorder");
+            div.style.setProperty("--jo_vd_markColor", cssColor(marks.border));
+        }
+        if (marks?.fill !== undefined) {
+            div.style.backgroundColor = cssColor(marks.fill);
+            div.style.color = isDarkColor(marks.fill) ? "#ffffff" : "#000000";
+        }
     }
 
     /**

@@ -20,6 +20,7 @@ import systemPy from "./scripts/system.py?raw";
 import { PygameEngineSupport } from "./pygame/PygameEngineSupport";
 import { SystemEngineSupport } from "./system/SystemEngineSupport";
 import { PYTHON_API_NAMES, VisualDebuggerApi, VisualDebuggerApiError, VisualDebuggerApiMethod } from "../../common/debugger/visual/VisualDebuggerApi";
+import { checkMarkCall, isMarkMethod } from "../../common/debugger/visual/VisualDebuggerMarks";
 
 /** the package graphics2d (python modules in ./graphics, see PythonLibraries.ts) */
 const graphics2dModules: Record<string, string> = import.meta.glob<string>("./graphics/*.py",
@@ -273,10 +274,16 @@ export class PythonEngine {
                 this.post({ type: "testEvent", runId: this.#runId, event: JSON.parse(eventJson) });
             },
             // VisualDebugger.set_type(...) etc. (see ide_visual.py): method name (camel case, see VisualDebuggerApi) and
-            // arguments as json; returns the error message if a call is invalid
+            // arguments as json; returns the error message if a call is invalid. Methods that mark objects and array
+            // elements are only checked here, the marks are kept in ide_visual.py.
             visualDebugger: (method: string, argsJson: string) => {
                 try {
-                    const configuration = this.#visualDebuggerApi.call(<VisualDebuggerApiMethod>method, JSON.parse(argsJson));
+                    const args = JSON.parse(argsJson);
+                    if (isMarkMethod(method)) {
+                        checkMarkCall(PYTHON_API_NAMES, method, args);
+                        return undefined;
+                    }
+                    const configuration = this.#visualDebuggerApi.call(<VisualDebuggerApiMethod>method, args);
                     this.post({ type: "visualDebugger", runId: this.#runId, configuration: JSON.stringify(configuration) });
                 } catch (error) {
                     if (!(error instanceof VisualDebuggerApiError)) throw error;

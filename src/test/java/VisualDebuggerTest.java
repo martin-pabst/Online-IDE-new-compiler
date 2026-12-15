@@ -165,3 +165,53 @@ VisualDebugger.configure("{ \"type\": \"array\", \"expression\": \"a\" }");
  * { "expectedCompilationErrors": [{"id": "cantFindMethod", "line": 5}] }
  */
 visualDebugger("{ \"type\": \"array\", \"expression\": \"a\" }");
+
+
+/**::
+ * VisualDebugger: marks of objects and array elements return null (method chaining), null as object is ignored
+ * { "expectedOutput": "ok\n" }
+ */
+int[] numbers = {3, 1, 2};
+Mark m = new Mark();
+// marks don't choose a visualizer type
+VisualDebugger.setObjectBorder(m, 0xff0000).addObjectRibbon(m, 0x00ff00, VisualDebugger.topRight)
+    .addObjectRibbon(numbers, 0, "bottom-left").removeObjectBorder(m).removeObjectRibbon(m, VisualDebugger.bottomRight);
+VisualDebugger.setType(VisualDebugger.arrayType).setArray(numbers).setArrayElementsBorder(0, 1, 0xffffff)
+    .fillArrayElements(2, 100, 255).setArrayElementsBorder2D(0, 1, 255).fillArrayElements2D(-1, 7, 0)
+    .removeBorderFromArrayElements2D(0, 1).removeFillFromArrayElements2D(5, -5).removeBorderFromArrayElements(-1, 0).removeFillFromArrayElements(2, 1);
+VisualDebugger.setObjectBorder(null, 1).removeObjectBorder(null).addObjectRibbon(m.next, 1, VisualDebugger.topLeft);
+assertTrue(VisualDebugger.fillArrayElements(0, 0, 0) == null, "methods return null");
+assertEquals("top-left", VisualDebugger.topLeft, "topLeft");
+assertEquals("top-right", VisualDebugger.topRight, "topRight");
+assertEquals("bottom-left", VisualDebugger.bottomLeft, "bottomLeft");
+assertEquals("bottom-right", VisualDebugger.bottomRight, "bottomRight");
+println("ok");
+
+class Mark { Mark next; }
+
+
+/**::
+ * VisualDebugger: marks with an invalid color or corner throw an IllegalArgumentException
+ * { "expectedOutput": "border\nribbon\ncorner\nfill\n" }
+ */
+Object o = new Object();
+try {
+    VisualDebugger.setObjectBorder(o, -1);
+} catch (IllegalArgumentException e) {
+    if (e.getMessage().contains("-1")) println("border");
+}
+try {
+    VisualDebugger.addObjectRibbon(o, 0xff, "middle");
+} catch (IllegalArgumentException e) {
+    if (e.getMessage().contains("\"middle\"")) println("ribbon");
+}
+try {
+    VisualDebugger.removeObjectRibbon(o, null);
+} catch (IllegalArgumentException e) {
+    println("corner");
+}
+try {
+    VisualDebugger.fillArrayElements(0, 1, 0x1000000);
+} catch (IllegalArgumentException e) {
+    println("fill");
+}

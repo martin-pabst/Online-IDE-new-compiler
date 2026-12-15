@@ -2,6 +2,7 @@ import {
     API_TYPE_VALUES, ARRAY_KEY, JAVA_API_NAMES, START_KEY, VisualDebuggerApi, VisualDebuggerApiError, VisualDebuggerApiMethod
 } from "../../../../common/debugger/visual/VisualDebuggerApi";
 import type { VisualDebuggerConfiguration } from "../../../../common/debugger/visual/VisualDebuggerConfiguration";
+import { checkMarkCall, RibbonCorner, VisualDebuggerMarkMethod } from "../../../../common/debugger/visual/VisualDebuggerMarks";
 import { VDM } from "../../../../common/debugger/visual/VisualDebuggerMessages";
 import type { Interpreter } from "../../../../common/interpreter/Interpreter";
 import type { Thread } from "../../../../common/interpreter/Thread";
@@ -19,6 +20,14 @@ type ProgramState = { api: VisualDebuggerApi, values: Record<string, any> };
 /** one per interpreter (IDE instance), forgotten when the next program starts */
 const programStates: WeakMap<Interpreter, ProgramState> = new WeakMap();
 
+/** declaration of a constant with the name of a corner */
+function cornerConstant(identifier: string, corner: RibbonCorner): LibraryDeclarations[number] {
+    return {
+        type: "field", signature: "public static final string " + identifier, template: `"${corner}"`, constantValue: corner,
+        comment: JRC.visualDebuggerCornerComment
+    };
+}
+
 /**
  * Class VisualDebugger: static methods with which programs configure the visual debugger by method chaining, e.g.
  *
@@ -27,6 +36,10 @@ const programStates: WeakMap<Interpreter, ProgramState> = new WeakMap();
  * Each method returns null: the next method of the chain is a static method called via an expression (see
  * TermCodeGenerator.invokeMethod). The configuration is built by VisualDebuggerApi. Where no visual debugger is shown
  * (test runner, console without running program) the calls are checked, but have no effect.
+ *
+ * Further methods mark objects of the object graph and elements of the array (see VisualDebuggerMarks), e.g.
+ *
+ *     VisualDebugger.setObjectBorder(node, 0xff0000).addObjectRibbon(node, 0x0000ff, VisualDebugger.topLeft);
  */
 export class VisualDebuggerClass extends ObjectClass {
 
@@ -34,6 +47,10 @@ export class VisualDebuggerClass extends ObjectClass {
         { type: "declaration", signature: "class VisualDebugger extends Object", comment: JRC.visualDebuggerClassComment },
         { type: "field", signature: "public static final string arrayType", template: `"${API_TYPE_VALUES.array}"`, constantValue: API_TYPE_VALUES.array, comment: JRC.visualDebuggerArrayTypeComment },
         { type: "field", signature: "public static final string objectType", template: `"${API_TYPE_VALUES.objects}"`, constantValue: API_TYPE_VALUES.objects, comment: JRC.visualDebuggerObjectTypeComment },
+        cornerConstant("topLeft", "top-left"),
+        cornerConstant("topRight", "top-right"),
+        cornerConstant("bottomLeft", "bottom-left"),
+        cornerConstant("bottomRight", "bottom-right"),
 
         { type: "method", signature: "public static VisualDebugger setType(string type)", java: VisualDebuggerClass._mj$setType$VisualDebugger$string, comment: JRC.visualDebuggerSetTypeComment },
         { type: "method", signature: "public static VisualDebugger setArrayExpression(string expression)", java: VisualDebuggerClass._mj$setArrayExpression$VisualDebugger$string, comment: JRC.visualDebuggerSetArrayExpressionComment },
@@ -45,6 +62,19 @@ export class VisualDebuggerClass extends ObjectClass {
         { type: "method", signature: "public static VisualDebugger setStartObject(Object startObject)", java: VisualDebuggerClass._mj$setStartObject$VisualDebugger$Object, comment: JRC.visualDebuggerSetStartObjectComment },
         { type: "method", signature: "public static VisualDebugger addReferenceExpression(string expression)", java: VisualDebuggerClass._mj$addReferenceExpression$VisualDebugger$string, comment: JRC.visualDebuggerAddReferenceExpressionComment },
         { type: "method", signature: "public static VisualDebugger setMaxDepth(int maxDepth)", java: VisualDebuggerClass._mj$setMaxDepth$VisualDebugger$int, comment: JRC.visualDebuggerSetMaxDepthComment },
+
+        { type: "method", signature: "public static VisualDebugger setObjectBorder(Object object, int color)", java: VisualDebuggerClass._mj$setObjectBorder$VisualDebugger$Object$int, comment: JRC.visualDebuggerSetObjectBorderComment },
+        { type: "method", signature: "public static VisualDebugger addObjectRibbon(Object object, int color, string corner)", java: VisualDebuggerClass._mj$addObjectRibbon$VisualDebugger$Object$int$string, comment: JRC.visualDebuggerAddObjectRibbonComment },
+        { type: "method", signature: "public static VisualDebugger removeObjectBorder(Object object)", java: VisualDebuggerClass._mj$removeObjectBorder$VisualDebugger$Object, comment: JRC.visualDebuggerRemoveObjectBorderComment },
+        { type: "method", signature: "public static VisualDebugger removeObjectRibbon(Object object, string corner)", java: VisualDebuggerClass._mj$removeObjectRibbon$VisualDebugger$Object$string, comment: JRC.visualDebuggerRemoveObjectRibbonComment },
+        { type: "method", signature: "public static VisualDebugger setArrayElementsBorder(int indexFrom, int indexTo, int color)", java: VisualDebuggerClass._mj$setArrayElementsBorder$VisualDebugger$int$int$int, comment: JRC.visualDebuggerSetArrayElementsBorderComment },
+        { type: "method", signature: "public static VisualDebugger fillArrayElements(int indexFrom, int indexTo, int color)", java: VisualDebuggerClass._mj$fillArrayElements$VisualDebugger$int$int$int, comment: JRC.visualDebuggerFillArrayElementsComment },
+        { type: "method", signature: "public static VisualDebugger setArrayElementsBorder2D(int index1, int index2, int color)", java: VisualDebuggerClass._mj$setArrayElementsBorder2D$VisualDebugger$int$int$int, comment: JRC.visualDebuggerSetArrayElementsBorder2DComment },
+        { type: "method", signature: "public static VisualDebugger fillArrayElements2D(int index1, int index2, int color)", java: VisualDebuggerClass._mj$fillArrayElements2D$VisualDebugger$int$int$int, comment: JRC.visualDebuggerFillArrayElements2DComment },
+        { type: "method", signature: "public static VisualDebugger removeBorderFromArrayElements(int indexFrom, int indexTo)", java: VisualDebuggerClass._mj$removeBorderFromArrayElements$VisualDebugger$int$int, comment: JRC.visualDebuggerRemoveBorderFromArrayElementsComment },
+        { type: "method", signature: "public static VisualDebugger removeFillFromArrayElements(int indexFrom, int indexTo)", java: VisualDebuggerClass._mj$removeFillFromArrayElements$VisualDebugger$int$int, comment: JRC.visualDebuggerRemoveFillFromArrayElementsComment },
+        { type: "method", signature: "public static VisualDebugger removeBorderFromArrayElements2D(int index1, int index2)", java: VisualDebuggerClass._mj$removeBorderFromArrayElements2D$VisualDebugger$int$int, comment: JRC.visualDebuggerRemoveBorderFromArrayElements2DComment },
+        { type: "method", signature: "public static VisualDebugger removeFillFromArrayElements2D(int index1, int index2)", java: VisualDebuggerClass._mj$removeFillFromArrayElements2D$VisualDebugger$int$int, comment: JRC.visualDebuggerRemoveFillFromArrayElements2DComment },
     ];
 
     static type: NonPrimitiveType;
@@ -135,6 +165,69 @@ export class VisualDebuggerClass extends ObjectClass {
 
     static _mj$setMaxDepth$VisualDebugger$int(t: Thread, maxDepth: number) {
         VisualDebuggerClass.#call(t, "setMaxDepth", [maxDepth]);
+    }
+
+    /**
+     * Marks an object or array elements (or removes marks); pushes the return value null.
+     * @param args arguments without the object
+     */
+    static #mark(t: Thread, method: VisualDebuggerMarkMethod, args: any[], object?: any) {
+        try {
+            checkMarkCall(JAVA_API_NAMES, method, args);
+        } catch (error) {
+            if (!(error instanceof VisualDebuggerApiError)) throw error;
+            throw new IllegalArgumentExceptionClass(VDM.bilingual(error.text));
+        }
+        t.scheduler.interpreter.getMain()?.getDebugger()?.visualDebugger?.markFromProgram(method, args, object);
+        t.s.push(null);
+    }
+
+    static _mj$setObjectBorder$VisualDebugger$Object$int(t: Thread, object: any, color: number) {
+        VisualDebuggerClass.#mark(t, "setObjectBorder", [color], object);
+    }
+
+    static _mj$addObjectRibbon$VisualDebugger$Object$int$string(t: Thread, object: any, color: number, corner: string) {
+        VisualDebuggerClass.#mark(t, "addObjectRibbon", [color, corner], object);
+    }
+
+    static _mj$removeObjectBorder$VisualDebugger$Object(t: Thread, object: any) {
+        VisualDebuggerClass.#mark(t, "removeObjectBorder", [], object);
+    }
+
+    static _mj$removeObjectRibbon$VisualDebugger$Object$string(t: Thread, object: any, corner: string) {
+        VisualDebuggerClass.#mark(t, "removeObjectRibbon", [corner], object);
+    }
+
+    static _mj$setArrayElementsBorder$VisualDebugger$int$int$int(t: Thread, indexFrom: number, indexTo: number, color: number) {
+        VisualDebuggerClass.#mark(t, "setArrayElementsBorder", [indexFrom, indexTo, color]);
+    }
+
+    static _mj$fillArrayElements$VisualDebugger$int$int$int(t: Thread, indexFrom: number, indexTo: number, color: number) {
+        VisualDebuggerClass.#mark(t, "fillArrayElements", [indexFrom, indexTo, color]);
+    }
+
+    static _mj$setArrayElementsBorder2D$VisualDebugger$int$int$int(t: Thread, index1: number, index2: number, color: number) {
+        VisualDebuggerClass.#mark(t, "setArrayElementsBorder2D", [index1, index2, color]);
+    }
+
+    static _mj$fillArrayElements2D$VisualDebugger$int$int$int(t: Thread, index1: number, index2: number, color: number) {
+        VisualDebuggerClass.#mark(t, "fillArrayElements2D", [index1, index2, color]);
+    }
+
+    static _mj$removeBorderFromArrayElements$VisualDebugger$int$int(t: Thread, indexFrom: number, indexTo: number) {
+        VisualDebuggerClass.#mark(t, "removeBorderFromArrayElements", [indexFrom, indexTo]);
+    }
+
+    static _mj$removeFillFromArrayElements$VisualDebugger$int$int(t: Thread, indexFrom: number, indexTo: number) {
+        VisualDebuggerClass.#mark(t, "removeFillFromArrayElements", [indexFrom, indexTo]);
+    }
+
+    static _mj$removeBorderFromArrayElements2D$VisualDebugger$int$int(t: Thread, index1: number, index2: number) {
+        VisualDebuggerClass.#mark(t, "removeBorderFromArrayElements2D", [index1, index2]);
+    }
+
+    static _mj$removeFillFromArrayElements2D$VisualDebugger$int$int(t: Thread, index1: number, index2: number) {
+        VisualDebuggerClass.#mark(t, "removeFillFromArrayElements2D", [index1, index2]);
     }
 
 }

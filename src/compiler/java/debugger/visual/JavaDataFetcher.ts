@@ -1,5 +1,6 @@
 import type { DataFetcher, FetchedRoot, FetchRequest, FetchResult, VObject, VValue } from "../../../common/debugger/visual/DataFetcher";
 import { shorten } from "../../../common/debugger/visual/DataFetcher";
+import { VisualDebuggerMarkMethod, VisualDebuggerMarks } from "../../../common/debugger/visual/VisualDebuggerMarks";
 import { VDM } from "../../../common/debugger/visual/VisualDebuggerMessages";
 import type { IMain } from "../../../common/IMain";
 import type { KlassObjectRegistry } from "../../../common/interpreter/StepFunction";
@@ -62,6 +63,8 @@ export class JavaDataFetcher implements DataFetcher {
     #stored: Map<string, { raw: any, typeHint?: string, expression: string }> = new Map();
     /** values passed by the program (VisualDebugger.setArray, setStartObject), see FetchRoot.programValue */
     #programValues: Map<string, any> = new Map();
+    /** borders, fill colors and ribbons set by the program */
+    #marks: VisualDebuggerMarks = new VisualDebuggerMarks();
 
     constructor(private main: IMain, private getContext: () => JavaEvaluationContext | undefined) {
         this.#evaluator = new JavaExpressionEvaluator(main);
@@ -82,6 +85,14 @@ export class JavaDataFetcher implements DataFetcher {
         for (let key of Object.keys(values)) this.#programValues.set(key, values[key]);
     }
 
+    mark(method: VisualDebuggerMarkMethod, args: any[], object?: any): void {
+        this.#marks.apply(method, args, object);
+    }
+
+    clearMarks(): void {
+        this.#marks.clear();
+    }
+
     #idOf(object: object): string {
         let id = this.#ids.get(object);
         if (!id) {
@@ -99,7 +110,7 @@ export class JavaDataFetcher implements DataFetcher {
         let runner = new JavaSynchronousRunner(scheduler);
         let classes: KlassObjectRegistry = context.kind == "frame" ? context.thread.classes : context.repl.standaloneThread.classes;
 
-        let result: FetchResult = { roots: {}, objects: {} };
+        let result: FetchResult = { roots: {}, objects: {}, arrayMarks: this.#marks.ofArray() };
         let queue: QueueEntry[] = [];
         let queued: Set<string> = new Set();
 
@@ -207,6 +218,8 @@ export class JavaDataFetcher implements DataFetcher {
             let expanded = (request.maxDepth === undefined || entry.depth <= request.maxDepth) && expandedCount < request.maxObjects;
             if (expanded) expandedCount++;
             let object: VObject = { id: entry.id, kind: "object", className: "", isUserClass: false, expanded: expanded };
+            let marks = this.#marks.ofObject(raw);
+            if (marks) object.marks = marks;
             result.objects[entry.id] = object;
             let childDepth = entry.depth + 1;
 

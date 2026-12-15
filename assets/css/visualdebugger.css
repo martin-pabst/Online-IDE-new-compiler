@@ -331,6 +331,12 @@
         border-color: #f44747;
     }
 
+    /* border set by the program (ArrayRenderer); the shadow doesn't move the text */
+    .jo_vd_markedBorder {
+        border-color: var(--jo_vd_markColor);
+        box-shadow: inset 0 0 0 2px var(--jo_vd_markColor);
+    }
+
     .jo_vd_ghost {
         z-index: 5;
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
@@ -472,6 +478,25 @@
     .jo_vd_object.jo_vd_thisObject .jo_vd_objectRect {
         stroke: #1e9e1e;
         stroke-width: calc(var(--jo_vd_stroke, 0.05) * 3.5);
+    }
+
+    /* border and ribbons set by the program */
+    .jo_vd_markBorder {
+        fill: none;
+        stroke-width: calc(var(--jo_vd_stroke, 0.05) * 3.5);
+    }
+
+    .jo_vd_ribbon {
+        stroke: none;
+    }
+
+    .jo_vd_marks {
+        pointer-events: none;
+    }
+
+    /* this/self with a border set by the program: the green border stays visible on both sides of it */
+    .jo_vd_object.jo_vd_thisObject.jo_vd_markedObject .jo_vd_objectRect {
+        stroke-width: calc(var(--jo_vd_stroke, 0.05) * 8.5);
     }
 
     .jo_vd_objectCaption,

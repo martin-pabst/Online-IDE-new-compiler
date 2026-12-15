@@ -2,7 +2,11 @@ import { captionOfValue, DataExtractor, identityOfValue } from "../DataExtractor
 import type { FetchRequest, FetchResult, FetchRoot, VObject, VValue } from "../DataFetcher";
 import { ARRAY_KEY, PROGRAM_VALUE_EXPRESSION } from "../VisualDebuggerApi";
 import { ArrayWithIndicesConfiguration, isLocked } from "../VisualDebuggerConfiguration";
+import { ArrayMarks, colorAt, colorOfCell } from "../VisualDebuggerMarks";
 import { VDM } from "../VisualDebuggerMessages";
+
+/** colors (0xrrggbb) with which the program has marked an element */
+export type ElementMarks = { border?: number, fill?: number };
 
 export type ArrayCell = {
     /** array identity + position */
@@ -10,6 +14,7 @@ export type ArrayCell = {
     caption: string;
     /** primitive value or object identity (see identityOfValue), used to detect copies for animations */
     identity: string;
+    marks?: ElementMarks;
 };
 
 export type ArrayRow = {
@@ -17,6 +22,8 @@ export type ArrayRow = {
     cells: ArrayCell[];
     /** the row is null (two-dimensional java arrays) */
     isNull: boolean;
+    /** two-dimensional arrays: marks of the row (cells without a mark of their own have them, too) */
+    marks?: ElementMarks;
 };
 
 export type ArrayIndexData = {
@@ -57,6 +64,10 @@ export type ArrayVisualizationData = {
 };
 
 const ARRAY_KINDS = ["array", "list"];
+
+function elementMarks(border: number | undefined, fill: number | undefined): ElementMarks | undefined {
+    return border === undefined && fill === undefined ? undefined : { border: border, fill: fill };
+}
 
 /**
  * Data extractor of the visualizer "Array with indices"
@@ -139,28 +150,34 @@ export class ArrayExtractor implements DataExtractor<ArrayWithIndicesConfigurati
         let isRow = (value: VValue) => value.kind == "ref" && ARRAY_KINDS.indexOf(fetched.objects[value.id]?.kind) >= 0;
         let twoDimensional = elements.some(isRow) && elements.every(e => e.kind == "null" || isRow(e));
 
-        let cell = (value: VValue, id: string): ArrayCell => ({
+        let marks = fetched.arrayMarks;
+        // element of a one-dimensional array or row
+        let marksOfElement = (index: number) => elementMarks(colorAt(marks?.borders.ranges, index), colorAt(marks?.fills.ranges, index));
+        let marksOfCell = (r: number, c: number) => elementMarks(colorOfCell(marks?.borders, r, c), colorOfCell(marks?.fills, r, c));
+        let cell = (value: VValue, id: string, marks: ElementMarks | undefined): ArrayCell => ({
             id: id,
             caption: captionOfValue(value, configuration.caption, fetched),
-            identity: identityOfValue(value)
+            identity: identityOfValue(value),
+            marks: marks
         });
 
         if (twoDimensional) {
             data.dimensions = 2;
             elements.forEach((element, r) => {
                 let rowId = `${array.id}[${r}]`;
+                let rowMarks = marksOfElement(r);
                 if (element.kind != "ref") {
-                    data.rows.push({ id: rowId, cells: [], isNull: true });
+                    data.rows.push({ id: rowId, cells: [], isNull: true, marks: rowMarks });
                     return;
                 }
                 let rowObject = fetched.objects[element.id];
-                let cells = (rowObject?.elements ?? []).map((value, c) => cell(value, `${array.id}[${r}][${c}]`));
-                data.rows.push({ id: rowId, cells: cells, isNull: false });
+                let cells = (rowObject?.elements ?? []).map((value, c) => cell(value, `${array.id}[${r}][${c}]`, marksOfCell(r, c)));
+                data.rows.push({ id: rowId, cells: cells, isNull: false, marks: rowMarks });
                 data.columnCount = Math.max(data.columnCount, cells.length);
             });
         } else {
             data.dimensions = 1;
-            let cells = elements.map((value, c) => cell(value, `${array.id}[${c}]`));
+            let cells = elements.map((value, c) => cell(value, `${array.id}[${c}]`, marksOfElement(c)));
             data.rows.push({ id: array.id, cells: cells, isNull: false });
             data.columnCount = cells.length;
         }
