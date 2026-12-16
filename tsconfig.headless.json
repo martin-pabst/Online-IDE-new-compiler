@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "declaration": true,
+    "rootDir": "src",
+    "outDir": "dist-headless/.types",
+    "types": ["vite/client"],
+    "skipLibCheck": true
+  },
+  "include": ["src/headless/index.ts", "src/vite-env.d.ts", "src/compiler/java/types/CallingConvention.ts"],
+  "exclude": ["src/development"]
+}

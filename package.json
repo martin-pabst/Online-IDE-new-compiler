@@ -9,6 +9,7 @@
     "build": "tsc && vite build && vite build --config vite.config-embedded.ts",
     "build-deploy": "tsc && vite build && vite build --config vite.config-embedded.ts && node src/development/ZipAndUpload.js",
     "build-ide": "tsc && vite build",
+    "build-headless": "vite build --config vite.config-headless.ts && tsc -p tsconfig.headless.json && node scripts/write-headless-package.mjs",
     "build-embedded": "tsc && vite build --config vite.config-embedded.ts",
     "test:cdn": "node --test scripts/publish-cdn.test.mjs scripts/fetch-cdn-release.test.mjs",
     "build-scratch": "tsc && vite build --config vite.config-scratch.ts",

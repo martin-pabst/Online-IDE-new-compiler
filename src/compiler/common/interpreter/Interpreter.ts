@@ -182,6 +182,15 @@ export class Interpreter {
         this.#loadController.tick(timerIntervalMs);
     }
 
+    /**
+     * Stops the periodic timer of this interpreter. Needed in Node (headless use), where a
+     * running interval keeps the process alive. The interpreter must not be used afterwards.
+     */
+    dispose() {
+        if (this.#timerId) clearInterval(this.#timerId);
+        this.#timerId = undefined;
+    }
+
     executeOneStep(stepInto: boolean) {
 
         let externalRuntime = this.#getExternalRuntime();
