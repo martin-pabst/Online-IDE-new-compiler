@@ -484,6 +484,32 @@ export var AllSettingsMetadata: GroupOfSettingMetadata[] = [
                 action: (main, value) => {
                     main.getCompiler().forceRecompilation();
                 }
+            },
+            {
+                settingType: 'group',
+                name: SettingsMessages.CompilerOptimizeName,
+                description: SettingsMessages.CompilerOptimizeDescription,
+                settings: [
+                    // the interpreter reads both settings whenever a program starts or continues
+                    {
+                        key: "compiler.optimize.fuseSteps",
+                        settingType: 'setting',
+                        name: SettingsMessages.CompilerFuseStepsName,
+                        description: SettingsMessages.CompilerFuseStepsDescription,
+                        type: 'enumeration',
+                        optionValues: ["yes", "no"],
+                        optionTexts: [SettingsMessages.yes, SettingsMessages.no]
+                    },
+                    {
+                        key: "compiler.optimize.fuseStepsOnlyWithSingleThread",
+                        settingType: 'setting',
+                        name: SettingsMessages.CompilerFuseStepsOnlyWithSingleThreadName,
+                        description: SettingsMessages.CompilerFuseStepsOnlyWithSingleThreadDescription,
+                        type: 'enumeration',
+                        optionValues: ["yes", "no"],
+                        optionTexts: [SettingsMessages.yes, SettingsMessages.no]
+                    }
+                ]
             }
         ]
     },

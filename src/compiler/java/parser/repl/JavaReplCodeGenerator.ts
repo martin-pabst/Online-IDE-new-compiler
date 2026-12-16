@@ -1,5 +1,5 @@
 import { Program } from "../../../common/interpreter/Program.ts";
-import { Code, link, STEP } from "../../codegenerator/Code.ts";
+import { CALL_STEP, Code, link, STEP } from "../../codegenerator/Code.ts";
 import { Expr, toStack, toStatement } from "../../codegenerator/Expr.ts";
 import { Helpers } from "../../codegenerator/Helpers.ts";
 import { InnerClassCodeGenerator } from "../../codegenerator/InnerClassCodeGenerator.ts";
@@ -59,7 +59,7 @@ export class JavaReplCodeGenerator extends InnerClassCodeGenerator {
 
         if (typeOfLastTerm && typeOfLastTerm != this.voidType) {
             if (withToStringCall) {
-                code.push(`${Helpers.toString}(undefined, ${Helpers.threadStack}[${Helpers.threadStack}.length - 1]);\n`, STEP);
+                code.push(`${Helpers.toString}(undefined, ${Helpers.threadStack}[${Helpers.threadStack}.length - 1]);\n`, CALL_STEP);
             }
             this.module.returnType = typeOfLastTerm;
         }

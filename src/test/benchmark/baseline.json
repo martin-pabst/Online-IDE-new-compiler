@@ -1,52 +1,52 @@
 {
     "loop": {
-        "relative": 13.091,
-        "ms": 911,
-        "steps": 60000008
+        "relative": 0.123,
+        "ms": 9,
+        "steps": 60000005
     },
     "fib": {
-        "relative": 0.726,
-        "ms": 51,
-        "steps": 1906866
+        "relative": 0.329,
+        "ms": 25,
+        "steps": 1906865
     },
     "instanceCalls": {
-        "relative": 5.21,
-        "ms": 362,
-        "steps": 15000010
+        "relative": 0.2,
+        "ms": 15,
+        "steps": 15000007
     },
     "newObjects": {
-        "relative": 3.155,
-        "ms": 219,
-        "steps": 9000008
+        "relative": 0.412,
+        "ms": 31,
+        "steps": 9000005
     },
     "bubbleSort": {
-        "relative": 1.619,
-        "ms": 113,
-        "steps": 9042811
+        "relative": 0.117,
+        "ms": 9,
+        "steps": 9042807
     },
     "tryCatch": {
-        "relative": 2.378,
-        "ms": 165,
-        "steps": 9000008
+        "relative": 0.633,
+        "ms": 48,
+        "steps": 12000005
     },
     "arrayList": {
-        "relative": 2.455,
-        "ms": 171,
-        "steps": 6000012
-    },
-    "virtualCalls": {
-        "relative": 4.126,
-        "ms": 287,
-        "steps": 10080812
-    },
-    "synchronizedCalls": {
-        "relative": 3.92,
-        "ms": 273,
+        "relative": 0.88,
+        "ms": 67,
         "steps": 6000008
     },
+    "virtualCalls": {
+        "relative": 0.337,
+        "ms": 26,
+        "steps": 10080808
+    },
+    "synchronizedCalls": {
+        "relative": 0.927,
+        "ms": 70,
+        "steps": 6000005
+    },
     "stringConcat": {
-        "relative": 0.415,
-        "ms": 29,
-        "steps": 1200010
+        "relative": 0.174,
+        "ms": 13,
+        "steps": 1200006
     }
 }

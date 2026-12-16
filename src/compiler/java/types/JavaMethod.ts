@@ -96,6 +96,12 @@ export class JavaMethod extends BaseSymbol {
 
     public hasImplementationWithNativeCallingConvention: boolean = false;
 
+    /**
+     * The method is written in typescript and reads the fields of java objects (e.g. toJson). Only declarations have this
+     * property, see Marker.readsFields.
+     */
+    readsFieldsOfObjects: boolean = false;
+
     classEnumInterface!: IJavaClass | JavaEnum | IJavaInterface;
 
     programStub?: string;       // only for debugging purposes

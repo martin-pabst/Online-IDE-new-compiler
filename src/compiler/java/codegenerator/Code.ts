@@ -1,5 +1,7 @@
 import { Program } from "../../common/interpreter/Program";
 import { Step } from "../../common/interpreter/Step";
+import type { LeavePart, StepPart } from "../../common/interpreter/StepCode";
+import { Helpers } from "./Helpers";
 import { IRange } from "../../common/range/Range";
 
 /**
@@ -15,14 +17,20 @@ export class Label {
     stepIndex: number = -1;
 }
 
-/** Step boundary: the current step returns the index of the next step. */
-export type StepOp = { readonly k: "step" };
+/**
+ * Step boundary: the current step returns the index of the next step.
+ * afterCall: see CALL_STEP
+ */
+export type StepOp = { readonly k: "step", readonly afterCall?: boolean };
 
 /**
  * Jump to label: "return <stepIndex of label>;" or "return via(<stepIndex of label>)". via gives a function call which
  * returns the index of the next step (e.g. the beginning of a finally block which is executed before the jump).
  */
 export type JumpOp = { readonly k: "jump", readonly to: Label, readonly range?: IRange, readonly via?: (stepIndex: number) => string };
+
+/** Leaves the method by a return or throw statement. */
+export type LeaveOp = { readonly k: "leave", readonly part: LeavePart };
 
 /** Source position of the code around it (range of the step for the debugger). */
 export type RangeOp = { readonly k: "range", readonly range: IRange };
@@ -52,14 +60,32 @@ export type RegisterOp = { readonly k: "register", readonly name: string };
  */
 export type CleanupOp = { readonly k: "cleanup", readonly code: string, readonly range?: IRange };
 
-export type Op = string | Label | StepOp | JumpOp | RangeOp | HookOp | LateCodeOp | BlockOp | RegisterOp | CleanupOp;
+export type Op = string | Label | StepOp | JumpOp | LeaveOp | RangeOp | HookOp | LateCodeOp | BlockOp | RegisterOp | CleanupOp;
 
 export type Code = Op[];
 
 export const STEP: StepOp = { k: "step" };
 
+/**
+ * Step boundary after a call of a java method or anything else which may change the current frame or stop the thread:
+ * the interpreter gets control before the next step if this has happened (see StepFuser). Every such call has to be
+ * followed by this step boundary instead of STEP (src/test/JavaTestHarness.ts checks this).
+ */
+export const CALL_STEP: StepOp = { k: "step", afterCall: true };
+
 export function jump(to: Label, range?: IRange, via?: (stepIndex: number) => string): JumpOp {
     return { k: "jump", to, range, via };
+}
+
+/**
+ * @param leavesHandlers the statement is inside of a try statement, a synchronized block, ... of the method
+ */
+export function returnOp(value: string = "", leavesHandlers: boolean = false): LeaveOp {
+    return { k: "leave", part: { kind: "return", value, leavesHandlers } };
+}
+
+export function throwOp(value: string): LeaveOp {
+    return { k: "leave", part: { kind: "throw", value } };
 }
 
 export function lateCode(build: (program: Program) => string): LateCodeOp {
@@ -98,23 +124,23 @@ export function link(code: Code, program: Program, identifier: string): void {
     let stepHasCode = false;
     let stepHasCleanupCode = false;
 
-    const nextStep = () => {
-        ops.push(STEP);
+    const nextStep = (boundary: StepOp) => {
+        ops.push(boundary);
         stepIndex++;
         stepHasCode = stepHasCleanupCode = false;
     }
 
     for (const op of code) {
-        if (op === STEP) {
-            if (stepHasCode) nextStep();
+        if (isStepBoundary(op)) {
+            if (stepHasCode) nextStep(op);
             continue;
         }
 
         if (op instanceof Label) {
             // jumps go to the beginning of a step, so a label has to start a new step
-            if (stepHasCode || stepHasCleanupCode) nextStep();
+            if (stepHasCode || stepHasCleanupCode) nextStep(STEP);
             op.stepIndex = stepIndex;
-        } else if (typeof op == "string" ? op.length > 0 : op.k == "jump" || op.k == "lateCode") {
+        } else if (typeof op == "string" ? op.length > 0 : op.k == "jump" || op.k == "leave" || op.k == "lateCode") {
             stepHasCode = true;
         } else if (typeof op == "object" && op.k == "cleanup") {
             stepHasCleanupCode = true;
@@ -124,13 +150,28 @@ export function link(code: Code, program: Program, identifier: string): void {
 
     // pass 2: build steps
     const steps: Step[] = [];
-    let step = new Step(0, program.module);
+    let step = new Step(0, program.module, program);
+    let parts: StepPart[] = [];
     let registers: string[] = [];
     let cleanupRange: IRange | undefined;
     let endsWithJump = false;
     let block: object | undefined;
 
-    const finishStep = () => {
+    /** @param code javascript code of the step, part: the same code for the StepFuser */
+    const addCode = (code: string, part: StepPart = code) => {
+        step.codeAsString += Helpers.replaceMarkers(code);
+        if (typeof part == "string" && typeof parts[parts.length - 1] == "string") {
+            parts[parts.length - 1] += part;
+        } else if (part !== "") {
+            parts.push(part);
+        }
+    }
+
+    const finishStep = (endsWithCall: boolean) => {
+        step.parts = parts;
+        step.registers = registers;
+        step.endsWithCall = endsWithCall;
+        parts = [];
         if (registers.length > 0) step.codeAsString = `let ${registers.join(", ")};\n` + step.codeAsString;
         step.setRangeStartIfUndefined(cleanupRange);
         registers = [];
@@ -141,22 +182,28 @@ export function link(code: Code, program: Program, identifier: string): void {
     for (const op of ops) {
         if (step.codeAsString == "") step.enclosingBlock = block;
 
-        if (op === STEP) {
+        if (isStepBoundary(op)) {
             if (!endsWithJump) step.codeAsString += `return ${step.index + 1};`;
-            finishStep();
-            step = new Step(step.index + 1, program.module);
+            finishStep(!!op.afterCall);
+            step = new Step(step.index + 1, program.module, program);
             endsWithJump = false;
         } else if (typeof op == "string") {
-            step.codeAsString += op;
+            addCode(op);
             if (op.length > 0) endsWithJump = false;
         } else if (op instanceof Label) {
             // labels only mark a position
         } else {
             switch (op.k) {
                 case "jump":
-                    step.codeAsString += `return ${op.via ? op.via(op.to.stepIndex) : op.to.stepIndex};\n`;
+                    const to = op.to.stepIndex;
+                    const via = op.via?.(to);
+                    addCode(`return ${via ?? to};\n`, { kind: "jump", to, via });
                     step.setRangeStartIfUndefined(op.range);
                     endsWithJump = true;
+                    break;
+                case "leave":
+                    addCode(leaveCode(op.part), op.part);
+                    endsWithJump = false;
                     break;
                 case "range":
                     step.setRangeStartIfUndefined(op.range);
@@ -166,7 +213,7 @@ export function link(code: Code, program: Program, identifier: string): void {
                     op.fn(step);
                     break;
                 case "lateCode":
-                    step.codeAsString += op.build(program);
+                    addCode(op.build(program));
                     endsWithJump = false;
                     break;
                 case "block":
@@ -176,7 +223,7 @@ export function link(code: Code, program: Program, identifier: string): void {
                     if (!registers.includes(op.name)) registers.push(op.name);
                     break;
                 case "cleanup":
-                    step.codeAsString += op.code;
+                    addCode(op.code);
                     cleanupRange ??= op.range;
                     endsWithJump = false;
                     break;
@@ -184,9 +231,18 @@ export function link(code: Code, program: Program, identifier: string): void {
         }
     }
 
-    if (!step.isEmpty()) finishStep();
+    if (!step.isEmpty()) finishStep(false);
 
     program.stepsSingle = steps;
+}
+
+function isStepBoundary(op: Op): op is StepOp {
+    return typeof op == "object" && !(op instanceof Label) && op.k == "step";
+}
+
+function leaveCode(part: LeavePart): string {
+    if (part.kind == "throw") return `throw ${part.value};\n`;
+    return part.leavesHandlers ? `return ${Helpers.leaveByReturn}(${part.value});\n` : `${Helpers.return}(${part.value});\n`;
 }
 
 /**
@@ -221,12 +277,13 @@ export function codeToString(code: Code, title: string = "Code"): string {
 
     for (const op of code) {
         if (typeof op == "string") {
-            text += op;
+            text += Helpers.replaceMarkers(op);
         } else if (op instanceof Label) {
             line(`${labelName(op)}:`);
         } else {
             switch (op.k) {
-                case "step": line("-------------------- STEP --------------------"); break;
+                case "step": line(`-------------------- STEP${op.afterCall ? " after call" : ""} --------------------`); break;
+                case "leave": line(Helpers.replaceMarkers(leaveCode(op.part)).trim()); break;
                 case "jump": line(`[jump to ${labelName(op.to)}${withRange(op.range)}]`); break;
                 case "range": line(`[range ${rangeToString(op.range)}]`); break;
                 case "hook": line(`[hook${op.fn.name ? " " + op.fn.name : ""}]`); break;

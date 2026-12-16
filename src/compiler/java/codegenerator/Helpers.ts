@@ -1,3 +1,4 @@
+import { Marker } from "../../common/interpreter/StepCode.ts";
 import { StepParams } from "../../common/interpreter/StepFunction.ts";
 import type { IRange } from "../../common/range/Range.ts";
 import type { JavaThread } from "../runtime/JavaThread.ts";
@@ -36,6 +37,7 @@ export class Helpers {
     static checkCast = threadMember("CheckCast");
     static checkCastToArray = threadMember("CheckCastToArray");
     static instanceof = threadMember("Instanceof");
+    static objectIfInstanceof = threadMember("ObjectIfInstanceof");
 
     static newArray = threadMember("newArray");
     static checkIndex = threadMember("CheckIndex");
@@ -57,8 +59,14 @@ export class Helpers {
 
     static callbackParameter = "callback";
 
+    /** this (index 0), parameter or local variable. Gives a marker, see StepCode.ts. */
     static elementRelativeToStackbase(index: number) {
-        return StepParams.stack + "[" + StepParams.stackBase + (index != 0 ? " + " + index : "") + "]";
+        return Marker.stackElement(index);
+    }
+
+    /** Javascript code for the function of a fine step */
+    static replaceMarkers(code: string): string {
+        return Marker.replace(code, index => `${StepParams.stack}[${StepParams.stackBase}${index != 0 ? " + " + index : ""}]`, "this");
     }
 
     /** Arguments for the position in the source code of runtime functions which throw exceptions, e.g. NPE(...) */

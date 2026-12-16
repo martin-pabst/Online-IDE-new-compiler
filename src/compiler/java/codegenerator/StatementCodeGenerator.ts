@@ -17,7 +17,7 @@ import { JavaField } from "../types/JavaField.ts";
 import { JavaMethod } from "../types/JavaMethod.ts";
 import { JavaType } from "../types/JavaType.ts";
 import { NonPrimitiveType } from "../types/NonPrimitiveType.ts";
-import { at, BlockOp, Code, isEmptyCode, jump, Label, lateCode, STEP } from "./Code";
+import { at, BlockOp, CALL_STEP, Code, isEmptyCode, jump, Label, lateCode, LeaveOp, returnOp, STEP, throwOp } from "./Code";
 import { combine, Expr, frame, isConstant, statement, term, toStatement } from "./Expr";
 import { FlowState } from "./FlowAnalyzer.ts";
 import { THIS } from "./GeneratedCode.ts";
@@ -99,8 +99,8 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
     }
 
     /** return: leaves enclosing blocks, if necessary */
-    protected returnCode(value: string = ""): string {
-        return this.enclosingBlocks.length == 0 ? `${Helpers.return}(${value});\n` : `return ${Helpers.leaveByReturn}(${value});\n`;
+    protected returnCode(value: string = ""): LeaveOp {
+        return returnOp(value, this.enclosingBlocks.length > 0);
     }
 
 
@@ -185,7 +185,7 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
         if (!initializer) return [];
 
         let program = this.stepConstant("instanceInitializer", () => initializer);
-        return [program.hook, `${StepParams.stack}.push(${THIS});\n${Helpers.pushProgram}(${program.value});\n`, STEP];
+        return [program.hook, `${StepParams.stack}.push(${THIS});\n${Helpers.pushProgram}(${program.value});\n`, CALL_STEP];
     }
 
     /**
@@ -430,7 +430,7 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
              * Loop over Iterable
             */
             let iterator = Helpers.elementRelativeToStackbase(stackIndexForCollection);
-            code.push(...statement(collectionExpression, value => `${Helpers.checkNPE(value, collectionRange)}._mj$iterator$Iterator$(${StepParams.thread}, undefined);\n`), STEP,
+            code.push(...statement(collectionExpression, value => `${Helpers.checkNPE(value, collectionRange)}._mj$iterator$Iterator$(${StepParams.thread}, undefined);\n`), CALL_STEP,
                 `${iterator} = ${Helpers.threadStack}.pop();\n`, ...at(collectionRange));
 
             // raw Iterable: elements of type Object
@@ -455,9 +455,9 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
 
             code.push(STEP,
                 continueLabel,
-                `${iterator}._mj$hasNext$boolean$(${StepParams.thread}, undefined);\n`, ...at(collectionRange), STEP,
+                `${iterator}._mj$hasNext$boolean$(${StepParams.thread}, undefined);\n`, ...at(collectionRange), CALL_STEP,
                 `if(!${Helpers.threadStack}.pop()){\n   `, ...at(collectionRange), jump(breakLabel), `}\n`,
-                `${iterator}._mj$next$E$(${StepParams.thread}, undefined);\n`, ...at(collectionRange), STEP,
+                `${iterator}._mj$next$E$(${StepParams.thread}, undefined);\n`, ...at(collectionRange), CALL_STEP,
                 `${Helpers.elementRelativeToStackbase(elementVariable.stackframePosition!)} = ${Helpers.threadStack}.pop();\n`, ...at(collectionRange));
             if (loopVariableNeedsConversion) {
                 code.push(...this.compileForEachLoopVariableConversion(elementVariable, collectionElementType, node.elementIdentifierPosition) ?? []);
@@ -636,7 +636,7 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
         if (lockObject) {
             let lockObjectExpr = this.compileTerm(lockObject);
             if (lockObjectExpr) {
-                code.push(...statement(lockObjectExpr, value => `${Helpers.enterSynchronized}(${Helpers.checkNPE(value, lockObject.range)});\n`), STEP);
+                code.push(...statement(lockObjectExpr, value => `${Helpers.enterSynchronized}(${Helpers.checkNPE(value, lockObject.range)});\n`), CALL_STEP);
             }
             code.push(this.enterBlock());
         }
@@ -644,7 +644,7 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
         code.push(...this.compileStatementSequence(node.statements));
 
         if (lockObject) {
-            code.push(`${Helpers.leaveResource}();\n`, STEP, this.leaveBlock());
+            code.push(`${Helpers.leaveResource}();\n`, CALL_STEP, this.leaveBlock());
         }
 
         this.popSymbolTable();
@@ -1159,7 +1159,7 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
             }
         }
 
-        return statement(exceptionSnippet, value => `throw ${value};\n`, node.range);
+        return statement(exceptionSnippet, throwOp, node.range);
     }
 
     /**

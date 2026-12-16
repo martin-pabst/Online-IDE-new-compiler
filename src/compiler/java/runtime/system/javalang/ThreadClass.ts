@@ -62,7 +62,7 @@ export class ThreadClass extends ObjectClass implements RunnableInterface {
         { type: "method", signature: "public void join(int milliseconds)", java: ThreadClass.prototype._mj$join , comment: JRC.threadJoinComment2},
         { type: "method", signature: "public string getName()", template: `§1.name` , comment: JRC.threadGetNameComment},
         { type: "method", signature: "public void setName(string name)", native: ThreadClass.prototype._setName , comment: JRC.threadSetNameComment},
-        { type: "method", signature: "public void setSpeed(int maxStepsPerSecond)", native: ThreadClass.prototype._setSpeed , comment: JRC.threadSetSpeedComment},
+        { type: "method", signature: "public void setSpeed(int maxStepsPerSecond)", java: ThreadClass.prototype._mj$setSpeed$void$int , comment: JRC.threadSetSpeedComment},
         { type: "method", signature: "public static void sleep(int milliseconds)", java: ThreadClass._sleep , comment: JRC.threadSleepComment},
         { type: "method", signature: "public static Thread currentThread()", java: ThreadClass._currentThread , comment: JRC.threadCurrentThreadComment},
     ]
@@ -134,11 +134,13 @@ export class ThreadClass extends ObjectClass implements RunnableInterface {
     /**
      * @param maxStepsPerSecond <= 0: no limit
      */
-    _setSpeed(maxStepsPerSecond: number){
+    _mj$setSpeed$void$int(t: Thread, callback: CallbackFunction, maxStepsPerSecond: number){
         this.maxStepsPerSecond = maxStepsPerSecond > 0 ? maxStepsPerSecond : undefined;
-        if (!this.thread) return;
-        this.thread.maxStepsPerSecond = this.maxStepsPerSecond;
-        this.thread.onSpeedChanged();
+        if (this.thread) {
+            this.thread.maxStepsPerSecond = this.maxStepsPerSecond;
+            this.thread.onSpeedChanged();
+        }
+        if(callback) callback();
     }
 
     static _sleep(t: Thread, milliseconds: number){

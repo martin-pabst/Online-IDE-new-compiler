@@ -1,6 +1,7 @@
 import type { Handler } from "./Handler";
 import type { Program } from "./Program";
 import type { Step } from "./Step";
+import type { FusedStepFunction } from "./StepFuser";
 import type { CallbackFunction } from "./StepFunction";
 
 /**
@@ -11,7 +12,13 @@ export class Frame {
 
     readonly steps: Step[];
 
-    /** Index of the step which is executed next; while a step is running: its index */
+    /** for running at full speed: same indexes as steps, see StepFuser */
+    readonly fusedSteps: FusedStepFunction[];
+
+    /**
+     * Index of the step which is executed next; while a step is running: its index (at full speed: index of the first one
+     * of the steps which are executed together)
+     */
     stepIndex: number = 0;
 
     /**
@@ -25,6 +32,7 @@ export class Frame {
 
     constructor(readonly program: Program, readonly stackBase: number, readonly callbackAfterFinished: CallbackFunction) {
         this.steps = program.stepsSingle;
+        this.fusedSteps = program.getFusedSteps();
     }
 
     get nextStep(): Step | undefined {

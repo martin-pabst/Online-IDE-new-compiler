@@ -1,4 +1,5 @@
 import { BaseSymbol, SymbolOnStackframe } from "../../common/BaseSymbolTable";
+import { Marker } from "../../common/interpreter/StepCode";
 import { StepParams } from "../../common/interpreter/StepFunction";
 import type { Step } from "../../common/interpreter/Step";
 import { EmptyRange, IRange, Range } from "../../common/range/Range";
@@ -798,14 +799,13 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
     /**
      * Value which the code of a step needs at runtime but which can't be written as javascript literal, e.g. a runtime
-     * class or a program: a hook stores it in the step when the step is built (inside step functions, this is the
-     * step). The property gets a number, since one step may need several values with the same name.
+     * class or a program: a hook stores it in the step when the step is built. The property gets a number, since one step may need several values with the same name.
      * @param value called when the step is built
      * @returns the hook, which has to be part of the step's code, and the expression which reads the value
      */
     stepConstant(name: string, value: (step: Step) => any): { hook: HookOp, value: string } {
         let property = name + this.stepConstantCounter++;
-        return { hook: hook(step => { (<any>step)[property] = value(step); }), value: `this.${property}` };
+        return { hook: hook(step => { (<any>step)[property] = value(step); }), value: `${Marker.step}.${property}` };
     }
 
     pushSymbolTable(symbolTable: JavaSymbolTable) {
@@ -1848,6 +1848,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         }
 
         objectTemplate += placeholders(2, parameterValueSnippets.length) + ")";
+        if (method.declaration.readsFieldsOfObjects) objectTemplate = Marker.readsFields + objectTemplate;
 
         let callTemplate = template(objectTemplate);
         let snippet = combine(returnParameterType, node.range, [objectSnippet, ...(<Expr[]>parameterValueSnippets)],

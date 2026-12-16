@@ -74,13 +74,13 @@ export class JavaThread extends Thread {
             startLineNumber, startColumn, endLineNumber, endColumn);
     }
 
-    Instanceof(object: ObjectClass, type: string, stackOffsetForPatternIdentifier?: number): boolean {
-        if (object == null) return false;
-        const ret = (object.getType() as NonPrimitiveType).fastExtendsImplements(type);
-        if (stackOffsetForPatternIdentifier) {
-            this.s[stackOffsetForPatternIdentifier] = ret ? object : null;
-        }
-        return ret;
+    Instanceof(object: ObjectClass, type: string): boolean {
+        return object != null && (object.getType() as NonPrimitiveType).fastExtendsImplements(type);
+    }
+
+    /** value of the pattern variable in object instanceof type variable; null: object isn't an instance of type */
+    ObjectIfInstanceof(object: ObjectClass, type: string): ObjectClass | null {
+        return this.Instanceof(object, type) ? object : null;
     }
 
     // ----------------- arrays ---------------------------------------------------------

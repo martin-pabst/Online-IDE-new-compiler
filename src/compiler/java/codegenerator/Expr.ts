@@ -1,7 +1,7 @@
 import { StepParams } from "../../common/interpreter/StepFunction";
 import { IRange } from "../../common/range/Range";
 import { JavaType } from "../types/JavaType";
-import { at, cleanup, Code, Label, Op, STEP } from "./Code";
+import { at, CALL_STEP, cleanup, Code, Label, Op } from "./Code";
 
 export type ConstantValue = number | boolean | string | null;
 
@@ -54,7 +54,7 @@ export function term(value: string, type?: JavaType, range?: IRange, constant?: 
 }
 
 function isExecutable(op: Op): boolean {
-    return typeof op == "string" ? op.length > 0 : !(op instanceof Label) && (op.k == "step" || op.k == "jump" || op.k == "cleanup");
+    return typeof op == "string" ? op.length > 0 : !(op instanceof Label) && (op.k == "step" || op.k == "jump" || op.k == "leave" || op.k == "cleanup");
 }
 
 /** Has expression no code which has to run before its value is evaluated? (Hooks don't count.) */
@@ -277,7 +277,7 @@ export function toStatement(e: Expr): Code {
 }
 
 /** Code which evaluates e and then executes statement f(value of e) */
-export function statement(e: Expr, f: (value: string) => string, range?: IRange): Code {
+export function statement(e: Expr, f: (value: string) => Op, range?: IRange): Code {
     return [...e.pre, f(e.value), ...at(range ?? e.range)];
 }
 
@@ -287,7 +287,7 @@ export function statement(e: Expr, f: (value: string) => string, range?: IRange)
  */
 export function javaCall(call: Expr, returnsValue: boolean): Expr {
     return {
-        pre: [...call.pre, call.value + ";\n", ...at(call.range), STEP],
+        pre: [...call.pre, call.value + ";\n", ...at(call.range), CALL_STEP],
         value: returnsValue ? `${S}.pop()` : "",
         type: call.type,
         range: call.range

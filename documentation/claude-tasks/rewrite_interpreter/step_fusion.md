@@ -15,10 +15,11 @@ Each step in a java program is represented by a [Step object](../../../src/compi
 
 # Findings (2026-12-16)
 
-Based on commit 2fb90ccd and on a working prototype in a copy of the repo. Step fusion itself isn't implemented yet.
+Sections 1-10 are the concept. They are based on commit 2fb90ccd and on a working prototype in a copy of the repo; "today"
+means this commit.
 
-**Done since then (section 11):** variables and methods of the main program are no longer static, they are instance
-members of one object per file. "Today" still means commit 2fb90ccd in this document, unless stated otherwise.
+**Implemented since then:** variables and methods of the main program as instance members (section 11) and step fusion
+itself (section 12, also about the differences from the concept and the results).
 
 ## 1. Summary
 
@@ -307,14 +308,17 @@ Each step can be tested and merged on its own.
 5. **Inlining of small methods** (3-10 times for such methods).
 6. Adapt the benchmark baseline, tune the threshold and the size limit, test GUI and graphics programs in the browser.
 
-## 10. Open decisions
+## 10. Decisions
 
 1. **Threads:** fuse only if exactly one thread is ready (proposal), or accept that race conditions can't be seen at full
-   speed any more?
+   speed any more? *Decision:* a setting, default: only with exactly one ready thread.
 2. **Pause button:** is it acceptable that programs at full speed only pause at loop conditions and after calls? Otherwise,
-   `pause` could execute a random number of fine steps before it stops.
+   `pause` could execute a random number of fine steps before it stops. *Decision:* it is acceptable.
 3. **Switch:** proposal: a setting which turns fusion off, at least in the beginning, to find out quickly whether an error
-   is caused by it.
+   is caused by it. *Decision:* a setting, default: on.
+
+Both settings are in the group "Compiler" / "Optimize": `compiler.optimize.fuseSteps`,
+`compiler.optimize.fuseStepsOnlyWithSingleThread`.
 
 ## 11. Preparation: the main program's members are no longer static (done)
 
@@ -363,3 +367,97 @@ All 910 tests pass, python included. New ones: `MainClassTest.java` (threads, `t
 `JavaCodeGeneratorMultipleFiles.test.ts` (methods in other files, several runs), `JavaRepl.test.ts`,
 `JavaCompletionItemProvider.test.ts` and `JUnitTestFramework.test.ts` (tests outside of classes). The debugger view was checked
 by stepping through a program of two files in the embedded IDE (Edge).
+
+## 12. Implementation of step fusion (done)
+
+### 12.1 Files
+
+| file | content |
+|---|---|
+| `common/interpreter/StepFuser.ts` | builds fused steps (`Region`) and leaves |
+| `common/interpreter/StepCode.ts` | pieces of a step's code (`StepPart`), markers for `this`, parameters, local variables and the step itself |
+| `java/codegenerator/Code.ts` | `CALL_STEP`, operations for `return` and `throw`; `link` stores the parts of each step |
+| `common/interpreter/Program.ts` | `getFusedSteps`, counters, leaf; a breakpoint resets them |
+| `common/interpreter/Thread.ts` | `#runFusedSteps`, `maxSteps`, `result`, `pushFrameOfLeaf` |
+| `common/interpreter/Scheduler.ts` | `#mayFuseSteps`: settings, number of ready threads |
+| `java/codegenerator/RuntimeClasses.ts` | stubs which call leaves |
+
+`fusedSteps[i]` is never empty: at first it is `StepFuser.countingStep` (executes the fine step and counts), later the fused
+function or `StepFuser.fineStep`. So the run loop needs no case distinction.
+
+### 12.2 Differences from the concept
+
+* **A region which begins inside of a loop ends where the innermost loop around it ends.** The concept didn't consider
+  programs with many short loops: each loop got a function which also contained up to 200 steps of rarely executed code
+  behind it. A main program with 200 loops took 300 ms instead of 3 ms.
+* **A region ends after a call of a method which needs a frame:** the interpreter takes over there in any case. While steps
+  are counted, `Program.callees` stores which methods they call. This makes the generated code 9-28 times smaller in programs
+  with many calls.
+* **The threshold is 300 executions instead of 30.** Building a function takes as long as executing a few thousand fine
+  steps. No benchmark gets slower by this.
+* **Fields of `this` are javascript variables per loop**, not per region: they are read before a loop without calls and written
+  back when it is left. Otherwise, a single call anywhere behind a loop of the main program would prevent it. It
+  works for ordinary classes and for enclosing objects, too, with the check from section 2.5.
+* **Methods which are called with a callback are never executed as leaves.** Library methods call comparators, `equals`,
+  `toString`, ... one after the other, each in the callback of the previous one. Sorting a long list would exceed the size of
+  javascript's call stack.
+* **`RunLoop` limits batches to 100,000 steps** (before: 1,000,000). Otherwise, slow library calls after a fast loop would
+  block the page for up to a second.
+* **`toJson` reads fields by their names**, without generated code knowing about it. `Marker.readsFields` prevents that fields
+  are javascript variables then.
+* `Thread.setSpeed` and `assertEquals(Object, Object)` have the java calling convention now, because they may stop the thread
+  or call methods of the program.
+* If the function which leaves a finally block returns the expected step, the region goes on instead of being left.
+
+### 12.3 Results
+
+Minified production bundles in Edge, best time of 4 x 4 runs, "before" is commit 90b851b1 (with instance members in the main
+program). Output and step counts are the same in all programs.
+
+| program | before | now | factor |
+|---|---:|---:|---:|
+| `loop` (top level) | 320 ms | 8.8 ms | **36** |
+| the same loop in a method | 408 ms | 8.8 ms | **47** |
+| loop at top level, method calls behind it | 160 ms | 4.4 ms | **37** |
+| fields and an array in nested loops | 56 ms | 4.3 ms | **13** |
+| `mandelbrot` | 52 ms | 4.9 ms | **11** |
+| `instanceCalls` | 134 ms | 13 ms | **10** |
+| `bubbleSort` | 61 ms | 8.4 ms | **7.3** |
+| `sieve` | 145 ms | 23 ms | **6.4** |
+| game of life | 55 ms | 9.1 ms | **6.0** |
+| `getters` | 261 ms | 45 ms | **5.8** |
+| linked list with getters | 37 ms | 7.7 ms | **4.8** |
+| `virtualCalls` | 110 ms | 24 ms | **4.6** |
+| `newObjects` | 96 ms | 24 ms | **4.1** |
+| `tryCatch` | 82 ms | 22 ms | **3.7** |
+| queens problem (recursion and loops) | 11 ms | 4.7 ms | **2.3** |
+| `arrayList` | 64 ms | 32 ms | **2.0** |
+| `stringConcat` | 16 ms | 9.3 ms | **1.8** |
+| `synchronizedCalls` | 57 ms | 43 ms | **1.3** |
+| `fib` | 18 ms | 15 ms | **1.2** |
+| sorting with a comparator | 13 ms | 13 ms | **1.0** |
+
+* **Building the functions** only matters in the first run. The worst case found is a main program with 200 loops and 200
+  classes in which everything becomes hot just before the program ends: 156 ms instead of 126 ms.
+* **With fusion turned off**, programs are as fast as before (within measurement accuracy).
+
+### 12.4 Tests
+
+* `JavaTestHarness.ts` runs each java test twice, with fine steps and with fused steps from the first execution on. Output, step
+  count, exception and stack trace have to be the same. During the first run it checks that only steps which end with
+  `CALL_STEP` change the current frame or stop the thread.
+* `StepFusionTest.java`: special cases (aliases of `this`, enclosing objects, jumps, exceptions in loops, leaves, ...).
+* `Interpreter.test.ts`, section "fused steps": pausing and breakpoints in loops which are already fused, race conditions,
+  settings, changes of the speed.
+* Once only, not part of the repo: about 18,000 random programs (nested loops, `switch`, `try`/`finally`, `break`, `continue`,
+  exceptions, locks, lambda functions) gave the same results with fine steps, with fused steps and when switching between both
+  at random times.
+
+* In Edge with the embedded IDE: pausing, single steps and breakpoints in running loops, the same picture with and without
+  fusion, a game with actors, stack traces. The settings dialog was checked in the full IDE. Not tested: Firefox and Safari.
+
+### 12.5 Ideas for later
+
+* The instance initializer is a program of its own, so constructors of classes with initialized fields are no leaves.
+* Static fields could become javascript variables in loops, like fields of `this`.
+* "Step over" a method with a long loop still uses fine steps.

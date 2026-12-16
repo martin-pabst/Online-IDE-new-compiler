@@ -551,6 +551,67 @@ export class SettingsMessages {
         'en': `What error level should the error have if a variable in an inner scope shadows another variable with the same name in an outer scope?`
     });
 
+    static CompilerOptimizeName = () => lm({
+        'de': `Optimierung`,
+        'en': `Optimize`
+    });
+
+    static CompilerOptimizeDescription = () => lm({
+        'de': `Einstellungen zur Geschwindigkeit, mit der Java-Programme ausgeführt werden.`,
+        'en': `Settings which affect the speed of Java programs.`
+    });
+
+    static CompilerFuseStepsName = () => lm({
+        'de': `Programmschritte zusammenfassen`,
+        'en': `Fuse program steps`
+    });
+
+    static CompilerFuseStepsDescription = () => lm({
+        'de': `Bei maximaler Geschwindigkeit werden häufig ausgeführte Programmteile (z. B. Schleifen und kurze Methoden) jeweils als Ganzes
+            statt Schritt für Schritt ausgeführt. Schleifen mit Berechnungen laufen dadurch etwa 5- bis 40-mal so schnell.
+            <br>Drückt man bei maximaler Geschwindigkeit auf "Pause", so hält das Programm dann nur am Beginn eines Schleifendurchlaufs
+            oder nach einem Methodenaufruf an. Einzelschritte, Haltepunkte und niedrigere Geschwindigkeiten funktionieren wie gewohnt.
+            <br>Schalten Sie diese Option aus, wenn Sie vermuten, dass sich ein Programm ihretwegen falsch verhält.
+            Änderungen wirken ab dem nächsten Programmstart.`,
+        'en': `At maximum speed, parts of the program which are executed often (e.g. loops and short methods) are executed as a whole
+            instead of step by step. This makes loops with calculations about 5 to 40 times as fast.
+            <br>If you press "pause" while a program runs at maximum speed, it only halts at the beginning of a loop iteration or after
+            a method call. Single steps, breakpoints and lower speeds work as usual.
+            <br>Turn this option off if you suspect that it makes a program behave incorrectly.
+            Changes take effect when a program is started the next time.`
+    });
+
+    static CompilerFuseStepsOnlyWithSingleThreadName = () => lm({
+        'de': `Programmschritte nur zusammenfassen, solange genau ein Thread rechnet`,
+        'en': `Fuse program steps only while exactly one thread is computing`
+    });
+
+    static CompilerFuseStepsOnlyWithSingleThreadDescription = () => lm({
+        'de': `Diese Einstellung sorgt dafür, dass man Race-Conditions beobachten kann: Wenn mehrere Threads ohne Synchronisierung
+            auf dieselbe Variable zugreifen, z. B. mit <code>int h = counter; h = h + 1; counter = h;</code>, dann gehen Änderungen verloren,
+            sobald ein Thread zwischen diesen Anweisungen unterbrochen wird. Bei zusammengefassten Schritten wird ein Thread aber nur
+            am Beginn eines Schleifendurchlaufs oder nach einem Methodenaufruf unterbrochen. Solche Fehler treten dann fast nie auf,
+            obwohl das Programm fehlerhaft ist.
+            <ul>
+            <li><b>ja:</b> Solange mehrere Threads gleichzeitig rechnen, werden sie Schritt für Schritt ausgeführt. Race-Conditions sind
+            sichtbar, solche Programme laufen aber langsamer. Threads, die gerade warten (z. B. mit sleep, wait, join, auf eine Sperre
+            oder auf eine Eingabe), zählen nicht mit.</li>
+            <li><b>nein:</b> Auch Programme mit mehreren rechnenden Threads laufen mit höchster Geschwindigkeit, Race-Conditions sind
+            aber kaum zu beobachten.</li>
+            </ul>`,
+        'en': `This setting makes it possible to observe race conditions: if several threads access the same variable without
+            synchronization, e.g. by <code>int h = counter; h = h + 1; counter = h;</code>, then changes get lost as soon as a thread is
+            interrupted between these statements. But if steps are fused, threads are only interrupted at the beginning of a loop
+            iteration or after a method call. Then such errors hardly ever occur although the program is incorrect.
+            <ul>
+            <li><b>yes:</b> As long as several threads are computing at the same time, they are executed step by step. Race conditions
+            can be seen, but such programs are slower. Threads which are waiting (e.g. because of sleep, wait, join, for a lock or for
+            input) don't count.</li>
+            <li><b>no:</b> Programs with several computing threads run at maximum speed, too, but race conditions can hardly be
+            observed.</li>
+            </ul>`
+    });
+
     static ExplorerFileOrderName = () => lm({
         'de': `Sortierung des Dateibaums`,
         'en': `Order of file treeview`

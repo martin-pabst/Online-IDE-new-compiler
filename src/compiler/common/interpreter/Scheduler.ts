@@ -97,7 +97,7 @@ export class Scheduler {
             const dueSteps = hasSpeedLimit ? this.#dueSteps(thread, stepsPerThread) : stepsPerThread;
             let result = RunResult.budgetExhausted;
             if (dueSteps > 0) {
-                result = thread.run(dueSteps);
+                result = thread.run(dueSteps, !hasSpeedLimit && this.#mayFuseSteps(thread));
                 idleThreads = 0;
                 stepsExecuted += thread.numberOfSteps;
                 this.stepCountSinceStartOfProgram += thread.numberOfSteps;
@@ -115,6 +115,17 @@ export class Scheduler {
         }
 
         return { stepsExecuted: stepsExecuted, moreToDo: this.#isRunning() && this.#ready.length > 0 };
+    }
+
+    /**
+     * Fused steps don't show race conditions: threads would take turns only at the beginning of loops and after method
+     * calls. Therefore steps aren't fused as long as several threads are ready (if the user doesn't want it otherwise).
+     * Programs in assembly language and python can't be fused at all.
+     */
+    #mayFuseSteps(thread: Thread): boolean {
+        const options = this.interpreter.stepFusionOptions;
+        return options.enabled && (!options.onlyWithSingleReadyThread || this.#ready.length == 1)
+            && !thread.hasCPU() && !thread.externalRuntime;
     }
 
     #isRunning(): boolean {

@@ -44,6 +44,13 @@ export type InterpreterComponents = {
     main?: IMain
 }
 
+/** see StepFuser */
+export type StepFusionOptions = {
+    enabled: boolean,
+    /** false: fuse steps even if several threads are ready, so race conditions hardly ever occur */
+    onlyWithSingleReadyThread: boolean
+}
+
 /** Below this speed the program pointer and the debugger view show each step. */
 const MAX_STEPS_PER_SECOND_WITH_PROGRAM_POINTER = 20;
 
@@ -86,6 +93,9 @@ export class Interpreter {
     #objectStore: Map<string, any> = new Map();
 
     public showTriangleAtProgramPointer: boolean = true;
+
+    /** taken from the settings whenever the program starts or continues */
+    stepFusionOptions: StepFusionOptions = { enabled: true, onlyWithSingleReadyThread: true };
 
     constructor(components: InterpreterComponents = {}) {
         this.printManager = components.printManager ?? new DummyPrintManager();
@@ -174,6 +184,7 @@ export class Interpreter {
 
         if (oldState == SchedulerState.running) this.#runningTimeMs += performance.now() - this.#runningSince;
         if (newState == SchedulerState.running) {
+            this.#readStepFusionOptions();
             this.#runningSince = performance.now();
             this.exceptionMarker?.removeExceptionMarker();
             this.#focusOutputPanel();
@@ -203,6 +214,15 @@ export class Interpreter {
         }
 
         this.runLoop.setTimerActive(newState == SchedulerState.running);
+    }
+
+    #readStepFusionOptions() {
+        const settings = this.main?.getSettings();
+        if (!settings) return;
+        this.stepFusionOptions = {
+            enabled: settings.getValue("compiler.optimize.fuseSteps") != "no",
+            onlyWithSingleReadyThread: settings.getValue("compiler.optimize.fuseStepsOnlyWithSingleThread") != "no"
+        };
     }
 
     #printExecutionTime() {

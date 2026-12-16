@@ -16,7 +16,7 @@ import { JavaInterface } from "../types/JavaInterface.ts";
 import { JavaMethod } from "../types/JavaMethod.ts";
 import { JavaParameter } from "../types/JavaParameter.ts";
 import { NonPrimitiveType } from "../types/NonPrimitiveType.ts";
-import { at, Code, isEmptyCode, link, STEP } from "./Code";
+import { at, CALL_STEP, Code, isEmptyCode, link, returnOp, STEP } from "./Code";
 import { statement, toStatement } from "./Expr";
 import { FlowAnalyzer } from "./FlowAnalyzer.ts";
 import { classObject, constructorCall, DI_INSTANCES, storeOuterObject, THIS } from "./GeneratedCode.ts";
@@ -126,7 +126,7 @@ export abstract class MemberCodeGenerator extends StatementCodeGenerator {
     protected buildInitializer(code: Code, symbolTable: JavaSymbolTable, identifier: string): Program {
         let program = new Program(this.module, symbolTable, identifier);
         if (code.length > 0) {
-            code.push(`${Helpers.return}();`);
+            code.push(returnOp());
         }
         link(code, program, "Initialize " + identifier);
         return program;
@@ -181,7 +181,7 @@ export abstract class MemberCodeGenerator extends StatementCodeGenerator {
             ...(method.hasOuterClassParameter ? [storeOuterObject()] : []),
             ...toStatement(constructorCall(THIS, baseConstructor, args, baseConstructor.classEnumInterface)),
             ...this.instanceInitializerCall(classContext),
-            STEP, `${Helpers.return}(${THIS});\n`
+            STEP, returnOp(THIS)
         ];
 
         method.program = new Program(this.module, symbolTable, classContext.identifier + "." + method.identifier);
@@ -342,7 +342,7 @@ export abstract class MemberCodeGenerator extends StatementCodeGenerator {
         const code: Code = [];
 
         if (method.isSynchronized) {
-            code.push(`${Helpers.enterSynchronized}(${THIS});\n`, STEP, this.enterBlock());
+            code.push(`${Helpers.enterSynchronized}(${THIS});\n`, CALL_STEP, this.enterBlock());
         }
         if (method.isFullSpeedMethod()) {
             code.push(`${Helpers.enterFullspeedMode}();\n`, this.enterBlock());

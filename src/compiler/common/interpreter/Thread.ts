@@ -59,8 +59,17 @@ export class Thread {
     /** number of steps executed by the current (or last) call of run */
     numberOfSteps: number = 0;
 
-    /** see run: steps are executed until there is a reason to return */
-    #result: RunResult = BUDGET_EXHAUSTED;
+    /** see run: steps are executed until there is a reason to return (fused steps read it, only #stopWith sets it) */
+    result: RunResult = BUDGET_EXHAUSTED;
+
+    /** The thread returns from run as soon as numberOfSteps isn't less than this. Loops in fused steps look at it, too. */
+    maxSteps: number = 0;
+
+    /**
+     * true while the thread executes fused steps: then (and only then) methods may be executed as a whole, see
+     * StepFuser.buildLeaf
+     */
+    runsFusedSteps: boolean = false;
 
     #state: ThreadState = ThreadState.new;
 
@@ -147,7 +156,7 @@ export class Thread {
         if (this.isTerminated()) return;
 
         this.#state = withException ? ThreadState.terminatedWithException : ThreadState.terminated;
-        this.#result = withException ? RunResult.terminatedWithException : RunResult.terminated;
+        this.#stopWith(withException ? RunResult.terminatedWithException : RunResult.terminated);
         this.#blockToken = undefined;
         this.scheduler.removeThread(this);
 
@@ -189,7 +198,7 @@ export class Thread {
     block(state: ThreadState = ThreadState.waiting, waitsForOtherThread: boolean = false): BlockToken {
         this.#state = state;
         this.#waitsForOtherThread = waitsForOtherThread;
-        this.#result = RunResult.blocked;
+        this.#stopWith(RunResult.blocked);
         this.#blockToken = ++this.#lastBlockToken;
         this.scheduler.threadIsBlocked(this);
         return this.#blockToken;
@@ -235,7 +244,7 @@ export class Thread {
     #continueAfterBlock() {
         this.#blockToken = undefined;
         this.#state = RUNNABLE;
-        this.#result = BUDGET_EXHAUSTED;
+        this.result = BUDGET_EXHAUSTED;
         this.lastTimeThreadWasRun = performance.now();      // the thread doesn't catch up on steps while waiting
         this.scheduler.threadIsRunnable(this);
     }
@@ -256,22 +265,31 @@ export class Thread {
 
     /**
      * Executes steps. This is the innermost one of three nested loops: RunLoop.tick calls Scheduler.run calls Thread.run.
+     * @param maxNumberOfSteps fused steps may execute a few more
+     * @param mayFuseSteps true: use fused steps if possible, see StepFuser
      */
-    run(maxNumberOfSteps: number): RunResult {
+    run(maxNumberOfSteps: number, mayFuseSteps: boolean = false): RunResult {
         this.numberOfSteps = 0;
-        if (this.#state !== RUNNABLE) return this.#result;
+        if (this.#state !== RUNNABLE) return this.result;
         if (!this.currentFrame) {
             this.terminate();
-            return this.#result;
+            return this.result;
         }
 
-        this.#result = BUDGET_EXHAUSTED;
+        this.result = BUDGET_EXHAUSTED;
         if (this.#singleStep) {
             this.#runSingleStep(maxNumberOfSteps);
+        } else if (mayFuseSteps) {
+            this.#runFusedSteps(maxNumberOfSteps);
         } else {
             this.#runSteps(maxNumberOfSteps);
         }
-        return this.#result;
+        return this.result;
+    }
+
+    #stopWith(result: RunResult) {
+        this.result = result;
+        this.maxSteps = 0;
     }
 
     /**
@@ -284,7 +302,7 @@ export class Thread {
     }
 
     /**
-     * Executes steps until this.numberOfSteps == maxNumberOfSteps or until there is a reason to stop (this.#result).
+     * Executes steps until this.numberOfSteps == maxNumberOfSteps or until there is a reason to stop (this.result).
      */
     #runSteps(maxNumberOfSteps: number) {
         const stack = this.s;
@@ -293,7 +311,7 @@ export class Thread {
             try {
                 if (this.#pendingException) this.#throwPendingException();
 
-                while (this.numberOfSteps < maxNumberOfSteps && this.#result === BUDGET_EXHAUSTED) {
+                while (this.numberOfSteps < maxNumberOfSteps && this.result === BUDGET_EXHAUSTED) {
                     this.numberOfSteps++;
                     const frame = this.currentFrame!;
                     frame.lastStepIndex = frame.stepIndex;
@@ -303,12 +321,43 @@ export class Thread {
                     frame.stepIndex = frame.steps[frame.stepIndex].run!(this, stack, frame.stackBase);
                 }
 
-                if (this.#result !== RunResult.exceptionPending) return;
-                this.#result = BUDGET_EXHAUSTED;
+                if (this.result !== RunResult.exceptionPending) return;
+                this.result = BUDGET_EXHAUSTED;
 
             } catch (exception) {
                 this.#unwind(this.#toThrowable(exception));
             }
+        }
+    }
+
+    /**
+     * Like #runSteps, but with fused steps. A thread may change between both at any time: all boundaries of fused steps
+     * are boundaries of fine steps, too.
+     */
+    #runFusedSteps(maxNumberOfSteps: number) {
+        const stack = this.s;
+        this.runsFusedSteps = true;
+
+        try {
+            while (true) {
+                try {
+                    if (this.#pendingException) this.#throwPendingException();
+
+                    this.maxSteps = maxNumberOfSteps;
+                    while (this.numberOfSteps < this.maxSteps && this.result === BUDGET_EXHAUSTED) {
+                        const frame = this.currentFrame!;
+                        frame.stepIndex = frame.fusedSteps[frame.stepIndex](this, stack, frame.stackBase, frame);
+                    }
+
+                    if (this.result !== RunResult.exceptionPending) return;
+                    this.result = BUDGET_EXHAUSTED;
+
+                } catch (exception) {
+                    this.#unwind(this.#toThrowable(exception));
+                }
+            }
+        } finally {
+            this.runsFusedSteps = false;
         }
     }
 
@@ -345,12 +394,12 @@ export class Thread {
 
     #runSingleStep(maxNumberOfSteps: number) {
         const singleStep = this.#singleStep!;
-        while (this.numberOfSteps < maxNumberOfSteps && this.#result === BUDGET_EXHAUSTED) {
+        while (this.numberOfSteps < maxNumberOfSteps && this.result === BUDGET_EXHAUSTED) {
             // The step may have been executed in an earlier call of run: if it has blocked the thread, the single step
             // is complete as soon as the thread continues.
             if (singleStep.lastStep && this.#isSingleStepComplete(singleStep.maxNumberOfFrames, singleStep.lastStep)) {
                 this.#singleStep = undefined;
-                this.#result = RunResult.singleStepDone;
+                this.result = RunResult.singleStepDone;
                 return;
             }
             singleStep.lastStep = this.currentFrame!.nextStep;
@@ -377,7 +426,7 @@ export class Thread {
      * Called by a step with breakpoint
      */
     haltAtBreakpoint() {
-        this.#result = RunResult.breakpoint;
+        this.#stopWith(RunResult.breakpoint);
     }
 
     /**
@@ -393,7 +442,7 @@ export class Thread {
      * See RunResult.yieldUntilNextTick
      */
     yieldUntilNextTick() {
-        this.#result = RunResult.yieldUntilNextTick;
+        this.#stopWith(RunResult.yieldUntilNextTick);
     }
 
     /**
@@ -401,7 +450,7 @@ export class Thread {
      */
     onSpeedChanged() {
         this.lastTimeThreadWasRun = performance.now();
-        this.#result = RunResult.speedChanged;
+        this.#stopWith(RunResult.speedChanged);
     }
 
     /** Beginning of a method with @Fullspeed annotation; its end: leaveResource */
@@ -448,6 +497,20 @@ export class Thread {
         for (let i = 0; i < program.numberOfLocalVariables; i++) {
             this.s.push(null);
         }
+    }
+
+    /**
+     * An exception leaves a method which has been executed as a whole (see StepFuser.buildLeaf). It gets the frame which a
+     * normal call would have had: #unwind needs it for the stack trace.
+     * @param stepCount number of steps the method has executed
+     * @param stackElements this, parameters and local variables
+     */
+    pushFrameOfLeaf(program: Program, lastStepIndex: number, stepCount: number, stackElements: any[]) {
+        this.numberOfSteps += stepCount;
+        const frame = new Frame(program, this.s.length, undefined);
+        frame.lastStepIndex = lastStepIndex;
+        this.s.push(...stackElements);
+        this.#pushFrame(frame);
     }
 
     protected createStackOverflowException(message: string): Throwable {
@@ -593,7 +656,7 @@ export class Thread {
      */
     throwAsSoonAsPossible(exception: Throwable) {
         this.#pendingException = exception;
-        this.#result = RunResult.exceptionPending;
+        this.#stopWith(RunResult.exceptionPending);
     }
 
     #throwPendingException() {
@@ -772,7 +835,7 @@ export class Thread {
         frame?.callbackAfterFinished?.();
 
         if (this.#blockToken !== undefined) this.#continueAfterBlock();     // the statement itself has been waiting
-        this.#result = RunResult.replStatementDone;
+        this.#stopWith(RunResult.replStatementDone);
         this.#resumeInterruptedBlock();
     }
 
@@ -783,7 +846,7 @@ export class Thread {
 
         if (block.unblock) {
             block.unblock();
-            this.#result = RunResult.replStatementDone;
+            this.#stopWith(RunResult.replStatementDone);
         } else {
             this.#state = block.state;
             this.#waitsForOtherThread = block.waitsForOtherThread;

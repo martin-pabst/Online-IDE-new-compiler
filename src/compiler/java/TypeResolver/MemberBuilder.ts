@@ -336,6 +336,7 @@ export class MemberBuilder {
                 toJson.isFinal = true;
                 toJson.returnParameterType = stringType;
                 toJson.hasImplementationWithNativeCallingConvention = true;
+                toJson.readsFieldsOfObjects = true;
                 toJson.classEnumInterface = klass;
                 klass.methods.push(toJson);
                 klass.runtimeClass.prototype[toJson.getInternalName("native")] = function () {

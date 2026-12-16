@@ -1,6 +1,7 @@
 # Interpreter, LoadController, Scheduler, Thread: findings and rewrite plan
 
-**Status (2026-12-16):** steps 1-7 of section 6 are implemented, step 8 (step fusion, P6) isn't. Sections 1-5 describe
+**Status (2026-12-16):** all steps of section 6 are implemented, step 8 (step fusion, P6) as described in
+[step_fusion.md](step_fusion.md). Sections 1-5 describe
 the code **before** the rewrite. Section 7 describes the new design, where it differs from the plan, and the results.
 
 ## Summary
@@ -663,7 +664,7 @@ Production bundles in Edge, best of 9 runs, programs of appendix A:
 
 ### 7.5 Left open
 
-* P6 (step fusion).
+* ~~P6 (step fusion)~~: done, see [step_fusion.md](step_fusion.md).
 * Still as before: an uncaught exception in any thread ends the whole program; `SystemTools.pause` in an `act` method
   doesn't keep the next `act` call from starting.
 

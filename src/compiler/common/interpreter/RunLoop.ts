@@ -11,7 +11,11 @@ const TARGET_BATCH_DURATION_MS = 2;
 
 const FIRST_BATCH_SIZE = 50;
 const MIN_BATCH_SIZE = 10;
-const MAX_BATCH_SIZE = 1_000_000;
+/**
+ * With fused steps, loops may execute a billion steps per second. If slow ones follow (calls of library methods), they are
+ * at first executed in a batch of the same size, so it mustn't be too big. 100,000 fast steps take 0.1 ms.
+ */
+const MAX_BATCH_SIZE = 100_000;
 
 /**
  * Lets the program run in the background: calls Scheduler.run periodically and takes care that the browser gets enough

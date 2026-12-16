@@ -427,22 +427,24 @@ export abstract class BinopCastCodeGenerator {
             return undefined;
         }
 
-        let stackFramePositionString: string = "";
+        let type = `"${rightType.nonPrimitiveType.pathAndIdentifierAsDotSeparatedString}"`;
+
         if (ast.instanceofPatternIdentifier) {
             let patternVariable: JavaLocalVariable = new JavaLocalVariable(ast.instanceofPatternIdentifier, ast.instanceofPatternIdentifierRange, rightType.nonPrimitiveType, this.currentSymbolTable);
             patternVariable.isFinal = true;
             this.registerUsagePosition(patternVariable, ast.instanceofPatternIdentifierRange);
 
             this.currentSymbolTable.getStackFrame().addSymbol(patternVariable, "localVariable");
-            stackFramePositionString = ", " + StepParams.stackBase + " + " + patternVariable.stackframePosition;
             if (!ast.instanceofVariables) {
                 ast.instanceofVariables = [];
             }
             ast.instanceofVariables.push(patternVariable)
+
+            let variable = Helpers.elementRelativeToStackbase(patternVariable.stackframePosition!);
+            return frame(leftSnippet, `((${variable} = ${Helpers.objectIfInstanceof}(§1, ${type})) !== null)`, this.booleanType);
         }
 
-        return frame(leftSnippet, `${Helpers.instanceof}(§1, "${(<StaticNonPrimitiveType>rightType).nonPrimitiveType.pathAndIdentifierAsDotSeparatedString}"${stackFramePositionString})`
-            , this.booleanType)
+        return frame(leftSnippet, `${Helpers.instanceof}(§1, ${type})`, this.booleanType);
 
     }
 

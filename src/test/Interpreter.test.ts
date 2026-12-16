@@ -10,6 +10,7 @@ import { SchedulerState } from "../compiler/common/interpreter/SchedulerState";
 import type { Thread } from "../compiler/common/interpreter/Thread";
 import { ThreadState } from "../compiler/common/interpreter/ThreadState";
 import { CompilerFile } from "../compiler/common/module/CompilerFile";
+import { StepFuser } from "../compiler/common/interpreter/StepFuser";
 import { JavaCompiler } from "../compiler/java/JavaCompiler";
 import { StoreOutputPrintManager } from "./StoreOutputPrintManager";
 
@@ -623,6 +624,188 @@ println(s.length());`);
         t.interpreter.start();
         await t.runUntilNotRunning();
         expect(t.output).toBe("20\n");
+    });
+
+});
+
+/** (That fused steps do the same as fine steps is tested by JavaTestHarness.ts with each java test.) */
+describe("fused steps", () => {
+
+    const loop = `int n = 0;
+int m = 0;
+while (n < 2000000000) {
+   n++;
+   m = n * 2;
+}
+println(n);`;
+
+    /** value of a variable of the main program */
+    function getValue(t: ProgramTest, identifier: string): any {
+        const thread = t.interpreter.scheduler.getCurrentThread()!;
+        return thread.s[thread.frames[0].stackBase]["$f_" + identifier];
+    }
+
+    test("pause in a loop: at its beginning, all variables have their values, single steps go on from there", async () => {
+        const t = await ProgramTest.compile(loop);
+        t.interpreter.start();
+        for (let i = 0; i < 3; i++) t.tick();
+        t.interpreter.pause();
+        expect([t.state, t.line]).toEqual(["paused", 3]);
+        const n = getValue(t, "n");
+        expect(n).toBeGreaterThan(1000);
+        expect(getValue(t, "m")).toBe((n * 2) | 0);
+
+        const lines = [];
+        for (let i = 0; i < 3; i++) {
+            t.interpreter.executeOneStep(false);
+            lines.push(t.line);
+        }
+        expect(lines).toEqual([4, 5, 3]);
+        expect(getValue(t, "n")).toBe(n + 1);
+        t.interpreter.stop(false);
+    });
+
+    test("a breakpoint which is set while the loop runs", async () => {
+        const t = await ProgramTest.compile(loop);
+        t.interpreter.start();
+        for (let i = 0; i < 3; i++) t.tick();
+        t.setBreakpoint(5);
+        t.tick();
+        expect([t.state, t.line]).toEqual(["paused", 5]);
+        const n = getValue(t, "n");
+        expect(getValue(t, "m")).toBe(((n - 1) * 2) | 0);
+
+        t.interpreter.start();
+        t.tick();
+        expect([t.state, t.line, getValue(t, "n")]).toEqual(["paused", 5, n + 1]);
+
+        // without breakpoint, the loop gets fast again
+        t.compiler.findModuleByFile(t.file)!.findStep(5)!.clearBreakpoint(5);
+        t.interpreter.start();
+        for (let i = 0; i < 5; i++) t.tick();
+        t.interpreter.pause();
+        expect(getValue(t, "n")).toBeGreaterThan(n + 100000);
+        t.interpreter.stop(false);
+    });
+
+    test("a breakpoint in a small method which has been executed as a whole before", async () => {
+        const t = await ProgramTest.compile(`
+class A { int x; int inc(int d) {
+   x += d;
+   return x;
+} }
+A a = new A();
+while (true) { a.inc(1); }`);
+        t.interpreter.start();
+        for (let i = 0; i < 3; i++) t.tick();
+        t.setBreakpoint(4);
+        t.tick();
+        expect([t.state, t.line]).toEqual(["paused", 4]);
+        expect(t.interpreter.scheduler.getCurrentThread()!.frames.length).toBe(2);
+        t.interpreter.stop(false);
+    });
+
+    async function countUp(onlyWithSingleReadyThread: boolean): Promise<number> {
+        const t = await ProgramTest.compile(`
+int counter = 0;
+Thread[] threads = new Thread[4];
+for (int k = 0; k < 4; k++) {
+   threads[k] = new Thread(() -> { for (int i = 0; i < 50000; i++) { int h = counter; h = h + 1; counter = h; } });
+   threads[k].start();
+}
+for (int k = 0; k < 4; k++) threads[k].join();
+println(counter);`);
+        t.interpreter.stepFusionOptions.onlyWithSingleReadyThread = onlyWithSingleReadyThread;
+        t.interpreter.start();
+        // 23 steps for each thread: not a multiple of the 5 steps of an iteration
+        while (t.interpreter.state == SchedulerState.running) t.interpreter.scheduler.run(4 * 23);
+        return Number(t.output);
+    }
+
+    test("race conditions: depends on the setting", async () => {
+        expect(await countUp(true)).toBeLessThan(190000);
+        // (the first iterations aren't fused yet)
+        expect(await countUp(false)).toBeGreaterThan(199000);
+    });
+
+    test("only code which is executed often is fused, and only if the setting allows it", async () => {
+        const buildFusedStep = vi.spyOn(StepFuser, "buildFusedStep");
+        try {
+            for (const [program, enabled, isFused] of [
+                ["int s = 0; for (int i = 0; i < 100; i++) { s += i; } println(s);", true, false],
+                ["int s = 0; for (int i = 0; i < 1000; i++) { s += i; } println(s);", true, true],
+                ["int s = 0; for (int i = 0; i < 1000; i++) { s += i; } println(s);", false, false]
+            ] as [string, boolean, boolean][]) {
+                buildFusedStep.mockClear();
+                const t = await ProgramTest.compile(program);
+                t.interpreter.stepFusionOptions.enabled = enabled;
+                t.interpreter.runMainProgramSynchronously();
+                expect(buildFusedStep.mock.calls.length > 0).toBe(isFused);
+            }
+        } finally {
+            buildFusedStep.mockRestore();
+        }
+    });
+
+    test("the options are taken from the settings when a program starts", async () => {
+        const values: Record<string, string> = { "compiler.optimize.fuseSteps": "no", "compiler.optimize.fuseStepsOnlyWithSingleThread": "yes" };
+        const t = new ProgramTest();
+        t.interpreter = new Interpreter({
+            printManager: t.printManager,
+            main: <any>new Proxy({}, {
+                get: (target, name) => name == "getSettings" ? () => ({ getValue: (key: string) => values[key] }) : () => undefined
+            })
+        });
+        await t.compile(`println("a");`);
+        t.interpreter.start();
+        expect(t.interpreter.stepFusionOptions).toEqual({ enabled: false, onlyWithSingleReadyThread: true });
+        t.interpreter.stop(false);
+        values["compiler.optimize.fuseSteps"] = "yes";
+        values["compiler.optimize.fuseStepsOnlyWithSingleThread"] = "no";
+        t.interpreter.start();
+        expect(t.interpreter.stepFusionOptions).toEqual({ enabled: true, onlyWithSingleReadyThread: false });
+        t.interpreter.stop(false);
+    });
+
+    test("a change of the speed inside of a loop takes effect at once", async () => {
+        const t = await ProgramTest.compile(`int n = 0;
+while (true) {
+   n++;
+   if (n == 1000) SystemTools.setSpeed(10);
+}`);
+        t.interpreter.start();
+        for (let i = 0; i < 5; i++) t.tick();
+        t.interpreter.pause();
+        expect(getValue(t, "n")).toBeGreaterThanOrEqual(1000);
+        expect(getValue(t, "n")).toBeLessThan(1005);
+        t.interpreter.stop(false);
+    });
+
+    test("many calls of small methods by a library method don't exceed the call stack of javascript", async () => {
+        const t = await ProgramTest.compile(`
+ArrayList<Integer> list = new ArrayList<>();
+for (int i = 0; i < 20000; i++) list.add((i * 7919) % 20011);
+list.sort((a, b) -> a - b);
+println(list.get(0) + " " + list.get(19999));`);
+        t.interpreter.start();
+        await t.runUntilNotRunning(10000);
+        expect([t.state, t.output]).toEqual(["stopped", "0 20010\n"]);
+    });
+
+    test("slow statements after a fast loop don't block the browser", async () => {
+        const t = await ProgramTest.compile(`
+int n = 0;
+while (n < 100000000) { n++; }
+while (true) { int[] a = new int[10000]; }`);
+        t.interpreter.start();
+        let longestTick = 0;
+        for (let i = 0; i < 40; i++) {
+            const t0 = performance.now();
+            t.tick();
+            longestTick = Math.max(longestTick, performance.now() - t0);
+        }
+        expect(longestTick).toBeLessThan(1000);
+        t.interpreter.stop(false);
     });
 
 });

@@ -43,6 +43,9 @@ export type SettingsType = {
 
     "compiler.shadowedSymbolErrorLevel": "ignore" | "info" | "warning" | "error",
     "compiler.equalityOperatorForStringsCompares": "values" | "references",
+    /** see StepFuser */
+    "compiler.optimize.fuseSteps": "yes" | "no",
+    "compiler.optimize.fuseStepsOnlyWithSingleThread": "yes" | "no",
 
     "output.clearOutputAfterWorkspaceChange": "yes" | "no",
 
@@ -81,6 +84,8 @@ export var SettingDefaultValues: SettingsType = {
 
     "compiler.equalityOperatorForStringsCompares": "values",
     "compiler.shadowedSymbolErrorLevel": "warning",
+    "compiler.optimize.fuseSteps": "yes",
+    "compiler.optimize.fuseStepsOnlyWithSingleThread": "yes",
 
     "output.clearOutputAfterWorkspaceChange": "no",
 

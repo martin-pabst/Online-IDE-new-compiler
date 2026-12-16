@@ -18,6 +18,9 @@ import { CompilerFile } from "../compiler/common/module/CompilerFile";
 import { StoreOutputPrintManager } from "./StoreOutputPrintManager";
 import type { Error as CompilerError } from "../compiler/common/Error";
 import { Thread } from "../compiler/common/interpreter/Thread";
+import { SchedulerState } from "../compiler/common/interpreter/SchedulerState";
+import { StepFuser } from "../compiler/common/interpreter/StepFuser";
+import type { Executable } from "../compiler/common/Executable";
 
 /**
  * Operand stack check: when a method returns, its part of the thread's stack has to consist of exactly
@@ -37,6 +40,59 @@ Thread.prototype.return = function (this: Thread, returnValue: any) {
         }
     }
     return originalThreadReturn.call(this, returnValue);
+}
+
+/**
+ * Only steps which are marked (CALL_STEP in Code.ts) may call java methods, return or stop the thread: fused steps look at
+ * the state of the thread only after marked steps. Reports all others when they are executed.
+ */
+function checkCallsAreMarked(executable: Executable, messages: string[]) {
+    const programs = executable.getModuleManager().getModules().flatMap(module => module.programsToCompileToFunctions);
+    for (const program of programs) {
+        for (const step of program.stepsSingle) {
+            const changesFrame = step.parts?.some(part => typeof part == "object" && (part.kind != "jump" || part.via));
+            if (!step.parts || step.endsWithCall || changesFrame) continue;
+
+            const run = step.run!;
+            step.run = function (thread, stack, stackBase) {
+                const frame = thread.currentFrame;
+                const nextStep = run.call(step, thread, stack, stackBase);
+                if ((thread.currentFrame !== frame || thread.result !== 0) && messages.length < 5) {
+                    messages.push(`${program.methodIdentifierWithClass}: ${step.codeAsString}`);
+                }
+                return nextStep;
+            }
+        }
+    }
+}
+
+/** What a program has done, for comparing a run with fine steps and one with fused steps */
+type RunProtocol = { output: string, steps: number, exception: string | undefined };
+
+function getProtocol(interpreter: Interpreter, output: string): RunProtocol {
+    const exception = interpreter.exception;
+    const positionToString = (range: any) => range ? `${range.startLineNumber}:${range.startColumn}` : "";
+    return {
+        output: output,
+        steps: interpreter.scheduler.stepCountSinceStartOfProgram,
+        exception: exception && [exception.message, ...(exception.stacktrace ?? [])
+            .map(s => `${s.methodIdentifierWithClass} ${positionToString(s.range)}`)].join("\n")
+    };
+}
+
+/** Both runs of a program get the same random numbers, e.g. for the order of threads. */
+function withReproducibleRandomNumbers(action: () => void) {
+    const random = Math.random;
+    let seed = 12345;
+    Math.random = () => {
+        seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
+        return seed / 0x80000000;
+    };
+    try {
+        action();
+    } finally {
+        Math.random = random;
+    }
 }
 
 /**
@@ -195,9 +251,31 @@ function compileAndTest(name: string, program: string, lineOffset: number,
 
         } else if (allErrors.length == 0) {
 
+            // The program runs twice. The results have to be the same, see src/compiler/common/interpreter/StepFuser.ts.
+            const fineRun = runProgram(false);
+            const fusedRun = runProgram(true);
+
+            if (fineRun && fusedRun) {
+                for (const key of ["output", "steps", "exception"] as const) {
+                    if (fineRun[key] === fusedRun[key]) continue;
+                    console.log(chalk.red("Test failed: ") + `Fused steps: ${key} is different` + chalk.gray(" (test beginning with line " + lineOffset + ")"));
+                    console.log(chalk.gray("Details:     ") + "Fine steps: " + chalk.green(fineRun[key] + "") + " Fused steps: " + chalk.yellow(fusedRun[key] + ""));
+                    //@ts-ignore
+                    context.task.fails = 1;
+                }
+            }
+        }
+
+        /**
+         * @returns undefined if the program hasn't ended, e.g. because it waits for something
+         */
+        function runProgram(withFusedSteps: boolean): RunProtocol | undefined {
+
+            const mode = withFusedSteps ? " (fused steps)" : " (fine steps)";
             let printManager = new StoreOutputPrintManager();
 
             let interpreter = new Interpreter({ printManager: printManager });
+            interpreter.stepFusionOptions = { enabled: withFusedSteps, onlyWithSingleReadyThread: true };
             interpreter.setExecutable(executable);
 
             if (!executable.isCompiledToJavascript) {
@@ -206,14 +284,28 @@ function compileAndTest(name: string, program: string, lineOffset: number,
                 return;
             }
 
+            const unmarkedCalls: string[] = [];
+            if (!withFusedSteps) checkCallsAreMarked(executable, unmarkedCalls);
+            const fusionErrors: string[] = [];
+            const { threshold, onError } = StepFuser;
+            StepFuser.threshold = 1;
+            StepFuser.onError = message => fusionErrors.push(message);
+
             interpreter.attachAssertionObserver(new ViteTestAssertions(context, lineOffset));
 
             unbalancedStackMessages = [];
             try {
-                interpreter.runMainProgramSynchronously();
+                withReproducibleRandomNumbers(() => interpreter.runMainProgramSynchronously());
             } finally {
+                StepFuser.threshold = threshold;
+                StepFuser.onError = onError;
+                for (const message of [...unmarkedCalls.map(code => "Call has to be followed by CALL_STEP: " + code), ...fusionErrors]) {
+                    console.log(chalk.red("Test failed: ") + message + chalk.gray(" (test beginning with line " + lineOffset + ")"));
+                    //@ts-ignore
+                    context.task.fails = 1;
+                }
                 if (unbalancedStackMessages.length > 0) {
-                    console.log(chalk.red("Test failed: ") + "Operand stack not balanced" + chalk.gray(" (test beginning with line " + lineOffset + ")"));
+                    console.log(chalk.red("Test failed: ") + "Operand stack not balanced" + mode + chalk.gray(" (test beginning with line " + lineOffset + ")"));
                     unbalancedStackMessages.forEach(m => console.log(chalk.gray("Details:     ") + m));
                     //@ts-ignore
                     context.task.fails = 1;
@@ -222,7 +314,7 @@ function compileAndTest(name: string, program: string, lineOffset: number,
             }
 
             if (interpreter.exception) {
-                console.log(chalk.red("Test failed: ") + "Program terminated with uncaught exception: " +
+                console.log(chalk.red("Test failed: ") + "Program terminated with uncaught exception" + mode + ": " +
                     chalk.yellow(interpreter.exception.message ?? "") + chalk.gray(" (test beginning with line " + lineOffset + ")"));
                 //@ts-ignore
                 context.task.fails = 1;
@@ -230,7 +322,7 @@ function compileAndTest(name: string, program: string, lineOffset: number,
 
             let codeNotReachedAssertions = JavaRuntime.of(interpreter).codeReachedAssertions.getUnreachedAssertions();
             if (codeNotReachedAssertions.length > 0) {
-                console.log(chalk.red("Test failed: ") + "CodeReached-assertions not reached");
+                console.log(chalk.red("Test failed: ") + "CodeReached-assertions not reached" + mode);
 
                 for (let cnr of codeNotReachedAssertions) {
                     console.log(chalk.gray("Details:     ") + cnr.messageIfNotReached);
@@ -248,7 +340,7 @@ function compileAndTest(name: string, program: string, lineOffset: number,
                 let actualOutput = printManager.output; // printManager.output.replace(/\n/g, "\\n");
                 if (expectedOutput != actualOutput) {
                     console.log(chalk.gray("Position:    ") + chalk.white("Test beginning with Line ") + chalk.blue(lineOffset));
-                    console.log(chalk.red("Test failed: ") + "Output doesn't match expected output.");
+                    console.log(chalk.red("Test failed: ") + "Output doesn't match expected output" + mode + ".");
                     console.log(chalk.gray("Details:     ") + "Expected: " + chalk.green(expectedOutput) + " Actual: " + chalk.yellow(actualOutput));
                     //@ts-ignore
                     context.task.fails = 1;
@@ -256,7 +348,7 @@ function compileAndTest(name: string, program: string, lineOffset: number,
 
             }
 
-
+            return interpreter.state == SchedulerState.running ? undefined : getProtocol(interpreter, printManager.output);
         }
 
         reportMissingMessages("Expected Error", expectedCompiliationErrors);

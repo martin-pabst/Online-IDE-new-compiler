@@ -1,7 +1,7 @@
 import { CallbackParameter } from "../../../common/interpreter/CallbackParameter";
 import { NativeHandler } from "../../../common/interpreter/Handler";
 import { Interpreter } from "../../../common/interpreter/Interpreter";
-import { Step } from "../../../common/interpreter/Step";
+import { Marker } from "../../../common/interpreter/StepCode";
 import { CallbackFunction, StepParams } from "../../../common/interpreter/StepFunction";
 import { Thread } from "../../../common/interpreter/Thread";
 import { Helpers } from "../../codegenerator/Helpers";
@@ -35,62 +35,62 @@ export class AssertionsClass extends ObjectClass {
         {
             type: "method", signature: "public static void assertTrue(boolean condition, string message)",
             comment: JRC.assertTrueComment(),
-            template: `let _y_ = §2; let _x_ = §1; for(__ao of ${Helpers.assertionObservers}){__ao.${DummyAssertionObserver.prototype.notifyOnAssertTrue.name}(${StepParams.thread}, this, _x_, _y_);}`
+            template: `let _y_ = §2; let _x_ = §1; for(__ao of ${Helpers.assertionObservers}){__ao.${DummyAssertionObserver.prototype.notifyOnAssertTrue.name}(${StepParams.thread}, ${Marker.step}, _x_, _y_);}`
         },
         {
             type: "method", signature: "public static void assertFalse(boolean condition, string message)",
             comment: JRC.assertFalseComment(),
-            template: `let _y_ = §2; let _x_ = §1; for(__ao of ${Helpers.assertionObservers}){__ao.${DummyAssertionObserver.prototype.notifyOnAssertFalse.name}(${StepParams.thread}, this, _x_, _y_);}`
+            template: `let _y_ = §2; let _x_ = §1; for(__ao of ${Helpers.assertionObservers}){__ao.${DummyAssertionObserver.prototype.notifyOnAssertFalse.name}(${StepParams.thread}, ${Marker.step}, _x_, _y_);}`
         },
         {
             type: "method", signature: "public static void assertEquals(boolean expected, boolean actual, string message)",
             comment: JRC.assertEqualsComment(),
-            template: `let _z_ = §3; let _y_ = §2; let _x_ = §1; for(__ao of ${Helpers.assertionObservers}){__ao.${DummyAssertionObserver.prototype.notifyOnAssertEqualsBoolean.name}(${StepParams.thread}, this, _x_, _y_, _z_);}`
+            template: `let _z_ = §3; let _y_ = §2; let _x_ = §1; for(__ao of ${Helpers.assertionObservers}){__ao.${DummyAssertionObserver.prototype.notifyOnAssertEqualsBoolean.name}(${StepParams.thread}, ${Marker.step}, _x_, _y_, _z_);}`
         },
         {
             type: "method", signature: "public static void assertEquals(byte expected, byte actual, string message)",
             comment: JRC.assertEqualsComment(),
-            template: `let _z_ = §3; let _y_ = §2; let _x_ = §1; for(__ao of ${Helpers.assertionObservers}){__ao.${DummyAssertionObserver.prototype.notifyOnAssertEqualsNumber.name}(${StepParams.thread}, this, _x_, _y_, _z_);}`
+            template: `let _z_ = §3; let _y_ = §2; let _x_ = §1; for(__ao of ${Helpers.assertionObservers}){__ao.${DummyAssertionObserver.prototype.notifyOnAssertEqualsNumber.name}(${StepParams.thread}, ${Marker.step}, _x_, _y_, _z_);}`
         },
         {
             type: "method", signature: "public static void assertEquals(int expected, int actual, string message)",
             comment: JRC.assertEqualsComment(),
-            template: `let _z_ = §3; let _y_ = §2; let _x_ = §1; for(__ao of ${Helpers.assertionObservers}){__ao.${DummyAssertionObserver.prototype.notifyOnAssertEqualsNumber.name}(${StepParams.thread}, this, _x_, _y_, _z_);}`
+            template: `let _z_ = §3; let _y_ = §2; let _x_ = §1; for(__ao of ${Helpers.assertionObservers}){__ao.${DummyAssertionObserver.prototype.notifyOnAssertEqualsNumber.name}(${StepParams.thread}, ${Marker.step}, _x_, _y_, _z_);}`
         },
         {
             type: "method", signature: "public static void assertEquals(long expected, long actual, string message)",
             comment: JRC.assertEqualsComment(),
-            template: `let _z_ = §3; let _y_ = §2; let _x_ = §1; for(__ao of ${Helpers.assertionObservers}){__ao.${DummyAssertionObserver.prototype.notifyOnAssertEqualsNumber.name}(${StepParams.thread}, this, _x_, _y_, _z_);}`
+            template: `let _z_ = §3; let _y_ = §2; let _x_ = §1; for(__ao of ${Helpers.assertionObservers}){__ao.${DummyAssertionObserver.prototype.notifyOnAssertEqualsNumber.name}(${StepParams.thread}, ${Marker.step}, _x_, _y_, _z_);}`
         },
         {
             type: "method", signature: "public static void assertEquals(double expected, double actual, string message)",
             comment: JRC.assertEqualsComment(),
-            template: `let _z_ = §3; let _y_ = §2; let _x_ = §1; for(__ao of ${Helpers.assertionObservers}){__ao.${DummyAssertionObserver.prototype.notifyOnAssertEqualsNumber.name}(${StepParams.thread}, this, _x_, _y_, _z_);}`
+            template: `let _z_ = §3; let _y_ = §2; let _x_ = §1; for(__ao of ${Helpers.assertionObservers}){__ao.${DummyAssertionObserver.prototype.notifyOnAssertEqualsNumber.name}(${StepParams.thread}, ${Marker.step}, _x_, _y_, _z_);}`
         },
         {
             type: "method", signature: "public static void assertEquals(float expected, float actual, string message)",
             comment: JRC.assertEqualsComment(),
-            template: `let _z_ = §3; let _y_ = §2; let _x_ = §1; for(__ao of ${Helpers.assertionObservers}){__ao.${DummyAssertionObserver.prototype.notifyOnAssertEqualsNumber.name}(${StepParams.thread}, this, _x_, _y_, _z_);}`
+            template: `let _z_ = §3; let _y_ = §2; let _x_ = §1; for(__ao of ${Helpers.assertionObservers}){__ao.${DummyAssertionObserver.prototype.notifyOnAssertEqualsNumber.name}(${StepParams.thread}, ${Marker.step}, _x_, _y_, _z_);}`
         },
         {
             type: "method", signature: "public static void assertEquals(char expected, char actual, string message)",
             comment: JRC.assertEqualsComment(),
-            template: `let _z_ = §3; let _y_ = §2; let _x_ = §1; for(__ao of ${Helpers.assertionObservers}){__ao.${DummyAssertionObserver.prototype.notifyOnAssertEqualsString.name}(${StepParams.thread}, this, _x_, _y_, _z_);}`
+            template: `let _z_ = §3; let _y_ = §2; let _x_ = §1; for(__ao of ${Helpers.assertionObservers}){__ao.${DummyAssertionObserver.prototype.notifyOnAssertEqualsString.name}(${StepParams.thread}, ${Marker.step}, _x_, _y_, _z_);}`
         },
         {
             type: "method", signature: "public static void assertEquals(string expected, string actual, string message)",
             comment: JRC.assertEqualsComment(),
-            template: `let _z_ = §3; let _y_ = §2; let _x_ = §1; for(__ao of ${Helpers.assertionObservers}){__ao.${DummyAssertionObserver.prototype.notifyOnAssertEqualsString.name}(${StepParams.thread}, this, _x_, _y_, _z_);}`
+            template: `let _z_ = §3; let _y_ = §2; let _x_ = §1; for(__ao of ${Helpers.assertionObservers}){__ao.${DummyAssertionObserver.prototype.notifyOnAssertEqualsString.name}(${StepParams.thread}, ${Marker.step}, _x_, _y_, _z_);}`
         },
         {
             type: "method", signature: "public static void assertEquals(Object expected, Object actual, string message)",
             comment: JRC.assertEqualsComment(),
-            template: `let _z_ = §3; let _y_ = §2; let _x_ = §1; ${Helpers.classes}["Assertions"].${AssertionsClass._assertEqualsObject.name}(${StepParams.thread}, this, _x_, _y_, _z_);`
+            java: AssertionsClass._mn$assertEquals$void$Object$Object$string
         },
         {
             type: "method", signature: "public static void fail(string message)",
             comment: JRC.failComment(),
-            template: `let _x_ = §1; for(__ao of ${Helpers.assertionObservers}){__ao.${DummyAssertionObserver.prototype.notifyOnFail.name}(${StepParams.thread}, this, _x_);}`
+            template: `let _x_ = §1; for(__ao of ${Helpers.assertionObservers}){__ao.${DummyAssertionObserver.prototype.notifyOnFail.name}(${StepParams.thread}, ${Marker.step}, _x_);}`
         },
         {
             type: "method", signature: "public static Throwable assertThrows(Class expectedType, Executable executable, string message)",
@@ -153,7 +153,8 @@ export class AssertionsClass extends ObjectClass {
 
     }
 
-    static _assertEqualsObject(t: Thread, step: Step, actual: ObjectClass, expected: ObjectClass, message: string) {
+    static _mn$assertEquals$void$Object$Object$string(t: Thread, actual: ObjectClass, expected: ObjectClass, message: string) {
+        const step = t.currentFrame!.lastExecutedStep!;
         let actualString = "null";
         let expectedString = "null";
 
