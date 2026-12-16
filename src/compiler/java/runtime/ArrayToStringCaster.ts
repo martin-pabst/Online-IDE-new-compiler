@@ -1,5 +1,5 @@
-import { CallbackParameter } from "./CallbackParameter";
-import { Thread } from "./Thread";
+import type { CallbackParameter } from "../../common/interpreter/CallbackParameter";
+import type { Thread } from "../../common/interpreter/Thread";
 
 export type TextContainer = {text: string};
 

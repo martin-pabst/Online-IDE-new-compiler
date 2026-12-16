@@ -1,7 +1,6 @@
 import * as PIXI from 'pixi.js';
 import { Interpreter } from './Interpreter';
 import { PixiSpritesheetData } from '../../../client/spritemanager/PixiSpritesheetData';
-import type { WorldClass } from '../../java/runtime/graphics/WorldClass';
 
 export interface GraphicSystem {
     getIdentifier(): string;

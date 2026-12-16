@@ -262,12 +262,10 @@ export class Main implements MainBase {
         let programPointerManager = new ProgramPointerManager(this);
         let exceptionMarker = new ExceptionMarker(this);
 
-        this.interpreter = new Interpreter(
-            printManager, this.actionManager,
-            graphicsManager, keyboardManager,
-            breakpointManager,
-            programPointerManager, inputManager,
-            fileManager, exceptionMarker, this);
+        this.interpreter = new Interpreter({
+            printManager, graphicsManager, keyboardManager, breakpointManager, programPointerManager, inputManager,
+            fileManager, exceptionMarker, actionManager: this.actionManager, main: this
+        });
 
         let errorMarker = new ErrorMarker();
 

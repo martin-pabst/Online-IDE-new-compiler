@@ -1,515 +1,406 @@
-import { JavaTypeStore } from "../../java/module/JavaTypeStore.ts";
 import { Executable } from "../Executable.ts";
-import { InterpreterMessages } from "../language/InterpreterMessages.ts";
-import { ProgramPointerPositionInfo } from "../monacoproviders/ProgramPointerManager.ts";
-import { Interpreter } from "./Interpreter";
+import { Module } from "../module/Module.ts";
+import type { Interpreter } from "./Interpreter";
 import type { Program } from "./Program";
-import { Step } from "./Step.ts";
-import { SchedulerExitState } from "./SchedulerExitState.ts";
 import { SchedulerState } from "./SchedulerState.ts";
 import { KlassObjectRegistry } from "./StepFunction.ts";
-import { Thread, ThreadStateInfoAfterRun } from "./Thread";
-import { ThreadState } from "./ThreadState.ts";
-import { Module } from "../module/Module.ts";
-import type { ExternalRuntime } from "./ExternalRuntime.ts";
+import { Thread } from "./Thread";
+import { RunResult } from "./ThreadState.ts";
 
-export type SetOneTimeBreakpointAtFirstVisibleLineMode = "stepInto" | "stepOver" | "run";
+/**
+ * How a program starts: run, or stop at the first statement which can be shown to the user. "stepInto" also stops in
+ * static initializers.
+ */
+export type StartMode = "run" | "stepInto" | "stepOver";
 
+export type SchedulerRunResult = {
+    stepsExecuted: number,
+    /** false: there's nothing to do until the next timer tick */
+    moreToDo: boolean
+}
 
+/**
+ * Distributes computing time among the threads of the program and reports to the interpreter when the program has
+ * ended, has reached a breakpoint, ...
+ */
 export class Scheduler {
-    runningThreads: Thread[] = [];
-    #suspendedThreads: Thread[] = [];
-    #storedThreads?: Thread[] = undefined;
 
-    #currentThreadIndex: number = 0;
-    state!: SchedulerState;
+    /** Threads which can execute steps */
+    #ready: Thread[] = [];
 
-    keepThread: boolean = false;    // for single step mode
+    /** Threads which wait for something (see Thread.block) */
+    #blocked: Set<Thread> = new Set();
+
+    /** Position of the current thread in #ready. If it has been removed: position of the next one */
+    #index: number = 0;
+
+    /** Thread which is running or has run last */
+    #currentThread?: Thread;
+
+    /**
+     * While the user steps through a thread, only this thread runs as long as it isn't blocked, and the program pointer
+     * stays inside of it.
+     */
+    #keptThread?: Thread;
+
+    /**
+     * While a console statement is executed, the other threads are set aside (see saveAllThreadsBut).
+     */
+    #storedThreads?: { ready: Thread[], blocked: Set<Thread> };
 
     classObjectRegistry: KlassObjectRegistry = {};
 
-    #timeStampProgramStarted: number = 0;
     stepCountSinceStartOfProgram: number = 0;
 
-    #lastTimeDebuggeroutputWritten: number = 0;
-    #updateDebuggerEveryMs: number = 1000;
-
-    // if pause button is pressed when there is no thread
-    // and Program has actors then interpreter sets this callback:
-    onStartingNextThreadCallback?: () => void;
-
-    #callbackAfterProgramFinished?: () => void;
+    /**
+     * Pause button has been pressed while there was no thread (e.g. between two calls of act methods): pause as soon as
+     * there is one, because its position is shown to the user.
+     */
+    pauseWhenNextThreadStarts: boolean = false;
 
     callbackAfterReplProgramFinished?: () => void;
 
-    runsSynchronously: boolean = false;
-
-    /**
-     * true while a test runs (see initTestAndReturnMainThread)
-     */
+    /** true while a test runs (see initTestAndReturnMainThread) */
     #isTestRun: boolean = false;
 
-    #externalRuntimeOfMainThread?: ExternalRuntime;
-    /** main thread of a test run (see initTestAndReturnMainThread) */
-    #testMainThread?: Thread;
+    #callbackAfterProgramFinished?: () => void;
 
+    mainThread?: Thread;
 
     constructor(public interpreter: Interpreter) {
-        this.setState(SchedulerState.not_initialized);
     }
 
+    // ----------------- running --------------------------------------------------------
 
     /**
-     * This method is called every tick by LoadController.tick and gets told how many steps it may execute. It distributes
-     * this steps evenly among all running threads and calls their run-method.
-     *
-     * This one of three nested main loops:
-     *
-     * Outer loop: LoadController.tick
-     * Middle loop: this one
-     * Inner loop: Thread.run
-     * @param numberOfStepsMax
-     * @returns
+     * Executes steps of the threads, one thread after the other. This is the middle one of three nested loops:
+     * RunLoop.tick calls Scheduler.run calls Thread.run.
      */
-    run(numberOfStepsMax: number): SchedulerExitState {
+    run(maxNumberOfSteps: number): SchedulerRunResult {
 
-        if (this.state != SchedulerState.running) return SchedulerExitState.nothingMoreToDo;
-
-        // If pause button is pressed while no thread is in state running then onStartinNextThreadCallback is set to wait
-        // for next running thread. This is necessary because we want to show program pointer immediately after program is paused.
-        if (this.onStartingNextThreadCallback) {
-            if (this.getNextStepPosition()) {
-                this.onStartingNextThreadCallback();
-                this.onStartingNextThreadCallback = undefined;
-                return SchedulerExitState.nothingMoreToDo;
-            }
+        if (this.pauseWhenNextThreadStarts && this.#isRunning() && this.getCurrentThread()?.getCurrentPosition()) {
+            this.pauseWhenNextThreadStarts = false;
+            this.interpreter.pause();
         }
 
-        let stepsPerThread = Math.ceil(numberOfStepsMax / this.runningThreads.length);
+        const stepsPerThread = Math.ceil(maxNumberOfSteps / Math.max(this.#ready.length, 1));
+        let stepsExecuted = 0;
+        let idleThreads = 0;        // threads in a row which weren't allowed to execute a step
 
-        let numberOfStepsInThisRun = 0;     // for displaying number of steps after program halt
-        if (this.runningThreads.length == 0) return SchedulerExitState.nothingMoreToDo;
+        while (stepsExecuted < maxNumberOfSteps && this.#isRunning()) {
 
-        let lastStoredStepsInThisRun = -1;          // watchdog uses this to decide if there's any runnable thread left
+            const thread = this.#nextThread();
+            if (!thread || idleThreads >= this.#ready.length) return { stepsExecuted: stepsExecuted, moreToDo: false };
+            this.#currentThread = thread;
 
-        let threadState: ThreadStateInfoAfterRun = {
-            state: ThreadState.running,
-            stepsExecuted: 0
-        };
-
-        while (numberOfStepsInThisRun < numberOfStepsMax && this.state == SchedulerState.running) {
-
-            // watchdog: if all threads have been run once and no one executed a step then exit the loop to avoid endless looping when there's nothing to do:
-            if (this.#currentThreadIndex == 0) {
-                if (lastStoredStepsInThisRun == numberOfStepsInThisRun || this.runningThreads.length == 0) {
-                    break;
-                }
-                lastStoredStepsInThisRun = numberOfStepsInThisRun;
-            }
-
-            // fetch next thread (round-robin)
-            let currentThread = this.runningThreads[this.#currentThreadIndex];
-            if (!currentThread) {
-                if (this.runningThreads.length > 0) {
-                    this.#currentThreadIndex = 0;
-                    currentThread = this.runningThreads[0];
-                    lastStoredStepsInThisRun = -1;
-                } else {
-                    return SchedulerExitState.nothingMoreToDo;
-                }
-            }
-
-            // has current thread a speed limit?
-            if (currentThread.maxStepsPerSecond && currentThread.fullspeedCounter == 0) {
-                let t = performance.now();
-                let msPerStep = 1000 / currentThread.maxStepsPerSecond;
-                let elapsedTimeSinceLastThreadRun = t - currentThread.lastTimeThreadWasRun;
-                let numberOfSteps = Math.min(elapsedTimeSinceLastThreadRun / msPerStep, stepsPerThread);
-                if (numberOfSteps >= 0.5) {
-
-                    // run!
-                    threadState = currentThread.run(numberOfSteps);
-
-                    // compute lastTimeThreadWasRun in a way to achieve exact step frequency currentThread.maxStepsPerSecond
-                    currentThread.lastTimeThreadWasRun =
-                        currentThread.lastTimeThreadWasRun + threadState.stepsExecuted * msPerStep;
-                    if (currentThread.maxStepsPerSecond < 20) {
-                        this.interpreter.showProgramPointer(this.getNextStepPosition(currentThread));
-                        this.interpreter.updateDebugger();
-                    } else {
-                        if (this.state == SchedulerState.running) this.interpreter.hideProgrampointerPosition();
-                    }
-                } else {
-                    threadState.state = currentThread.state;  // this is crucial as threadState.state would otherwise have a stale value of last running thread
-                    threadState.stepsExecuted = 0;
-                    if (this.runningThreads.length == 1) {
-                        return SchedulerExitState.nothingMoreToDo;
-                    }
-                }
+            const hasSpeedLimit = !!thread.maxStepsPerSecond && thread.fullspeedCounter == 0;
+            const dueSteps = hasSpeedLimit ? this.#dueSteps(thread, stepsPerThread) : stepsPerThread;
+            let result = RunResult.budgetExhausted;
+            if (dueSteps > 0) {
+                result = thread.run(dueSteps);
+                idleThreads = 0;
+                stepsExecuted += thread.numberOfSteps;
+                this.stepCountSinceStartOfProgram += thread.numberOfSteps;
+                if (hasSpeedLimit) this.#afterRunWithSpeedLimit(thread);
             } else {
-                // run in full speed!
-                threadState = currentThread.run(stepsPerThread);
+                idleThreads++;
             }
 
-            numberOfStepsInThisRun += threadState.stepsExecuted;  // to avoid endless loop and to keep statistics
+            this.#handleResult(thread, result);
 
-            if (threadState.state != ThreadState.running) {
-                switch (threadState.state) {
-                    case ThreadState.terminated:
-                    case ThreadState.terminatedWithException:
-                        // TODO: Print Exception if present
+            // (if the thread isn't in #ready any more then #index already is the position of the next one)
+            if (this.#ready[this.#index] == thread) this.#index++;
 
-                        if (currentThread.__cpu) {
-                            this.interpreter.updateDebugger();
-                        }
-
-                        this.runningThreads.splice(this.#currentThreadIndex, 1);
-                        if (this.#currentThreadIndex > this.runningThreads.length - 1) {
-                            this.#currentThreadIndex = -1;   // it gets incremented by 1 later on
-                            this.keepThread = false;
-                        }
-
-                        if (!this.hasRunningOrWaitingThreads() && !this.interpreter.hasActorsOrPAppletOrRunningTimers()
-                            || threadState.state == ThreadState.terminatedWithException) {
-
-                            if (currentThread.maxStepsPerSecond) {
-                                this.interpreter.hideProgrampointerPosition();
-                            }
-
-                            this.stepCountSinceStartOfProgram += numberOfStepsInThisRun;
-
-                            this.interpreter.setState(SchedulerState.stopped);
-                            if (threadState.state == ThreadState.terminatedWithException) {
-                                this.interpreter.setState(SchedulerState.error);
-                            }
-                            if (this.#callbackAfterProgramFinished) {
-                                let cb = this.#callbackAfterProgramFinished;
-                                this.#callbackAfterProgramFinished = undefined;
-                                cb();
-                            }
-                            if (!this.isTestRun()) {
-                                this.interpreter.eventManager.fire("done");
-                            }
-                            return SchedulerExitState.nothingMoreToDo;
-                        }
-                        break;
-                    case ThreadState.stoppedAtBreakpoint:
-                        currentThread.state = ThreadState.running;
-                        this.interpreter.pause();
-                        break;
-                    case ThreadState.immediatelyAfterReplStatement:
-                        if (currentThread.programStack.length == 0) {
-                            this.runningThreads.splice(this.runningThreads.indexOf(currentThread), 1);
-                        }
-                        if (this.callbackAfterReplProgramFinished) {
-                            let cb = this.callbackAfterReplProgramFinished;
-                            this.callbackAfterReplProgramFinished = undefined;
-                            cb();
-                        }
-
-                        break;
-                    case ThreadState.changeSpeedRequested:
-                    case ThreadState.yieldUntilNextTick:
-                        currentThread.state = ThreadState.running;
-                        this.stepCountSinceStartOfProgram += numberOfStepsInThisRun;
-                        return SchedulerExitState.nothingMoreToDo
-                }
-
-            }
-
-            // If user pressed stepOver or stepInto button then she/he expects
-            // program pointer to stay inside current thread. Therefore keepThread == true is set in this case.
-            if (!this.keepThread) {
-                this.#currentThreadIndex++;
-                if (this.#currentThreadIndex >= this.runningThreads.length) {
-                    this.#currentThreadIndex = 0;
-                }
-            }
+            if (result == RunResult.yieldUntilNextTick) return { stepsExecuted: stepsExecuted, moreToDo: false };
         }
 
-        this.stepCountSinceStartOfProgram += numberOfStepsInThisRun;
-
-        return SchedulerExitState.giveMeAdditionalTime;
+        return { stepsExecuted: stepsExecuted, moreToDo: this.#isRunning() && this.#ready.length > 0 };
     }
 
-    hasRunningOrWaitingThreads(): boolean {
-        if (this.runningThreads.length > 0) return true;
-        for (let t of this.#suspendedThreads) {
-            if (t.state == ThreadState.timedWaiting) return true;
+    #isRunning(): boolean {
+        return this.interpreter.state == SchedulerState.running;
+    }
+
+    /** round-robin */
+    #nextThread(): Thread | undefined {
+        if (this.#keptThread && this.#ready.includes(this.#keptThread)) return this.#keptThread;
+        if (this.#index >= this.#ready.length) this.#index = 0;
+        return this.#ready[this.#index];
+    }
+
+    /**
+     * Number of steps thread may execute now according to its speed limit, at most maxNumberOfSteps
+     */
+    #dueSteps(thread: Thread, maxNumberOfSteps: number): number {
+        const dueSteps = (performance.now() - thread.lastTimeThreadWasRun) * thread.maxStepsPerSecond! / 1000;
+        return dueSteps >= 0.5 ? Math.min(dueSteps, maxNumberOfSteps) : 0;
+    }
+
+    #afterRunWithSpeedLimit(thread: Thread) {
+        if (!thread.maxStepsPerSecond) return;      // the thread itself has switched to maximum speed
+
+        // (not performance.now(): the thread shall achieve exactly maxStepsPerSecond on average)
+        thread.lastTimeThreadWasRun += thread.numberOfSteps * 1000 / thread.maxStepsPerSecond;
+        if (!thread.isTerminated() && this.#isRunning()) this.interpreter.showProgressOfSlowThread(thread);
+    }
+
+    #handleResult(thread: Thread, result: RunResult) {
+        switch (result) {
+            case RunResult.terminated:
+                if (thread.hasCPU()) this.interpreter.updateDebugger();
+                if (!this.#isAnyThreadAlive() && !this.interpreter.keepsRunningWithoutThreads()) {
+                    this.interpreter.onProgramFinished(false);
+                }
+                break;
+            case RunResult.terminatedWithException:
+                if (thread.hasCPU()) this.interpreter.updateDebugger();
+                this.interpreter.onProgramFinished(true);
+                break;
+            case RunResult.breakpoint:
+            case RunResult.singleStepDone:
+                this.#keptThread = thread;
+                this.interpreter.pause();
+                break;
+            case RunResult.replStatementDone:
+                // the console's own thread has nothing to do until the next statement
+                if (thread.frames.length == 0) this.removeThread(thread);
+                const callback = this.callbackAfterReplProgramFinished;
+                this.callbackAfterReplProgramFinished = undefined;
+                callback?.();
+                break;
+        }
+    }
+
+    /**
+     * Is there a thread which can continue by itself or because of an event (input, timer, ...)?
+     */
+    #isAnyThreadAlive(): boolean {
+        if (this.#ready.length > 0) return true;
+        for (const thread of this.#blocked) {
+            if (!thread.isWaitingForOtherThread()) return true;
         }
         return false;
     }
 
-    setState(newState: SchedulerState) {
-        switch (newState) {
-            case SchedulerState.running:
-                this.#timeStampProgramStarted = performance.now();
-                this.stepCountSinceStartOfProgram = 0;
-                break;
-            case SchedulerState.stopped:
-            case SchedulerState.error:
-                if (this.state == SchedulerState.running) {
-                    let printManager = this.interpreter.printManager;
-                    if (!printManager.isTestPrintManager()) {
-                        let dt = performance.now() - this.#timeStampProgramStarted;
-                        let stepCount: number | undefined = this.stepCountSinceStartOfProgram;
-                        // a test's thread gets its runtime after initTestAndReturnMainThread
-                        let externalRuntime = this.#externalRuntimeOfMainThread ?? this.#testMainThread?.externalRuntime;
-                        if (externalRuntime) {
-                            // the interpreter's own steps only drive the external runtime
-                            stepCount = externalRuntime.getExecutedStatementCount?.();
-                        }
-                        this.interpreter.printManager.stopLogging();
-                        this.interpreter.printManager.print("", true, undefined);
-                        let message = InterpreterMessages.ExecutionTime() + ": " + Math.round(dt * 100) / 100 + " ms";
-                        if (typeof stepCount == "number") {
-                            let stepsPerSecond = Math.round(stepCount / dt * 1000);
-                            message += ", " + stepCount + " steps, " + this.#printMillions(stepsPerSecond) + " steps/s";
-                        }
-                        this.interpreter.printManager.print(message, true, undefined);
-                    }
-                }
-                this.#terminateAllThreads();
-                break;
-        }
-        this.state = newState;
-    }
-
-    #printMillions(n: number): string {
-        if (n < 1e6) return "" + Math.trunc(n);
-
-        n = Math.trunc(n / 1e3) * 1e3 / 1e6;
-
-        return n + " million";
-    }
-
-
-    #terminateAllThreads() {
-        this.runningThreads.forEach(t => t.state = ThreadState.terminated);
-        this.#suspendedThreads.forEach(t => t.state = ThreadState.terminated);
-
-        this.runningThreads.length = 0;
-        this.#suspendedThreads.length = 0;
-    }
-
-    #ifBreakpointPresentDisableOnce() {
-        let currentThread = this.runningThreads[this.#currentThreadIndex];
-        if (currentThread) {
-            let programState = currentThread.currentProgramState;
-            let currentStep = programState?.currentStepList[programState.stepIndex];
-            if (currentStep?.isBreakpoint()) {
-                currentThread.haltAtNextBreakpoint = false;
-            }
-        }
-    }
-
-    runSingleStepKeepingThread(stepInto: boolean, callback: () => void) {
-        this.keepThread = true;
-
-        this.#ifBreakpointPresentDisableOnce();
-
-        let thread = this.getCurrentThread();
-        if (thread == null) return;
-
-        if (stepInto) {
-            if (this.state == SchedulerState.paused) {
-                this.setState(SchedulerState.running);
-
-                let finished: boolean = false;
-                do {
-                    this.run(1);
-                    let step = this.getNextStep();
-                    // skip steps for which position can't be shown to user:
-                    finished = !(step && !step.getValidRangeOrUndefined() && thread.state == ThreadState.running)
-                } while (!finished)
-
-                this.setState(SchedulerState.paused);
-            }
-            callback();
-        } else {
-
-            thread.markSingleStepOver(() => {
-                callback();
-            });
-
-            this.interpreter.setState(SchedulerState.running);
-        }
-    }
-
-    stepOut(callback: () => void) {
-        this.keepThread = true;
-        const thread = this.runningThreads[this.#currentThreadIndex];
-        if (thread == null) return;
-        thread.markStepOut(() => {
-            callback();
-        });
-    }
+    // ----------------- threads --------------------------------------------------------
 
     /**
-     * when pause-button is clicked while thread executes a single step then
-     * cancel this single-step execution
+     * Creates a thread. It is executed as soon as its method start is called.
      */
-    unmarkCurrentlyExecutedSingleStep() {
-        let thread = this.runningThreads[this.#currentThreadIndex];
-        if (thread) thread.unmarkStep();
-    }
-
-    createThread(name: string, initialStack: any[] = [], randomPriority: boolean = false): Thread {
-        let thread = new Thread(this, name, initialStack);
-        if (randomPriority) {
-            this.runningThreads.splice(Math.floor(Math.random() * this.runningThreads.length + 1), 0, thread);
-        } else {
-            this.runningThreads.push(thread);
-        }
-
-        if (thread.name != "act method-thread") {
-            if (!this.interpreter.isMaxSpeed) {
-                thread.maxStepsPerSecond = this.interpreter.stepsPerSecondGoal;
-            }
-        }
-
+    createThread(name: string, initialStack: any[] = []): Thread {
+        const executable = this.interpreter.executable;
+        const thread = executable ? executable.createThread(this, name, initialStack) : new Thread(this, name, initialStack);
+        if (!this.interpreter.isMaxSpeed) thread.maxStepsPerSecond = this.interpreter.stepsPerSecondGoal;
         return thread;
     }
 
+    /**
+     * Called by Thread.start
+     */
+    addThread(thread: Thread, atRandomPosition: boolean) {
+        if (thread.isBlocked()) {
+            this.#blocked.add(thread);
+            return;
+        }
+        if (this.#ready.includes(thread)) return;
+
+        const position = atRandomPosition ? Math.floor(Math.random() * (this.#ready.length + 1)) : this.#ready.length;
+        this.#ready.splice(position, 0, thread);
+        if (position < this.#index || position == this.#index && this.#ready[position + 1] == this.#currentThread) this.#index++;
+    }
+
     removeThread(thread: Thread) {
-        this.runningThreads.splice(this.runningThreads.indexOf(thread), 1);
-    }
-
-    suspendThread(thread: Thread) {
-        let index = this.runningThreads.indexOf(thread);
-        if (index >= 0) {
-            this.runningThreads.splice(index, 1);
-            if (this.#currentThreadIndex > index) {
-                this.#currentThreadIndex--;
-            }
-        }
-        this.#suspendedThreads.push(thread);
-    }
-
-    restoreThread(thread: Thread) {
-        if (thread.state >= ThreadState.terminated) return;
-
-        thread.state = ThreadState.running;
-
-        let index = this.#suspendedThreads.indexOf(thread);
-        if (index >= 0) {
-            this.#suspendedThreads.splice(index, 1);
-        }
-
-        this.runningThreads.push(thread);
-    }
-
-    getNextStep(currentThread?: Thread): Step | undefined {
-        currentThread = currentThread || this.runningThreads[this.#currentThreadIndex];
-        if (!currentThread) return undefined;
-        let programState = currentThread.currentProgramState;
-        let step = programState?.currentStepList[programState.stepIndex];
-        return step || undefined;
+        this.#removeFromReady(thread);
+        this.#blocked.delete(thread);
+        if (this.#keptThread == thread) this.#keptThread = undefined;
+        if (this.#currentThread == thread) this.#currentThread = undefined;
     }
 
     /**
-     * for displaying next program position in editor
+     * @returns false: thread isn't in #ready, e.g. because it isn't controlled by the scheduler (see JavaSynchronousRunner)
      */
-    getNextStepPosition(currentThread?: Thread): ProgramPointerPositionInfo | undefined {
-        currentThread = currentThread || this.runningThreads[this.#currentThreadIndex];
-        if (!currentThread) return undefined;
+    #removeFromReady(thread: Thread): boolean {
+        const position = this.#ready.indexOf(thread);
+        if (position < 0) return false;
+        this.#ready.splice(position, 1);
+        if (position < this.#index) this.#index--;
+        return true;
+    }
 
-        if (currentThread.__cpu) {
-            let cpu = currentThread.__cpu;
-            let position = cpu.getCurrentPosition();
-            if (position) return position;
-            return undefined;
-        }
+    /**
+     * Called by Thread.block
+     */
+    threadIsBlocked(thread: Thread) {
+        if (this.#removeFromReady(thread)) this.#blocked.add(thread);
+    }
 
-        if (currentThread.externalRuntime) {
-            return currentThread.externalRuntime.getCurrentPosition();
-        }
-
-
-        let programState = currentThread.currentProgramState;
-        let step = programState?.currentStepList[programState.stepIndex];
-        if (!step) return undefined;
-
-        return {
-            programOrmoduleOrFile: programState.program,
-            //@ts-ignore
-            range: step.range,
+    /**
+     * Called by Thread when a blocked thread can continue
+     */
+    threadIsRunnable(thread: Thread) {
+        if (this.#storedThreads?.blocked.delete(thread)) {
+            this.#storedThreads.ready.push(thread);
+        } else if (this.#blocked.delete(thread)) {
+            this.#ready.push(thread);
         }
     }
 
-    #initIntern(executable: Executable) {
-        this.classObjectRegistry = executable.classObjectRegistry;
+    /**
+     * Thread whose position is shown to the user: the one which runs at the moment or has run last. If it has ended: any
+     * other thread.
+     */
+    getCurrentThread(): Thread | undefined {
+        return this.#keptThread ?? this.#currentThread ?? this.#ready[this.#index] ?? this.#ready[0] ?? this.#blocked.values().next().value;
+    }
 
-        this.runningThreads = [];
-        this.#suspendedThreads = [];
-        this.#currentThreadIndex = 0;
-        this.#externalRuntimeOfMainThread = undefined;
-        this.#testMainThread = undefined;
+    getAllThreads(): Thread[] {
+        return [...this.#ready, ...this.#blocked];
+    }
+
+    /**
+     * From now on only the current thread runs (as long as it isn't blocked): the user steps through it.
+     */
+    keepCurrentThread() {
+        this.#keptThread = this.getCurrentThread();
+    }
+
+    releaseKeptThread() {
+        this.#keptThread = undefined;
+    }
+
+    terminateAllThreads() {
+        const threads = [...this.getAllThreads(), ...this.#storedThreads?.ready ?? [], ...this.#storedThreads?.blocked ?? []];
+        threads.forEach(thread => thread.terminate());
+        this.#removeAllThreads();
+    }
+
+    #removeAllThreads() {
+        this.#ready = [];
+        this.#blocked = new Set();
+        this.#storedThreads = undefined;
+        this.#index = 0;
+        this.#currentThread = undefined;
+        this.#keptThread = undefined;
+    }
+
+    /**
+     * @param stepsPerSecond undefined: no limit
+     */
+    setMaxSpeed(stepsPerSecond: number | undefined) {
+        const threads = [...this.getAllThreads(), ...this.#storedThreads?.ready ?? [], ...this.#storedThreads?.blocked ?? []];
+        for (const thread of threads) {
+            if (!thread.ignoresSpeedControl) thread.maxStepsPerSecond = stepsPerSecond;
+        }
+    }
+
+    /**
+     * The program continues: the time before doesn't count for the threads' speed limits.
+     */
+    resetLastTimeExecutedTimestamps() {
+        this.#ready.forEach(thread => thread.lastTimeThreadWasRun = performance.now());
+    }
+
+    // ----------------- console statements ---------------------------------------------
+
+    /**
+     * The console executes a statement in this thread: the other threads don't run until retrieveThreads is called.
+     */
+    saveAllThreadsBut(thread: Thread) {
+        this.#storedThreads = {
+            ready: this.#ready.filter(t => t != thread),
+            blocked: new Set([...this.#blocked].filter(t => t != thread))
+        };
+        this.#ready = this.#ready.filter(t => t == thread);
+        this.#blocked = new Set([...this.#blocked].filter(t => t == thread));
+        this.#index = 0;
+        this.#currentThread = thread;
+    }
+
+    retrieveThreads() {
+        if (!this.#storedThreads) return;
+        this.#ready.push(...this.#storedThreads.ready);
+        this.#storedThreads.blocked.forEach(thread => this.#blocked.add(thread));
+        this.#storedThreads = undefined;
+        this.#index = 0;
+    }
+
+    // ----------------- start and end of programs --------------------------------------
+
+    #init(executable: Executable) {
+        this.classObjectRegistry = executable.classObjectRegistry;
+        this.#removeAllThreads();
 
         // a test that was stopped (or interrupted by a new executable) must neither suppress the event "done"
         // of the next program run nor get its callback called when that run ends
         this.#isTestRun = false;
         this.#callbackAfterProgramFinished = undefined;
 
-        this.keepThread = false;
+        this.pauseWhenNextThreadStarts = false;
+        this.stepCountSinceStartOfProgram = 0;
     }
 
-    init(executable: Executable, mainModule: Module, setOneTimeBreakpointAtFirstVisibleLineMode: SetOneTimeBreakpointAtFirstVisibleLineMode): Thread | undefined {
-
-        this.#initIntern(executable);
+    /**
+     * Makes the classes of the program available for the console.
+     */
+    setExecutable(executable: Executable) {
+        this.#init(executable);
         executable.initializeClassObjects();
+    }
 
-        const mainThread = this.createThread("main thread");
+    /**
+     * Prepares a program run. The caller starts the returned thread.
+     * @returns undefined if mainModule can't be started
+     */
+    init(executable: Executable, mainModule: Module | undefined, startMode: StartMode): Thread | undefined {
 
-        if (mainModule) {
-            if (!mainModule?.startMainProgram(mainThread, setOneTimeBreakpointAtFirstVisibleLineMode == "stepOver")) {
-                // TODO: Error "Main program not startable"
-                return undefined
-            }
-        }
+        this.setExecutable(executable);
+
+        const mainThread = this.createThread("main");
+        this.mainThread = mainThread;
+
+        if (mainModule && !mainModule.startMainProgram(mainThread, startMode == "stepOver")) return undefined;
 
         this.#pushStaticInitializers(mainThread, executable);
 
-        this.#externalRuntimeOfMainThread = mainThread.externalRuntime;
-
-        if (setOneTimeBreakpointAtFirstVisibleLineMode == "stepInto" && mainThread.externalRuntime) {
-            mainThread.externalRuntime.pauseAtFirstStatement();
-        } else if (setOneTimeBreakpointAtFirstVisibleLineMode == "stepInto") {
-            for (let i = mainThread.programStack.length - 1; i >= 0; i--) {
-                let ps = mainThread.programStack[i]!;
-                for (let step of ps.currentStepList) {
-                    if (step.range?.startLineNumber >= 0) {
-                        step.setBreakpoint(step.range.startLineNumber, true);
-                        i = -1; // break outer loop
-                        break;
-                    }
-                }
+        if (startMode == "stepInto") {
+            if (mainThread.externalRuntime) {
+                mainThread.externalRuntime.pauseAtFirstStatement();
+            } else {
+                this.#setBreakpointAtFirstVisibleStep(mainThread);
             }
         }
 
         return mainThread;
+    }
+
+    #setBreakpointAtFirstVisibleStep(thread: Thread) {
+        for (let i = thread.frames.length - 1; i >= 0; i--) {
+            const step = thread.frames[i].steps.find(step => step.range?.startLineNumber! >= 0);
+            if (step) {
+                step.setBreakpoint(step.range.startLineNumber!, true);
+                return;
+            }
+        }
     }
 
     /**
      * Prepares a test run: a new main thread first runs the static initializers, then program, which calls
-     * the test (built by the language's TestFramework). The caller starts the thread. callback is called when
-     * the test has finished. Unlike after a program run, the event "done" isn't fired then: the test runner
-     * fires it after its last test.
+     * the test (built by the language's TestFramework). The caller starts the thread, see Interpreter.startTest.
+     * callback is called when the test has finished. Unlike after a program run, the event "done" isn't fired then: the
+     * test runner fires it after its last test.
      */
     initTestAndReturnMainThread(executable: Executable, program: Program, callback: () => void): Thread {
-        this.#initIntern(executable);
+        this.#init(executable);
         this.#isTestRun = true;
-
-        let mainThread = this.createThread("main thread");
-        this.#testMainThread = mainThread;
-
-        mainThread.pushProgram(program);
         this.#callbackAfterProgramFinished = callback;
 
+        const mainThread = this.createThread("main");
+        this.mainThread = mainThread;
+
+        mainThread.pushProgram(program);
         this.#pushStaticInitializers(mainThread, executable);
 
         return mainThread;
-
     }
 
     /**
@@ -523,73 +414,17 @@ export class Scheduler {
         }
     }
 
-    getCurrentThread(): Thread | undefined {
-        return this.runningThreads[this.#currentThreadIndex];
-    }
-
-    resetLastTimeExecutedTimestamps() {
-        this.runningThreads.filter(t => t.maxStepsPerSecond).forEach(t => t.lastTimeThreadWasRun = performance.now());
-    }
-
-    /**
-     * 14.08.2024: Not used -> looking for better alternatives
-     */
-    // periodicallyUpdateDebugger() {
-    //     if(this.runsSynchronously) return;
-    //     if (this.state == SchedulerState.running &&
-    //         performance.now() - this.lastTimeDebuggeroutputWritten > this.updateDebuggerEveryMs) {
-    //         this.lastTimeDebuggeroutputWritten = performance.now();
-    //         this.interpreter.updateDebugger();
-    //     }
-    // }
-
-
-    setMaxSpeed(value: number, isMaxSpeed: boolean) {
-        this.runningThreads.filter(t => t.name != 'act method-thread').forEach(t => t.maxStepsPerSecond = isMaxSpeed ? undefined : value);
-    }
-
-    #removeAllThreads() {
-        this.runningThreads = [];
-        this.#suspendedThreads = [];
-    }
-
-    setAsCurrentThread(standaloneThread: Thread) {
-        let index = this.runningThreads.indexOf(standaloneThread);
-        if (index >= 0) {
-            this.#currentThreadIndex = index;
-        } else {
-            this.runningThreads.push(standaloneThread);
-            this.#currentThreadIndex = this.runningThreads.length - 1;
-        }
-        standaloneThread.state = ThreadState.running;
-    }
-
-    saveAllThreadsBut(currentThread: Thread) {
-        this.#storedThreads = this.runningThreads.filter(t => t != currentThread);
-        this.runningThreads = [currentThread];
-        this.#currentThreadIndex = 0;
-    }
-
-    retrieveThreads() {
-        if (this.#storedThreads) {
-            this.runningThreads = this.runningThreads.concat(this.#storedThreads);
-            this.#currentThreadIndex = 0;
-        }
-    }
-
-    exit(status: number) {
-        console.log("Exited with status " + status);
-        this.interpreter.printManager?.print("Exited with status " + status, true, 0xffffff);
-        this.interpreter.exitStatus = status;
-        this.interpreter.stop(false);
-        // this.setState(SchedulerState.stopped);
-    }
-
-    getAllThreads(): Thread[] {
-        return this.runningThreads.concat(this.#suspendedThreads);
-    }
-
     isTestRun(): boolean {
         return this.#isTestRun;
     }
+
+    /**
+     * Returns the callback of initTestAndReturnMainThread once
+     */
+    takeCallbackAfterProgramFinished(): (() => void) | undefined {
+        const callback = this.#callbackAfterProgramFinished;
+        this.#callbackAfterProgramFinished = undefined;
+        return callback;
+    }
+
 }

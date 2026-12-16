@@ -1,8 +1,7 @@
 import { Program } from "../../../common/interpreter/Program.ts";
-import { Helpers } from "../../../common/interpreter/StepFunction.ts";
 import { Code, link, STEP } from "../../codegenerator/Code.ts";
 import { Expr, toStack, toStatement } from "../../codegenerator/Expr.ts";
-import { ExceptionTree } from "../../codegenerator/ExceptionTree.ts";
+import { Helpers } from "../../codegenerator/Helpers.ts";
 import { InnerClassCodeGenerator } from "../../codegenerator/InnerClassCodeGenerator.ts";
 import { JavaSymbolTable } from "../../codegenerator/JavaSymbolTable.ts";
 import { JavaCompiledModule } from "../../module/JavaCompiledModule.ts";
@@ -16,9 +15,8 @@ import { JavaType } from "../../types/JavaType.ts";
  */
 export class JavaReplCodeGenerator extends InnerClassCodeGenerator {
 
-    constructor(module: JavaCompiledModule, libraryTypestore: JavaTypeStore, compiledTypesTypestore: JavaTypeStore,
-        exceptionTree: ExceptionTree) {
-        super(module, libraryTypestore, compiledTypesTypestore, exceptionTree, undefined);
+    constructor(module: JavaCompiledModule, libraryTypestore: JavaTypeStore, compiledTypesTypestore: JavaTypeStore) {
+        super(module, libraryTypestore, compiledTypesTypestore, undefined);
         
         this.isRepl = true;
 
@@ -61,7 +59,7 @@ export class JavaReplCodeGenerator extends InnerClassCodeGenerator {
 
         if (typeOfLastTerm && typeOfLastTerm != this.voidType) {
             if (withToStringCall) {
-                code.push(`${Helpers.toString}(__t, undefined, ${Helpers.threadStack}[${Helpers.threadStack}.length - 1]);\n`, STEP);
+                code.push(`${Helpers.toString}(undefined, ${Helpers.threadStack}[${Helpers.threadStack}.length - 1]);\n`, STEP);
             }
             this.module.returnType = typeOfLastTerm;
         }

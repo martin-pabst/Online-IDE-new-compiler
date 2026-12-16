@@ -1,6 +1,5 @@
 import { SettingsStore } from "../../../client/settings/SettingsStore.ts";
 import { Program } from "../../common/interpreter/Program";
-import { Helpers, StepParams } from "../../common/interpreter/StepFunction.ts";
 import { EmptyRange, IRange, Range } from "../../common/range/Range.ts";
 import { JavaCompilerStringConstants } from "../JavaCompilerStringConstants.ts";
 import { TokenType } from "../TokenType";
@@ -8,7 +7,6 @@ import { JCM } from "../language/JavaCompilerMessages.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { JavaTypeStore } from "../module/JavaTypeStore";
 import { ASTAnnotationNode, ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTFieldDeclarationNode, ASTInstanceInitializerNode, ASTInterfaceDefinitionNode, ASTMethodDeclarationNode, ASTStatementNode, ASTStaticInitializerNode } from "../parser/AST";
-import { ObjectClass } from "../runtime/system/javalang/ObjectClassStringClass.ts";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType.ts";
 import { JavaAnnotation } from "../types/JavaAnnotation.ts";
 import { IJavaClass, JavaClass } from "../types/JavaClass.ts";
@@ -20,9 +18,9 @@ import { JavaParameter } from "../types/JavaParameter.ts";
 import { NonPrimitiveType } from "../types/NonPrimitiveType.ts";
 import { at, Code, isEmptyCode, link, STEP } from "./Code";
 import { statement, toStatement } from "./Expr";
-import { ExceptionTree } from "./ExceptionTree.ts";
 import { FlowAnalyzer } from "./FlowAnalyzer.ts";
 import { classObject, constructorCall, DI_INSTANCES, storeOuterObject, THIS } from "./GeneratedCode.ts";
+import { Helpers } from "./Helpers.ts";
 import { JavaSymbolTable } from "./JavaSymbolTable.ts";
 import { installJavaStubs } from "./RuntimeClasses.ts";
 import { explicitConstructorCall, StatementCodeGenerator } from "./StatementCodeGenerator";
@@ -34,9 +32,8 @@ import { explicitConstructorCall, StatementCodeGenerator } from "./StatementCode
 export abstract class MemberCodeGenerator extends StatementCodeGenerator {
 
     constructor(module: JavaCompiledModule, libraryTypestore: JavaTypeStore, compiledTypesTypestore: JavaTypeStore,
-        exceptionTree: ExceptionTree,
         settingsStore: SettingsStore | undefined) {
-        super(module, libraryTypestore, compiledTypesTypestore, exceptionTree, settingsStore);
+        super(module, libraryTypestore, compiledTypesTypestore, settingsStore);
     }
 
     /**
@@ -48,13 +45,13 @@ export abstract class MemberCodeGenerator extends StatementCodeGenerator {
      */
     protected compileBody<T>(parameters: JavaParameter[], method: JavaMethod | undefined, compile: () => T,
         staticInitializationOf?: NonPrimitiveType): T {
-        const saved = [this.flow, this.breakStack, this.continueStack, this.synchronizedBlockCount,
+        const saved = [this.flow, this.breakStack, this.continueStack, this.enclosingBlocks,
             this.classOfCurrentlyCompiledStaticInitialization] as const;
 
         this.flow = new FlowAnalyzer(parameters);
         this.breakStack = [];
         this.continueStack = [];
-        this.synchronizedBlockCount = 0;
+        this.enclosingBlocks = [];
         this.classOfCurrentlyCompiledStaticInitialization = staticInitializationOf;
 
         try {
@@ -62,7 +59,7 @@ export abstract class MemberCodeGenerator extends StatementCodeGenerator {
             this.flow.end(method, this.module.errors);
             return result;
         } finally {
-            [this.flow, this.breakStack, this.continueStack, this.synchronizedBlockCount,
+            [this.flow, this.breakStack, this.continueStack, this.enclosingBlocks,
                 this.classOfCurrentlyCompiledStaticInitialization] = saved;
         }
     }
@@ -286,8 +283,7 @@ export abstract class MemberCodeGenerator extends StatementCodeGenerator {
         const endOfMethod: IRange = Range.fromPositions(Range.getEndPosition(range));
 
         const code = this.compileBody(method.parameters, method, () => [
-            ...(method.isSynchronized ? this.enterSynchronizedMethod() : []),
-            ...(method.isFullSpeedMethod() ? [`${Helpers.enterFullspeedMode}();\n`] : []),
+            ...this.methodPrologue(method),
             ...(method.isConstructor ? this.constructorPrologue(method, <JavaClass | JavaEnum>classContext, body, identifierRange) : []),
             ...this.compileStatementOrTerm(body) ?? [],
             ...this.methodEpilogue(method, endOfMethod)
@@ -339,30 +335,28 @@ export abstract class MemberCodeGenerator extends StatementCodeGenerator {
     }
 
     /**
-     * Code of a synchronized method which waits until it gets the lock of this
+     * Beginning of a synchronized method (waits until it gets the lock of this) and of a method with @Fullspeed
+     * annotation. The return statements undo both.
      */
-    private enterSynchronizedMethod(): Code {
-        return [`return this.index + ${THIS}.${ObjectClass.prototype.beforeEnteringSynchronizedBlock.name}(${StepParams.thread});\n`, STEP];
+    private methodPrologue(method: JavaMethod): Code {
+        const code: Code = [];
+
+        if (method.isSynchronized) {
+            code.push(`${Helpers.enterSynchronized}(${THIS});\n`, STEP, this.enterBlock());
+        }
+        if (method.isFullSpeedMethod()) {
+            code.push(`${Helpers.enterFullspeedMode}();\n`, this.enterBlock());
+        }
+
+        return code;
     }
 
     /**
      * End of a method body: constructors return this, other methods return if the end of the body is reachable.
      */
     private methodEpilogue(method: JavaMethod, endOfMethod: IRange): Code {
-        const code: Code = [];
-
-        if (method.isFullSpeedMethod()) code.push(`${Helpers.exitFullspeedMode}();\n`);
-
-        if (method.isConstructor) {
-            code.push(STEP, `${Helpers.return}(${THIS});\n`, ...at(endOfMethod));
-        } else if (this.flow.state.alive) {
-            if (method.isSynchronized) {
-                code.push(`${THIS}.${ObjectClass.prototype.leaveSynchronizedBlock.name}(${StepParams.thread});\n`, ...at(endOfMethod));
-            }
-            code.push(STEP, `${Helpers.return}();`, ...at(endOfMethod));
-        }
-
-        return code;
+        if (!method.isConstructor && !this.flow.state.alive) return [];
+        return [STEP, this.returnCode(method.isConstructor ? THIS : undefined), ...at(endOfMethod)];
     }
 
     /**

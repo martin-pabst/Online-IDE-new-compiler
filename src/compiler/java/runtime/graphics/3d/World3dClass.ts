@@ -6,7 +6,6 @@ import { DOM } from '../../../../../tools/DOM';
 import { CallbackParameter } from '../../../../common/interpreter/CallbackParameter';
 import { Interpreter } from '../../../../common/interpreter/Interpreter';
 import { Thread } from '../../../../common/interpreter/Thread';
-import { ThreadState } from "../../../../common/interpreter/ThreadState";
 import { JRC } from '../../../language/JavaRuntimeLibraryComments';
 import { LibraryDeclarations } from '../../../module/libraries/DeclareType';
 import { NonPrimitiveType } from '../../../types/NonPrimitiveType';
@@ -106,9 +105,7 @@ export class World3dClass extends BaseWorldClass implements IWorld3d, GraphicSys
             return existingWorld;
         }
 
-        let oldState = t.state;
-        // t.scheduler.suspendThread(t);
-        t.state = ThreadState.waiting;
+        const token = t.block();
 
         interpreter.storeObject("World3dClass", this);
 
@@ -189,31 +186,20 @@ export class World3dClass extends BaseWorldClass implements IWorld3d, GraphicSys
             // console.log("Vor createSprite");
             // this.fastSpriteManager.createSprite(1, "Spawnable", 0);
             // console.log("Nach createSprite");
-            t.state = oldState;
-            // t.scheduler.restoreThread(t);
-            t.state = oldState;
-            t.s.push(this);
-            if (callback) callback();
+            if (t.unblock(token, this) && callback) callback();
         })
 
     }
 
     startAnimationLoop(interpreter: Interpreter) {
-        //interpreter.isExternalTimer = true;
-
         let render = () => {
             this.renderer.render(this.scene, this.currentCamera.camera3d);
-            //this.tick(33, interpreter);
         }
 
         this.renderer.setAnimationLoop(render);
 
     }
 
-
-    tick(msLeft: number, interpreter: Interpreter) {
-        interpreter.timerFunction(msLeft);
-    }
 
     addCallbacks(interpreter: Interpreter) {
         let onResetRuntimeCallback = () => {
@@ -244,7 +230,6 @@ export class World3dClass extends BaseWorldClass implements IWorld3d, GraphicSys
         this.graphicsDiv?.remove();
         interpreter.deleteObject("World3dClass");
         interpreter.deleteObject("robotWorldClass");
-        interpreter.isExternalTimer = false;
         this.fastSpriteManager?.destroy();
         this.textureManager3d?.destroy();
     }

@@ -1,4 +1,5 @@
-import { Helpers, Klass, StepParams } from "../../../common/interpreter/StepFunction";
+import { Klass, StepParams } from "../../../common/interpreter/StepFunction";
+import { Helpers } from "../../codegenerator/Helpers";
 import { EmptyRange, IRange } from "../../../common/range/Range";
 import { TokenType } from "../../TokenType";
 import { EnumClass } from "../../runtime/system/javalang/EnumClass";

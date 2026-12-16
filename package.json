@@ -14,6 +14,7 @@
     "preview-embedded": "npm run build-embedded && vite preview --host --config vite.config-embedded.ts",
     "build_tools": "tsc --project tsconfig_development-tools.json",
     "test": "vitest --config vitest.config.ts",
+    "benchmark": "vitest run --config vitest.benchmark.config.ts",
     "deploy": "node src/development/ZipAndUpload.js"
   },
   "devDependencies": {

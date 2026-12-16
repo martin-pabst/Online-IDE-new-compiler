@@ -431,7 +431,7 @@ class PausedProgram {
     frame: number = 0;
 
     constructor() {
-        this.interpreter = new Interpreter(this.printManager);
+        this.interpreter = new Interpreter({ printManager: this.printManager });
     }
 
     async start(program: string, breakpointLine: number) {
@@ -466,24 +466,22 @@ class PausedProgram {
         const module = this.compiler.findModuleByFile(this.file)!;
         module.findStep(breakpointLine)!.setBreakpoint(breakpointLine, true);
         this.interpreter.start();
-        this.interpreter.runREPLSynchronously();
-        expect(this.interpreter.scheduler.state).toBe(SchedulerState.paused);
+        this.interpreter.runSynchronously();
+        expect(this.interpreter.state).toBe(SchedulerState.paused);
     }
 
     /** resumes the program until it reaches the breakpoint in this line */
     continueTo(breakpointLine: number) {
         const module = this.compiler.findModuleByFile(this.file)!;
         module.findStep(breakpointLine)!.setBreakpoint(breakpointLine, true);
-        // the breakpoint where the program stopped was cleared (it would have armed the next one)
-        this.interpreter.scheduler.getCurrentThread()!.haltAtNextBreakpoint = true;
         this.interpreter.start();
-        this.interpreter.runREPLSynchronously();
-        expect(this.interpreter.scheduler.state).toBe(SchedulerState.paused);
+        this.interpreter.runSynchronously();
+        expect(this.interpreter.state).toBe(SchedulerState.paused);
     }
 
     context(): JavaEvaluationContext {
         let thread = this.interpreter.scheduler.getCurrentThread()!;
-        return { kind: "frame", thread: thread, programState: thread.programStack[thread.programStack.length - 1 - this.frame] };
+        return { kind: "frame", thread: thread, frame: thread.frames[thread.frames.length - 1 - this.frame] };
     }
 
     async array(configuration: Omit<ArrayWithIndicesConfiguration, "type">) {
@@ -544,9 +542,9 @@ println("end");`, 3);
         expect(data.errors["index2"]).toContain("IndexOutOfBounds");
         // the exception neither ends the program nor is it printed
         expect(p.printManager.output).toBe("");
-        expect(p.interpreter.scheduler.state).toBe(SchedulerState.paused);
+        expect(p.interpreter.state).toBe(SchedulerState.paused);
         p.interpreter.start();
-        p.interpreter.runREPLSynchronously();
+        p.interpreter.runSynchronously();
         expect(p.printManager.output).toBe("end\n");
     });
 

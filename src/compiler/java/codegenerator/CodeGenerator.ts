@@ -10,7 +10,6 @@ import { JavaEnum } from "../types/JavaEnum.ts";
 import { JavaInterface } from "../types/JavaInterface.ts";
 import { Code } from "./Code";
 import { Expr, statement, term } from "./Expr";
-import { ExceptionTree } from "./ExceptionTree.ts";
 import { classObject, constructorCall, DI_INSTANCES } from "./GeneratedCode.ts";
 import { InnerClassCodeGenerator } from "./InnerClassCodeGenerator.ts";
 import { JavaSymbolTable } from "./JavaSymbolTable.ts";
@@ -32,10 +31,10 @@ type TypeDeclaration = {
 export class CodeGenerator extends InnerClassCodeGenerator {
 
     constructor(module: JavaCompiledModule, libraryTypestore: JavaTypeStore, compiledTypesTypestore: JavaTypeStore,
-        exceptionTree: ExceptionTree, private progressManager: CompilingProgressManager,
+        private progressManager: CompilingProgressManager,
         settingsStore?: SettingsStore
     ) {
-        super(module, libraryTypestore, compiledTypesTypestore, exceptionTree, settingsStore);
+        super(module, libraryTypestore, compiledTypesTypestore, settingsStore);
     }
 
     async start() {

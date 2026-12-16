@@ -1,7 +1,8 @@
-import { Helpers, type CallbackFunction, type Klass } from "../../common/interpreter/StepFunction";
+import type { CallbackFunction, Klass } from "../../common/interpreter/StepFunction";
 import type { Thread } from "../../common/interpreter/Thread";
 import type { JavaClass } from "../types/JavaClass";
 import type { JavaMethod } from "../types/JavaMethod";
+import { Helpers } from "./Helpers";
 
 /**
  * Helpers which build or change runtime classes (the javascript classes of the java types) and need no state of the

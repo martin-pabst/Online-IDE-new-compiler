@@ -1,6 +1,5 @@
 import { CallbackFunction } from "../../../common/interpreter/StepFunction.ts";
 import { Thread } from "../../../common/interpreter/Thread.ts";
-import { ThreadState } from "../../../common/interpreter/ThreadState.ts";
 import { JRC } from "../../language/JavaRuntimeLibraryComments.ts";
 import { LibraryDeclarations } from "../../module/libraries/DeclareType";
 import { NonPrimitiveType } from "../../types/NonPrimitiveType";
@@ -27,42 +26,36 @@ export class HttpClientClass extends ObjectClass {
 
     _mj$send$HttpResponse$HttpRequest(t: Thread, callback: CallbackFunction, request: HttpRequestClass) {
 
-        t.state = ThreadState.waiting;
-        t.scheduler.interpreter.showProgramPointer(undefined, "HttpRequestClass");
+        const interpreter = t.scheduler.interpreter;
+        interpreter.showProgramPointer(undefined, "HttpRequestClass");
 
         let headerObject: { [key: string]: string } = {};
         for (let header of request.headers) {
             headerObject[header.key] = header.value;
         }
 
-        try {
-            fetch(request.uri, {
+        const token = t.block();
+
+        const getResponse = async () => {
+            const response = await fetch(request.uri, {
                 method: request.method,
                 body: request.method == "GET" ? undefined : request.postData,
                 headers: headerObject,
                 redirect: "follow",
                 cache: "no-cache"
-            })
-                .then((response) => {
-
-                    response.text().then((body: string) => {
-                        let responseObject = new HttpResponseClass(response, body);
-
-                        t.s.push(responseObject);
-                        t.scheduler.interpreter.hideProgrampointerPosition("HttpRequestClass");
-                        if (t.state == ThreadState.waiting) {
-                            t.state = ThreadState.running;
-                            if (callback) callback();
-                        }
-
-                    })
-
-                }).catch((reason) => {
-                    throw new RuntimeExceptionClass("" + reason);
-                })
-        } catch (error) {
-            throw new RuntimeExceptionClass("" + error);
+            });
+            return new HttpResponseClass(response, await response.text());
         }
+
+        getResponse().then(
+            (response) => {
+                interpreter.hideProgrampointerPosition("HttpRequestClass");
+                if (t.unblock(token, response) && callback) callback();
+            },
+            (reason) => {
+                interpreter.hideProgrampointerPosition("HttpRequestClass");
+                t.throwWhenBlocked(token, new RuntimeExceptionClass("" + reason));
+            });
     }
 
 

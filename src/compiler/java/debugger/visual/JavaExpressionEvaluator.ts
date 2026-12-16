@@ -1,7 +1,7 @@
 import type { Error } from "../../../common/Error";
 import type { IMain } from "../../../common/IMain";
 import type { Program } from "../../../common/interpreter/Program";
-import type { ProgramState } from "../../../common/interpreter/ProgramState";
+import type { Frame } from "../../../common/interpreter/Frame";
 import type { Thread } from "../../../common/interpreter/Thread";
 import { VDM } from "../../../common/debugger/visual/VisualDebuggerMessages";
 import type { JavaCompiledModule } from "../../module/JavaCompiledModule";
@@ -15,7 +15,7 @@ import { JavaSynchronousRunner } from "./JavaSynchronousRunner";
  * debugger view) or - after console statements while no program runs - the console's standalone context.
  */
 export type JavaEvaluationContext =
-    | { kind: "frame", thread: Thread, programState: ProgramState }
+    | { kind: "frame", thread: Thread, frame: Frame }
     | { kind: "standalone", repl: JavaRepl };
 
 type CompiledExpression = { program?: Program, type?: JavaType, error?: string };
@@ -42,12 +42,12 @@ export class JavaExpressionEvaluator {
     #compile(expression: string, context: JavaEvaluationContext): ProgramAndModule | undefined {
         let repl = this.getRepl();
         if (!repl) return undefined;
-        if (context.kind == "frame") return repl.compileInProgramState(expression, context.programState, false);
+        if (context.kind == "frame") return repl.compileInFrame(expression, context.frame, false);
         return repl.compileStandalone(expression, false);
     }
 
     #getCompiled(expression: string, context: JavaEvaluationContext): CompiledExpression {
-        let cacheKey: object | undefined = context.kind == "frame" ? JavaRepl.getSymbolTableOfProgramState(context.programState) : undefined;
+        let cacheKey: object | undefined = context.kind == "frame" ? JavaRepl.getSymbolTableOfFrame(context.frame) : undefined;
         let cached = cacheKey ? this.#cache.get(cacheKey)?.get(expression) : undefined;
         if (cached) return cached;
 
@@ -89,7 +89,7 @@ export class JavaExpressionEvaluator {
         if (compiled.error || !compiled.program || !compiled.type) return { ok: false, error: compiled.error ?? VDM.notEvaluated() };
 
         let result = context.kind == "frame"
-            ? runner.runReplProgram(compiled.program, context.thread.s, context.programState.stackBase, context.thread.classes)
+            ? runner.runReplProgram(compiled.program, context.thread.s, context.frame.stackBase, context.thread.classes)
             : runner.runReplProgram(compiled.program, context.repl.standaloneThread.s, 0, context.repl.standaloneThread.classes);
         if (result.completed === false) return { ok: false, error: result.error };
         return { ok: true, value: result.value, type: compiled.type };

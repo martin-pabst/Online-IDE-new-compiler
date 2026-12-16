@@ -1,3 +1,4 @@
+import type { JavaThread } from "../../JavaThread";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
 import { Thread } from "../../../../common/interpreter/Thread.ts";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
@@ -285,7 +286,7 @@ export class LinkedListClass extends ObjectClass implements BaseListType {
     }
 
     _mj$toString$String$(t: Thread, callback: CallbackFunction) {
-        t._collectionToString(this.elements, callback);
+        (<JavaThread>t)._collectionToString(this.elements, callback);
     }
 
     _iterator() {

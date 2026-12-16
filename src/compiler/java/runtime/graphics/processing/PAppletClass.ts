@@ -262,7 +262,7 @@ export class PAppletClass extends ObjectClass implements GraphicSystem {
 
         interpreter.graphicsManager?.registerGraphicSystem(this);
 
-        interpreter.isExternalTimer = true;
+        interpreter.runLoop.isExternalTimer = true;
         this.graphicsDiv = <HTMLDivElement>interpreter.graphicsManager?.graphicsDiv;
         this.graphicsDiv.style.overflow = "hidden";
 
@@ -280,7 +280,7 @@ export class PAppletClass extends ObjectClass implements GraphicSystem {
             this.p5o.mouseDragged = dummy;
             this.p5o.keyPressed = dummy;
             this.p5o.keyReleased = dummy;
-            interpreter.isExternalTimer = false;
+            interpreter.runLoop.isExternalTimer = false;
         })
 
         this.p5o.POINTS
@@ -412,7 +412,7 @@ export class PAppletClass extends ObjectClass implements GraphicSystem {
             };
 
             p5.draw = function () {
-                if (interpreter.scheduler.state == SchedulerState.running && !that.loopStopped) {
+                if (interpreter.state == SchedulerState.running && !that.loopStopped) {
                     if (!drawMethodPending) {
                         drawMethodPending = true;
                         that.runMethod(that._mj$draw$void$, () => {
@@ -420,7 +420,7 @@ export class PAppletClass extends ObjectClass implements GraphicSystem {
                         }, interpreter);
                     }
                 }
-                interpreter.timerFunction(1000 / 60.0);
+                interpreter.runLoop.tick(1000 / 60.0);
                 // p5.background(50);
                 // p5.rect(p5.width / 2, p5.height / 2, 50, 50);
 
@@ -485,7 +485,7 @@ export class PAppletClass extends ObjectClass implements GraphicSystem {
 
         let t: Thread = interpreter.scheduler.createThread("processing: " + method.name);
         method.call(this, t, callback);
-        t.startIfNotEmptyOrDestroy();
+        t.start();
 
     }
 

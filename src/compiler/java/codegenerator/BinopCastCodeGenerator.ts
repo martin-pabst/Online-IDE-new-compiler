@@ -2,7 +2,7 @@ import { DefaultValueSettingsStore, SettingsStore } from "../../../client/settin
 import { ErrormessageWithId } from "../../../tools/language/LanguageManager";
 import { BaseSymbol } from "../../common/BaseSymbolTable.ts";
 import { Error, ErrorLevel } from "../../common/Error";
-import { Helpers, StepParams } from "../../common/interpreter/StepFunction";
+import { StepParams } from "../../common/interpreter/StepFunction";
 import { IRange } from "../../common/range/Range";
 import { TokenType, TokenTypeReadable } from "../TokenType";
 import { JCM } from "../language/JavaCompilerMessages";
@@ -23,6 +23,7 @@ import { TypeRelations } from "../types/generics/TypeRelations.ts";
 import type { InferenceContext } from "../types/generics/InferenceContext.ts";
 import { jump, Label, STEP } from "./Code";
 import { apply, Build, combine, compoundAssignment, ConstantValue, Expr, frame, isConstant, isPure, javaCall, template, term, toStack } from "./Expr";
+import { Helpers } from "./Helpers.ts";
 import { JavaLocalVariable } from "./JavaLocalVariable.ts";
 import { JavaSymbolTable } from "./JavaSymbolTable.ts";
 
@@ -1036,7 +1037,7 @@ export abstract class BinopCastCodeGenerator {
         if (snippet.type == this.stringType) return snippet;
         if (isConstant(snippet)) return this.constantTerm("" + snippet.constant, this.stringType, snippet.range);
 
-        let toStringCall = javaCall(frame(snippet, `${Helpers.toString}(${StepParams.thread}, undefined, §1)`, this.stringNonPrimitiveType), true);
+        let toStringCall = javaCall(frame(snippet, `${Helpers.toString}(undefined, §1)`, this.stringNonPrimitiveType), true);
         return frame(toStringCall, `(§1 || ${Helpers.classes}["String"].null).value`, this.stringType);
     }
 

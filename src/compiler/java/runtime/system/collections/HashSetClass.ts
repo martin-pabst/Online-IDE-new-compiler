@@ -1,3 +1,4 @@
+import type { JavaThread } from "../../JavaThread";
 import { JRC } from "../../../language/JavaRuntimeLibraryComments";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
 import { Thread } from "../../../../common/interpreter/Thread.ts";
@@ -270,7 +271,7 @@ export class HashSetClass extends ObjectClass {
         let keys: ObjectClass[] = [];
         this.map.forEach((v, k) => keys.push(v));
 
-        t._collectionToString(keys, callback);
+        (<JavaThread>t)._collectionToString(keys, callback);
     }
 
 }

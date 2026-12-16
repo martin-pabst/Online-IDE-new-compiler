@@ -1,4 +1,4 @@
-import { CodeReachedAssertions } from "../../common/interpreter/CodeReachedAssertions";
+import { CodeReachedAssertions } from "../runtime/unittests/CodeReachedAssertions";
 import { Program } from "../../common/interpreter/Program";
 import { Thread } from "../../common/interpreter/Thread";
 import { Module } from "../../common/module/Module";

@@ -1,5 +1,5 @@
-import { Exception } from "../../../../common/interpreter/ExceptionInfo.ts";
-import { IThrowable, Stacktrace } from "../../../../common/interpreter/ThrowableType.ts";
+import type { Step } from "../../../../common/interpreter/Step.ts";
+import { Exception, IThrowable, Stacktrace } from "../../../../common/interpreter/ThrowableType.ts";
 import { IRange } from "../../../../common/range/Range.ts";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType.ts";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
@@ -10,6 +10,7 @@ export class ThrowableClass extends ObjectClass implements IThrowable, Exception
     stacktrace: Stacktrace = [];
     range?: IRange;
     file?: any;
+    step?: Step;
     thread: any;
 
 
@@ -41,8 +42,8 @@ export class ThrowableClass extends ObjectClass implements IThrowable, Exception
     getIdentifier(): string {
         return this.getClassName();
     }
-    getExtendedImplementedIdentifiers(): string[] {
-        return ThrowableClass.type.getExtendedImplementedIdentifiers();
+    isInstanceOf(type: string): boolean {
+        return this.getType().fastExtendsImplements(type);
     }
 
     getMessage(): string {

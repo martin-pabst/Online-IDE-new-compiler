@@ -439,6 +439,8 @@ export interface ASTNewArrayNode extends ASTTermNode {
     arrayType: ASTTypeNode;
     // first alternative: Array with given number of null/0-entries:
     dimensions: ASTTermNode[];
+    /** number of dimensions without length, e.g. 1 in new int[2][]: the elements are null then */
+    dimensionsWithoutLength?: number;
 
     // second alternative: Array literal
     dimensionCount?: number,

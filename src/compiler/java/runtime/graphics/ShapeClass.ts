@@ -6,6 +6,7 @@ import { JRC } from '../../language/JavaRuntimeLibraryComments';
 import { ColorHelper } from '../../lexer/ColorHelper';
 import { LibraryDeclarations } from "../../module/libraries/DeclareType";
 import { NonPrimitiveType } from "../../types/NonPrimitiveType";
+import { JavaRuntime } from '../JavaRuntime';
 import { RuntimeExceptionClass } from '../system/javalang/RuntimeException';
 import { ActorClass } from "./ActorClass";
 import { ColorClass } from './ColorClass';
@@ -507,7 +508,7 @@ export class ShapeClass extends ActorClass {
         let index2 = world.shapesNotAffectedByWorldTransforms.indexOf(this);
         if (index2 >= 0) world.shapesNotAffectedByWorldTransforms.splice(index2, 1);
 
-        this.world.interpreter.actorManager.shapesToDestroySafely.push(this);
+        JavaRuntime.of(this.world.interpreter).actorManager.shapesToDestroySafely.push(this);
 
         if (this.mouseEventsImplemented) {
             this.world.mouseManager.removeShapeWithImplementedMouseMethods(this);

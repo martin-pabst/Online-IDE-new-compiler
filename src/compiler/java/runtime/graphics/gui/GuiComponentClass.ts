@@ -2,7 +2,6 @@ import { InternalKeyboardListener, KeyboardManager } from "../../../../common/in
 import { Scheduler } from "../../../../common/interpreter/Scheduler.ts";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
 import { Thread } from "../../../../common/interpreter/Thread.ts";
-import { ThreadState } from "../../../../common/interpreter/ThreadState.ts";
 import { JRC } from "../../../language/JavaRuntimeLibraryComments.ts";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType.ts";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
@@ -138,7 +137,7 @@ export class GuiComponentClass extends FilledShapeClass implements InternalMouse
                 cl._mj$onChange$void$Object$String(thread, undefined, this, new StringClass(newValue));
             }
 
-            thread.state = ThreadState.running;
+            thread.start();
         }
     }
 

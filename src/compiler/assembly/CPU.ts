@@ -3,7 +3,6 @@ import { Error } from "../common/Error";
 import { IMain } from "../common/IMain";
 import type { Interpreter } from "../common/interpreter/Interpreter";
 import { Thread } from "../common/interpreter/Thread";
-import { ThreadState } from "../common/interpreter/ThreadState";
 import { CompilerFile } from "../common/module/CompilerFile";
 import { IRange, Range } from "../common/range/Range";
 import { AssemblyInstruction, AssemblyInstructionMap, AssemblyLabel, AssemblyParserResult, type AssemblyAssertion, type AssemblyCompletionItemRange } from "./AssemblyParser";
@@ -188,7 +187,7 @@ export abstract class CPU {
 
     breakpointReachedShouldIExecute(breakpoint: AssemblyBreakpoint, thread: Thread): boolean {
         if (thread.haltAtNextBreakpoint) {
-            thread.state = ThreadState.stoppedAtBreakpoint;
+            thread.haltAtBreakpoint();
             if (breakpoint.isOneTime) {
                 this.removeBreakpoint(breakpoint.programCounter);
             } else {

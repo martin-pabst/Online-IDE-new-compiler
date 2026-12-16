@@ -7,7 +7,6 @@ import { MqttClientLanguage } from "./MqttClientLanguage";
 import { RuntimeExceptionClass } from "../../system/javalang/RuntimeException";
 import type { MqttHandlerInterface } from "./MqttHandler";
 import { SchedulerState } from "../../../../common/interpreter/SchedulerState";
-import { ThreadState } from "../../../../common/interpreter/ThreadState";
 import mqtt from "mqtt";
 import { MqttExceptionClass } from "./MqttException";
 
@@ -33,7 +32,7 @@ export class MqttClientClass extends ObjectClass {
     handlers: Map<string, (MqttClientClass | MqttHandlerInterface)[]> = new Map();
 
     _mqttClientConstructor(t: Thread, callback: CallbackFunction, serverURL: string) {
-        t.state = ThreadState.waiting;
+        const token = t.block();
         t.scheduler.interpreter.showProgramPointer(undefined, "HttpRequestClass");
 
         try {
@@ -72,12 +71,12 @@ export class MqttClientClass extends ObjectClass {
                         handlers.forEach((handler) => {
                             let thread = t.scheduler.createThread("MqttClient.onMessage");
                             handler._mj$onMessage$void$String$String(thread, undefined, topic1, message1);
-                            thread.state = ThreadState.running;
+                            thread.start();
                         });
 
                         let thread1 = t.scheduler.createThread("MqttClient.onMessage");
                         this._mj$onMessage$void$String$String(thread1, undefined, topic1, message1);
-                        thread1.state = ThreadState.running;
+                        thread1.start();
                     }
 
 
@@ -92,24 +91,13 @@ export class MqttClientClass extends ObjectClass {
                     this.mqttClient.end(true);
                 });
 
-                t.s.push(this);
                 t.scheduler.interpreter.hideProgrampointerPosition("HttpRequestClass");
-                if (t.state == ThreadState.waiting) {
-                    t.state = ThreadState.running;
-                    if (callback) callback();
-                }
+                if (t.unblock(token, this) && callback) callback();
             });
         } catch (error) {
             this.mqttClient = null;
-            t.s.push(null);
-
-            t.throwRuntimeExceptionOnLastExecutedStep(new MqttExceptionClass("MQTT connection error: " + error));
-
             t.scheduler.interpreter.hideProgrampointerPosition("HttpRequestClass");
-            if (t.state == ThreadState.waiting) {
-                t.state = ThreadState.running;
-                if (callback) callback();
-            }
+            t.throwWhenBlocked(token, new MqttExceptionClass("MQTT connection error: " + error));
         }
 
     }

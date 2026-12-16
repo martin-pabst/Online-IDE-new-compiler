@@ -1,9 +1,7 @@
 import { Module } from "../module/Module";
 import { IRange, EmptyRange } from "../range/Range";
-import { CatchBlockInfo } from "./ExceptionInfo";
 import { StepFunction, Klass, StepParams } from "./StepFunction";
 import { Thread } from "./Thread";
-import { ThreadState } from "./ThreadState";
 
 
 
@@ -17,8 +15,12 @@ export class Step {
     range!: { startLineNumber?: number; startColumn?: number; endLineNumber?: number; endColumn?: number; };
     codeAsString: string = "";
 
-    catchBlockInfoList?: CatchBlockInfo[];
-    finallyBlockIndex?: number;
+    /**
+     * Innermost try block, catch block, synchronized block, ... around this step (undefined: none). Control can't go from
+     * one block directly to another one: a try statement or a synchronized block has to be entered or left in between.
+     */
+    enclosingBlock?: object;
+
     innerClass?: Klass; // if inner class is instantiated in this step
     lambdaObject?: any;
 
@@ -41,11 +43,12 @@ export class Step {
 
     setBreakpoint(lineNumber: number, clearBreakpointAfterReached: boolean = false) {
         const breakpointRunFunction = (thread: Thread, stack: any[], stackBase: number): number => {
-            if (thread.haltAtNextBreakpoint) {
-                thread.state = ThreadState.stoppedAtBreakpoint;
-                thread.haltAtNextBreakpoint = false;
-                if(clearBreakpointAfterReached){
+            if (thread.haltAtNextBreakpoint && !thread.ignoresBreakpoints) {
+                thread.haltAtBreakpoint();
+                if (clearBreakpointAfterReached) {
                     this.clearBreakpoint(lineNumber);
+                } else {
+                    thread.haltAtNextBreakpoint = false;    // the next time this step is executed
                 }
                 return this.index;
             } else {
@@ -59,6 +62,9 @@ export class Step {
         this.run = breakpointRunFunction;
     }
 
+    /**
+     * @param lineNumber only needed by subclasses
+     */
     clearBreakpoint(lineNumber: number) {
         if (this.#originalRun) {
             this.run = this.#originalRun;

@@ -1,619 +1,227 @@
-import { ActorManager } from "../../java/runtime/graphics/ActorManager.ts";
-import { IWorld } from "../../java/runtime/graphics/IWorld.ts";
-import { IAssertionObserver } from "../../java/runtime/unittests/IAssertionObserver.ts";
+import { GuiMessages } from "../../../client/main/gui/language/GuiMessages.ts";
+import { GUIFile } from "../../../client/workspace/File.ts";
 import { BreakpointManager } from "../BreakpointManager.ts";
-import { JavaDebugger } from "../../java/debugger/JavaDebugger.ts";
 import { Executable } from "../Executable.ts";
 import { IMain } from "../IMain.ts";
+import { InterpreterMessages as ProgramMessages } from "../language/InterpreterMessages.ts";
 import { Module } from "../module/Module.ts";
 import { ProgramPointerManager, ProgramPointerPositionInfo } from "../monacoproviders/ProgramPointerManager.ts";
 import { ActionManager } from "./ActionManager.ts";
-import { CodeReachedAssertions } from "./CodeReachedAssertions.ts";
+import { getActiveControls, isStartButtonVisible, type ControlButtonsInfo } from "./ControlButtons.ts";
 import { EventManager } from "./EventManager";
 import { ExceptionMarker } from "./ExceptionMarker.ts";
+import { ExceptionPrinter } from "./ExceptionPrinter.ts";
+import type { ExternalRuntime } from "./ExternalRuntime.ts";
 import { GraphicsManager } from "./GraphicsManager.ts";
+import type { IAssertionObserver } from "./IAssertionObserver.ts";
 import { IFilesManager as IFileManager } from "./IFilesManager.ts";
 import { IInputManager } from "./IInputManager.ts";
+import { InterpreterMessages } from './InterpreterMessages.ts';
 import { DummyPrintManager, IPrintManager } from "./IPrintManager.ts";
 import { KeyboardManager } from "./KeyboardManager.ts";
-import { LoadController } from "./LoadController";
-import { Scheduler, SetOneTimeBreakpointAtFirstVisibleLineMode } from "./Scheduler";
-import { SchedulerExitState } from "./SchedulerExitState.ts";
+import type { LanguageRuntime } from "./LanguageRuntime.ts";
+import { RunLoop } from "./RunLoop.ts";
+import { Scheduler, type StartMode } from "./Scheduler";
 import { SchedulerState } from "./SchedulerState.ts";
-import { Thread } from "./Thread.ts";
-import { ThreadState } from "./ThreadState.ts";
-import { InterpreterMessages } from './InterpreterMessages.ts';
-import { GUIFile } from "../../../client/workspace/File.ts";
-import { GuiMessages } from "../../../client/main/gui/language/GuiMessages.ts";
-import { ArrayClassSimulator } from "../../java/runtime/system/javalang/ArrayClassSimulator.ts";
-import { JavaExecutable } from "../../java/JavaExecutable.ts";
-import { Debugger } from "../debugger/Debugger.ts";
-import type { IThrowable } from "./ThrowableType.ts";
-import type { ExternalRuntime } from "./ExternalRuntime.ts";
+import type { Thread } from "./Thread.ts";
+import type { Throwable } from "./ThrowableType.ts";
 
 
 type InterpreterEvents = "stop" | "done" | "resetRuntime" | "stateChanged" |
     "showProgramPointer" | "hideProgramPointer" | "afterExcecutableInitialized" | "start";
 
+/** All of them are optional: tests run without GUI. */
+export type InterpreterComponents = {
+    printManager?: IPrintManager,
+    actionManager?: ActionManager,
+    graphicsManager?: GraphicsManager,
+    keyboardManager?: KeyboardManager,
+    breakpointManager?: BreakpointManager,
+    programPointerManager?: ProgramPointerManager,
+    inputManager?: IInputManager,
+    fileManager?: IFileManager,
+    exceptionMarker?: ExceptionMarker,
+    main?: IMain
+}
+
+/** Below this speed the program pointer and the debugger view show each step. */
+const MAX_STEPS_PER_SECOND_WITH_PROGRAM_POINTER = 20;
+
+const PROGRAM_POINTER = "ProgramPointer";
+
+/**
+ * Starts, pauses and stops programs and tells the rest of the IDE about it. The program itself is executed by RunLoop,
+ * Scheduler and Thread.
+ */
 export class Interpreter {
 
-    #loadController: LoadController;
     scheduler: Scheduler;
-
-    isExternalTimer: boolean = false;
-    #timerId: any;
-    #timerIntervalMs: number = 33;
+    runLoop: RunLoop;
 
     executable?: Executable;
-
-    assertionObserverList: IAssertionObserver[] = [];
-    codeReachedAssertions: CodeReachedAssertions = new CodeReachedAssertions();
-
-    // inputManager: InputManager;
-
-    // keyboardTool: KeyboardTool;
-    // gamepadTool: GamepadTool;
+    languageRuntime?: LanguageRuntime;
 
     printManager: IPrintManager;
+    graphicsManager?: GraphicsManager;
+    keyboardManager?: KeyboardManager;
+    breakpointManager?: BreakpointManager;
+    programPointerManager?: ProgramPointerManager;
+    inputManager?: IInputManager;
+    fileManager?: IFileManager;
+    exceptionMarker?: ExceptionMarker;
+    private actionManager?: ActionManager;
+    private main?: IMain;
 
     eventManager: EventManager<InterpreterEvents> = new EventManager();
 
-    actorManager: ActorManager;
+    assertionObserverList: IAssertionObserver[] = [];
 
-    exitStatus: number;
-    exception: IThrowable | undefined;
+    /** parameter of System.exit if the program has called it */
+    exitStatus: number | undefined;
 
+    /** exception which has ended the program */
+    exception: Throwable | undefined;
+
+    /** see storeObject */
     #objectStore: Map<string, any> = new Map();
-
-    #actions: string[] = ["start", "pause", "stop", "stepOver",
-        "stepInto", "stepOut", "restart"];
-
-
-    /*
-     * SchedulerState: not_initialized, running, paused, stopped, error
-     * buttonActiveMatrix[button][i] tells if button is active at
-     * SchedulerState i
-     */
-    #buttonActiveMatrix: { [buttonName: string]: boolean[] } = {
-        "start": [false, false, true, true, true],
-        "pause": [false, true, false, false, false],
-        "stop": [false, true, true, false, false],
-        "stepOver": [false, false, true, true, true],
-        "stepInto": [false, false, true, true, true],
-        "gotoCursor": [false, false, true, true, true],
-        "stepOut": [false, false, true, false, false],
-        "restart": [false, true, true, false, false]
-    }
-
-    static #ProgramPointerIndentifier = "ProgramPointer";
-    static TimerCountIndentifier = "TimerCount";
-
-    #mainThread?: Thread;
-    public stepsPerSecondGoal: number | undefined = 1e8;
-    public isMaxSpeed: boolean = true;
 
     public showTriangleAtProgramPointer: boolean = true;
 
-    private speedBeforeProgramStart: {
-        stepsPerSecond: number | undefined,
-        isMaxSpeed: boolean
-    } | undefined = undefined
-
-
-    constructor(
-        printManager?: IPrintManager,
-        private actionManager?: ActionManager,
-        public graphicsManager?: GraphicsManager,
-        public keyboardManager?: KeyboardManager,
-        public breakpointManager?: BreakpointManager,
-        public programPointerManager?: ProgramPointerManager,
-        public inputManager?: IInputManager,
-        public fileManager?: IFileManager,
-        public exceptionMarker?: ExceptionMarker,
-        private main?: IMain
-    ) {
-        ArrayClassSimulator.prepareArrayPrototype();
-
-        this.printManager = printManager || new DummyPrintManager();
-
-        this.graphicsManager?.setInterpreter(this);
-
-        this.#registerActions();
-
-        this.actorManager = new ActorManager(this);
-
-        if (breakpointManager) breakpointManager.attachToInterpreter(this);
+    constructor(components: InterpreterComponents = {}) {
+        this.printManager = components.printManager ?? new DummyPrintManager();
+        this.actionManager = components.actionManager;
+        this.graphicsManager = components.graphicsManager;
+        this.keyboardManager = components.keyboardManager;
+        this.breakpointManager = components.breakpointManager;
+        this.programPointerManager = components.programPointerManager;
+        this.inputManager = components.inputManager;
+        this.fileManager = components.fileManager;
+        this.exceptionMarker = components.exceptionMarker;
+        this.main = components.main;
 
         this.scheduler = new Scheduler(this);
-        this.#loadController = new LoadController(this.scheduler, this);
-        this.#initTimer();
-        this.setStepsPerSecond(1e8, true);
-        this.setState(SchedulerState.not_initialized);
+        this.runLoop = new RunLoop(this);
+
+        this.graphicsManager?.setInterpreter(this);
+        this.breakpointManager?.attachToInterpreter(this);
+
+        this.#registerActions();
+        this.#updateButtons();
+    }
+
+    getMain(): IMain | undefined {
+        return this.main;
+    }
+
+    runsEmbedded(): boolean {
+        return !!this.main?.isEmbedded();
     }
 
     setExecutable(executable: Executable | undefined) {
         if (!executable) return;
+
+        const previousRuntime = this.languageRuntime;
         this.executable = executable;
-        // if (executable.mainModule || executable.hasTests()) {
+        this.languageRuntime = executable.getLanguageRuntime(this);
+        if (previousRuntime != this.languageRuntime) previousRuntime?.onProgramStopped?.();
+
         executable.compileToJavascript();
         if (executable.isCompiledToJavascript) {
-            this.#init(executable);
-            this.setState(SchedulerState.stopped);
+            this.#setState(SchedulerState.stopped);
+            this.#hideAllProgramPointers();
+            this.scheduler.setExecutable(executable);
             this.eventManager.fire("afterExcecutableInitialized", executable);
         } else {
-            this.setState(SchedulerState.not_initialized);
-        }
-        // } else {
-        //     this.setState(SchedulerState.not_initialized);
-        // }
-    }
-
-    attachAssertionObserver(observer: IAssertionObserver) {
-        this.assertionObserverList.push(observer);
-    }
-
-    detachAssertionObserver(observer: IAssertionObserver) {
-        let index = this.assertionObserverList.indexOf(observer);
-        if (index >= 0) this.assertionObserverList.splice(index, 1);
-    }
-
-    #detachAllAssertionObservers() {
-        this.assertionObserverList = [];
-    }
-
-    #initTimer() {
-        let that = this;
-        let periodicFunction = () => {
-
-            if (!that.isExternalTimer) {
-                that.timerFunction(that.#timerIntervalMs);
-            }
-
-        }
-
-        if (this.#timerId) clearInterval(this.#timerId);
-
-        this.#timerId = setInterval(periodicFunction, this.#timerIntervalMs);
-
-    }
-
-    timerFunction(timerIntervalMs: number) {
-        this.actorManager.callActMethods(33);
-        this.#loadController.tick(timerIntervalMs);
-    }
-
-    executeOneStep(stepInto: boolean) {
-
-        let externalRuntime = this.#getExternalRuntime();
-        if (externalRuntime && this.scheduler.state == SchedulerState.paused) {
-            // the external runtime pauses again on its own and then calls pauseAtExternalRuntimePosition
-            externalRuntime.step(stepInto ? "into" : "over");
-            this.hideProgrampointerPosition();
-            this.setState(SchedulerState.running);
-            return;
-        }
-
-        if (this.scheduler.state != SchedulerState.paused) {
-            if (this.scheduler.state == SchedulerState.not_initialized) {
-                return;
-            }
-            this.printManager.clear();
-            this.resetRuntime();
-
-            // init program stack and thereby set one-time breakpoint at first visible line:
-            this.#init(this.executable!, undefined, stepInto ? "stepInto" : "stepOver");
-
-            this.start(undefined, false);
-            return;
-
-            // // for java (and maybe other languages) the first step pushes the main object
-            // // onto the stack. We want to execute it immediately...
-            // if (this.scheduler.getNextStepPosition()?.range?.startLineNumber == -1) {
-            //     // execute first step immediately...
-            //     stepInto = false;
-            // } else {
-            //     // don't execute first step immediately:
-            //     this.showProgramPointer(this.scheduler.getNextStepPosition());
-            //     this.updateDebugger();
-            //     this.setState(SchedulerState.paused);
-            //     return;
-            // }
-        }
-        // this.setState(SchedulerState.running);    // MaPa 26.03.2025: This broke step into...
-        this.scheduler.runSingleStepKeepingThread(stepInto, () => {
-            this.pause();
-            this.showProgramPointer(this.scheduler.getNextStepPosition());
-        });
-    }
-
-    showProgramPointer(_textPositionWithModule?: ProgramPointerPositionInfo, tag?: string) {
-        if (this.programPointerManager) {
-            if (!_textPositionWithModule) {
-
-                _textPositionWithModule = this.scheduler.getNextStepPosition();
-
-                if (!this.programPointerManager.fileIsCurrentlyShownInEditor((<Module>_textPositionWithModule?.programOrmoduleOrFile)?.file)) {
-                    _textPositionWithModule = undefined;
-                }
-
-            }
-            if (_textPositionWithModule?.range) {
-                this.eventManager.fire("showProgramPointer");
-                if (_textPositionWithModule.range.startLineNumber >= 0) {
-
-                    this.programPointerManager.show(_textPositionWithModule, {
-                        key: tag || Interpreter.#ProgramPointerIndentifier,
-                        isWholeLine: true,
-                        className: "jo_revealProgramPointer",
-                        rulerColor: "#6fd61b",
-                        minimapColor: "#6fd61b",
-                        beforeContentClassName: this.showTriangleAtProgramPointer ? "jo_revealProgramPointerBefore" : undefined
-                    })
-
-                }
-            } else {
-                this.programPointerManager.hide(tag || Interpreter.#ProgramPointerIndentifier);
-            }
-
+            this.terminateProgram();
+            this.#setState(SchedulerState.not_initialized);
         }
     }
 
     /**
-     * External runtime of the currently running or paused program, if any (see ExternalRuntime)
+     * The user has logged out: there's nothing to start any more.
      */
-    #getExternalRuntime(): ExternalRuntime | undefined {
-        if (!this.isRunningOrPaused()) return undefined;
-        // a console statement runs in a thread of its own (see PythonRepl)
-        let currentThread = this.scheduler.getCurrentThread();
-        let thread = currentThread?.externalRuntime ? currentThread : this.#mainThread;
-        if (!thread || thread.state == ThreadState.terminated || thread.state == ThreadState.terminatedWithException) return undefined;
-        return thread.externalRuntime;
+    reset() {
+        this.terminateProgram();
+        this.#setState(SchedulerState.not_initialized);
+    }
+
+    // ----------------- state ----------------------------------------------------------
+
+    #state: SchedulerState = SchedulerState.not_initialized;
+
+    /** time the program has been running so far (without pauses) */
+    #runningTimeMs: number = 0;
+    #runningSince: number = 0;
+
+    get state(): SchedulerState {
+        return this.#state;
+    }
+
+    isRunningOrPaused(): boolean {
+        return this.#state == SchedulerState.running || this.#state == SchedulerState.paused;
     }
 
     /**
-     * Called by an external runtime (see ExternalRuntime) when its program has stopped at a statement
-     * because of a pause request, a single step or a breakpoint.
+     * The only place where the state changes (except for #executeMarkedStep). The methods which call it are the transitions:
+     * start..., pause, step..., stop, onProgramFinished, ...
+     * @param withMessage program ends: print its execution time
      */
-    pauseAtExternalRuntimePosition() {
-        if (this.scheduler.state == SchedulerState.running) {
-            this.#pauseIntern();
-        } else if (this.scheduler.state == SchedulerState.paused) {
-            this.showProgramPointer(this.scheduler.getNextStepPosition());
-            this.updateDebugger();
-        }
-    }
+    #setState(newState: SchedulerState, withMessage: boolean = true) {
+        const oldState = this.#state;
+        const wasRunningOrPaused = this.isRunningOrPaused();
+        this.#state = newState;
+        const programHasEnded = newState == SchedulerState.stopped || newState == SchedulerState.error;
 
-    pause() {
-        let externalRuntime = this.#getExternalRuntime();
-        if (externalRuntime) {
-            // pausing takes effect as soon as the runtime calls pauseAtExternalRuntimePosition
-            if (this.scheduler.state == SchedulerState.running) externalRuntime.requestPause();
-            return;
-        }
-
-        if (this.scheduler.getNextStepPosition()) {
-            this.#pauseIntern();
-        } else {
-            if (this.hasActorsOrPAppletOrRunningTimers()) {
-                this.scheduler.onStartingNextThreadCallback = () => {
-                    this.#pauseIntern();
-                }
-            }
-        }
-    }
-
-    #pauseIntern() {
-        this.setState(SchedulerState.paused);
-        this.scheduler.keepThread = true;
-        this.scheduler.unmarkCurrentlyExecutedSingleStep();
-        this.showProgramPointer(this.scheduler.getNextStepPosition());
-        this.updateDebugger();
-    }
-
-    updateDebugger() {
-        let debugger_ = this.main?.getDebugger();
-        debugger_?.updateView();
-        debugger_?.visualDebugger?.onDebuggerViewUpdated();
-    }
-
-    /**
-     * Variante von Franz-Josef Färber
-     * @param lineNo 
-     * @returns 
-     */
-    #goto(lineNo: number) {
-        const thread = this.scheduler.getCurrentThread()
-        const programState = thread.currentProgramState
-
-        if (this.main.getCurrentWorkspace().getCurrentlyEditedModule() != programState.program.module) {
-            alert(InterpreterMessages.CantJumpToLine());
-            return;
-        }
-
-        const stepNo = programState.currentStepList.find(s => s.range.startLineNumber <= lineNo && s.range.endLineNumber >= lineNo)?.index
-        if (!stepNo) {
-            alert(InterpreterMessages.CantJumpToLine());
-            return;
-        }
-
-        programState.stepIndex = stepNo
-
-        this.showProgramPointer(this.scheduler.getNextStepPosition(thread));
-    }
-
-    #gotoCursor() {
-
-        let module = this.main.getCurrentWorkspace().getCurrentlyEditedModule()
-        let lineNo = this.main.getMainEditor().getSelection().startLineNumber
-
-        let step = module.findStep(lineNo);
-        if (!step) {
-            alert('Es gibt keinen ausführbaren Code an der Zeile des Cursors.')
-            return;
-        }
-
-        if (this.scheduler.state != SchedulerState.paused) {
-            if (this.scheduler.state == SchedulerState.not_initialized) {
-                return;
-            }
-            this.printManager.clear();
-            this.#init(this.executable!);
-            this.resetRuntime();
-        }
-
-        step.setBreakpoint(lineNo, true);
-
-
-        this.start(undefined, false);
-
-
-    }
-
-    stop(restart: boolean) {
-
-        this.#startRequestCounter++;    // a start which waits for the compiler doesn't happen any more
-
-        if(!restart && this.main.getSettings().getValue("editor.stopRunningProgramOnWhenEditingSourcecode") == "no"){
-            this.main.getCompiler().forceRecompilation();
-        }
-
-        this.hideProgrampointerPosition();
-        this.inputManager?.hide();
-
-        // this.inputManager.hide();
-        this.setState(SchedulerState.stopped);
-        this.scheduler.unmarkCurrentlyExecutedSingleStep();
-
-        // Beware: originally this was after this.getTimerClass().stopTimer();
-        // if Bitmap caching doesn't work, we need two events...
-        // if (this.worldHelper != null) {
-        //     this.worldHelper.cacheAsBitmap();
-        // }
-
-
-        setTimeout(() => {
-            this.hideProgrampointerPosition();
-            if (restart) {
-                this.startWhenCompiled();
-            }
-        }, 500);
-
-
-    }
-
-    #startRequestCounter: number = 0;
-
-    /**
-     * Like start, but waits until all edits are compiled: right after a keystroke the compiler hasn't run yet (it
-     * waits for a short pause in typing) or is still running, and until it's done the edited module isn't startable.
-     * Used by the start buttons and F5.
-     */
-    startWhenCompiled(fileToStart?: GUIFile, showProgramPointerBeforeFirstStep: boolean = false): Promise<void> {
-        return this.#runWhenCompiled(() => this.start(fileToStart, true, showProgramPointerBeforeFirstStep));
-    }
-
-    /**
-     * Calls action, which starts the program, as soon as all edits are compiled. A paused or running program isn't
-     * started anew, so then action is called at once. Only the latest request is carried out: clicking twice starts
-     * the program once, and stop cancels a waiting request.
-     */
-    async #runWhenCompiled(action: () => void): Promise<void> {
-        const compiler = this.main?.getCompiler();
-        if (!compiler || this.scheduler.state == SchedulerState.paused || this.scheduler.state == SchedulerState.running) {
-            action();
-            return;
-        }
-
-        const request = ++this.#startRequestCounter;
-        await compiler.finishPendingCompilation();
-        if (request == this.#startRequestCounter) action();
-    }
-
-    start(fileToStart?: GUIFile, resetRuntime: boolean = true, showProgramPointerBeforeFirstStep: boolean = false) {
-        // this.main.getBottomDiv()?.console?.clearErrors();
-
-        this.main?.getBottomDiv()?.errorManager?.hideAllErrorDecorations();
-        this.keyboardManager?.clearPressedKeys();
-
-        if (this.scheduler.state != SchedulerState.paused && this.executable && resetRuntime) {
-            this.graphicsManager?.shrinkGraphicsDiv();
-            this.printManager.clear();
-            this.#init(this.executable, fileToStart);
-            this.resetRuntime();
-        }
-
-        this.speedBeforeProgramStart = {
-            stepsPerSecond: this.stepsPerSecondGoal,
-            isMaxSpeed: this.isMaxSpeed
-        };
-
-        if (showProgramPointerBeforeFirstStep && this.stepsPerSecondGoal < 20) {
-            this.showProgramPointer(this.scheduler.getNextStepPosition());
-        } else {
-            this.hideProgrampointerPosition();
-        }
-
-        this.scheduler.keepThread = false;
-        this.scheduler.resetLastTimeExecutedTimestamps();
-
-        this.setState(SchedulerState.running);
-
-        // this.getTimerClass().startTimer();
-    }
-
-    runMainProgramSynchronously() {
-        this.start();
-        this.runREPLSynchronously();
-    }
-
-    runREPLSynchronously() {
-        this.scheduler.runsSynchronously = true;
-        this.scheduler.setState(SchedulerState.running);
-        try {
-            while (this.scheduler.state == SchedulerState.running) {
-                if (this.scheduler.run(100) == SchedulerExitState.nothingMoreToDo) {
-                    break;
-                };
-            }
-        } finally {
-            this.scheduler.runsSynchronously = false;
-        }
-    }
-
-    #stepOut() {
-        let externalRuntime = this.#getExternalRuntime();
-        if (externalRuntime) {
-            if (this.scheduler.state != SchedulerState.paused) return;
-            externalRuntime.step("out");
-            this.hideProgrampointerPosition();
-            this.setState(SchedulerState.running);
-            return;
-        }
-
-        this.scheduler.stepOut(() => {
-            this.pause();
-        })
-        this.setState(SchedulerState.running);
-    }
-
-    #registerActions() {
-        if (!this.actionManager) return;
-
-        this.actionManager.registerAction("interpreter.start", ['F5'], InterpreterMessages.runProgram(),
-            () => {
-                if (this.actionManager!.isActive("interpreter.start")) {
-
-                    this.startWhenCompiled(undefined, true);
-                } else {
-                    this.pause();
-                }
-
-            });
-
-        this.actionManager.registerAction("interpreter.pause", ['F5'], InterpreterMessages.pause(),
-            () => {
-                if (this.actionManager!.isActive("interpreter.start")) {
-                    this.startWhenCompiled();
-                } else {
-                    this.pause();
-                }
-
-            });
-
-        this.actionManager.registerAction("interpreter.stop", [], InterpreterMessages.stop(),
-            () => {
-                if (this.main?.getRepl()?.state == "standalone") {
-                    this.main?.getRepl().init(this.executable);
-                    this.setState(SchedulerState.stopped);
-                } else {
-                    this.stop(false);
-                }
-            });
-
-        this.actionManager.registerAction("interpreter.toggleBreakpoint", ['F9'], InterpreterMessages.toggleBreakpoint(),
-            () => {
-                this.breakpointManager.toggleBreakpoint(this.main.getMainEditor().getSelection().startLineNumber);
-            });
-
-        // when the program isn't paused, these start it in single step mode
-        this.actionManager.registerAction("interpreter.stepOver", ['F10'], InterpreterMessages.stepOver(),
-            () => {
-                this.#runWhenCompiled(() => this.executeOneStep(false));
-            });
-
-        this.actionManager.registerAction("interpreter.stepInto", ['F11'], InterpreterMessages.stepInto(),
-            () => {
-                this.#runWhenCompiled(() => this.executeOneStep(true));
-            });
-
-        this.actionManager.registerAction("interpreter.stepOut", [], InterpreterMessages.stepOut(),
-            () => {
-                this.#stepOut();
-            });
-
-        this.actionManager.registerAction("interpreter.restart", [], InterpreterMessages.restart(),
-            () => {
-                this.stop(true);
-                this.main?.getBottomDiv()?.console?.clear();
-            });
-
-        this.actionManager.registerAction("interpreter.goto", [], InterpreterMessages.goto(),
-            () => {
-                this.#goto(this.main.getMainEditor().getSelection().startLineNumber)
-            });
-
-        this.actionManager.registerAction("interpreter.gotoCursor", [], GuiMessages.ProgramGotoCursor(),
-            () => {
-                this.#gotoCursor()
-            });
-    }
-
-    #executableHasTests(): boolean {
-        return this.executable != null && this.executable.hasTests();
-    }
-
-    #findStartableModule(): Module | undefined {
-        return this.executable?.findStartableModule(this.main?.getCurrentWorkspace()?.getCurrentlyEditedModule())
-    }
-
-    onFileSelected() {
-        this.#enableButtonsAccordingToState(this.scheduler.state);
-    }
-
-    setState(state: SchedulerState) {
-        if (state == SchedulerState.running) {
+        if (oldState == SchedulerState.running) this.#runningTimeMs += performance.now() - this.#runningSince;
+        if (newState == SchedulerState.running) {
+            this.#runningSince = performance.now();
             this.exceptionMarker?.removeExceptionMarker();
             this.#focusOutputPanel();
         }
 
-        if (state == SchedulerState.stopped) {
+        if (programHasEnded) {
             this.hideProgrampointerPosition();
             this.eventManager.fire("stop");
             this.keyboardManager?.unsubscribeAllListeners();
-            this.actorManager.clear();
-            this.actorManager.registerKeyboardListeners(this);
-            // TODO
-            // this.closeAllWebsockets();
+            this.languageRuntime?.onProgramStopped?.();
         }
 
-        this.#enableButtonsAccordingToState(state);
+        this.#updateButtons();
 
-        let runningStates: SchedulerState[] = [SchedulerState.paused, SchedulerState.running];
-        if (runningStates.indexOf(this.scheduler.state) >= 0 && runningStates.indexOf(state) < 0) {
-            this.keyboardManager?.unsubscribeAllListeners();
-            if (this.main?.getRepl()?.state != "standalone") {
-                this.main?.hideDebugger();
-            }
-        }
-
-        if (runningStates.indexOf(this.scheduler.state) < 0 && runningStates.indexOf(state) >= 0) {
+        if (wasRunningOrPaused && !this.isRunningOrPaused()) {
+            if (this.main?.getRepl()?.state != "standalone") this.main?.hideDebugger();
+        } else if (!wasRunningOrPaused && this.isRunningOrPaused()) {
             this.main?.showDebugger();
             this.eventManager.fire("start");
         }
 
-        this.eventManager.fire("stateChanged", this.scheduler.state, state);
+        this.eventManager.fire("stateChanged", oldState, newState);
 
-        this.scheduler.setState(state);
+        if (programHasEnded) {
+            if (withMessage && oldState == SchedulerState.running) this.#printExecutionTime();
+            this.scheduler.terminateAllThreads();
+        }
+
+        this.runLoop.setTimerActive(newState == SchedulerState.running);
+    }
+
+    #printExecutionTime() {
+        if (this.printManager.isTestPrintManager()) return;
+
+        // the interpreter's own steps only drive an external runtime
+        const externalRuntime = this.scheduler.mainThread?.externalRuntime;
+        const stepCount = externalRuntime ? externalRuntime.getExecutedStatementCount?.() : this.scheduler.stepCountSinceStartOfProgram;
+
+        let message = `${ProgramMessages.ExecutionTime()}: ${Math.round(this.#runningTimeMs * 100) / 100} ms`;
+        if (typeof stepCount == "number") {
+            const stepsPerSecond = Math.round(stepCount / this.#runningTimeMs * 1000);
+            const formatted = stepsPerSecond < 1e6 ? stepsPerSecond : Math.trunc(stepsPerSecond / 1e3) / 1e3 + " million";
+            message += `, ${stepCount} steps, ${formatted} steps/s`;
+        }
+
+        this.printManager.stopLogging();
+        this.printManager.print("", true, undefined);
+        this.printManager.print(message, true, undefined);
     }
 
     /**
@@ -628,152 +236,425 @@ export class Interpreter {
         outputPanel.focus({ preventScroll: true });
     }
 
-    #enableButtonsAccordingToState(state: SchedulerState) {
-        if (this.actionManager) {
-            for (let actionId of this.#actions) {
-                this.actionManager.setActive("interpreter." + actionId, this.#buttonActiveMatrix[actionId][state]);
-            }
+    // ----------------- start ----------------------------------------------------------
 
-            if (this.main?.getRepl()?.state == "standalone") {
-                this.actionManager.setActive("interpreter.stop", true);
-            }
+    /** incremented whenever a start which waits for something (see #runWhenCompiled, stop) is outdated */
+    #startRequestCounter: number = 0;
 
-            const mainModule = this.#findStartableModule();
-            const mainModuleExists = mainModule != null;
-            let mainModuleExistsOrTestIsRunning = mainModuleExists || (state == 2 && this.scheduler.state <= 2);
-
-            let buttonStartActive = this.#buttonActiveMatrix['start'][state];
-            buttonStartActive = buttonStartActive && mainModuleExistsOrTestIsRunning;
-
-            let buttonRestartActive = this.#buttonActiveMatrix['restart'][state];
-            buttonRestartActive = buttonRestartActive && mainModuleExists;
-
-            let buttonStepOverActive = this.#buttonActiveMatrix['stepOver'][state];
-            buttonStepOverActive = buttonStepOverActive && mainModuleExistsOrTestIsRunning;
-
-            let buttonStepIntoActive = this.#buttonActiveMatrix['stepInto'][state];
-            buttonStepIntoActive = buttonStepIntoActive && mainModuleExistsOrTestIsRunning;
-
-            let buttonGotoCursorActive = this.#buttonActiveMatrix['gotoCursor'][state];
-            buttonGotoCursorActive = buttonGotoCursorActive && mainModuleExistsOrTestIsRunning;
-
-            this.actionManager.showHideButtons("interpreter.start", buttonStartActive);
-            this.actionManager.showHideButtons("interpreter.pause", !buttonStartActive);
-
-            this.actionManager.setActive("interpreter.restart", buttonRestartActive);
-            this.actionManager.setActive("interpreter.stepOver", buttonStepOverActive);
-            this.actionManager.setActive("interpreter.stepInto", buttonStepIntoActive);
-            this.actionManager.setActive("interpreter.gotoCursor", buttonGotoCursorActive);
-            this.actionManager.setActive("interpreter.startTests", this.#executableHasTests() && state == SchedulerState.stopped);
-
-            Object.values(SchedulerState).filter(v => typeof v == 'string').forEach((key) => {
-                this.actionManager.setEditorContext("Scheduler_" + key, SchedulerState[key] == state);
-            });
-
-        }
-
-        let startableFiles: GUIFile[] = [];
-        if (this.executable) {
-            for (let module of this.executable.getModuleManager().getModules()) {
-                if (module.isStartable()) startableFiles.push(<GUIFile>module.file);
-            }
-        }
-        this.main?.markFilesAsStartable(startableFiles, state >= 3);
+    /**
+     * Like start, but waits until all edits are compiled: right after a keystroke the compiler hasn't run yet (it
+     * waits for a short pause in typing) or is still running, and until it's done the edited module isn't startable.
+     * Used by the start buttons and F5.
+     */
+    startWhenCompiled(fileToStart?: GUIFile, showProgramPointerBeforeFirstStep: boolean = false): Promise<void> {
+        return this.#runWhenCompiled(() => this.start(fileToStart, showProgramPointerBeforeFirstStep));
     }
 
+    /**
+     * Calls action, which starts the program, as soon as all edits are compiled. A paused or running program isn't
+     * started anew, so then action is called at once. Only the latest request is carried out: clicking twice starts
+     * the program once, and stop cancels a waiting request.
+     */
+    async #runWhenCompiled(action: () => void): Promise<void> {
+        const compiler = this.main?.getCompiler();
+        if (!compiler || this.isRunningOrPaused()) {
+            action();
+            return;
+        }
+
+        const request = ++this.#startRequestCounter;
+        await compiler.finishPendingCompilation();
+        if (request == this.#startRequestCounter) action();
+    }
+
+    /**
+     * Starts the program or continues a paused one.
+     */
+    start(fileToStart?: GUIFile, showProgramPointerBeforeFirstStep: boolean = false) {
+        if (this.#state == SchedulerState.paused) {
+            this.#continueProgram(showProgramPointerBeforeFirstStep);
+        } else if (this.#prepareRun("run", fileToStart)) {
+            this.#startPreparedRun(showProgramPointerBeforeFirstStep);
+        }
+    }
+
+    /**
+     * Prepares a new run of the program, see Scheduler.init.
+     * @returns false if there's nothing to start
+     */
+    #prepareRun(startMode: StartMode, fileToStart?: GUIFile): boolean {
+        const executable = this.executable;
+        if (!executable || this.#state == SchedulerState.not_initialized) return false;
+
+        this.graphicsManager?.shrinkGraphicsDiv();
+        this.#setState(SchedulerState.stopped);
+        this.#hideAllProgramPointers();
+        // (before Scheduler.init, which may set a breakpoint: the breakpoints are written into the programs anew)
+        this.resetRuntime();
+
+        const mainModule = fileToStart ? executable.getModuleManager().getModules().find(module => module.file == fileToStart) : undefined;
+        const mainThread = this.scheduler.init(executable, mainModule ?? this.#findStartableModule(), startMode);
+        if (!mainThread || mainThread.frames.length == 0) return false;
+
+        this.languageRuntime?.onProgramInitialized?.(executable);
+        mainThread.start();
+        return true;
+    }
+
+    #startPreparedRun(showProgramPointerBeforeFirstStep: boolean = false) {
+        this.#startRequestCounter++;
+        this.main?.getBottomDiv()?.errorManager?.hideAllErrorDecorations();
+        this.keyboardManager?.clearPressedKeys();
+
+        this.exitStatus = undefined;
+        this.exception = undefined;
+        this.#runningTimeMs = 0;
+        this.#speedBeforeProgramStart = { stepsPerSecond: this.stepsPerSecondGoal, isMaxSpeed: this.isMaxSpeed };
+        this.runLoop.reset();
+
+        this.#showProgramPointerIfSlow(showProgramPointerBeforeFirstStep);
+        this.#setState(SchedulerState.running);
+    }
+
+    #showProgramPointerIfSlow(beforeFirstStep: boolean) {
+        if (beforeFirstStep && this.stepsPerSecondGoal! < MAX_STEPS_PER_SECOND_WITH_PROGRAM_POINTER) {
+            this.showProgramPointer(this.scheduler.getCurrentThread()?.getCurrentPosition());
+        } else {
+            this.hideProgrampointerPosition();
+        }
+    }
+
+    /**
+     * Runs a test.
+     * @param mainThread see Scheduler.initTestAndReturnMainThread
+     */
+    startTest(mainThread: Thread) {
+        mainThread.start();
+        this.#startPreparedRun();
+    }
+
+    #continueProgram(showProgramPointerBeforeFirstStep: boolean = false) {
+        this.keyboardManager?.clearPressedKeys();
+        this.#showProgramPointerIfSlow(showProgramPointerBeforeFirstStep);
+        this.scheduler.getCurrentThread()?.skipBreakpointAtCurrentPosition();
+        this.scheduler.releaseKeptThread();
+        this.scheduler.resetLastTimeExecutedTimestamps();
+        this.#setState(SchedulerState.running);
+    }
+
+    /**
+     * Removes everything the last run has left behind (graphics, output, ...).
+     */
     resetRuntime() {
         this.eventManager.fire("resetRuntime");
 
-        if (typeof this.speedBeforeProgramStart !== 'undefined') {
-            this.setStepsPerSecond(this.speedBeforeProgramStart.stepsPerSecond, this.speedBeforeProgramStart.isMaxSpeed);
-            this.speedBeforeProgramStart = undefined;
+        if (this.#speedBeforeProgramStart) {
+            this.setStepsPerSecond(this.#speedBeforeProgramStart.stepsPerSecond, this.#speedBeforeProgramStart.isMaxSpeed);
+            this.#speedBeforeProgramStart = undefined;
         }
 
         this.main?.getBottomDiv()?.console?.detachValues();
-        this.printManager?.clear();
-
-        // this.printManager.clear();
-        // this.worldHelper?.destroyWorld();
-        // this.processingHelper?.destroyWorld();
-        // this.gngEreignisbehandlungHelper?.detachEvents();
-        // this.gngEreignisbehandlungHelper = null;
+        this.printManager.clear();
     }
 
-    #init(executable: Executable, fileToStart?: GUIFile, setOneTimeBreakpointAtFirstVisibleLine: SetOneTimeBreakpointAtFirstVisibleLineMode = "run") {
-        // this.main.getBottomDiv()?.console?.clearErrors();
-        // this.main.getBottomDiv()?.console?.clearExceptions();
+    #findStartableModule(): Module | undefined {
+        return this.executable?.findStartableModule(this.main?.getCurrentWorkspace()?.getCurrentlyEditedModule()) ?? undefined;
+    }
 
-        // /*
-        //     As long as there is no startable new Version of current workspace we keep current compiled modules so
-        //     that variables and objects defined/instantiated via console can be kept, too.
-        // */
-        // if (this.moduleStoreVersion != this.main.version && this.main.getCompiler().atLeastOneModuleIsStartable) {
-        //     this.main.copyExecutableModuleStoreToInterpreter();
-        //     this.main.getBottomDiv()?.console?.detachValues();  // detach values from console entries
-        // }
+    // ----------------- pause, single steps --------------------------------------------
 
-        let mainModule = this.#findStartableModule();
-        if (fileToStart) {
-            for (let module of executable.getModuleManager().getModules()) {
-                if (module.file == fileToStart) mainModule = module;
-            }
-        }
+    /**
+     * Pauses the running program at the current position of the current thread.
+     */
+    pause() {
+        if (this.#state != SchedulerState.running) return;
 
-        this.setState(SchedulerState.stopped);
-        this.programPointerManager?.hideAll();
-
-        this.#mainThread = this.scheduler.init(executable, mainModule, setOneTimeBreakpointAtFirstVisibleLine);
-
-        if (this.#mainThread) {
-            if (executable instanceof JavaExecutable) {
-                this.codeReachedAssertions.init(executable.getModuleManager());
-            }
-            this.#mainThread.maxStepsPerSecond = this.stepsPerSecondGoal;
-            this.#mainThread.state = ThreadState.running; // this statement actually makes the program run
+        const externalRuntime = this.#getExternalRuntime();
+        if (externalRuntime) {
+            // pausing takes effect as soon as the runtime calls pauseAtExternalRuntimePosition
+            externalRuntime.requestPause();
+        } else if (this.scheduler.getCurrentThread()?.getCurrentPosition()) {
+            this.#pauseAtCurrentPosition();
+        } else {
+            this.scheduler.pauseWhenNextThreadStarts = true;
         }
     }
 
-    hideProgrampointerPosition(tag?: string) {
-        // this.programPointerManager?.hideAll();
-        this.programPointerManager?.hide(tag || Interpreter.#ProgramPointerIndentifier);
-        this.eventManager.fire("hideProgramPointer");
+    #pauseAtCurrentPosition() {
+        this.#setState(SchedulerState.paused);
+        this.scheduler.keepCurrentThread();
+        const thread = this.scheduler.getCurrentThread();
+        thread?.unmarkStep();
+        this.showProgramPointer(thread?.getCurrentPosition());
+        this.updateDebugger();
     }
 
-    registerCodeReached(key: string) {
-        this.codeReachedAssertions.registerAssertionReached(key);
+    /**
+     * Called by an external runtime (see ExternalRuntime) when its program has stopped at a statement
+     * because of a pause request, a single step or a breakpoint.
+     */
+    pauseAtExternalRuntimePosition() {
+        if (this.#state == SchedulerState.running) {
+            this.#pauseAtCurrentPosition();
+        } else if (this.#state == SchedulerState.paused) {
+            this.showProgramPointer(this.scheduler.getCurrentThread()?.getCurrentPosition());
+            this.updateDebugger();
+        }
     }
 
-    isRunningOrPaused(): boolean {
-        return this.scheduler.state == SchedulerState.running ||
-            this.scheduler.state == SchedulerState.paused;
+    /**
+     * External runtime of the currently running or paused program, if any (see ExternalRuntime)
+     */
+    #getExternalRuntime(): ExternalRuntime | undefined {
+        if (!this.isRunningOrPaused()) return undefined;
+        // a console statement runs in a thread of its own (see PythonRepl)
+        const currentThread = this.scheduler.getCurrentThread();
+        const thread = currentThread?.externalRuntime ? currentThread : this.scheduler.mainThread;
+        if (!thread || thread.isTerminated()) return undefined;
+        return thread.externalRuntime;
     }
 
-    hasActorsOrPAppletOrRunningTimers(): boolean {
-        if (this.retrieveObject("PAppletClass")) return true;
-
-        let world: IWorld = this.retrieveObject("WorldClass");
-        if (this.actorManager.hasActors() || world?.hasActors()) return true;
-        if(world?.hasGUIElementsWithUserDefinedListeners) return true;
-
-        let timerCount: number = this.retrieveObject(Interpreter.TimerCountIndentifier) || 0;
-        return timerCount > 0;
+    /**
+     * Step into, step over: if no program is paused, it starts and stops at its first statement.
+     */
+    executeOneStep(stepInto: boolean) {
+        if (this.#state == SchedulerState.paused) {
+            this.#executeStep(stepInto ? "into" : "over");
+        } else if (this.#state != SchedulerState.running && this.#prepareRun(stepInto ? "stepInto" : "stepOver")) {
+            this.#startPreparedRun();
+        }
     }
+
+    #executeStep(kind: "into" | "over" | "out") {
+        if (this.#state != SchedulerState.paused) return;
+
+        const externalRuntime = this.#getExternalRuntime();
+        if (externalRuntime) {
+            // the external runtime pauses again on its own and then calls pauseAtExternalRuntimePosition
+            externalRuntime.step(kind);
+            this.hideProgrampointerPosition();
+            this.#setState(SchedulerState.running);
+            return;
+        }
+
+        this.scheduler.keepCurrentThread();
+        const thread = this.scheduler.getCurrentThread();
+        if (!thread) return;
+
+        thread.skipBreakpointAtCurrentPosition();
+        switch (kind) {
+            case "into": thread.markStepInto(); break;
+            case "over": thread.markStepOver(); break;
+            case "out": thread.markStepOut(); break;
+        }
+        this.#executeMarkedStep();
+    }
+
+    /**
+     * Most single steps only take a moment. They are executed at once, and the rest of the IDE doesn't get to know that
+     * the program is running in the meantime: otherwise buttons and debugger view would flicker.
+     */
+    #executeMarkedStep() {
+        this.#state = SchedulerState.running;
+        this.#runningSince = performance.now();
+        this.scheduler.run(1000);
+
+        // The step takes longer, e.g. because it calls a method with a long running loop or waits for something.
+        if (this.state == SchedulerState.running) {
+            this.hideProgrampointerPosition();
+            this.#state = SchedulerState.paused;
+            this.#setState(SchedulerState.running);
+        }
+    }
+
+    /**
+     * Continues the paused program in another line of the current method (author: Franz-Josef Färber)
+     */
+    #goto(lineNo: number) {
+        const frame = this.scheduler.getCurrentThread()?.currentFrame;
+        if (this.#state != SchedulerState.paused || !frame?.nextStep) return;
+
+        const step = frame.program.findStep(lineNo);
+
+        if (!step || step.enclosingBlock !== frame.nextStep.enclosingBlock
+            || this.main?.getCurrentWorkspace()?.getCurrentlyEditedModule() != frame.program.module) {
+            alert(InterpreterMessages.CantJumpToLine());
+            return;
+        }
+
+        frame.stepIndex = step.index;
+        this.showProgramPointer(this.scheduler.getCurrentThread()!.getCurrentPosition());
+    }
+
+    /**
+     * Starts or continues the program until it reaches the line with the cursor.
+     */
+    #gotoCursor() {
+        if (this.#state == SchedulerState.running) return;
+
+        const module = this.main?.getCurrentWorkspace()?.getCurrentlyEditedModule();
+        const lineNo = this.main?.getMainEditor().getSelection()?.startLineNumber;
+        const step = lineNo === undefined ? undefined : module?.findStep(lineNo);
+        if (!step) {
+            alert(InterpreterMessages.NoCodeAtCursor());
+            return;
+        }
+
+        if (this.#state == SchedulerState.paused) {
+            step.setBreakpoint(lineNo!, true);
+            this.#continueProgram();
+        } else if (this.#prepareRun("run")) {
+            step.setBreakpoint(lineNo!, true);
+            this.#startPreparedRun();
+        }
+    }
+
+    // ----------------- stop -----------------------------------------------------------
+
+    /**
+     * Stop button
+     * @param restart true: start the program again
+     */
+    stop(restart: boolean) {
+        const request = ++this.#startRequestCounter;    // a start which waits for the compiler doesn't happen any more
+
+        if (!restart && this.main?.getSettings().getValue("editor.stopRunningProgramOnWhenEditingSourcecode") == "no") {
+            this.main.getCompiler().forceRecompilation();
+        }
+
+        this.inputManager?.hide();
+        this.#setState(SchedulerState.stopped);
+
+        setTimeout(() => {
+            if (request != this.#startRequestCounter) return;   // the program has been started or stopped again
+            this.hideProgrampointerPosition();
+            if (restart) this.startWhenCompiled();
+        }, 500);
+    }
+
+    /**
+     * Stops a running or paused program because something else is to be executed.
+     */
+    terminateProgram() {
+        if (this.isRunningOrPaused()) this.#setState(SchedulerState.stopped);
+    }
+
+    /**
+     * The program calls System.exit
+     */
+    exit(status: number) {
+        this.printManager.print(InterpreterMessages.ExitedWithStatus(status), true, undefined);
+        this.exitStatus = status;
+        this.stop(false);
+        this.#notifyProgramFinished();
+    }
+
+    /**
+     * Called by the scheduler when the last thread has ended or when an exception hasn't been caught.
+     */
+    onProgramFinished(withException: boolean) {
+        if (!this.isRunningOrPaused()) return;      // e.g. after System.exit
+        this.#setState(withException ? SchedulerState.error : SchedulerState.stopped);
+        this.#notifyProgramFinished();
+    }
+
+    #notifyProgramFinished() {
+        const isTestRun = this.scheduler.isTestRun();
+        this.scheduler.takeCallbackAfterProgramFinished()?.();
+        if (!isTestRun) this.eventManager.fire("done");
+    }
+
+    /**
+     * Is the program still running although it has no threads, e.g. because there are actors?
+     */
+    keepsRunningWithoutThreads(): boolean {
+        return !!this.languageRuntime?.keepsProgramRunning?.();
+    }
+
+    /**
+     * Called by a thread when its program doesn't catch an exception
+     */
+    showUncaughtException(exception: Throwable) {
+        this.exception = exception;
+        ExceptionPrinter.printWithLinks(exception, exception.stacktrace, this.printManager, this.main);
+        this.exceptionMarker?.markException(exception, exception.step);
+    }
+
+    // ----------------- running without timer, console statements ----------------------
+
+    /**
+     * Starts the program and runs it until it ends or waits for something (tests)
+     */
+    runMainProgramSynchronously() {
+        this.start();
+        this.runSynchronously();
+    }
+
+    /**
+     * Runs the started program until it is paused, ends or waits for something.
+     */
+    runSynchronously() {
+        while (this.#state == SchedulerState.running) {
+            if (!this.scheduler.run(100).moreToDo) break;
+        }
+    }
+
+    /**
+     * Executes a console statement which has been prepared in a thread (see JavaRepl, PythonRepl).
+     */
+    startReplStatement() {
+        this.#setState(SchedulerState.running);
+    }
+
+    /**
+     * Called by the console when its statement has been executed.
+     * @param previousState state before the statement
+     */
+    endReplStatement(previousState: SchedulerState) {
+        this.scheduler.retrieveThreads();
+        this.#setState(previousState, false);
+    }
+
+    /**
+     * Executes a console statement which has been prepared in a thread without telling the rest of the IDE, e.g. to
+     * show the value of a variable in a tooltip.
+     */
+    runReplStatementSynchronously() {
+        const state = this.#state;
+        const callback = this.scheduler.callbackAfterReplProgramFinished;
+        this.scheduler.callbackAfterReplProgramFinished = () => {
+            this.#state = state;        // otherwise the paused program would continue
+            callback?.();
+        }
+
+        this.#state = SchedulerState.running;
+        try {
+            this.runSynchronously();
+        } finally {
+            this.#state = state;
+        }
+    }
+
+    // ----------------- speed ----------------------------------------------------------
+
+    /** undefined: no limit */
+    public stepsPerSecondGoal: number | undefined = undefined;
+    public isMaxSpeed: boolean = true;
+
+    /** The program may change the speed, this is the one the user has chosen. */
+    #speedBeforeProgramStart?: { stepsPerSecond: number | undefined, isMaxSpeed: boolean };
 
     setStepsPerSecondPerSpeedControl(value: number, isMaxSpeed: boolean) {
-        this.speedBeforeProgramStart = undefined;
         this.setStepsPerSecond(value, isMaxSpeed);
+        if (this.#speedBeforeProgramStart) this.#speedBeforeProgramStart = { stepsPerSecond: value, isMaxSpeed: isMaxSpeed };
     }
 
-    setStepsPerSecond(value: number, isMaxSpeed: boolean) {
+    setStepsPerSecond(value: number | undefined, isMaxSpeed: boolean) {
         this.stepsPerSecondGoal = isMaxSpeed ? undefined : value;
         this.isMaxSpeed = isMaxSpeed;
-        if (this.#mainThread) {
-            this.#mainThread.maxStepsPerSecond = isMaxSpeed ? undefined : value;
-        }
+        this.scheduler.setMaxSpeed(this.stepsPerSecondGoal);
 
-        this.scheduler.setMaxSpeed(value, isMaxSpeed);
-
-        if (!isMaxSpeed && this.stepsPerSecondGoal! > 20) {
+        if (!isMaxSpeed && this.stepsPerSecondGoal! > MAX_STEPS_PER_SECOND_WITH_PROGRAM_POINTER) {
             this.hideProgrampointerPosition();
         }
     }
@@ -782,10 +663,148 @@ export class Interpreter {
         return this.isMaxSpeed ? -1 : this.stepsPerSecondGoal!;
     }
 
-    runsEmbedded(): boolean {
-        return false; // TODO
+    /**
+     * Called by the scheduler when a thread with speed limit has executed steps
+     */
+    showProgressOfSlowThread(thread: Thread) {
+        if (thread.maxStepsPerSecond! < MAX_STEPS_PER_SECOND_WITH_PROGRAM_POINTER) {
+            this.showProgramPointer(thread.getCurrentPosition());
+            this.updateDebugger();
+        } else {
+            this.hideProgrampointerPosition();
+        }
     }
 
+    // ----------------- program pointer, debugger --------------------------------------
+
+    /** tags of the program pointers which are visible at the moment */
+    #visibleProgramPointers: Set<string> = new Set();
+
+    /**
+     * @param position undefined: position of the current thread if its file is shown in the editor
+     * @param tag there may be several program pointers, each of them has its own tag
+     */
+    showProgramPointer(position?: ProgramPointerPositionInfo, tag: string = PROGRAM_POINTER) {
+        if (!this.programPointerManager) return;
+
+        if (!position) {
+            position = this.scheduler.getCurrentThread()?.getCurrentPosition();
+            if (!this.programPointerManager.fileIsCurrentlyShownInEditor((<Module>position?.programOrmoduleOrFile)?.file)) position = undefined;
+        }
+        if (!position?.range) {
+            this.hideProgrampointerPosition(tag);
+            return;
+        }
+
+        this.eventManager.fire("showProgramPointer");
+        if (!(position.range.startLineNumber >= 0)) return;     // e.g. undefined: step without position in the source code
+
+        this.#visibleProgramPointers.add(tag);
+        this.programPointerManager.show(position, {
+            key: tag,
+            isWholeLine: true,
+            className: "jo_revealProgramPointer",
+            rulerColor: "#6fd61b",
+            minimapColor: "#6fd61b",
+            beforeContentClassName: this.showTriangleAtProgramPointer ? "jo_revealProgramPointerBefore" : undefined
+        });
+    }
+
+    hideProgrampointerPosition(tag: string = PROGRAM_POINTER) {
+        if (!this.#visibleProgramPointers.delete(tag)) return;
+        this.programPointerManager?.hide(tag);
+        this.eventManager.fire("hideProgramPointer");
+    }
+
+    #hideAllProgramPointers() {
+        this.#visibleProgramPointers.clear();
+        this.programPointerManager?.hideAll();
+    }
+
+    updateDebugger() {
+        const debugger_ = this.main?.getDebugger();
+        debugger_?.updateView();
+        debugger_?.visualDebugger?.onDebuggerViewUpdated();
+    }
+
+    // ----------------- actions, buttons -----------------------------------------------
+
+    #registerActions() {
+        const register = (name: string, keys: string[], text: string, action: () => void) =>
+            this.actionManager?.registerAction("interpreter." + name, keys, text, action);
+
+        // both actions have the same key
+        const startOrPause = (showProgramPointerBeforeFirstStep: boolean) => {
+            if (this.actionManager!.isActive("interpreter.start")) {
+                this.startWhenCompiled(undefined, showProgramPointerBeforeFirstStep);
+            } else {
+                this.pause();
+            }
+        }
+        register("start", ['F5'], InterpreterMessages.runProgram(), () => startOrPause(true));
+        register("pause", ['F5'], InterpreterMessages.pause(), () => startOrPause(false));
+
+        register("stop", [], InterpreterMessages.stop(), () => {
+            const repl = this.main?.getRepl();
+            if (repl?.state == "standalone") {
+                repl.init(this.executable);
+                this.#setState(SchedulerState.stopped);
+            } else {
+                this.stop(false);
+            }
+        });
+
+        register("toggleBreakpoint", ['F9'], InterpreterMessages.toggleBreakpoint(),
+            () => this.breakpointManager?.toggleBreakpoint(this.main!.getMainEditor().getSelection()!.startLineNumber));
+
+        // when the program isn't paused, these start it in single step mode
+        register("stepOver", ['F10'], InterpreterMessages.stepOver(), () => this.#runWhenCompiled(() => this.executeOneStep(false)));
+        register("stepInto", ['F11'], InterpreterMessages.stepInto(), () => this.#runWhenCompiled(() => this.executeOneStep(true)));
+        register("stepOut", [], InterpreterMessages.stepOut(), () => this.#executeStep("out"));
+
+        register("restart", [], InterpreterMessages.restart(), () => {
+            this.stop(true);
+            this.main?.getBottomDiv()?.console?.clear();
+        });
+
+        register("goto", [], InterpreterMessages.goto(), () => this.#goto(this.main!.getMainEditor().getSelection()!.startLineNumber));
+        register("gotoCursor", [], GuiMessages.ProgramGotoCursor(), () => this.#runWhenCompiled(() => this.#gotoCursor()));
+    }
+
+    onFileSelected() {
+        this.#updateButtons();
+    }
+
+    #updateButtons() {
+        if (this.actionManager) {
+            const info: ControlButtonsInfo = {
+                state: this.#state,
+                hasStartableModule: this.#findStartableModule() != undefined,
+                hasTests: !!this.executable?.hasTests(),
+                consoleIsStandalone: this.main?.getRepl()?.state == "standalone"
+            };
+
+            for (const [action, isActive] of Object.entries(getActiveControls(info))) {
+                this.actionManager.setActive("interpreter." + action, isActive);
+            }
+
+            this.actionManager.showHideButtons("interpreter.start", isStartButtonVisible(info));
+            this.actionManager.showHideButtons("interpreter.pause", !isStartButtonVisible(info));
+
+            Object.values(SchedulerState).filter(v => typeof v == 'string').forEach((key) => {
+                this.actionManager!.setEditorContext("Scheduler_" + key, SchedulerState[key] == this.#state);
+            });
+        }
+
+        const startableFiles = (this.executable?.getModuleManager().getModules() ?? []).filter(m => m.isStartable()).map(m => <GUIFile>m.file);
+        this.main?.markFilesAsStartable(startableFiles, this.#state == SchedulerState.stopped || this.#state == SchedulerState.error);
+    }
+
+    // ----------------- store of the runtime library -----------------------------------
+
+    /**
+     * Objects which exist once per program run, e.g. the World
+     */
     storeObject(classIdentifier: string, object: any) {
         this.#objectStore.set(classIdentifier, object);
     }
@@ -798,7 +817,15 @@ export class Interpreter {
         this.#objectStore.delete(classIdentifier);
     }
 
-    getMain(): IMain | undefined {
-        return this.main;
+    // ----------------- assertions -----------------------------------------------------
+
+    attachAssertionObserver(observer: IAssertionObserver) {
+        this.assertionObserverList.push(observer);
     }
+
+    detachAssertionObserver(observer: IAssertionObserver) {
+        const index = this.assertionObserverList.indexOf(observer);
+        if (index >= 0) this.assertionObserverList.splice(index, 1);
+    }
+
 }

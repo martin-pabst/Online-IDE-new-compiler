@@ -1,3 +1,4 @@
+import type { JavaThread } from "../../JavaThread";
 import { BaseListType, FOR_EACH_VIA_GET_ELEMENTS } from "../../../../common/BaseType.ts";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
 import { Thread } from "../../../../common/interpreter/Thread.ts";
@@ -73,13 +74,13 @@ export class NiedersachsenDynArrayClass extends ObjectClass implements BaseListT
         }        
         let element = this.elements[0];
         if (typeof element == "object" || Array.isArray(element) || element == null) {
-            t._arrayOfObjectsToString(this.elements, () => {
+            (<JavaThread>t)._arrayOfObjectsToString(this.elements, () => {
                 t.s.push(new StringClass(t.s.pop()));
                 if (callback) callback();
             })        
             return;
         } else {
-            t.s.push(new StringClass(t._primitiveElementOrArrayToString(this.elements)));
+            t.s.push(new StringClass((<JavaThread>t)._primitiveElementOrArrayToString(this.elements)));
             if (callback) callback();
             return;
         }        

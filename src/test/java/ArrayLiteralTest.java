@@ -67,3 +67,28 @@ String a2String = "" + a2;
 
 assertEquals("[Zahl: 0, Zahl: 1, Zahl: 2]", a1String, "Casting array of objects to string doesn't work.");
 assertEquals("[[Zahl: 0, Zahl: 1, Zahl: 2], [Zahl: 0, Zahl: 1, Zahl: 2]]", a2String, "Casting array of objects to string doesn't work.");
+
+/**::
+ * new array whose last dimensions have no length: elements are null
+ * { "expectedOutput": "[null, null]\nnpe\n7\n0\n" }
+ */
+int[][] a = new int[2][];
+println(a);
+assertTrue(a[0] == null && a[1] == null, "arrays in the second dimension don't exist yet");
+try { println(a[0].length); } catch (NullPointerException e) { println("npe"); }
+a[1] = new int[3];
+a[1][2] = 7;
+println(a[1][2]);
+println(a[1][0]);
+
+String[][][] s = new String[2][3][];
+assertEquals(3, s[1].length, "second dimension has a length");
+assertTrue(s[1][2] == null, "third dimension doesn't");
+s[1][2] = new String[]{"x"};
+assertEquals("x", s[1][2][0], "third dimension");
+
+/**::
+ * Error: array dimension with length after a dimension without length
+ * { "expectedCompilationError": {"id": "arrayLengthAfterDimensionWithoutLength", "line": 5}}
+ */
+int[][][] a = new int[2][][3];

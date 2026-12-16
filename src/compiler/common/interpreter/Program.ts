@@ -1,12 +1,12 @@
 import { BaseSymbolTable } from "../BaseSymbolTable";
 import { Module } from "../module/Module";
-import { CodePrinter } from "../../java/codegenerator/CodePrinter.ts";
 import chalk from "chalk";
 import { getLine, threeDez } from "../../../tools/StringTools.ts";
 import { Step } from "./Step.ts";
 import { StepFunction } from "./StepFunction.ts";
+import type { TryInfo } from "./Handler.ts";
 import { Error } from "../Error.ts";
-import { JCM } from "../../java/language/JavaCompilerMessages.ts";
+import { InterpreterMessages } from "../language/InterpreterMessages.ts";
 
 
 
@@ -17,6 +17,10 @@ export class Program {
     numberOfLocalVariables: number = 0;
 
     stepsSingle: Step[] = [];
+
+    /** try statements of this program, see Thread.enterTry */
+    tryInfos: TryInfo[] = [];
+
     #stepsMultiple: Step[] = [];  // not used yet, but maybe later for optimizations 
 
     isReplProgram?: boolean;
@@ -70,9 +74,9 @@ export class Program {
             message += this.#printSteps(stepList, i);
             console.error(message);
             return {
-                id: JCM.internalError().id,
+                id: "internalError",
                 level: "error",
-                message: JCM.internalError().message,
+                message: InterpreterMessages.InternalCompilerError(),
                 //@ts-ignore
                 range: step.range
             };
@@ -138,10 +142,6 @@ export class Program {
             step.run = f1;
             this.stepsSingle.push(step);
         }
-    }
-
-    #getSourcecode(): string {
-        return new CodePrinter().printProgram(this);
     }
 
     findStep(line: number): Step | undefined {

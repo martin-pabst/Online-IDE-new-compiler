@@ -1,5 +1,8 @@
 # Interpreter, LoadController, Scheduler, Thread: findings and rewrite plan
 
+**Status (2026-12-16):** steps 1-7 of section 6 are implemented, step 8 (step fusion, P6) isn't. Sections 1-5 describe
+the code **before** the rewrite. Section 7 describes the new design, where it differs from the plan, and the results.
+
 ## Summary
 
 **Cleaner and more concise?** Yes. The six files mix three things: the run loop, IDE control (buttons, program
@@ -39,7 +42,7 @@ Section 6 suggests an order of work. It starts with turning the test programs in
 ---
 
 Review of 2026-12-15 of `src/compiler/common/interpreter/{Interpreter,LoadController,Scheduler,Thread}.ts` and
-`src/compiler/java/runtime/system/javalang/{ObjectClassStringClass,ThreadClass}.ts`. **Nothing is implemented yet.**
+`src/compiler/java/runtime/system/javalang/{ObjectClassStringClass,ThreadClass}.ts`.
 
 Every bug marked *verified* was reproduced with a temporary test (`src/test/java/TmpInterpreterProbe.java`,
 `src/test/TmpInterpreterBenchmark.test.ts`, both deleted afterwards). Appendix A lists the benchmark programs,
@@ -580,6 +583,89 @@ A rewrite has to keep these working (or change them along).
 6. try/catch/finally/synchronized redesign together with the code generator (5.3: E1–E6, T1, T6), array checks (E7).
 7. Interpreter/Scheduler restructuring (state machine, one prepare-run path, button function, language hook).
 8. Step fusion (P6) as a separate project.
+
+## 7. Implementation
+
+### 7.1 Files
+
+| file | content |
+|---|---|
+| `common/interpreter/Interpreter.ts` | the only state machine (`state`), start/pause/step/stop, program pointer, actions |
+| `RunLoop.ts` (was `LoadController`) | timer, time budget per tick, adaptive batch size |
+| `Scheduler.ts` | ready list, blocked threads, speed limits, start of programs |
+| `Thread.ts` | stack, frames, run loop, block/unblock, single steps, try/catch/finally, console statements |
+| `Frame.ts`, `Handler.ts`, `ThreadState.ts` | one method call; try statements, locks, ... it is in; thread states and `RunResult` |
+| `ControlButtons.ts` | pure function: which buttons are active |
+| `LanguageRuntime.ts` | hook for the runtime library of a language |
+| `java/runtime/JavaThread.ts` | helpers for generated code (exceptions, casts, arrays, toString, synchronized) |
+| `java/runtime/JavaRuntime.ts` | implements `LanguageRuntime`: actors, timers, World/PApplet, code reached assertions |
+| `java/runtime/system/javalang/Monitor.ts` | lock and wait set of an object |
+| `java/codegenerator/Helpers.ts` | names of the `JavaThread` methods in generated code, checked by the type system |
+
+### 7.2 Differences from the plan
+
+* **Position of calls**: `stepIndex - 1` isn't enough, because callbacks may run while a step is still being executed.
+  Each frame stores the index of the step started last (`lastStepIndex`). This costs nothing measurable.
+* **`@Fullspeed`** is a handler like a lock, not a flag on the frame: `return` and exceptions release it the same way.
+* **Handlers for TypeScript code**: `assertThrows` uses a `NativeHandler`. `JavaSynchronousRunner` doesn't need one any
+  more, it sets `thread.onUncaughtException`.
+* **`try` has a step of its own.** Before, it shared a step with the first statement of the block, so exceptions of this
+  statement were reported in the line with `try`.
+* **`ExceptionTree` is gone**: catch blocks ask the exception (`isInstanceOf`).
+* **Console statements** run even if the paused thread sleeps or waits (`Thread.pushReplProgram`), and an exception in
+  a statement doesn't end the paused program any more.
+* **The timer only runs while a program runs**, and its first tick comes at once.
+
+### 7.3 Further bugs which were found and fixed
+
+* `catch (RuntimeException e)` didn't catch exceptions of classes declared in the program, e.g.
+  `class MyException extends RuntimeException` (`ExceptionTree` was built before the types were resolved).
+* `instanceof`, casts and `catch` didn't know the supertypes of nested classes.
+* `synchronized (getLock())` evaluated the lock expression twice; `static synchronized` methods crashed;
+  `synchronized (null)` was an internal error.
+* `assertThrows` returned a wrong value if the exception came from a method with local variables.
+* `int[] row = matrix[i]` threw an IndexOutOfBoundsException if the element was `null`.
+* After "step into" at the start of a program, the first breakpoint was ignored.
+* "Step over" a statement with `Thread.sleep` let the program run on.
+* The pause button had no effect while the only thread was in `Thread.sleep` or `wait`.
+* After an error in a database query which the program had caught, the thread never continued. Errors of `HttpClient`
+  couldn't be caught at all.
+* `exitStatus` and `exception` of the last run were reported again after the next one (embedded IDE).
+* Endless recursion filled the memory until the page froze (after about 7 s). Now `Thread.pushProgram` throws a
+  `StackOverflowError` when 1,000,000 calls are nested. It extends `Throwable` directly: a library class `Error` would
+  forbid programs to declare a class with this name. Stack traces are shortened to the 40 innermost and the 10 outermost
+  calls.
+* `new int[2][]` created empty arrays instead of `null` elements.
+* `ListInterface.quicksortIterative` was never called and didn't work, it has been deleted.
+* `JavaField` imported `JavaClass` and closed an import cycle of the type classes, so it mattered which module was
+  imported first. Now any module can be imported first.
+
+### 7.4 Results
+
+Production bundles in Edge, best of 9 runs, programs of appendix A:
+
+| program | before | after | |
+|---|---:|---:|---:|
+| `loop` | 497 ms | 512 ms | 103 % |
+| `fib` | 23 ms | 17 ms | 73 % |
+| `instanceCalls` | 157 ms | 135 ms | 86 % |
+| `newObjects` | 109 ms | 97 ms | 89 % |
+| `bubbleSort` | 63 ms | 60 ms | 95 % |
+| `tryCatch` | 101 ms | 116 ms | 115 % (4 instead of 3 steps per iteration, see 7.2) |
+| `arrayList` | 116 ms | 79 ms | 68 % |
+| `virtualCalls` | 135 ms | 125 ms | 92 % |
+| `synchronizedCalls` | 75 ms | 57 ms | 76 % |
+| `stringConcat` | 19 ms | 18 ms | 94 % |
+
+* Waiting (`SystemTools.pause`, 2 s): all timer ticks together take 2.2 ms; before, each one took 26 ms.
+* A method call in progress needs about 75 instead of 110 bytes.
+* Tests are faster, too: in vitest, the programs need 27-86 % of the time (`npm run benchmark`).
+
+### 7.5 Left open
+
+* P6 (step fusion).
+* Still as before: an uncaught exception in any thread ends the whole program; `SystemTools.pause` in an `act` method
+  doesn't keep the next `act` call from starting.
 
 ## Appendix A: benchmark programs
 

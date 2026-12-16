@@ -1,4 +1,3 @@
-import { ExceptionTree } from "./codegenerator/ExceptionTree.ts";
 import { JCM } from "./language/JavaCompilerMessages.ts";
 import { JavaModuleManager } from "./module/JavaModuleManager.ts";
 import { JavaLibraryModuleManager } from "./module/libraries/JavaLibraryModuleManager.ts";
@@ -11,6 +10,11 @@ import { EmptyRange } from "../common/range/Range.ts";
 import { TokenType } from "./TokenType.ts";
 import type { ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTInterfaceDefinitionNode, TypeScope } from "./parser/AST.ts";
 import { Executable } from "../common/Executable.ts";
+import type { Interpreter } from "../common/interpreter/Interpreter.ts";
+import type { Scheduler } from "../common/interpreter/Scheduler.ts";
+import { JavaRuntime } from "./runtime/JavaRuntime.ts";
+import { JavaThread } from "./runtime/JavaThread.ts";
+import { JavaTypeWithInstanceInitializer } from "./types/JavaTypeWithInstanceInitializer.ts";
 
 
 type TypeDeclarationNode = ASTClassDefinitionNode | ASTEnumDefinitionNode | ASTInterfaceDefinitionNode;
@@ -23,10 +27,9 @@ export class JavaExecutable extends Executable {
     constructor(public classObjectRegistry: KlassObjectRegistry,
         public moduleManager: JavaModuleManager,
         public libraryModuleManager: JavaLibraryModuleManager,
-        public globalErrors: Error[],
-        public exceptionTree: ExceptionTree
+        public globalErrors: Error[]
     ) {
-        super(classObjectRegistry, globalErrors, exceptionTree);
+        super(classObjectRegistry, globalErrors);
         const declarations = this.#typeDeclarations();
         this.#setupStaticInitializationSequence(declarations, globalErrors);
         this.#setupDIInitializationSequence(declarations);
@@ -34,6 +37,20 @@ export class JavaExecutable extends Executable {
     
     public getModuleManager(): JavaModuleManager {
         return this.moduleManager;
+    }
+
+    createThread(scheduler: Scheduler, name: string, initialStack?: any[]): JavaThread {
+        return new JavaThread(scheduler, name, initialStack);
+    }
+
+    getLanguageRuntime(interpreter: Interpreter): JavaRuntime {
+        return JavaRuntime.of(interpreter);
+    }
+
+    initializeClassObjects() {
+        for (const runtimeClass of Object.values(this.classObjectRegistry)) {
+            if (runtimeClass.type instanceof JavaTypeWithInstanceInitializer) runtimeClass.type.initClassObject();
+        }
     }
 
     /**

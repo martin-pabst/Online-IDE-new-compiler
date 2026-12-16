@@ -1,21 +1,44 @@
 /**
- * @link https://docs.oracle.com/javase/8/docs/api/java/lang/Thread.State.html
+ * @link https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Thread.State.html
  */
-
 export enum ThreadState {
-    new,// A thread that has not yet started is in this state.
-    running,// A thread executing in the Java virtual machine is in this state.
-    stoppedAtBreakpoint,
-    runnable,// A thread that is blocked waiting for a monitor lock (semaphor!) is in this state.
+    /** not started yet */
+    new,
+    /** is running or waits for its turn */
+    runnable,
+    /** waits for a lock (synchronized) */
+    blocked,
+    /** waits for another thread (wait, join, Semaphore) or for an event (input, network, ...) */
     waiting,
+    /** like waiting, but at most for a given time */
     timedWaiting,
-    terminated,// A thread that has exited is in this state.
-    terminatedWithException,
-    immediatelyAfterReplStatement,
-    changeSpeedRequested, // for SystemTools.setSpeed
+    terminated,
+    /** terminated by an exception nobody has caught */
+    terminatedWithException
+}
+
+/**
+ * Why Thread.run has returned
+ */
+export enum RunResult {
+    /** the thread has executed all steps it was allowed to execute */
+    budgetExhausted,
+    /** see Thread.block */
+    blocked,
+    breakpoint,
+    /** step into/over/out is complete */
+    singleStepDone,
+    /** the speed of the thread has changed: the scheduler has to compute again how many steps are due */
+    speedChanged,
     /**
      * The thread has nothing to do until an external runtime (e.g. Python web worker) progresses: the scheduler
-     * sets the state back to running and stops executing steps until the next timer tick.
+     * stops executing steps until the next timer tick.
      */
-    yieldUntilNextTick
+    yieldUntilNextTick,
+    /** a statement of the console has been executed */
+    replStatementDone,
+    /** only used inside of Thread (see Thread.throwAsSoonAsPossible), never returned */
+    exceptionPending,
+    terminated,
+    terminatedWithException
 }

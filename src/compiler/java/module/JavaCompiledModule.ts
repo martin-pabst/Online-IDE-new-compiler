@@ -247,15 +247,10 @@ export class JavaCompiledModule extends JavaBaseModule {
 
         let THIS = mainRuntimeClass;
 
-        methodStub.call(THIS, thread, thread.s);
+        methodStub.call(THIS, thread, ...mainMethod.parameters.map(() => []));      // String[] args
         if (setOneTimeBreakpointAtFirstVisibleLine) {
-            let programState = thread.programStack[thread.programStack.length - 1];
-            if (programState) {
-                let firstVisibleStep = programState.currentStepList.find(s => s.range.startLineNumber >= 0);
-                if (firstVisibleStep) {
-                    firstVisibleStep.setBreakpoint(firstVisibleStep.range.startLineNumber, true);
-                }
-            }
+            let firstVisibleStep = thread.currentFrame?.steps.find(s => s.range.startLineNumber >= 0);
+            firstVisibleStep?.setBreakpoint(firstVisibleStep.range.startLineNumber, true);
         }
 
         return true;

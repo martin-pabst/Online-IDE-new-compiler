@@ -3,7 +3,6 @@ import * as PIXI from 'pixi.js';
 import { MouseEventMethod, ShapeClass } from "./ShapeClass";
 import { MouseListenerInterface } from "./MouseListenerInterface";
 import { Thread } from "../../../common/interpreter/Thread";
-import { ThreadState } from "../../../common/interpreter/ThreadState";
 import { Interpreter } from "../../../common/interpreter/Interpreter";
 
 export interface InternalMouseListener {
@@ -95,7 +94,7 @@ export class MouseManager {
                         }
                     }
 
-                    t.startIfNotEmptyOrDestroy();
+                    t.start();
                 }
 
 
@@ -221,7 +220,7 @@ export class MouseManager {
 
 
 
-        t.startIfNotEmptyOrDestroy();
+        t.start();
     }
 
     hasMouseListeners(): boolean {

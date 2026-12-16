@@ -3,12 +3,11 @@ import * as PIXI from 'pixi.js';
 import { CallbackParameter } from '../../../common/interpreter/CallbackParameter.ts';
 import { Interpreter } from '../../../common/interpreter/Interpreter.ts';
 import { Thread } from "../../../common/interpreter/Thread.ts";
-import { ThreadState } from "../../../common/interpreter/ThreadState.ts";
 import { ColorHelper } from '../../lexer/ColorHelper.ts';
 import { LibraryDeclarations } from "../../module/libraries/DeclareType.ts";
 import { NonPrimitiveType } from "../../types/NonPrimitiveType.ts";
 import { ObjectClass } from "../system/javalang/ObjectClassStringClass.ts";
-import { ActorManager } from './ActorManager.ts';
+import { JavaRuntime } from '../JavaRuntime.ts';
 import { GroupClass } from './GroupClass.ts';
 import { ActorType, IActor } from './IActor.ts';
 import { IWorld } from './IWorld.ts';
@@ -119,8 +118,7 @@ export class WorldClass extends BaseWorldClass implements IWorld, GraphicSystem,
             return existingWorld;
         }
 
-        let oldstate = t.state;
-        t.state = ThreadState.waiting;
+        const token = t.block();
 
         interpreter.storeObject("WorldClass", this);
 
@@ -163,7 +161,7 @@ export class WorldClass extends BaseWorldClass implements IWorld, GraphicSystem,
             this.app!.ticker.maxFPS = 30;
             this.app!.ticker.minFPS = 30;
 
-            interpreter.isExternalTimer = true;
+            interpreter.runLoop.isExternalTimer = true;
 
             this.mouseManager = new MouseManager(this, this.graphicsDiv, interpreter.graphicsManager?.coordinatesDiv);
             this.mouseManager.registerListeners();
@@ -172,17 +170,13 @@ export class WorldClass extends BaseWorldClass implements IWorld, GraphicSystem,
 
             await interpreter.graphicsManager?.initPixiUserSpritesheet();
 
-            t.state = oldstate;
-
-            t.s.push(this);
-
-            if (callback) callback();
+            if (t.unblock(token, this) && callback) callback();
         });
 
     }
 
     tick(elapsedMS: number, interpreter: Interpreter) {
-        interpreter.timerFunction(33);
+        interpreter.runLoop.tick(33);
     }
 
     addCallbacks(interpreter: Interpreter) {
@@ -208,10 +202,10 @@ export class WorldClass extends BaseWorldClass implements IWorld, GraphicSystem,
     destroyWorld(interpreter: Interpreter) {
 
         this.mouseManager.unregisterListeners();
-        this.interpreter.actorManager.clear();
+        JavaRuntime.of(this.interpreter).actorManager.clear();
         this.gngEventlistenerManager.clear();
 
-        interpreter.isExternalTimer = false;
+        interpreter.runLoop.isExternalTimer = false;
         this.app?.destroy({ removeView: true }, {});
         //@ts-ignore
         this.app = undefined;

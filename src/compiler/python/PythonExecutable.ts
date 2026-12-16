@@ -1,6 +1,5 @@
 import { Executable } from "../common/Executable";
 import { ModuleManager } from "../common/module/ModuleManager";
-import { ExceptionTree } from "../java/codegenerator/ExceptionTree";
 import { PythonModuleManager } from "./PythonModuleManager";
 import { PythonTestFinder } from "./testrunner/PythonTestFinder";
 
@@ -9,7 +8,7 @@ export class PythonExecutable extends Executable {
     #hasTests?: boolean;
 
     constructor(public moduleManager: PythonModuleManager) {
-        super({}, [], new ExceptionTree());
+        super({}, []);
     }
 
     public getModuleManager(): ModuleManager {

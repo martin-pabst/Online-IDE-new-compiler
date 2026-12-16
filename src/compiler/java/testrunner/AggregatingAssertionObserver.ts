@@ -1,4 +1,4 @@
-import { IAssertionObserver } from "../runtime/unittests/IAssertionObserver";
+import { IAssertionObserver } from "../../common/interpreter/IAssertionObserver";
 import { Step } from "../../common/interpreter/Step";
 import { Thread } from "../../common/interpreter/Thread";
 import { IMain } from "../../common/IMain";

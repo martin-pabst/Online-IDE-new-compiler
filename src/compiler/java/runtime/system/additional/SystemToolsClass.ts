@@ -1,6 +1,5 @@
 import { JRC } from "../../../language/JavaRuntimeLibraryComments";
 import { Thread } from "../../../../common/interpreter/Thread";
-import { ThreadState } from "../../../../common/interpreter/ThreadState";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType";
 import { ObjectClass, StringClass } from "../javalang/ObjectClassStringClass";
 import { RuntimeExceptionClass } from "../javalang/RuntimeException";
@@ -33,10 +32,10 @@ export class SystemToolsClass extends ObjectClass {
 
     static _mj$setSpeed$void$int(t: Thread, stepsPerSecond: number) {
         let interpreter = t.scheduler.interpreter;
-        if (interpreter.scheduler.state == SchedulerState.running) {
+        if (interpreter.state == SchedulerState.running) {
             t.scheduler.interpreter.setStepsPerSecond(stepsPerSecond, stepsPerSecond < 0);
         }
-        t.state = ThreadState.changeSpeedRequested;
+        t.onSpeedChanged();
     }
 
     static _mj$getSpeed$int$(t: Thread) {
@@ -51,24 +50,18 @@ export class SystemToolsClass extends ObjectClass {
         if (milliseconds < 0) {
             throw new RuntimeExceptionClass(JRC.SystemToolsPauseTimeLower0())
         }
-        if (milliseconds == 0) return;
-        t.state = ThreadState.timedWaiting;
-        setTimeout(() => {
-            if (t.state == ThreadState.timedWaiting) {
-                t.state = ThreadState.running;
-            }
-        }, milliseconds);
+        if (milliseconds > 0) t.sleep(milliseconds);
     }
 
     static _mj$getStepCount$int$(t: Thread) {
-        t.s.push(t.scheduler.stepCountSinceStartOfProgram + t.numberOfSteps + 1);
+        t.s.push(t.scheduler.stepCountSinceStartOfProgram + t.numberOfSteps);
     }
 
     static _mj$addKeyListener$void$KeyListener(t: Thread, keyListener: KeyListenerInterface) {
         t.scheduler.interpreter.keyboardManager?.addKeyPressedListener((key) => {
             let newThread = t.scheduler.createThread("Keyboard listener thread", []);
             keyListener._mj$onKeyTyped$void$String(newThread, undefined, new StringClass(key));
-            newThread.startIfNotEmptyOrDestroy();
+            newThread.start();
         })
     }
 

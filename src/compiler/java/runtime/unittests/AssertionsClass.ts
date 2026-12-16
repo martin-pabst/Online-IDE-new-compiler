@@ -1,9 +1,10 @@
 import { CallbackParameter } from "../../../common/interpreter/CallbackParameter";
-import type { Exception, ExceptionInfo } from "../../../common/interpreter/ExceptionInfo";
+import { NativeHandler } from "../../../common/interpreter/Handler";
 import { Interpreter } from "../../../common/interpreter/Interpreter";
 import { Step } from "../../../common/interpreter/Step";
-import { CallbackFunction, Helpers, StepParams } from "../../../common/interpreter/StepFunction";
+import { CallbackFunction, StepParams } from "../../../common/interpreter/StepFunction";
 import { Thread } from "../../../common/interpreter/Thread";
+import { Helpers } from "../../codegenerator/Helpers";
 import { JRC } from "../../language/JavaRuntimeLibraryComments";
 import { LibraryDeclarations } from "../../module/libraries/DeclareType";
 import { NonPrimitiveType } from "../../types/NonPrimitiveType";
@@ -11,7 +12,7 @@ import type { ClassClass } from "../system/ClassClass";
 import type { ExecutableInterface } from "../system/javalang/ExecutableInterface";
 import { ObjectClass } from "../system/javalang/ObjectClassStringClass";
 import type { ThrowableClass } from "../system/javalang/ThrowableClass";
-import { DummyAssertionObserver } from "./IAssertionObserver";
+import { DummyAssertionObserver } from "../../../common/interpreter/IAssertionObserver";
 
 /**
  * Java wrapper class to call methods from {@link AssertionHandler}-object inside {@link Interpreter.assertionObserverList}
@@ -133,35 +134,20 @@ export class AssertionsClass extends ObjectClass {
 
         let expectedException = <NonPrimitiveType>expectedType.type;
 
-        let exceptionTypes: Record<string, boolean> = {};
-        let exceptionTree = t.scheduler.interpreter.executable.exceptionTree;
-        
-        Object.assign(exceptionTypes, exceptionTree.getAllSubExceptions(expectedException.pathAndIdentifierAsDotSeparatedString));
-        exceptionTypes[expectedException.identifier] = true;
+        // position of the call of assertThrows
+        const frame = t.currentFrame!;
+        const step = frame.lastExecutedStep!;
 
-        let exceptionInfo: ExceptionInfo = {
-            catchBlockInfos: [{
-                exceptionTypes: exceptionTypes,
-                catchBlockBeginsWithStepIndex: -1,
-            }],
-            stackSize: t.s.length,
-            callInsteadOfCatchBlock: (t: Thread, exception: Exception) => {
-                t.s.push(exception);
-            }
-        }
+        // the return value is the exception or null
+        frame.pushHandler(new NativeHandler(t.s.length,
+            exception => exception.isInstanceOf(expectedException.pathAndIdentifierAsDotSeparatedString),
+            exception => t.s.push(exception)));
 
-        let callObservers = (step: Step) => {
+        executable._mj$execute$void$(t, () => {
+            frame.handlers!.pop();
             for (let ao of t.assertionObservers) {
                 ao.notifyOnAssertThrows(t, step, message, expectedException.identifier);
             }
-        }
-
-
-        t.beginTryBlock(exceptionInfo);
-        executable._mj$execute$void$(t, () => {
-            t.endCatchTryBlock();
-            let step = t.programStack[t.programStack.length - 1].lastExecutedStep;
-            callObservers(step);
             t.s.push(null);
         });
 

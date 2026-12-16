@@ -1,6 +1,5 @@
 import { BaseSymbol, SymbolOnStackframe } from "../../common/BaseSymbolTable";
-import { CodeReachedAssertion } from "../../common/interpreter/CodeReachedAssertions.ts";
-import { Helpers, StepParams } from "../../common/interpreter/StepFunction";
+import { StepParams } from "../../common/interpreter/StepFunction";
 import type { Step } from "../../common/interpreter/Step";
 import { EmptyRange, IRange, Range } from "../../common/range/Range";
 import { TokenType, TokenTypeReadable } from "../TokenType";
@@ -9,6 +8,7 @@ import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { JavaTypeStore } from "../module/JavaTypeStore";
 import { ASTAnonymousClassNode, ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBaseTypeNode, ASTBinaryNode, ASTBracketNode, ASTCastNode, ASTEnumValueNode, ASTGenericTypeInstantiationNode, ASTLambdaFunctionDeclarationNode, ASTLiteralNode, ASTMethodCallNode, ASTMethodReferenceNode, ASTNode, ASTNewArrayNode, ASTNewObjectNode, ASTPlusPlusMinusMinusSuffixNode, ASTSelectArrayElementNode, ASTSuperNode, ASTSymbolNode, ASTTermNode, ASTTernaryNode, ASTThisNode, ASTTypeNode, ASTUnaryPrefixNode } from "../parser/AST";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType";
+import { CodeReachedAssertion } from "../runtime/unittests/CodeReachedAssertions.ts";
 import { JavaArrayType } from "../types/JavaArrayType";
 import { ParameterizedClassType, IJavaClass, JavaClass } from "../types/JavaClass.ts";
 import { JavaEnum } from "../types/JavaEnum.ts";
@@ -24,6 +24,7 @@ import { BinopCastCodeGenerator } from "./BinopCastCodeGenerator.ts";
 import { at, Code, hook, HookOp, jump, Label, STEP } from "./Code";
 import { apply, Build, combine, Expr, frame, isConstant, isPure, isVariableReadOrStable, javaCall, joined, map, parenthesize, template, term, toStack, toStatement } from "./Expr";
 import { classObject, THIS } from "./GeneratedCode.ts";
+import { Helpers } from "./Helpers.ts";
 import { JavaLocalVariable } from "./JavaLocalVariable";
 import { JavaSymbolTable } from "./JavaSymbolTable";
 import { FlowAnalyzer } from "./FlowAnalyzer.ts";
@@ -134,8 +135,6 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
     outerClassFieldAccessTracker: OuterClassFieldAccessTracker = new OuterClassFieldAccessTracker();
 
-    breakStack: Label[] = [];
-    continueStack: Label[] = [];
 
     nextArrayLiteralTypeExpected: JavaType[] = [];
 
@@ -869,70 +868,37 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         }
 
-        if (arrayType.elementType.isPrimitive && arrayType.elementType != this.stringType) return this.compileSelectArrayElementFast(node, isLeftSideOfAssignment,
-            arraySnippet, indexSnippets, remainingType
-        )
+        // a[i][j] is element j of the array a[i]
+        let element: Expr = arraySnippet;
+        indexSnippets.forEach((index, i) => {
+            let isLastIndex = i == indexSnippets.length - 1;
+            let type = isLastIndex ? remainingType : TypeFactory.arrayOf(arrayType.elementType, arrayType.dimension - i - 1);
+            element = this.arrayElement(type, element, index, i + 1, isLeftSideOfAssignment && isLastIndex);
+            // its value is needed more than once: combine stores it in a variable then
+            if (!isLastIndex) element.variableRead = false;
+        });
 
-        /*
-         *  java: 17 + a[3][4]   -> javascript: 17 + __t.ArrayValue2(a, 3, 4)
-         *
-         *  java: a[4] = 17 -> javascript: (__t.lastCheckedArray = a)[__t.CheckLastIndex(4)] = 17   (__t stores result of __t.Array1(a, 3))
-         *  java: a[3][4] = 17 -> javascript: __t.Array1(a, 3)[__t.CheckLastIndex(4)] = 17   (__t stores result of __t.Array1(a, 3))
-         *  java: a[3][4][5] = 17 -> javascript: __t.Array2(a, 3, 4)[__t.CheckLastIndex(5)] = 17 (__t stores result of __t.Array2(a, 3, 4))
-         */
-        let n = indexSnippets.length;
-        // checks the indices but the last one and returns the array which contains the element
-        let checkAndReturnArrayMethod = [Helpers.array0, Helpers.array1, Helpers.array2][n - 1] ?? Helpers.arrayN;
-        let location: Build = (a, ...indices) =>
-            `${checkAndReturnArrayMethod}(${[a, ...indices.slice(0, -1)].join(", ")})[${Helpers.checkLastIndex}(${indices[n - 1]}, ${n})]`;
-
-        let checkerMethod = [Helpers.arrayValue1, Helpers.arrayValue2, Helpers.arrayValue3][n - 1] ?? Helpers.arrayValueN;
-        let value: Build = isLeftSideOfAssignment ? location : (a, ...indices) => `${checkerMethod}(${a}, ${indices.join(", ")})`;
-
-        return this.arrayElement(node, remainingType, [arraySnippet, ...indexSnippets], value, location, !isLeftSideOfAssignment);
-    }
-
-    /**
-     * Array element: value is built by value, its location (for assignments, ++, --) by location
-     * @param isRead value reads the element (and isn't its location)
-     */
-    arrayElement(node: ASTSelectArrayElementNode, type: JavaType, parts: Expr[], value: Build, location: Build, isRead: boolean): Expr {
-        let element: Expr = {
-            ...combine(type, node.range, parts, value), lefty: true, place: { parts: parts, build: location },
-            // the location (Array0, CheckLastIndex) has side effects on the thread
-            variableRead: isRead && parts.every(isVariableReadOrStable)
-        };
+        element.range = node.range;
         return node.parenthesisNeeded ? parenthesize(element) : element;
     }
 
+    /**
+     * Array element:
+     *  java: x = a[3]     javascript: x = (a?.[3] ?? __t.MissingElement(a, 3, 1, ...))
+     *  java: a[3] = 17    javascript: a[__t.CheckIndex(a, 3, 1)] = 17
+     * @param dimension a[1][5]: 5 is the index of dimension 2
+     */
+    private arrayElement(type: JavaType, array: Expr, index: Expr, dimension: number, isLeftSideOfAssignment: boolean): Expr {
+        let parts = [array, index];
+        // for assignments, ++, --
+        let location: Build = (a, i) => `${a}[${Helpers.checkIndex}(${a}, ${i}, ${dimension})]`;
+        let value: Build = isLeftSideOfAssignment ? location :
+            (a, i) => `(${a}?.[${i}] ?? ${Helpers.missingElement}(${a}, ${i}, ${dimension}, ${Helpers.rangeArgs(index.range || EmptyRange.instance)}))`;
 
-    compileSelectArrayElementFast(node: ASTSelectArrayElementNode, isLeftSideOfAssignment: boolean,
-        arraySnippet: Expr, indexSnippets: Expr[], remainingType: JavaType
-    ): Expr | undefined {
-
-        /*
-         *  java: 17 + a[3][4]   -> javascript: 17 + (a[3]??IOBE(...))[4]??IOBE(...)
-         *
-         *  java: a[4] = 17 -> javascript: __t.Array0(a)[__t.CheckLastIndex(4, 1)] = 17
-         *  java: a[3][4] = 17 -> javascript: __t.Array0(a[3]??IOBE(...))[__t.CheckLastIndex(4, 2)] = 17
-         */
-        let n = indexSnippets.length;
-
-        let elementTemplate = (dimensions: number) => {
-            let t = "§1";
-            for (let i = 0; i < dimensions; i++) {
-                let range = indexSnippets[i].range || EmptyRange.instance;
-                t = `(${t}[§${i + 2}]??${Helpers.IOBE}(${Helpers.rangeArgs(range)}))`;
-            }
-            return t;
-        }
-
-        let locationTemplate = n == 1 ? `${Helpers.array0}(§1)[${Helpers.checkLastIndex}(§2, 1)]` :
-            `${Helpers.array0}(${elementTemplate(n - 1)})[${Helpers.checkLastIndex}(§${n + 1}, ${n})]`;
-
-        let valueTemplate = isLeftSideOfAssignment ? locationTemplate : elementTemplate(n);
-
-        return this.arrayElement(node, remainingType, [arraySnippet, ...indexSnippets], template(valueTemplate), template(locationTemplate), !isLeftSideOfAssignment);
+        return {
+            ...combine(type, index.range, parts, value), lefty: true, place: { parts: parts, build: location },
+            variableRead: !isLeftSideOfAssignment && parts.every(isVariableReadOrStable)
+        };
     }
 
 
@@ -1021,7 +987,9 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
     }
 
     compileNewArrayWithDefaultElements(elementType: JavaType, node: ASTNewArrayNode): Expr | undefined {
-        let defaultValue = elementType.isPrimitive ? (<PrimitiveType>elementType).defaultValueAsString : "null";
+        // new int[2][]: the elements are arrays which have to be created later
+        let dimensionsWithoutLength = node.dimensionsWithoutLength ?? 0;
+        let defaultValue = elementType.isPrimitive && dimensionsWithoutLength == 0 ? (<PrimitiveType>elementType).defaultValueAsString : "null";
 
         let maybeUndefinedDimensionTerms: (Expr | undefined)[] = node.dimensions.map(d => this.compileDimension(d));
 
@@ -1030,7 +998,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         //@ts-ignore
         let dimensionTerms: Expr[] = maybeUndefinedDimensionTerms;
 
-        let arrayType = TypeFactory.arrayOf(elementType, dimensionTerms.length);
+        let arrayType = TypeFactory.arrayOf(elementType, dimensionTerms.length + dimensionsWithoutLength);
 
 
         let prefix = `${Helpers.newArray}(${defaultValue}, `;

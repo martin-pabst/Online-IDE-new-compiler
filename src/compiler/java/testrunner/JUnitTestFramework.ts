@@ -4,7 +4,8 @@ import type { IMain } from "../../common/IMain";
 import { ExceptionPrinter } from "../../common/interpreter/ExceptionPrinter";
 import { Program } from "../../common/interpreter/Program";
 import { SchedulerState } from "../../common/interpreter/SchedulerState";
-import { Helpers, StepParams } from "../../common/interpreter/StepFunction";
+import { StepParams } from "../../common/interpreter/StepFunction";
+import { Helpers } from "../codegenerator/Helpers";
 import { classObject } from "../codegenerator/GeneratedCode";
 import { ThreadState } from "../../common/interpreter/ThreadState";
 import { ProgrammingLanguageData } from "../../common/programminglanguage/ProgrammingLanguageData";
@@ -86,6 +87,7 @@ export class JUnitTestFramework extends TestFramework {
             // new steps don't know the breakpoints yet
             interpreter.breakpointManager?.writeAllBreakpointsIntoPrograms();
 
+            interpreter.terminateProgram();
             let mainThread = interpreter.scheduler.initTestAndReturnMainThread(executable, program, () => {
                 interpreter.detachAssertionObserver(assertionObserver);
                 this.#assertionObserver = undefined;
@@ -94,17 +96,14 @@ export class JUnitTestFramework extends TestFramework {
 
                 if (mainThread.state == ThreadState.terminatedWithException) {
                     let exceptionHtml = mainThread.exception ?
-                        ExceptionPrinter.getHtmlWithLinks(mainThread.exception, mainThread.stackTrace!, this.main) : undefined;
+                        ExceptionPrinter.getHtmlWithLinks(mainThread.exception, mainThread.exception.stacktrace, this.main) : undefined;
                     failures.push(TestFailureHtml.uncaughtException(exceptionHtml));
                 }
 
                 resolve({ failures: failures });
             });
 
-            // Interpreter.start doesn't initialize a new program run if it is paused
-            interpreter.setState(SchedulerState.paused);
-            mainThread.state = ThreadState.running;
-            interpreter.start();
+            interpreter.startTest(mainThread);
         });
     }
 

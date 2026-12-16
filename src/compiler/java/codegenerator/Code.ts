@@ -18,8 +18,11 @@ export class Label {
 /** Step boundary: the current step returns the index of the next step. */
 export type StepOp = { readonly k: "step" };
 
-/** Jump to label: "return <stepIndex of label>;" */
-export type JumpOp = { readonly k: "jump", readonly to: Label, readonly range?: IRange };
+/**
+ * Jump to label: "return <stepIndex of label>;" or "return via(<stepIndex of label>)". via gives a function call which
+ * returns the index of the next step (e.g. the beginning of a finally block which is executed before the jump).
+ */
+export type JumpOp = { readonly k: "jump", readonly to: Label, readonly range?: IRange, readonly via?: (stepIndex: number) => string };
 
 /** Source position of the code around it (range of the step for the debugger). */
 export type RangeOp = { readonly k: "range", readonly range: IRange };
@@ -31,6 +34,14 @@ export type RangeOp = { readonly k: "range", readonly range: IRange };
  */
 export type HookOp = { readonly k: "hook", readonly fn: (step: Step) => void };
 
+/**
+ * Code which can't be built before linking because it depends on the program or on the step indices of labels.
+ */
+export type LateCodeOp = { readonly k: "lateCode", readonly build: (program: Program) => string };
+
+/** The following code is inside of this block (see Step.enclosingBlock). */
+export type BlockOp = { readonly k: "block", readonly block: object | undefined };
+
 /** Declares a javascript variable which is local to the step containing this position. */
 export type RegisterOp = { readonly k: "register", readonly name: string };
 
@@ -41,14 +52,18 @@ export type RegisterOp = { readonly k: "register", readonly name: string };
  */
 export type CleanupOp = { readonly k: "cleanup", readonly code: string, readonly range?: IRange };
 
-export type Op = string | Label | StepOp | JumpOp | RangeOp | HookOp | RegisterOp | CleanupOp;
+export type Op = string | Label | StepOp | JumpOp | RangeOp | HookOp | LateCodeOp | BlockOp | RegisterOp | CleanupOp;
 
 export type Code = Op[];
 
 export const STEP: StepOp = { k: "step" };
 
-export function jump(to: Label, range?: IRange): JumpOp {
-    return { k: "jump", to, range };
+export function jump(to: Label, range?: IRange, via?: (stepIndex: number) => string): JumpOp {
+    return { k: "jump", to, range, via };
+}
+
+export function lateCode(build: (program: Program) => string): LateCodeOp {
+    return { k: "lateCode", build };
 }
 
 /** Source position of the following code; empty if range is undefined. */
@@ -64,9 +79,9 @@ export function cleanup(code: string, range?: IRange): CleanupOp {
     return { k: "cleanup", code, range };
 }
 
-/** Does code contain anything to execute (besides labels, ranges, hooks and step boundaries)? */
+/** Does code contain anything to execute (besides labels, ranges, hooks, blocks and step boundaries)? */
 export function isEmptyCode(code: Code): boolean {
-    return code.every(op => typeof op == "string" ? op.trim() == "" : (op instanceof Label || op.k == "step" || op.k == "range" || op.k == "hook"));
+    return code.every(op => typeof op == "string" ? op.trim() == "" : (op instanceof Label || op.k == "step" || op.k == "range" || op.k == "hook" || op.k == "block"));
 }
 
 /**
@@ -99,7 +114,7 @@ export function link(code: Code, program: Program, identifier: string): void {
             // jumps go to the beginning of a step, so a label has to start a new step
             if (stepHasCode || stepHasCleanupCode) nextStep();
             op.stepIndex = stepIndex;
-        } else if (typeof op == "string" ? op.length > 0 : op.k == "jump") {
+        } else if (typeof op == "string" ? op.length > 0 : op.k == "jump" || op.k == "lateCode") {
             stepHasCode = true;
         } else if (typeof op == "object" && op.k == "cleanup") {
             stepHasCleanupCode = true;
@@ -113,6 +128,7 @@ export function link(code: Code, program: Program, identifier: string): void {
     let registers: string[] = [];
     let cleanupRange: IRange | undefined;
     let endsWithJump = false;
+    let block: object | undefined;
 
     const finishStep = () => {
         if (registers.length > 0) step.codeAsString = `let ${registers.join(", ")};\n` + step.codeAsString;
@@ -123,6 +139,8 @@ export function link(code: Code, program: Program, identifier: string): void {
     }
 
     for (const op of ops) {
+        if (step.codeAsString == "") step.enclosingBlock = block;
+
         if (op === STEP) {
             if (!endsWithJump) step.codeAsString += `return ${step.index + 1};`;
             finishStep();
@@ -136,7 +154,7 @@ export function link(code: Code, program: Program, identifier: string): void {
         } else {
             switch (op.k) {
                 case "jump":
-                    step.codeAsString += `return ${op.to.stepIndex};\n`;
+                    step.codeAsString += `return ${op.via ? op.via(op.to.stepIndex) : op.to.stepIndex};\n`;
                     step.setRangeStartIfUndefined(op.range);
                     endsWithJump = true;
                     break;
@@ -146,6 +164,13 @@ export function link(code: Code, program: Program, identifier: string): void {
                     break;
                 case "hook":
                     op.fn(step);
+                    break;
+                case "lateCode":
+                    step.codeAsString += op.build(program);
+                    endsWithJump = false;
+                    break;
+                case "block":
+                    block = op.block;
                     break;
                 case "register":
                     if (!registers.includes(op.name)) registers.push(op.name);
@@ -205,6 +230,8 @@ export function codeToString(code: Code, title: string = "Code"): string {
                 case "jump": line(`[jump to ${labelName(op.to)}${withRange(op.range)}]`); break;
                 case "range": line(`[range ${rangeToString(op.range)}]`); break;
                 case "hook": line(`[hook${op.fn.name ? " " + op.fn.name : ""}]`); break;
+                case "lateCode": line(`[code which is built when the program is linked]`); break;
+                case "block": line(`[${op.block ? "block" : "method body"}]`); break;
                 case "register": line(`[register ${op.name}]`); break;
                 case "cleanup": line(`[cleanup${withRange(op.range)}] ${op.code.trim()}`); break;
             }

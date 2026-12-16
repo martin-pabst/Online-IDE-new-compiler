@@ -1,8 +1,7 @@
 import { JRC } from "../../../language/JavaRuntimeLibraryComments";
 import { InputManagerValidator } from "../../../../common/interpreter/IInputManager.ts";
 import { Interpreter } from "../../../../common/interpreter/Interpreter.ts";
-import { Thread } from "../../../../common/interpreter/Thread.ts";
-import { ThreadState } from "../../../../common/interpreter/ThreadState.ts";
+import { Thread, type BlockToken } from "../../../../common/interpreter/Thread.ts";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType.ts";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
 import { ObjectClass, StringClass } from "../javalang/ObjectClassStringClass.ts";
@@ -14,12 +13,15 @@ type InputTask = InputTaskWaitForInput | InputTaskWaitForKeys;
 type InputTaskWaitForKeys = {
     type: "waitForKeys",
     thread: Thread,
+    /** set by addTask, which blocks the thread */
+    token?: BlockToken,
     keys: string[] | undefined
 }
 
 type InputTaskWaitForInput = {
     type: "waitForInput",
     thread: Thread,
+    token?: BlockToken,
     message: string,
     defaultValue: string | undefined,
     validator: InputManagerValidator,
@@ -59,7 +61,7 @@ export class InputClass extends ObjectClass {
 
 
     static addTask(t: Thread, inputTask: InputTask) {
-        t.state = ThreadState.waiting;
+        const token = t.block();
 
         let interpreter = t.scheduler.interpreter;
 
@@ -72,14 +74,15 @@ export class InputClass extends ObjectClass {
                 interpreter.storeObject("inputTaskRunning", false);
             })
         }
-        list.push(inputTask)
+        inputTask.token = token;
+        list.push(inputTask);
 
         if (!interpreter.retrieveObject("inputTaskRunning")) {
             let f = () => {
                 if (list.length > 0) {
                     interpreter.storeObject("inputTaskRunning", true);
                     let task = list.shift()!;
-                    InputClass.readInput(task, f)
+                    InputClass.readInput(task, f);
                 } else {
                     interpreter.storeObject("inputTaskRunning", false);
                 }
@@ -91,28 +94,23 @@ export class InputClass extends ObjectClass {
     }
 
     static readInput(task: InputTask, callback: () => void) {
-        task.thread.scheduler.interpreter.showProgramPointer(undefined, "InputClass");
-        switch(task.type){
-            case "waitForInput": 
-            task.thread.scheduler.interpreter.inputManager?.readInput(task.message, task.defaultValue, task.validator, (value: string) => {
-                task.thread.s.push(value);
-                task.thread.state = ThreadState.running;
-                task.thread.scheduler.interpreter.hideProgrampointerPosition("InputClass");
-                callback();
-                return;
-            })
-            break;
-            case "waitForKeys": 
-            task.thread.scheduler.interpreter.inputManager?.waitForKey(task.keys, (value: string) => {
-                task.thread.s.push(value);
-                task.thread.state = ThreadState.running;
-                task.thread.scheduler.interpreter.hideProgrampointerPosition("InputClass");
-                callback();
-                return;
-            })
-            break;
+        const interpreter = task.thread.scheduler.interpreter;
+        interpreter.showProgramPointer(undefined, "InputClass");
+
+        const onInput = (value: any) => {
+            task.thread.unblock(task.token!, value);
+            interpreter.hideProgrampointerPosition("InputClass");
+            callback();
         }
 
+        switch (task.type) {
+            case "waitForInput":
+                interpreter.inputManager?.readInput(task.message, task.defaultValue, task.validator, onInput);
+                break;
+            case "waitForKeys":
+                interpreter.inputManager?.waitForKey(task.keys, onInput);
+                break;
+        }
     }
 
     static _mj$readString$string$string$string(t: Thread, message: string, defaultValue?: string) {

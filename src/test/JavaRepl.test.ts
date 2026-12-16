@@ -22,7 +22,7 @@ class ConsoleTest {
     file = new CompilerFile("Main.java");
 
     constructor() {
-        this.interpreter = new Interpreter(this.printManager);
+        this.interpreter = new Interpreter({ printManager: this.printManager });
     }
 
     /**
@@ -56,8 +56,8 @@ class ConsoleTest {
         const module = this.compiler.findModuleByFile(this.file)!;
         module.findStep(breakpointLine)!.setBreakpoint(breakpointLine, true);
         this.interpreter.start();
-        this.interpreter.runREPLSynchronously();
-        expect(this.interpreter.scheduler.state).toBe(SchedulerState.paused);
+        this.interpreter.runSynchronously();
+        expect(this.interpreter.state).toBe(SchedulerState.paused);
     }
 
     execute(statement: string): Promise<ReplReturnValue> {
@@ -77,7 +77,7 @@ class ConsoleTest {
     /** Continues the paused program until it ends */
     continueProgram() {
         this.interpreter.start();
-        this.interpreter.runREPLSynchronously();
+        this.interpreter.runSynchronously();
     }
 
     /** message of the first error of statement */
@@ -180,6 +180,67 @@ describe("java console in paused program", () => {
         expect(await t.text("applyTo(Math::abs, -5)")).toBe("5");
         t.continueProgram();
         expect(t.printManager.output).toContain("7");
+    });
+
+    test("exception in a statement ends the statement, but not the paused program", async () => {
+        const t = new ConsoleTest();
+        await t.compile(program.replace("println(local + p);", "try { println(local + p); } catch (Exception e) { println(\"caught\"); }"));
+        t.runUntilBreakpoint(6);
+        t.interpreter.executeOneStep(false);
+        const result = await t.execute("applyTo(n -> n / 0, 1)");
+        expect(result?.value).toBeUndefined();
+        expect(t.interpreter.exception?.getIdentifier()).toBe("ArithmeticException");
+        expect(t.interpreter.state).toBe(SchedulerState.paused);
+        expect(await t.text("local")).toBe("3");
+        t.continueProgram();
+        expect(t.printManager.output).toBe("7\n");
+        expect(t.interpreter.state).toBe(SchedulerState.stopped);
+    });
+
+    test("synchronous evaluation (tooltips) doesn't continue the program", async () => {
+        const t = new ConsoleTest();
+        await t.compile(program);
+        t.runUntilBreakpoint(6);
+        expect(t.repl.executeSynchronously("local + p")?.value).toBe(7);
+        expect(t.interpreter.state).toBe(SchedulerState.paused);
+        expect(t.printManager.output).toBe("");
+        // can't be done synchronously
+        expect(t.repl.executeSynchronously("Thread.sleep(10)")).toBeUndefined();
+        expect(t.repl.executeSynchronously("applyTo(n -> n / 0, 1)")?.value).toBeUndefined();
+        expect(t.repl.executeSynchronously("local")?.value).toBe(3);
+        t.continueProgram();
+        expect(t.printManager.output).toBe("7\n");
+    });
+
+    test("statement while the paused thread sleeps", async () => {
+        const t = new ConsoleTest();
+        await t.compile("int a = 5;\nThread.sleep(100);\nprintln(a);");
+        t.interpreter.start();
+        t.interpreter.runSynchronously();
+        t.interpreter.pause();
+        expect(t.interpreter.state).toBe(SchedulerState.paused);
+        expect(await t.text("a + 1")).toBe("6");
+        await t.text("a = 7;");
+        expect(t.repl.executeSynchronously("a")?.value).toBe(7);
+
+        // it still sleeps
+        t.continueProgram();
+        expect(t.printManager.output).toBe("");
+        await new Promise(resolve => setTimeout(resolve, 150));
+        t.interpreter.runSynchronously();
+        expect(t.printManager.output).toBe("7\n");
+        expect(t.interpreter.state).toBe(SchedulerState.stopped);
+    });
+
+    test("statement which sleeps", async () => {
+        const t = new ConsoleTest();
+        await t.compile(program);
+        t.runUntilBreakpoint(6);
+        await t.text("Thread.sleep(20);");
+        expect(t.interpreter.state).toBe(SchedulerState.paused);
+        expect(await t.text("local")).toBe("3");
+        t.continueProgram();
+        expect(t.printManager.output).toBe("7\n");
     });
 
 });

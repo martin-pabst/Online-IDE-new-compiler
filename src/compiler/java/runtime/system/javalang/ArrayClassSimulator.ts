@@ -1,6 +1,5 @@
-import { Thread } from "../../../../common/interpreter/Thread";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction";
-import { JavaArrayType } from "../../../types/JavaArrayType";
+import type { JavaThread } from "../../JavaThread";
 
 /**
  * An array is an object in Java. This class simulates the array class behavior,
@@ -13,11 +12,10 @@ import { JavaArrayType } from "../../../types/JavaArrayType";
 export class ArrayClassSimulator {
 
     static prepareArrayPrototype() {
-        let testArray = new Array(0);
         // Define a toString method on the array prototype
         Object.defineProperty(Array.prototype, '_mj$toString$String$', {
-            value: function(t: Thread, callback: CallbackFunction) {
-                t.ToString(t, callback, this);
+            value: function(t: JavaThread, callback: CallbackFunction) {
+                t.ToString(callback, this);
             },
             writable: false,
             configurable: true

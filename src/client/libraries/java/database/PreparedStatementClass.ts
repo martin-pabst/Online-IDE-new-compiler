@@ -1,6 +1,5 @@
 import { CallbackParameter } from "../../../../compiler/common/interpreter/CallbackParameter";
 import { Thread } from "../../../../compiler/common/interpreter/Thread";
-import { ThreadState } from "../../../../compiler/common/interpreter/ThreadState";
 import { JRC } from "../../../../compiler/java/language/JavaRuntimeLibraryComments";
 import { LibraryDeclarations } from "../../../../compiler/java/module/libraries/DeclareType";
 import { ObjectClass } from "../../../../compiler/java/runtime/system/javalang/ObjectClassStringClass";
@@ -8,6 +7,7 @@ import { RuntimeExceptionClass } from "../../../../compiler/java/runtime/system/
 import { NonPrimitiveType } from "../../../../compiler/java/types/NonPrimitiveType";
 import { QueryResult } from "../../../../tools/database/DatabaseTool";
 import { ConnectionClass } from "./ConnectionClass";
+import { waitForDatabase } from "./DatabaseWait";
 import { ResultSetClass } from "./ResultSetClass";
 
 export class PreparedStatementClass extends ObjectClass {
@@ -120,25 +120,13 @@ export class PreparedStatementClass extends ObjectClass {
         if (!query.toLocaleLowerCase().startsWith("select"))
             throw new RuntimeExceptionClass(JRC.statementOnlySelectionStatementsWithQueryException());
 
-        t.scheduler.interpreter.showProgramPointer(undefined, "DatabaseManager");
-        this.connection.main.getBottomDiv().showHideDBBusyIcon(true);
-        t.state = ThreadState.waiting;
-
+        const wait = waitForDatabase(t, this.connection.main);
         this.connection.executeQuery(query, (error: string, queryResult: QueryResult) => {
-
-            if(error != null){
-                // this callback is called by a network-event, so if we just throw an exception
-                // it won't get caught by thread.run.
-                t.throwRuntimeExceptionOnLastExecutedStep(new RuntimeExceptionClass(error));
-                return;
+            if (error != null) {
+                wait.throw(new RuntimeExceptionClass(error));
+            } else {
+                wait.return(new ResultSetClass(queryResult));
             }
-
-            let resultSet = new ResultSetClass(queryResult);
-            t.s.push(resultSet);
-
-            this.connection.main.getBottomDiv().showHideDBBusyIcon(false);
-            t.state = ThreadState.running;
-
         })
 
 
@@ -149,24 +137,13 @@ export class PreparedStatementClass extends ObjectClass {
         if (query.toLocaleLowerCase().startsWith("select"))
             throw new RuntimeExceptionClass(JRC.statementExecuteUpdateException());
 
-        t.scheduler.interpreter.showProgramPointer(undefined, "DatabaseManager");
-        this.connection.main.getBottomDiv().showHideDBBusyIcon(true);
-        t.state = ThreadState.waiting;
-
+        const wait = waitForDatabase(t, this.connection.main);
         this.connection.executeWriteStatement(query, (error: string, lastRowId: number) => {
-
-            if(error != null){
-                // this callback is called by a network-event, so if we just throw an exception
-                // it won't get caught by thread.run.
-                t.throwRuntimeExceptionOnLastExecutedStep(new RuntimeExceptionClass(error));
-                return;
+            if (error != null) {
+                wait.throw(new RuntimeExceptionClass(error));
+            } else {
+                wait.return(lastRowId);
             }
-
-            t.s.push(lastRowId);
-
-            this.connection.main.getBottomDiv().showHideDBBusyIcon(false);
-            t.state = ThreadState.running;
-
         })
 
 

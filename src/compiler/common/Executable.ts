@@ -1,8 +1,10 @@
-import { ExceptionTree } from "../java/codegenerator/ExceptionTree.ts";
-import { JavaTypeWithInstanceInitializer } from "../java/types/JavaTypeWithInstanceInitializer.ts";
 import { Error } from "./Error";
+import type { Interpreter } from "./interpreter/Interpreter";
+import type { LanguageRuntime } from "./interpreter/LanguageRuntime";
 import { Program } from "./interpreter/Program";
+import type { Scheduler } from "./interpreter/Scheduler";
 import { Klass, KlassObjectRegistry } from "./interpreter/StepFunction";
+import { Thread } from "./interpreter/Thread";
 import { Module } from "./module/Module";
 import { ModuleManager } from "./module/ModuleManager.ts";
 
@@ -19,8 +21,7 @@ export abstract class Executable {
 
     protected constructor(
         public classObjectRegistry: KlassObjectRegistry,
-        public globalErrors: Error[],
-        public exceptionTree: ExceptionTree
+        public globalErrors: Error[]
     ) {
     }
 
@@ -36,13 +37,21 @@ export abstract class Executable {
         }
     }
 
-    initializeClassObjects(){
-        for(const [name, object] of Object.entries(this.classObjectRegistry)){
-            let type = object.type;
-            if(type instanceof JavaTypeWithInstanceInitializer){
-                type.initClassObject();
-            }
-        }
+    /**
+     * Called before each program run
+     */
+    initializeClassObjects() {
+    }
+
+    /**
+     * Languages whose generated code needs more than Thread offers return a subclass.
+     */
+    createThread(scheduler: Scheduler, name: string, initialStack?: any[]): Thread {
+        return new Thread(scheduler, name, initialStack);
+    }
+
+    getLanguageRuntime(interpreter: Interpreter): LanguageRuntime | undefined {
+        return undefined;
     }
 
     findStartableModule(suggestedModule?: Module) {

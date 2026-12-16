@@ -62,7 +62,7 @@ export class SystemLibrarySupport {
                 return true;
             case "setSpeed":
                 // as in java (SystemToolsClass.setSpeed)
-                if (this.interpreter.scheduler.state == SchedulerState.running) {
+                if (this.interpreter.state == SchedulerState.running) {
                     this.interpreter.setStepsPerSecond(message.stepsPerSecond, message.stepsPerSecond < 0);
                 }
                 return true;

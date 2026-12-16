@@ -2,7 +2,7 @@ import { DebM } from "./DebuggerMessages";
 import { BaseSymbolTable } from "../BaseSymbolTable";
 import { Program } from "../interpreter/Program";
 import { Step } from "../interpreter/Step";
-import { ProgramState } from "../interpreter/ProgramState";
+import type { Frame } from "../interpreter/Frame";
 import { IRange } from "../range/Range";
 
 export class DebuggerCallstackEntry {
@@ -12,12 +12,12 @@ export class DebuggerCallstackEntry {
     range?: IRange;
     symbolTable: BaseSymbolTable | undefined;
 
-    constructor(public programState: ProgramState){
-        this.program = programState.program;
+    constructor(public frame: Frame){
+        this.program = frame.program;
 
         this.symbolTable = this.program.symbolTable;
 
-        this.nextStep = programState.currentStepList[programState.stepIndex];
+        this.nextStep = frame.nextStep;
 
         if(this.nextStep){
             //@ts-ignore

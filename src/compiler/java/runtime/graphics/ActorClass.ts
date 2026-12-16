@@ -9,7 +9,8 @@ import { NonPrimitiveType } from "../../types/NonPrimitiveType";
 import { NullPointerExceptionClass } from "../system/javalang/NullPointerExceptionClass";
 import { ObjectClass, StringClass } from "../system/javalang/ObjectClassStringClass";
 import { RuntimeExceptionClass } from "../system/javalang/RuntimeException";
-import { ActorManager } from "./ActorManager";
+import { JavaRuntime } from "../JavaRuntime";
+import type { ActorManager } from "./ActorManager";
 import { IActor } from "./IActor";
 import { IWorld } from "./IWorld";
 
@@ -63,7 +64,7 @@ export class ActorClass extends ObjectClass implements IActor {
     * of the child class of actor is FULLY finished
     */
     _registerListeners(t: Thread) {
-        this.actorManager = t.scheduler.interpreter.actorManager;
+        this.actorManager = JavaRuntime.of(t.scheduler.interpreter).actorManager;
         // field isEmpty is set by installJavaStubs (codegenerator/RuntimeClasses.ts)
         if (this._mj$act$void$ != ActorClass.prototype._mj$act$void$ && !this._mj$act$void$["isEmpty"]) {
             this.actorManager.registerActor(this, "act");
@@ -173,7 +174,7 @@ export class ActorClass extends ObjectClass implements IActor {
     }
 
     static _mj$setCallActMethodFrequency$void$int$(t: Thread, frequency: number){
-        t.scheduler.interpreter.actorManager.setTimerFrequency(frequency);
+        JavaRuntime.of(t.scheduler.interpreter).actorManager.setTimerFrequency(frequency);
     };
 
 }

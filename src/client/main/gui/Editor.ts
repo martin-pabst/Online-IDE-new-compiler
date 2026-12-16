@@ -164,7 +164,7 @@ export class Editor {
         this.createContextKeys();
 
         this.editor.onDidChangeModelContent((e: monaco.editor.IModelContentChangedEvent) => {
-            const state = this.main.getInterpreter().scheduler.state;
+            const state = this.main.getInterpreter().state;
             if (![SchedulerState.stopped, SchedulerState.error, SchedulerState.not_initialized].includes(state)) {
                 if (this.main.getSettings().getValue("editor.stopRunningProgramOnWhenEditingSourcecode") == "yes") {
                     this.main.getActionManager().trigger("interpreter.stop");
@@ -282,7 +282,7 @@ export class Editor {
 
 
             let f = (event: JQuery.KeyDownEvent | JQuery.KeyUpEvent | JQuery.KeyPressEvent) => {
-                if (this.main.getInterpreter()?.scheduler.state == SchedulerState.running && this.main.getSettings().getValue("editor.stopRunningProgramOnWhenEditingSourcecode") == "no") {
+                if (this.main.getInterpreter()?.state == SchedulerState.running && this.main.getSettings().getValue("editor.stopRunningProgramOnWhenEditingSourcecode") == "no") {
                     event.stopPropagation();
                 }
             }
@@ -452,7 +452,7 @@ export class Editor {
             that.cw = null;
         }
 
-        if (that.main.getInterpreter()?.scheduler.state == SchedulerState.paused) {
+        if (that.main.getInterpreter()?.state == SchedulerState.paused) {
 
             let model = that.editor.getModel();
             let text = model.getValueInRange(that.editor.getSelection());

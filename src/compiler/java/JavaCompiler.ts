@@ -12,7 +12,6 @@ import { ErrorMarker } from "../common/monacoproviders/ErrorMarker.ts";
 import { Range } from "../common/range/Range.ts";
 import { TypeResolver } from "./TypeResolver/TypeResolver";
 import { CodeGenerator } from "./codegenerator/CodeGenerator";
-import { ExceptionTree } from "./codegenerator/ExceptionTree.ts";
 import { resetRegisterCounter } from "./codegenerator/Expr.ts";
 import { TypeFactory } from "./types/generics/TypeFactory.ts";
 import { Lexer } from "./lexer/Lexer";
@@ -148,8 +147,6 @@ export class JavaCompiler implements Compiler {
 
         const typeResolver = new TypeResolver(this.moduleManager, this.libraryModuleManager);
 
-        const exceptionTree = new ExceptionTree(this.libraryModuleManager.typestore, this.moduleManager.typestore);
-
         // resolve returns false if cyclic references are found. In this case we don't continue compiling.
         if (typeResolver.resolve()) {
 
@@ -158,7 +155,7 @@ export class JavaCompiler implements Compiler {
 
             for (const module of newOrDirtyModules) {
                 const codegenerator = new CodeGenerator(module, this.libraryModuleManager.typestore,
-                    this.moduleManager.typestore, exceptionTree, this.#progressManager, this.main?.getSettings());
+                    this.moduleManager.typestore, this.#progressManager, this.main?.getSettings());
                 await codegenerator.start();
                 await this.#progressManager.interruptIfNeeded();
             }
@@ -191,7 +188,7 @@ export class JavaCompiler implements Compiler {
             klassObjectRegistry,
             this.moduleManager,
             this.libraryModuleManager,
-            this.#errors, exceptionTree
+            this.#errors
         );
 
         this.#lastCompiledExecutable = executable;

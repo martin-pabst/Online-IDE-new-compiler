@@ -6,14 +6,9 @@ export class CodePrinter{
 
     printProgram(p: Program | undefined): string {
         if(!p) return JCM.missingProgram().message;
-        let s = "";
-        for(let i = 0; i < p.stepsSingle.length; i++){
-            let step = p.stepsSingle[i];
-
-            let catchBlockInfos = step.catchBlockInfoList ? " (with CatchBlockInfos: " + JSON.stringify(step.catchBlockInfoList) + ")" : "";
-            let finallyBlockIndex = step.finallyBlockIndex ? " (finallyBlockIndex: " + step.finallyBlockIndex + ")" : "";
-
-            s += "\n\n// Step " + step.index + catchBlockInfos + finallyBlockIndex + "\n";
+        let s = p.tryInfos.map((info, i) => `// try statement ${i}: ${JSON.stringify(info)}\n`).join("");
+        for(let step of p.stepsSingle){
+            s += "\n\n// Step " + step.index + "\n";
             s += this.printStep(step);
         }
         return s;

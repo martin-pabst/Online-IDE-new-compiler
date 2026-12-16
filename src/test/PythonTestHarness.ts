@@ -138,7 +138,7 @@ function runTest(name: string, program: string, lineOffset: number, testInfo: Te
         engine.inputQueue = (testInfo.input ?? []).slice();
 
         const printManager = new StoreOutputPrintManager();
-        const interpreter = new Interpreter(printManager);
+        const interpreter = new Interpreter({ printManager: printManager });
         try {
             interpreter.setExecutable(executable);
             interpreter.runMainProgramSynchronously();

@@ -6,6 +6,16 @@ export class InterpreterMessages {
     "en": `You can't continue program execution in this line as it's outside scope of the current method.`,
     })
 
+    static NoCodeAtCursor = () => lm({
+    "de": `In der Zeile des Cursors steht kein ausführbarer Code.`,
+    "en": `There's no executable code in the line of the cursor.`,
+    })
+
+    static ExitedWithStatus = (status: number) => lm({
+    "de": `Programm beendet mit Status ${status}`,
+    "en": `Exited with status ${status}`,
+    })
+
     static runProgram = () => lm({
         'de': 'Programm starten',
         'en': 'Run program'

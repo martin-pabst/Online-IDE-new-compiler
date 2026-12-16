@@ -324,7 +324,7 @@ export class Login {
         jQuery('#main').css('visibility', 'hidden');
         jQuery('#bitteWarten').css('display', 'none');
         jQuery('#login-message').empty();
-        this.main.interpreter.setState(SchedulerState.not_initialized);
+        this.main.interpreter.reset();
         this.main.getMainEditor().setModel(monaco.editor.createModel("", ProgrammingLanguageData.Java.monacoLanguageSelector));
         this.main.projectExplorer.fileTreeview.clear();
         this.main.projectExplorer.fileTreeview.setCaption('');

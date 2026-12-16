@@ -1,10 +1,10 @@
 import { ConnectionClass } from "../../../../../client/libraries/java/database/ConnectionClass";
+import { waitForDatabase } from "../../../../../client/libraries/java/database/DatabaseWait";
 import { Main } from "../../../../../client/main/Main";
 import { QueryResult } from "../../../../../tools/database/DatabaseTool";
 import { CallbackParameter } from "../../../../common/interpreter/CallbackParameter";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction";
 import { Thread } from "../../../../common/interpreter/Thread";
-import { ThreadState } from "../../../../common/interpreter/ThreadState";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType";
 import { ObjectClass, StringClass } from "../../system/javalang/ObjectClassStringClass";
@@ -58,18 +58,12 @@ export class NRWDatabaseConnectorClass extends ObjectClass {
 
         this.ch = new ConnectionClass(t.scheduler.interpreter);
 
-        interpreter.showProgramPointer(undefined, "DatabaseManager");
-        main.getBottomDiv().showHideDBBusyIcon(true);
-        t.state = ThreadState.waiting;
-
+        const wait = waitForDatabase(t, main);
         this.ch.connect(code, (error: string) => {
-            main.getBottomDiv().showHideDBBusyIcon(false);
             if(error){
                 this.message = NRWLang.connectionError() + ": " + error;
             }
-            t.s.push(this);
-            t.state = ThreadState.running;
-            if(callback) callback();
+            if (wait.return(this) && callback) callback();
         })
 
     }
@@ -81,21 +75,16 @@ export class NRWDatabaseConnectorClass extends ObjectClass {
             return;
         }
 
-        t.scheduler.interpreter.showProgramPointer(undefined, "DatabaseManager");
-        this.ch.main.getBottomDiv().showHideDBBusyIcon(true);
-        t.state = ThreadState.waiting;
+        const wait = waitForDatabase(t, this.ch.main);
 
         if(statement.trim().toLowerCase().startsWith('select')){
 
             this.ch.executeQuery(statement, (error: string, data: QueryResult) => {
                 
-                this.ch.main.getBottomDiv().showHideDBBusyIcon(false);
-                t.state = ThreadState.running;
-    
                 if(error){
                     this.message = error;
-                    if(callback) callback();
-                    return;        
+                    if (wait.return() && callback) callback();
+                    return;
                 }
 
                 this.currentQueryResult = new NRWQueryResultClass();
@@ -116,26 +105,23 @@ export class NRWDatabaseConnectorClass extends ObjectClass {
 
                 this.currentQueryResult._constructor1(values, data.columns, types);
 
-                if(callback) callback();
+                if (wait.return() && callback) callback();
             });
 
         } else {
 
             this.ch.executeWriteStatement(statement, (error: string) => {
                 
-                this.ch.main.getBottomDiv().showHideDBBusyIcon(false);
-                t.state = ThreadState.running;
-    
                 if(error){
                     this.message = error;
-                    if(callback) callback();
-                    return;        
+                    if (wait.return() && callback) callback();
+                    return;
                 }
 
                 this.currentQueryResult = new NRWQueryResultClass();
                 this.currentQueryResult._constructor1([], [], []);
 
-                if(callback) callback();
+                if (wait.return() && callback) callback();
             });
 
         }

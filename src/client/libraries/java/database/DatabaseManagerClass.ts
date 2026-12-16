@@ -1,12 +1,12 @@
 import { Main } from "../../../../client/main/Main";
 import { Thread } from "../../../../compiler/common/interpreter/Thread";
-import { ThreadState } from "../../../../compiler/common/interpreter/ThreadState";
 import { JRC } from "../../../../compiler/java/language/JavaRuntimeLibraryComments";
 import { LibraryDeclarations } from "../../../../compiler/java/module/libraries/DeclareType";
 import { ObjectClass } from "../../../../compiler/java/runtime/system/javalang/ObjectClassStringClass";
 import { RuntimeExceptionClass } from "../../../../compiler/java/runtime/system/javalang/RuntimeException";
 import { NonPrimitiveType } from "../../../../compiler/java/types/NonPrimitiveType";
 import { ConnectionClass } from "./ConnectionClass";
+import { waitForDatabase } from "./DatabaseWait";
 
 export class DatabaseManagerClass extends ObjectClass {
     static __javaDeclarations: LibraryDeclarations = [
@@ -28,19 +28,8 @@ export class DatabaseManagerClass extends ObjectClass {
 
         let ch: ConnectionClass = new ConnectionClass(t.scheduler.interpreter);
 
-        interpreter.showProgramPointer(undefined, "DatabaseManager");
-        main.getBottomDiv().showHideDBBusyIcon(true);
-        t.state = ThreadState.waiting;
-
-        ch.connect(code, (error: string) => {
-            main.getBottomDiv().showHideDBBusyIcon(false);
-            if(error == null){
-                t.s.push(ch);
-            } else {
-                t.s.push(null);
-            }
-            t.state = ThreadState.running;
-        })
+        const wait = waitForDatabase(t, main);
+        ch.connect(code, (error: string) => wait.return(error == null ? ch : null));
 
     }
 

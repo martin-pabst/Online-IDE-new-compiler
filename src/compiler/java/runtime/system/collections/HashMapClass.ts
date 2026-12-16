@@ -1,3 +1,4 @@
+import type { JavaThread } from "../../JavaThread";
 import { JRC } from "../../../language/JavaRuntimeLibraryComments";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
 import { Thread } from "../../../../common/interpreter/Thread.ts";
@@ -162,7 +163,7 @@ export class HashMapClass extends ObjectClass {
                 let index = i++;
                 let insideLoop = true;
                 let done = false;
-                t.ToString(t, () => {
+                (<JavaThread>t).ToString(() => {
                     let str: StringClass | string | null = t.s.pop();
                     s += (index % 2 == 1 ? "=" : index > 0 ? ", " : "")
                         + (str == null ? "null" : typeof str == "string" ? str : str.value);

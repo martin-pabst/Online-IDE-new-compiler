@@ -6,7 +6,7 @@ import { LibraryDeclarations } from "../../../module/libraries/DeclareType.ts";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
 import { ObjectClass } from "../javalang/ObjectClassStringClass.ts";
 import { RunnableInterface } from "../javalang/RunnableInterface.ts";
-import { Interpreter } from "../../../../common/interpreter/Interpreter.ts";
+import { JavaRuntime } from "../../JavaRuntime.ts";
 
 type TimerState = "running" | "paused" | "stopped";
 
@@ -31,16 +31,7 @@ export class TimerClass extends ObjectClass {
 
 
     static _mj$repeat$void$Runnable$int(t: Thread, runnable: RunnableInterface, dt: number) {
-        let interpreter = t.scheduler.interpreter;
-        let timerCount = interpreter.retrieveObject(Interpreter.TimerCountIndentifier);
-        if( typeof timerCount == "undefined"){
-            interpreter.eventManager.on("resetRuntime", () => {
-                interpreter.deleteObject(Interpreter.TimerCountIndentifier);
-            })
-            timerCount = 0;
-        }
-
-        interpreter.storeObject(Interpreter.TimerCountIndentifier, timerCount + 1);
+        JavaRuntime.of(t.scheduler.interpreter).runningTimers++;
 
         let timer = new TimerClass();
         timer._mj$repeat$void$Runnable$int(t, undefined, runnable, dt);
@@ -48,10 +39,10 @@ export class TimerClass extends ObjectClass {
 
     static _mj$executeLater$void$Runnable$int(t: Thread, runnable: RunnableInterface, dt: number) {
         setTimeout(() => {
-            if ([SchedulerState.running, SchedulerState.paused].indexOf(t.scheduler.state) < 0) return;
+            if (!t.scheduler.interpreter.isRunningOrPaused()) return;
             let newThread = t.scheduler.createThread("timer-thread");
             runnable._mj$run$void$(newThread, undefined);
-            newThread.startIfNotEmptyOrDestroy();
+            newThread.start();
         }, dt);
     }
 
@@ -71,14 +62,14 @@ export class TimerClass extends ObjectClass {
         let that = this;
 
         this.intervalIds.push(setInterval(() => {
-            if (t.scheduler.state == SchedulerState.running && that.state == "running" && !that.isCurrentlyRunning[index]) {
+            if (t.scheduler.interpreter.state == SchedulerState.running && that.state == "running" && !that.isCurrentlyRunning[index]) {
                 let newThread = t.scheduler.createThread("timer-thread");
                 runnable._mj$run$void$(newThread, undefined);
                 newThread.callbackAfterTerminated = () => {
                     that.isCurrentlyRunning[index] = false;
                 }
                 that.isCurrentlyRunning[index] = true;
-                newThread.startIfNotEmptyOrDestroy();
+                newThread.start();
             }
         }, dt));
 

@@ -36,7 +36,7 @@ class ConsoleTest {
             return file;
         });
         this.compiler.setFiles(this.files);
-        this.interpreter = new Interpreter(this.printManager);
+        this.interpreter = new Interpreter({ printManager: this.printManager });
         const main = <IMain><unknown>{
             getInterpreter: () => this.interpreter,
             getRepl: () => this.repl,
@@ -52,7 +52,7 @@ class ConsoleTest {
 
     runProgram() {
         this.interpreter.start(<any>this.files[0]);
-        this.interpreter.runREPLSynchronously();
+        this.interpreter.runSynchronously();
     }
 
     execute(statement: string): Promise<ReplReturnValue> {
@@ -96,7 +96,7 @@ describe("python console", () => {
         expect(await t.children(result!.value)).toEqual(["[0] = 'anna'", "[1] = 'bert'"]);
 
         // after the statement, the interpreter is stopped again, the debugger view shows the console's namespace
-        expect(t.interpreter.scheduler.state).toBe(SchedulerState.stopped);
+        expect(t.interpreter.state).toBe(SchedulerState.stopped);
         expect(t.repl.state).toBe("standalone");
     }, TIMEOUT_MS);
 
@@ -132,7 +132,7 @@ describe("python console", () => {
 
         // the console still works afterwards
         expect(await t.text("divide(7, 2)")).toBe("3");
-        expect(t.interpreter.scheduler.state).toBe(SchedulerState.stopped);
+        expect(t.interpreter.state).toBe(SchedulerState.stopped);
     }, TIMEOUT_MS);
 
     test("namespace: replaced by program runs, discarded by the stop button", async () => {
@@ -191,9 +191,9 @@ describe("python console", () => {
 
     test("statements while a program runs", async () => {
         const t = await consoleTest({ "main.py": "x = 1\n" });
-        t.interpreter.setState(SchedulerState.running);
+        t.interpreter.startReplStatement();
         expect(await t.error("x")).toMatch(/program is running|Programm läuft/);
-        t.interpreter.setState(SchedulerState.stopped);
+        t.interpreter.endReplStatement(SchedulerState.stopped);
     }, TIMEOUT_MS);
 
 });

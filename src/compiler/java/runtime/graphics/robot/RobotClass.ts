@@ -2,7 +2,6 @@ import * as THREE from 'three';
 
 import { CallbackParameter } from "../../../../common/interpreter/CallbackParameter";
 import { Thread } from "../../../../common/interpreter/Thread";
-import { ThreadState } from "../../../../common/interpreter/ThreadState";
 import { JRC } from "../../../language/JavaRuntimeLibraryComments";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType";
@@ -122,18 +121,15 @@ export class RobotClass extends ObjectClass {
 
             new RobotWorldClass()._cj$_constructor_$RobotWorld$int$int(t, async () => {
                 this.robotWorld = t.s.pop();
-                t.state = ThreadState.waiting;
+                const token = t.block();
                 await this.init(startX, startY);
-                t.state = ThreadState.running;
-                if (callback) callback();
-                return;
+                if (t.unblock(token) && callback) callback();
             }, worldX, worldY);
             return;
         } else {
-            t.state = ThreadState.waiting;
+            const token = t.block();
             this.init(startX, startY).then(() => {
-                t.state = ThreadState.running;
-                if (callback) callback();
+                if (t.unblock(token) && callback) callback();
             })
             return;
         }
@@ -330,8 +326,7 @@ export class RobotClass extends ObjectClass {
 
     _mj$beenden$void$(t: Thread, callback: CallbackParameter) {
         t.scheduler.interpreter.printManager?.print(JRC.robotStoppedProgram(), true, 0x808080);
-        t.state = ThreadState.terminated;
-        t.scheduler.exit(0);
+        t.scheduler.interpreter.exit(0);
     }
 
     _nichtIstWand() {

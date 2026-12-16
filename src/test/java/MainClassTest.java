@@ -302,3 +302,9 @@ int x = g("text");
 int g(int a) {
    return a;
 }
+
+/**::
+ * main method gets an empty array
+ * { "expectedOutput": "0\n" }
+ */
+public class Main { public static void main(String[] args) { println(args.length); } }

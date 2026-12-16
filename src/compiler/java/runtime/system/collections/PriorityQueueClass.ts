@@ -1,3 +1,4 @@
+import type { JavaThread } from "../../JavaThread";
 import { compareTo } from "../../../../../tools/StringTools.ts";
 import { BaseListType } from "../../../../common/BaseType.ts";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
@@ -305,7 +306,7 @@ export class PriorityQueueClass extends SystemCollection implements BaseListType
     }
 
     _mj$toString$String$(t: Thread, callback: CallbackFunction) {
-        t._collectionToString(this.elements, callback);
+        (<JavaThread>t)._collectionToString(this.elements, callback);
     }
 
     /*

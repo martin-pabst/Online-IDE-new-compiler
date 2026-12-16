@@ -27,7 +27,7 @@ export class JavaReplCompiler {
         TypeResolver.resolveReplModule(replCompiledModule, executable.getModuleManager(), executable.libraryModuleManager);
 
         let replCodeGenerator = new JavaReplCodeGenerator(replCompiledModule, libraryTypestore,
-            compiledTypesTypestore, executable.exceptionTree);
+            compiledTypesTypestore);
 
         if(isStandalone){
             let stackframe = symbolTable.getStackFrame();

@@ -1,0 +1,222 @@
+import type { CallbackFunction } from "../../common/interpreter/StepFunction.ts";
+import { Thread } from "../../common/interpreter/Thread.ts";
+import { InterpreterMessages } from "../../common/language/InterpreterMessages.ts";
+import type { IRange } from "../../common/range/Range.ts";
+import type { NonPrimitiveType } from "../types/NonPrimitiveType.ts";
+import { ArrayToStringCaster, TextContainer } from "./ArrayToStringCaster.ts";
+import { JavaRuntime } from "./JavaRuntime.ts";
+import { ArithmeticExceptionClass } from "./system/javalang/ArithmeticExceptionClass.ts";
+import { ClassCastExceptionClass } from "./system/javalang/ClassCastExceptionClass.ts";
+import { IndexOutOfBoundsExceptionClass } from "./system/javalang/IndexOutOfBoundsExceptionClass.ts";
+import { Monitor } from "./system/javalang/Monitor.ts";
+import { NullPointerExceptionClass } from "./system/javalang/NullPointerExceptionClass.ts";
+import { ObjectClass, StringClass } from "./system/javalang/ObjectClassStringClass.ts";
+import { RuntimeExceptionClass } from "./system/javalang/RuntimeException.ts";
+import { StackOverflowErrorClass } from "./system/javalang/StackOverflowErrorClass.ts";
+import type { ThrowableClass } from "./system/javalang/ThrowableClass.ts";
+import { doubleToString, floatToString } from "./system/primitiveTypes/JavaNumberToString.ts";
+
+/**
+ * Thread which executes a java program. The methods are called by generated code (see Helpers in
+ * codegenerator/Helpers.ts) and by library classes.
+ */
+export class JavaThread extends Thread {
+
+    // ----------------- exceptions -----------------------------------------------------
+
+    #throwAt(exception: ThrowableClass, startLineNumber: number, startColumn: number, endLineNumber: number, endColumn: number): never {
+        const range: IRange = {
+            startLineNumber: startLineNumber,
+            startColumn: startColumn,
+            endLineNumber: endLineNumber,
+            endColumn: endColumn
+        }
+        exception.range = range;
+        throw exception;
+    }
+
+    /** throws ArithmeticException */
+    AE(message: string, startLineNumber: number, startColumn: number, endLineNumber: number, endColumn: number) {
+        this.#throwAt(new ArithmeticExceptionClass(message), startLineNumber, startColumn, endLineNumber, endColumn);
+    }
+
+    /** throws NullPointerException */
+    NPE(startLineNumber: number, startColumn: number, endLineNumber: number, endColumn: number) {
+        this.#throwAt(new NullPointerExceptionClass(InterpreterMessages.NullPointerException()), startLineNumber, startColumn, endLineNumber, endColumn);
+    }
+
+    protected createStackOverflowException(message: string): ThrowableClass {
+        return new StackOverflowErrorClass(message);
+    }
+
+    /** throws IndexOutOfBoundsException */
+    IOBE(message: string) {
+        throw new IndexOutOfBoundsExceptionClass(message);
+    }
+
+    // ----------------- types ----------------------------------------------------------
+
+    CheckCast(object: ObjectClass, destType: string, startLineNumber: number, startColumn: number, endLineNumber: number, endColumn: number): ObjectClass {
+        if (object == null) return object;
+
+        const type = object.getType() as NonPrimitiveType;
+        if (type.fastExtendsImplements(destType)) return object;
+
+        this.#throwAt(new ClassCastExceptionClass(InterpreterMessages.ClassCastException(type.identifier, destType)),
+            startLineNumber, startColumn, endLineNumber, endColumn);
+    }
+
+    CheckCastToArray(object: ObjectClass, startLineNumber: number, startColumn: number, endLineNumber: number, endColumn: number): ObjectClass {
+        if (object == null || Array.isArray(object)) return object;
+
+        const type = object.getType() as NonPrimitiveType;
+        this.#throwAt(new ClassCastExceptionClass(InterpreterMessages.CastToArrayException(type.identifier)),
+            startLineNumber, startColumn, endLineNumber, endColumn);
+    }
+
+    Instanceof(object: ObjectClass, type: string, stackOffsetForPatternIdentifier?: number): boolean {
+        if (object == null) return false;
+        const ret = (object.getType() as NonPrimitiveType).fastExtendsImplements(type);
+        if (stackOffsetForPatternIdentifier) {
+            this.s[stackOffsetForPatternIdentifier] = ret ? object : null;
+        }
+        return ret;
+    }
+
+    // ----------------- arrays ---------------------------------------------------------
+
+    newArray(defaultValue: any, ...dimensions: number[]): Array<any> {
+        const n0 = dimensions[0];
+
+        if (n0 < 0) throw new RuntimeExceptionClass(InterpreterMessages.ArrayLengthNegative());
+        if (dimensions.length == 1) return Array(n0).fill(defaultValue);
+
+        const subdimensions = dimensions.slice(1);
+        const array = [];
+        for (let i = 0; i < n0; i++) {
+            array.push(this.newArray(defaultValue, ...subdimensions));
+        }
+        return array;
+    }
+
+    /*
+     * Access to array elements, see TermCodeGenerator.compileSelectArrayElement:
+     *   java: x = a[3]     javascript: x = (a?.[3] ?? __t.MissingElement(a, 3, 1, ...))
+     *   java: a[3] = 17    javascript: a[__t.CheckIndex(a, 3, 1)] = 17
+     */
+
+    /**
+     * @param dimension a[1][5]: 5 is the index of dimension 2
+     */
+    CheckIndex(array: any[] | null, index: number, dimension: number): number {
+        if (array == null) throw new NullPointerExceptionClass(InterpreterMessages.AccessingElementOfNullArray());
+        if (index < 0 || index >= array.length) {
+            throw new IndexOutOfBoundsExceptionClass(InterpreterMessages.ArrayIndexOutOfBoundsException(index, array.length, dimension));
+        }
+        return index;
+    }
+
+    /**
+     * Called if reading array[index] gave null or undefined: the element is null or it doesn't exist. The other
+     * parameters are the position of the index in the source code.
+     */
+    MissingElement(array: any[] | null, index: number, dimension: number,
+        startLineNumber: number, startColumn: number, endLineNumber: number, endColumn: number): any {
+        try {
+            return array![this.CheckIndex(array, index, dimension)];
+        } catch (exception) {
+            this.#throwAt(<ThrowableClass>exception, startLineNumber, startColumn, endLineNumber, endColumn);
+        }
+    }
+
+    // ----------------- strings --------------------------------------------------------
+
+    /** Pushes the result of object.toString() onto the stack. */
+    ToString(callback: CallbackFunction, object: ObjectClass, maximumLength: number = 200) {
+        if (object == null) {
+            this.s.push(null);
+            if (callback) callback();
+        } else if (Array.isArray(object)) {
+            this._arrayOfObjectsToString(object, () => {
+                this.s.push(new StringClass(this.s.pop()));
+                if (callback) callback();
+            }, maximumLength);
+        } else if (typeof object == "object") {
+            object._mj$toString$String$(this, callback);
+        } else {
+            this.s.push("" + object);    // parameter object is indeed no object
+            if (callback) callback();
+        }
+    }
+
+    NullstringIfNull(s: StringClass): string {
+        return s == null ? "null" : s.value;
+    }
+
+    /** double value (or null) as java converts it to a string */
+    DoubleToString(d: number | null | undefined): string {
+        return doubleToString(d);
+    }
+
+    /** float value (or null) as java converts it to a string */
+    FloatToString(f: number | null | undefined): string {
+        return floatToString(f);
+    }
+
+    primitiveStringToStringObject(s: string | null): StringClass | null {
+        return s == null ? null : new StringClass(s);
+    }
+
+    _arrayOfObjectsToString(array: any[], callback?: CallbackFunction, maximumLength: number = 200) {
+        const textContainer: TextContainer = { text: "" };
+        ArrayToStringCaster.arrayOfObjectsToString(textContainer, this, array, () => {
+            this.s.push(textContainer.text);
+            if (callback) callback();
+        }, maximumLength);
+    }
+
+    /**
+     * toString() of a collection (ArrayList, HashSet, ...) with the given elements: pushes a String object onto the
+     * stack. As in java, the elements are converted by their toString method, so strings appear without quotes:
+     * [a, b]. (Arrays put strings in quotes, see _arrayOfObjectsToString.)
+     */
+    _collectionToString(elements: any[], callback?: CallbackFunction) {
+        if (elements.length == 0) {
+            this.s.push(new StringClass("[]"));
+            if (callback) callback();
+            return;
+        }
+        const textContainer: TextContainer = { text: "" };
+        ArrayToStringCaster.arrayOfObjectsToString(textContainer, this, elements, () => {
+            this.s.push(new StringClass(textContainer.text));
+            if (callback) callback();
+        }, 200, false);
+    }
+
+    _primitiveElementOrArrayToString(element: any): string {
+        if (Array.isArray(element)) {
+            return "[" + element.map(e => this._primitiveElementOrArrayToString(e)).join(", ") + "]";
+        }
+
+        if (typeof element == "string") return '"' + element + '"';
+
+        return "" + element;
+    }
+
+    // ----------------- synchronized, assertions ---------------------------------------
+
+    /**
+     * Beginning of a synchronized block or method. If another thread holds the lock, this thread is blocked after the
+     * current step until it gets it. The end of the block is leaveResource.
+     */
+    enterSynchronized(lockObject: any) {
+        const monitor = Monitor.of(lockObject);
+        this.currentFrame!.pushHandler(monitor);
+        monitor.enter(this);
+    }
+
+    registerCodeReached(key: string) {
+        JavaRuntime.of(this.scheduler.interpreter).codeReachedAssertions.registerAssertionReached(key);
+    }
+
+}

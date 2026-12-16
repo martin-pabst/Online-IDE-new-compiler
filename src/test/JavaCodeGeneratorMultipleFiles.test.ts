@@ -26,7 +26,7 @@ async function compileAndRun(files: CompilerFile[]): Promise<{ errors: string[],
     if (errors.length > 0) return { errors, output: "" };
 
     const printManager = new StoreOutputPrintManager();
-    const interpreter = new Interpreter(printManager);
+    const interpreter = new Interpreter({ printManager: printManager });
     interpreter.setExecutable(executable);
     interpreter.runMainProgramSynchronously();
     return { errors, output: printManager.output };

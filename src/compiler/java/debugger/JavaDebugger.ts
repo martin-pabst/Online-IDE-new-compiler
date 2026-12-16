@@ -6,7 +6,7 @@ import { IMain } from "../../common/IMain.ts";
 import { Scheduler } from "../../common/interpreter/Scheduler.ts";
 import { Thread } from "../../common/interpreter/Thread.ts";
 import { ThreadState } from "../../common/interpreter/ThreadState.ts";
-import { ProgramState } from "../../common/interpreter/ProgramState.ts";
+import type { Frame } from "../../common/interpreter/Frame.ts";
 import { ProgramPointerPositionInfo } from "../../common/monacoproviders/ProgramPointerManager.ts";
 import { DebuggerCallstackEntry } from "../../common/debugger/DebuggerCallstackEntry.ts";
 import { DebuggerSymbolEntry } from "../../common/debugger/DebuggerSymbolEntry.ts";
@@ -39,7 +39,7 @@ export class JavaDebugger extends Debugger {
     private watchSection: DebuggerWatchSection;
 
     /** frame selected in the call stack (the visual debugger evaluates its expressions there) */
-    #selectedFrame?: { thread: Thread, programState: ProgramState };
+    #selectedFrame?: { thread: Thread, frame: Frame };
 
     constructor(debuggerDiv: HTMLDivElement, withFileTreeview: boolean, 
         main: IMain) {
@@ -158,7 +158,7 @@ export class JavaDebugger extends Debugger {
             node.onClickHandler = (t) => {
                 if (!t) return;
                 this.showCallstack(t);
-                this.showVariablesOfProgramState(t);
+                this.showVariablesOfFrame(t);
                 let topCallstackEntry = this.callstackTreeview.nodes[0];
                 if (topCallstackEntry) {
                     topCallstackEntry.select();
@@ -171,7 +171,7 @@ export class JavaDebugger extends Debugger {
     public updateView() {
         let repl = <JavaRepl> this.main.getRepl();
         let currentThread = this.main.getInterpreter().scheduler.getCurrentThread();
-        if (currentThread?.currentProgramState?.program && !currentThread.currentProgramState.program.isReplProgram || repl.state != "standalone") {
+        if (currentThread?.currentFrame && !currentThread.currentFrame.program.isReplProgram || repl.state != "standalone") {
             this.showThreadState(this.main.getInterpreter().scheduler.getCurrentThread());
             return;
         }
@@ -194,7 +194,7 @@ export class JavaDebugger extends Debugger {
 
         if (!thread) return;
 
-        this.showVariablesOfProgramState(thread);
+        this.showVariablesOfFrame(thread);
         this.showCallstack(thread);
         this.showThreads(thread.scheduler);
         this.watchSection.update(thread.scheduler.interpreter)
@@ -203,39 +203,39 @@ export class JavaDebugger extends Debugger {
     /**
      * Frame selected in the call stack (after each pause/step: the top frame)
      */
-    public getSelectedFrame(): { thread: Thread, programState: ProgramState } | undefined {
+    public getSelectedFrame(): { thread: Thread, frame: Frame } | undefined {
         return this.#selectedFrame;
     }
 
     private showCallstack(thread: Thread) {
         this.callstackTreeview.clear();
         this.#selectedFrame = undefined;
-        let programStack = thread.programStack;
-        if (programStack.length == 0) return;
+        let frames = thread.frames;
+        if (frames.length == 0) return;
 
-        let count = Math.min(programStack.length, this.maxCallstackEntries);
-        for (let i = programStack.length - 1; i >= programStack.length - count; i--) {
-            let programState = programStack[i];
-            let entry = new DebuggerCallstackEntry(programState);
+        let count = Math.min(frames.length, this.maxCallstackEntries);
+        for (let i = frames.length - 1; i >= frames.length - count; i--) {
+            let frame = frames[i];
+            let entry = new DebuggerCallstackEntry(frame);
             let node = this.callstackTreeview.addNode(false, entry.getCaption(), undefined,
                 entry, undefined);
             node.onClickHandler = (entry) => {
-                this.showVariablesOfProgramState(thread, entry?.programState);
+                this.showVariablesOfFrame(thread, entry?.frame);
                 this.showCallstackPositionInsideProgram(thread, entry);
-                if (entry?.programState) {
-                    this.#selectedFrame = { thread: thread, programState: entry.programState };
+                if (entry?.frame) {
+                    this.#selectedFrame = { thread: thread, frame: entry.frame };
                     this.notifyFrameSelected();
                 }
             }
-            if (i == programStack.length - 1) {
+            if (i == frames.length - 1) {
                 node.setSelected(true);
-                this.#selectedFrame = { thread: thread, programState: programState };
+                this.#selectedFrame = { thread: thread, frame: frame };
             }
         }
 
-        if (count < programStack.length) {
+        if (count < frames.length) {
             //@ts-ignore
-            this.callstackTreeview.addNode(false, `${programStack.length - count} ${DebM.more()}`, undefined, "x", undefined, undefined, true);
+            this.callstackTreeview.addNode(false, `${frames.length - count} ${DebM.more()}`, undefined, "x", undefined, undefined, true);
         }
     }
 
@@ -285,18 +285,14 @@ export class JavaDebugger extends Debugger {
 
     }
 
-    private showVariablesOfProgramState(thread: Thread, programState?: ProgramState) {
-        if (!programState) {
-            if (thread.programStack.length > 0) programState = thread.programStack[thread.programStack.length - 1];
-        }
-
-        if (!programState) {
+    private showVariablesOfFrame(thread: Thread, frame: Frame | undefined = thread.currentFrame) {
+        if (!frame) {
             this.showVariablesTreeview.clear();
             this.currentlyVisibleSymbolTableSections = [];
             return;
         }
 
-        let callstackEntry = new DebuggerCallstackEntry(programState);
+        let callstackEntry = new DebuggerCallstackEntry(frame);
 
         if (!callstackEntry.symbolTable) return;
 
@@ -342,7 +338,7 @@ export class JavaDebugger extends Debugger {
         this.showVariablesTreeview.detachAllNodes();
         for (let sts of this.currentlyVisibleSymbolTableSections) {
             sts.attachNodesToTreeview();
-            sts.renewValues(thread.s, programState.stackBase, position);
+            sts.renewValues(thread.s, frame.stackBase, position);
         }
 
     }

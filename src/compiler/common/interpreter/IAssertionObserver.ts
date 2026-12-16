@@ -1,5 +1,5 @@
-import { Step } from "../../../common/interpreter/Step";
-import { Thread } from "../../../common/interpreter/Thread";
+import { Step } from "./Step";
+import { Thread } from "./Thread";
 
 export interface IAssertionObserver {
     notifyOnAssertTrue(thread: Thread, step: Step, condition: boolean, message: string): void;

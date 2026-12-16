@@ -181,7 +181,7 @@ export class JavaHoverProvider extends BaseMonacoProvider {
             }
         }
 
-        let state = main.getInterpreter().scheduler.state;
+        let state = main.getInterpreter().state;
 
         if (state == SchedulerState.paused) {
 

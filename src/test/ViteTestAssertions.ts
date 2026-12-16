@@ -3,7 +3,7 @@ import { TestContext } from 'vitest';
 import { Step } from "../compiler/common/interpreter/Step";
 import { Thread } from "../compiler/common/interpreter/Thread";
 import { getLine, threeDez } from "../tools/StringTools";
-import { DummyAssertionObserver } from '../compiler/java/runtime/unittests/IAssertionObserver';
+import { DummyAssertionObserver } from '../compiler/common/interpreter/IAssertionObserver';
 
 export class ViteTestAssertions implements DummyAssertionObserver {
 
@@ -84,7 +84,7 @@ export class ViteTestAssertions implements DummyAssertionObserver {
                 chalk.blue(range.startLineNumber! + this.lineOffset) + chalk.white(", Column ") +
                 chalk.blue(range.startColumn))
 
-            let fileText = thread.currentProgramState.program.module.file.getText();
+            let fileText = thread.currentFrame!.program.module.file.getText();
             // console.log(chalk.gray("Context:"));
 
             for (let i = -4; i <= 2; i++) {

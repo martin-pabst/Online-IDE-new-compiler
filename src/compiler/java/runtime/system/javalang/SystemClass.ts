@@ -1,7 +1,6 @@
 import { JRC } from "../../../language/JavaRuntimeLibraryComments";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction";
 import { Thread } from "../../../../common/interpreter/Thread";
-import { ThreadState } from "../../../../common/interpreter/ThreadState";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType";
 import { ObjectClass, StringClass } from "../javalang/ObjectClassStringClass";
@@ -154,8 +153,7 @@ export class SystemClass extends ObjectClass {
     static out = new PrintStreamClass();
 
     static _mj$exit$void$int(t: Thread, status: number){
-        t.state = ThreadState.terminated;
-        t.scheduler.exit(status);
+        t.scheduler.interpreter.exit(status);
     }
 
     static _currentTimeMillis(){

@@ -138,6 +138,7 @@ import { RuntimeExceptionClass } from "./javalang/RuntimeException.ts";
 import { SemaphoreClass } from "./javalang/SemaphoreClass.ts";
 import { PrintStreamClass, SystemClass } from "./javalang/SystemClass.ts";
 import { ThreadClass, ThreadStateClass as ThreadStateEnum } from "./javalang/ThreadClass.ts";
+import { StackOverflowErrorClass } from "./javalang/StackOverflowErrorClass.ts";
 import { ThrowableClass } from "./javalang/ThrowableClass.ts";
 import { BooleanPrimitiveType } from "./primitiveTypes/BooleanPrimitiveType";
 import { BytePrimitiveType } from "./primitiveTypes/BytePrimitiveType";
@@ -232,7 +233,7 @@ export class SystemModule extends JavaLibraryModule {
             OptionalClass,
 
             MathClass, RandomClass, DecimalFormatClass,
-            ThrowableClass, ExceptionClass, RuntimeExceptionClass, IllegalArgumentExceptionClass, IllegalFormatExceptionClass, NumberFormatExceptionClass, ArithmeticExceptionClass, NullPointerExceptionClass,
+            ThrowableClass, StackOverflowErrorClass, ExceptionClass, RuntimeExceptionClass, IllegalArgumentExceptionClass, IllegalFormatExceptionClass, NumberFormatExceptionClass, ArithmeticExceptionClass, NullPointerExceptionClass,
             ClassCastExceptionClass, IndexOutOfBoundsExceptionClass, IllegalMonitorStateExceptionClass,
             EmptyStackExceptionClass, IllegalStateExceptionClass,
             CloneNotSupportedExceptionClass, NoSuchElementExceptionClass, ConcurrentModificationExceptionClass, UnsupportedOperationExceptionClass,

@@ -12,6 +12,21 @@ export class InterpreterMessages {
     "en": "System exception: ",
     })
 
+    static InternalCompilerError = () => lm({
+    "de": "Interner Fehler, siehe Konsolenausgabe des Browsers",
+    "en": "Internal error, see browser console output",
+    })
+
+    static StackOverflow = (maximum: number) => lm({
+    "de": `Es sind mehr als ${maximum.toLocaleString("de-DE")} Methodenaufrufe ineinander geschachtelt. Ruft sich eine Methode endlos selbst auf?`,
+    "en": `More than ${maximum.toLocaleString("en-US")} method calls are nested inside each other. Does a method call itself endlessly?`,
+    })
+
+    static OmittedCalls = (count: number) => lm({
+    "de": `... ${count.toLocaleString("de-DE")} weitere Aufrufe ...`,
+    "en": `... ${count.toLocaleString("en-US")} more calls ...`,
+    })
+
     static NullPointerException = () => lm({
     "de": "Auf ein Attribut/eine Methode von null kann nicht zugegriffen werden.",
     "en": "Can't access field/method of null.",

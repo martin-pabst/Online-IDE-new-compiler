@@ -13,6 +13,7 @@ import { JavaCompiler } from "../compiler/java/JavaCompiler";
 import { getLine, getLineNumber, threeDez } from "../tools/StringTools";
 import { ViteTestAssertions } from "./ViteTestAssertions";
 import { JavaLibraryManager } from "../compiler/java/runtime/JavaLibraryManager";
+import { JavaRuntime } from "../compiler/java/runtime/JavaRuntime";
 import { CompilerFile } from "../compiler/common/module/CompilerFile";
 import { StoreOutputPrintManager } from "./StoreOutputPrintManager";
 import type { Error as CompilerError } from "../compiler/common/Error";
@@ -29,9 +30,9 @@ let unbalancedStackMessages: string[] | undefined;
 const originalThreadReturn = Thread.prototype.return;
 Thread.prototype.return = function (this: Thread, returnValue: any) {
     if (unbalancedStackMessages) {
-        let state = this.currentProgramState;
-        let program = state.program;
-        let expectedSize = state.stackBase + program.numberOfThisObjects + program.numberOfParameters + program.numberOfLocalVariables;
+        let frame = this.currentFrame!;
+        let program = frame.program;
+        let expectedSize = frame.stackBase + program.numberOfThisObjects + program.numberOfParameters + program.numberOfLocalVariables;
         if (program.methodIdentifierWithClass.endsWith("." + JavaCompilerStringConstants.mainMethodIdentifier)) expectedSize++;
         let leftover = this.s.length - expectedSize;
         if (leftover != 0 && unbalancedStackMessages.length < 5) {
@@ -199,7 +200,7 @@ function compileAndTest(name: string, program: string, lineOffset: number,
 
             let printManager = new StoreOutputPrintManager();
 
-            let interpreter = new Interpreter(printManager);
+            let interpreter = new Interpreter({ printManager: printManager });
             interpreter.setExecutable(executable);
 
             if (!executable.isCompiledToJavascript) {
@@ -230,7 +231,7 @@ function compileAndTest(name: string, program: string, lineOffset: number,
                 context.task.fails = 1;
             }
 
-            let codeNotReachedAssertions = interpreter.codeReachedAssertions.getUnreachedAssertions();
+            let codeNotReachedAssertions = JavaRuntime.of(interpreter).codeReachedAssertions.getUnreachedAssertions();
             if (codeNotReachedAssertions.length > 0) {
                 console.log(chalk.red("Test failed: ") + "CodeReached-assertions not reached");
 

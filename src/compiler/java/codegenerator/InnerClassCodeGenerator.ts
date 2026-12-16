@@ -1,5 +1,5 @@
 import { SettingsStore } from "../../../client/settings/SettingsStore.ts";
-import { Helpers } from "../../common/interpreter/StepFunction.ts";
+import { Helpers } from "./Helpers.ts";
 import { IRange } from "../../common/range/Range.ts";
 import { TokenType } from "../TokenType";
 import { JCM } from "../language/JavaCompilerMessages.ts";
@@ -17,7 +17,6 @@ import { NonPrimitiveType } from "../types/NonPrimitiveType.ts";
 import { StaticNonPrimitiveType } from "../types/StaticNonPrimitiveType.ts";
 import { Code } from "./Code";
 import { Expr, statement, toStatement } from "./Expr";
-import { ExceptionTree } from "./ExceptionTree.ts";
 import { THIS } from "./GeneratedCode.ts";
 import { JavaLocalVariable } from "./JavaLocalVariable";
 import { buildCapturingRuntimeClass, installJavaStubs } from "./RuntimeClasses.ts";
@@ -31,9 +30,8 @@ import { MemberCodeGenerator } from "./MemberCodeGenerator.ts";
 export class InnerClassCodeGenerator extends MemberCodeGenerator {
 
     constructor(module: JavaCompiledModule, libraryTypestore: JavaTypeStore, compiledTypesTypestore: JavaTypeStore,
-        exceptionTree: ExceptionTree,
         settingsStore: SettingsStore | undefined) {
-        super(module, libraryTypestore, compiledTypesTypestore, exceptionTree, settingsStore);
+        super(module, libraryTypestore, compiledTypesTypestore, settingsStore);
     }
 
     /**

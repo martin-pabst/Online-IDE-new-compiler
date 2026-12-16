@@ -719,13 +719,18 @@ export abstract class TermParser extends TokenIterator {
                     if (dimension == 0) {
                         this.pushError(JCM.firstArrayDimensionMustNotBeZero(), "error");
                     } else {
-                        newArrayNode.dimensions.push(this.nodeFactory.buildConstantNode({ tt: TokenType.integerLiteral, value: 0, range: this.cct.range }));
+                        newArrayNode.dimensionsWithoutLength = (newArrayNode.dimensionsWithoutLength ?? 0) + 1;
                     }
                     this.nextToken();
                 } else {
                     this.nextToken();
                     let termNode = this.parseTerm();
-                    if (termNode) newArrayNode.dimensions.push(termNode);
+                    if (termNode) {
+                        newArrayNode.dimensions.push(termNode);
+                        if (newArrayNode.dimensionsWithoutLength) {
+                            this.pushError(JCM.arrayLengthAfterDimensionWithoutLength(), "error", termNode.range);
+                        }
+                    }
                     this.expect(TokenType.rightSquareBracket);
                 }
                 dimension++;

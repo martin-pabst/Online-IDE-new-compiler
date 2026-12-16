@@ -1,8 +1,7 @@
 import { SettingsStore } from "../../../client/settings/SettingsStore.ts";
 import { FOR_EACH_VIA_GET_ELEMENTS } from "../../common/BaseType.ts";
 import { ErrorLevel } from "../../common/Error.ts";
-import { CatchBlockInfo } from "../../common/interpreter/ExceptionInfo.ts";
-import { Helpers, StepParams } from "../../common/interpreter/StepFunction";
+import { StepParams } from "../../common/interpreter/StepFunction";
 import { EmptyRange, IRange, Range } from "../../common/range/Range.ts";
 import { TokenType } from "../TokenType";
 import { JCM } from "../language/JavaCompilerMessages.ts";
@@ -10,7 +9,6 @@ import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { JavaTypeStore } from "../module/JavaTypeStore";
 import { ReplaceTokenQuickfix } from "../monacoproviders/quickfix/ReplaceTokenQuickfix.ts";
 import { ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBinaryNode, ASTBlockNode, ASTBreakNode, ASTCaseNode, ASTContinueNode, ASTDoWhileNode, ASTEnhancedForLoopNode, ASTFirstMainMethodStatementNode, ASTForLoopNode, ASTIfNode, ASTInitialFieldAssignmentInMainProgramNodes, ASTLambdaFunctionDeclarationNode, ASTMethodReferenceNode, ASTLocalVariableDeclaration, ASTLocalVariableDeclarations, ASTMethodCallNode, ASTNode, ASTPrintStatementNode, ASTReturnNode, ASTStatementNode, ASTSwitchCaseNode, ASTSymbolNode, ASTSynchronizedBlockNode, ASTTermNode, ASTThrowNode, ASTTryCatchNode, ASTUnaryPrefixNode, ASTWhileNode } from "../parser/AST";
-import { ObjectClass } from "../runtime/system/javalang/ObjectClassStringClass.ts";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType";
 import { JavaArrayType } from "../types/JavaArrayType.ts";
 import { IJavaClass, JavaClass } from "../types/JavaClass.ts";
@@ -19,17 +17,26 @@ import { JavaField } from "../types/JavaField.ts";
 import { JavaMethod } from "../types/JavaMethod.ts";
 import { JavaType } from "../types/JavaType.ts";
 import { NonPrimitiveType } from "../types/NonPrimitiveType.ts";
-import { at, Code, hook, isEmptyCode, jump, Label, STEP } from "./Code";
+import { at, BlockOp, Code, isEmptyCode, jump, Label, lateCode, STEP } from "./Code";
 import { combine, Expr, frame, isConstant, statement, term, toStatement } from "./Expr";
-import { ExceptionTree } from "./ExceptionTree.ts";
 import { FlowState } from "./FlowAnalyzer.ts";
 import { classObject, THIS } from "./GeneratedCode.ts";
+import { Helpers } from "./Helpers.ts";
 import { JavaLocalVariable } from "./JavaLocalVariable";
 import { TermCodeGenerator } from "./TermCodeGenerator";
 import { TypeRelations } from "../types/generics/TypeRelations.ts";
 import { MemberTypes } from "../types/generics/MemberTypes.ts";
 
 export type CodeGenerationMode = "normal" | "repl" | "replStandalone";
+
+/**
+ * Target of break or continue statements
+ */
+export type JumpTarget = {
+    label: Label,
+    /** number of enclosing blocks (see StatementCodeGenerator.enclosingBlocks) around the target */
+    enclosingBlockCount: number
+}
 
 /**
  * Explicit constructor call this(...) or super(...). Only the first statement of a constructor body may be one (the
@@ -50,15 +57,50 @@ export function explicitConstructorCall(statement: ASTStatementNode | undefined)
 
 export abstract class StatementCodeGenerator extends TermCodeGenerator {
 
-    synchronizedBlockCount: number = 0;
+    /**
+     * Try statements (try block, catch block or finally block), synchronized blocks, ... around the current position in
+     * the method body. At runtime the method's frame has a handler for each of them (see Handler.ts): statements which
+     * leave them have to take care of these handlers.
+     */
+    enclosingBlocks: object[] = [];
+
+    breakStack: JumpTarget[] = [];
+    continueStack: JumpTarget[] = [];
 
     codeGenerationMode: CodeGenerationMode = "normal";
 
     constructor(module: JavaCompiledModule, libraryTypestore: JavaTypeStore, compiledTypesTypestore: JavaTypeStore,
-        protected exceptionTree: ExceptionTree,
         settingsStore: SettingsStore | undefined) {
         super(module, libraryTypestore, compiledTypesTypestore, settingsStore);
 
+    }
+
+    /** The code after the returned operation is inside of a new enclosing block. */
+    protected enterBlock(): BlockOp {
+        const block = {};
+        this.enclosingBlocks.push(block);
+        return { k: "block", block: block };
+    }
+
+    protected leaveBlock(): BlockOp {
+        this.enclosingBlocks.pop();
+        return { k: "block", block: this.enclosingBlocks[this.enclosingBlocks.length - 1] };
+    }
+
+    private jumpTarget(label: Label): JumpTarget {
+        return { label: label, enclosingBlockCount: this.enclosingBlocks.length };
+    }
+
+    /** break or continue: leaves enclosing blocks, if necessary */
+    private jumpTo(target: JumpTarget, range: IRange): Code {
+        this.flow.jumpTo(target.label);
+        if (this.enclosingBlocks.length == target.enclosingBlockCount) return [jump(target.label, range)];
+        return [jump(target.label, range, stepIndex => `${Helpers.leaveByJump}(${target.enclosingBlockCount}, ${stepIndex})`)];
+    }
+
+    /** return: leaves enclosing blocks, if necessary */
+    protected returnCode(value: string = ""): string {
+        return this.enclosingBlocks.length == 0 ? `${Helpers.return}(${value});\n` : `return ${Helpers.leaveByReturn}(${value});\n`;
     }
 
 
@@ -195,23 +237,21 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
     }
 
     compileBreakStatement(node: ASTBreakNode): Code | undefined {
-        let label = this.breakStack[this.breakStack.length - 1];
-        if (!label) {
+        let target = this.breakStack[this.breakStack.length - 1];
+        if (!target) {
             this.pushError(JCM.breakNotExpected(), "error", node);
             return undefined;
         }
-        this.flow.jumpTo(label);
-        return [jump(label, node.range)];
+        return this.jumpTo(target, node.range);
     }
 
     compileContinueStatement(node: ASTContinueNode): Code | undefined {
-        let label = this.continueStack[this.continueStack.length - 1];
-        if (!label) {
+        let target = this.continueStack[this.continueStack.length - 1];
+        if (!target) {
             this.pushError(JCM.continueNotExpected(), "error", node);
             return undefined;
         }
-        this.flow.jumpTo(label);
-        return [jump(label, node.range)];
+        return this.jumpTo(target, node.range);
     }
 
 
@@ -224,15 +264,6 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
             this.pushError(JCM.returnNotExpected(), "error", node.range);
             return undefined;
         }
-
-        if (this.synchronizedBlockCount > 0) {
-            code.push(`${Helpers.leaveAllSynchronizedBlocksInCurrentMethod}();\n`, ...at(node.range));
-        }
-
-        if (this.currentSymbolTable.methodContext?.isSynchronized) {
-            code.push(`${Helpers.elementRelativeToStackbase(0)}.${ObjectClass.prototype.leaveSynchronizedBlock.name}(${StepParams.thread});\n`, ...at(node.range));
-        }
-
 
         if (node.term) {
 
@@ -263,18 +294,18 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
             }
 
 
-            code.push(...statement(termExpression, value => `${Helpers.return}(${value});\n`, node.range));
+            code.push(...statement(termExpression, value => this.returnCode(value), node.range));
 
         } else {
 
             if (method.isConstructor) {
-                code.push(`${Helpers.return}(${Helpers.elementRelativeToStackbase(0)});\n`, ...at(node.range));
+                code.push(this.returnCode(THIS), ...at(node.range));
             } else {
                 if (method.returnParameterType && method.returnParameterType != this.voidType) {
                     this.pushError(JCM.returnValueExpected(method.returnParameterType.identifier), "error", node.range);
                     return undefined;
                 }
-                code.push(`${Helpers.return}();\n`, ...at(node.range));
+                code.push(this.returnCode(), ...at(node.range));
             }
         }
 
@@ -300,10 +331,10 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
         let stateBeforeBody = this.flow.snapshot();
 
         let continueLabel = new Label();
-        this.continueStack.push(continueLabel);
+        this.continueStack.push(this.jumpTarget(continueLabel));
 
         let breakLabel = new Label();
-        this.breakStack.push(breakLabel);
+        this.breakStack.push(this.jumpTarget(breakLabel));
 
         let stackIndexForCollection = forLoopSymbolTable.getStackFrame()!.insertInvisibleLocalVariableAndGetItsIndex();
 
@@ -510,10 +541,10 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
         let labelBeforeCheckingCondition = new Label();
 
         let labelBeforeLastStatement = new Label();
-        this.continueStack.push(labelBeforeLastStatement);
+        this.continueStack.push(this.jumpTarget(labelBeforeLastStatement));
 
         let labelAfterForBlock = new Label();
-        this.breakStack.push(labelAfterForBlock);
+        this.breakStack.push(this.jumpTarget(labelAfterForBlock));
 
         // the loop body may be executed zero times, so the state after the condition is valid after the loop, too
         let stateAfterCondition = this.flow.snapshot();
@@ -570,10 +601,10 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
 
     compileDoStatement(node: ASTDoWhileNode): Code | undefined {
         let labelBeforeEvaluatingCondition = new Label();
-        this.continueStack.push(labelBeforeEvaluatingCondition);
+        this.continueStack.push(this.jumpTarget(labelBeforeEvaluatingCondition));
 
         let labelAfterDoWhileBlock = new Label();
-        this.breakStack.push(labelAfterDoWhileBlock);
+        this.breakStack.push(this.jumpTarget(labelAfterDoWhileBlock));
 
         let statementToRepeat = this.compileStatementOrTerm(node.statementToRepeat);
 
@@ -610,21 +641,17 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
         let code: Code = [];
 
         if (lockObject) {
-            this.synchronizedBlockCount++;
-            let getLockObjectSnippet = this.compileTerm(lockObject);
-            if (getLockObjectSnippet) {
-                code.push(...statement(getLockObjectSnippet, value => `return this.index + ${value}.${ObjectClass.prototype.beforeEnteringSynchronizedBlock.name}(${StepParams.thread});\n`), STEP);
+            let lockObjectExpr = this.compileTerm(lockObject);
+            if (lockObjectExpr) {
+                code.push(...statement(lockObjectExpr, value => `${Helpers.enterSynchronized}(${Helpers.checkNPE(value, lockObject.range)});\n`), STEP);
             }
+            code.push(this.enterBlock());
         }
 
         code.push(...this.compileStatementSequence(node.statements));
 
         if (lockObject) {
-            let getLockObjectSnippet = this.compileTerm(lockObject);
-            if (getLockObjectSnippet) {
-                code.push(...statement(getLockObjectSnippet, value => `${value}.${ObjectClass.prototype.leaveSynchronizedBlock.name}(${StepParams.thread});\n`), STEP);
-            }
-            this.synchronizedBlockCount--;
+            code.push(`${Helpers.leaveResource}();\n`, STEP, this.leaveBlock());
         }
 
         this.popSymbolTable();
@@ -662,10 +689,10 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
         condition = this.convertToBooleanPrimitiveAndPrintErrorIfNotPossible(condition, node.condition);
 
         let labelAtBeginOfWhileBlock = new Label();
-        this.continueStack.push(labelAtBeginOfWhileBlock);
+        this.continueStack.push(this.jumpTarget(labelAtBeginOfWhileBlock));
 
         let labelAfterWhileBlock = new Label();
-        this.breakStack.push(labelAfterWhileBlock);
+        this.breakStack.push(this.jumpTarget(labelAfterWhileBlock));
 
         // the loop body may be executed zero times, so the state after the condition is valid after the loop, too
         let stateAfterCondition = this.flow.snapshot();
@@ -860,7 +887,7 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
         this.pushAndGetNewSymbolTable(node.range, false);
 
         let breakLabel = new Label();
-        this.breakStack.push(breakLabel);
+        this.breakStack.push(this.jumpTarget(breakLabel));
 
         // Statement groups (case ...: statements; default: statements) are compiled and emitted
         // in source code order, because control falls through from each group to the next one.
@@ -1142,95 +1169,84 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
         return statement(exceptionSnippet, value => `throw ${value};\n`, node.range);
     }
 
-    compileTryCatchStatement(node: ASTTryCatchNode): Code | undefined {
-        let catchCaseLabels: Label[] = [];
-        let catchBlockInfos: CatchBlockInfo[] = [];
+    /**
+     * A finally block is compiled only once, so control gets there in several ways: from the end of the try block and the
+     * catch blocks, by exceptions and by return, break and continue statements. Thread.endFinally at its end knows what
+     * happens next.
+     */
+    compileTryCatchStatement(node: ASTTryCatchNode): Code {
+        const catchLabels = node.catchCases.map(() => new Label());
+        const finallyLabel = node.finallyStatement ? new Label() : undefined;
+        const labelAfterTryStatement = new Label();
 
+        const enterTry = lateCode(program => {
+            const tryInfoIndex = program.tryInfos.push({
+                catches: node.catchCases.map((catchCase, i) => ({
+                    exceptionTypes: catchCase.exceptionTypes.map(type => type.resolvedType).filter(type => type instanceof NonPrimitiveType)
+                        .map(type => type.pathAndIdentifierAsDotSeparatedString),
+                    stepIndex: catchLabels[i].stepIndex
+                })),
+                finallyStepIndex: finallyLabel?.stepIndex
+            }) - 1;
+            return `${Helpers.enterTry}(${tryInfoIndex});\n`;
+        });
 
-        for (let i = 0; i < node.catchCases.length; i++) {
-            let catchCase = node.catchCases[i];
-            let exceptionTypes: Record<string, boolean> = {};
+        // These steps have no position in the source code, so they aren't shown when the user steps through the program.
+        const exitTry: Code = [`${Helpers.exitTry}();\n`, jump(finallyLabel ?? labelAfterTryStatement)];
 
-            for (let type of catchCase.exceptionTypes) {
-                if (type.resolvedType instanceof NonPrimitiveType) {
-                    Object.assign(exceptionTypes, this.exceptionTree.getAllSubExceptions(type.resolvedType.pathAndIdentifierAsDotSeparatedString));
-                    exceptionTypes[type.resolvedType.identifier] = true;
-                }
-            }
-
-            catchCaseLabels[i] = new Label();
-            catchBlockInfos[i] = {
-                exceptionTypes: exceptionTypes,
-                catchBlockBeginsWithStepIndex: -1
-            };
+        /** @param end code at the end of the block */
+        const compileBlock = (block: ASTStatementNode, end: Code): Code => {
+            const enter = this.enterBlock();
+            const code = this.compileStatementOrTerm(block) ?? [];
+            return [enter, ...code, ...end, this.leaveBlock()];
         }
-
-        let finallyBlockLabel = new Label();
-
-        // this in context of Step.run-function points to Step-object
-        let beginTryBlock: Code = [`${Helpers.beginTryBlock}({catchBlockInfos: this.catchBlockInfoList, finallyBlockIndex: this.finallyBlockIndex});\n`, ...at(node.range),
-        hook(step => {
-            // labels already know their step index when hooks are called
-            catchBlockInfos.forEach((catchBlockInfo, i) => catchBlockInfo.catchBlockBeginsWithStepIndex = catchCaseLabels[i].stepIndex);
-            step.catchBlockInfoList = catchBlockInfos;
-            step.finallyBlockIndex = node.finallyStatement ? finallyBlockLabel.stepIndex : -1;
-        })];
 
         // catch blocks and finally block may be entered after an exception anywhere in the try block,
         // so they start with the state before the try statement
-        let stateBeforeTryStatement = this.flow.snapshot();
-        let tryBlockStatements = this.compileStatementOrTerm(node.tryStatement);
+        const stateBeforeTryStatement = this.flow.snapshot();
+        const tryBlock = compileBlock(node.tryStatement, exitTry);
         let stateAfterTryAndCatchBlocks = this.flow.snapshot();
-        if (!tryBlockStatements) return undefined;
 
-        let labelAfterLastCatchBlock = new Label();
-        let code: Code = [...beginTryBlock, ...this.withoutLeadingSteps(tryBlockStatements),
-            `${Helpers.endTryBlock}();\n`, ...at(node.range), jump(labelAfterLastCatchBlock)];
+        // (The first statement of the try block has a step of its own: exceptions are reported with the position of the step.)
+        const code: Code = [enterTry, ...at(node.range), STEP, ...tryBlock];
 
-
-        for (let i = 0; i < node.catchCases.length; i++) {
-            let catchCase = node.catchCases[i];
-            let exceptionType: JavaType = catchCase.exceptionTypes[0].resolvedType!;
-            if (catchCase.exceptionTypes.length > 0) exceptionType = this.throwableType;
-
-            // exception lies on top of stack
-            let exceptionVariable = new JavaLocalVariable(catchCase.exceptionIdentifier, catchCase.exceptionIdentifierPosition, exceptionType, this.currentSymbolTable);
+        node.catchCases.forEach((catchCase, i) => {
+            const exceptionType = catchCase.exceptionTypes.length == 1 ? catchCase.exceptionTypes[0].resolvedType! : this.throwableType;
+            const exceptionVariable = new JavaLocalVariable(catchCase.exceptionIdentifier, catchCase.exceptionIdentifierPosition, exceptionType, this.currentSymbolTable);
             exceptionVariable.isFinal = true;
             this.currentSymbolTable.addSymbol(exceptionVariable);
 
-            code.push(STEP, catchCaseLabels[i],
-                `${Helpers.threadStack}[${StepParams.stackBase} + ${exceptionVariable.stackframePosition}] = ${Helpers.getExceptionAndTrimStack}(true);\n`);
-
             this.flow.restore(stateBeforeTryStatement);
-            let statement = this.compileStatementOrTerm(catchCase.statement);
+            const catchBlock = compileBlock(catchCase.statement, exitTry);
             stateAfterTryAndCatchBlocks = stateAfterTryAndCatchBlocks.join(this.flow.state);
 
-            if (statement) code.push(...this.withoutLeadingSteps(statement));
+            code.push(STEP, catchLabels[i],
+                `${Helpers.elementRelativeToStackbase(exceptionVariable.stackframePosition!)} = ${Helpers.caughtException}();\n`,
+                ...this.withoutLeadingSteps(catchBlock));
+        });
 
-            code.push(jump(labelAfterLastCatchBlock));
-
-        }
-
-        this.flow.restore(stateAfterTryAndCatchBlocks);
-
-        code.push(STEP, labelAfterLastCatchBlock);
         if (node.finallyStatement) {
-            code.push(finallyBlockLabel, `${Helpers.getExceptionAndTrimStack}(false);\n`);
             this.flow.restore(stateBeforeTryStatement);
-            let finallyStatement = this.compileStatementOrTerm(node.finallyStatement);
+            const finallyBlock = compileBlock(node.finallyStatement,
+                [jump(labelAfterTryStatement, undefined, stepIndex => `${Helpers.endFinally}(${stepIndex})`)]);
             this.flow.afterFinallyBlock(stateAfterTryAndCatchBlocks);
-            if (finallyStatement) code.push(...this.withoutLeadingSteps(finallyStatement));
-            code.push(`if(${Helpers.getExceptionAndTrimStack}(false)){${Helpers.return}(); return;};\n`, ...at(node.range));
+
+            code.push(STEP, finallyLabel!, ...finallyBlock);
+        } else {
+            this.flow.restore(stateAfterTryAndCatchBlocks);
         }
 
+        code.push(STEP, labelAfterTryStatement);
         return code;
-
     }
 
+    /**
+     * The beginning of code becomes part of the step before it.
+     */
     withoutLeadingSteps(code: Code): Code {
         let i = 0;
-        while (i < code.length && code[i] === STEP) i++;
-        return code.slice(i);
+        while (i < code.length && (code[i] === STEP || (<{ k?: string }>code[i]).k == "block")) i++;
+        return [...code.slice(0, i).filter(op => op !== STEP), ...code.slice(i)];
     }
 
 

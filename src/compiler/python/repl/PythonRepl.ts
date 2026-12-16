@@ -2,10 +2,8 @@ import type { Workspace } from "../../../client/workspace/Workspace";
 import type { Error } from "../../common/Error";
 import type { Executable } from "../../common/Executable";
 import type { IMain } from "../../common/IMain";
-import { DummyPrintManager } from "../../common/interpreter/IPrintManager";
 import { Program } from "../../common/interpreter/Program";
 import { SchedulerState } from "../../common/interpreter/SchedulerState";
-import { ThreadState } from "../../common/interpreter/ThreadState";
 import { CompilerFile } from "../../common/module/CompilerFile";
 import type { Module } from "../../common/module/Module";
 import { ProgrammingLanguageData } from "../../common/programminglanguage/ProgrammingLanguageData";
@@ -130,7 +128,7 @@ export class PythonRepl extends Repl implements DebugInfoSource {
     }
 
     async executeAsync(statement: string, withMaxSpeed: boolean): Promise<ReplReturnValue> {
-        switch (this.getInterpreter().scheduler.state) {
+        switch (this.getInterpreter().state) {
             case SchedulerState.paused:
                 return this.#executeInPausedProgram(statement);
             case SchedulerState.running:
@@ -181,10 +179,7 @@ export class PythonRepl extends Repl implements DebugInfoSource {
 
         const thread = scheduler.createThread("Python console");
         const runtime = this.compiler.createConsoleRuntime(thread, { statement: statement, newSession: newSession });
-        if (!runtime) {
-            scheduler.removeThread(thread);
-            return Promise.resolve(undefined);
-        }
+        if (!runtime) return Promise.resolve(undefined);
 
         if (newSession) {
             this.#session++;
@@ -195,14 +190,13 @@ export class PythonRepl extends Repl implements DebugInfoSource {
         }
         const session = this.#session;
 
-        // only the statement's thread runs (the interpreter keeps the main thread of the next program run ready)
-        scheduler.saveAllThreadsBut(thread);
         thread.maxStepsPerSecond = withMaxSpeed || interpreter.isMaxSpeed ? undefined : interpreter.stepsPerSecondGoal;
         thread.pushProgram(this.#consoleProgram);
         thread.startREPLProgram();
-        thread.state = ThreadState.running;
+        thread.start();
+        scheduler.saveAllThreadsBut(thread);
 
-        const oldState = scheduler.state;
+        const oldState = interpreter.state;
         // while the statement runs, the stop button stops it (in state "standalone" it would discard the namespace)
         this.state = "none";
 
@@ -218,12 +212,7 @@ export class PythonRepl extends Repl implements DebugInfoSource {
             // its previous state
             const afterStatement = () => {
                 this.state = "standalone";
-                const printManager = interpreter.printManager;
-                // no message "execution time ..."
-                interpreter.printManager = new DummyPrintManager();
-                interpreter.setState(oldState);
-                interpreter.printManager = printManager;
-                scheduler.retrieveThreads();
+                interpreter.endReplStatement(oldState);
                 // the debugger view shows the variables of the console's namespace
                 interpreter.updateDebugger();
                 runtime.whenDone().then(finish);
@@ -232,14 +221,14 @@ export class PythonRepl extends Repl implements DebugInfoSource {
 
             runtime.whenDone().then((done) => {
                 // stop button: the interpreter has stopped and terminated the statement's thread
-                if (thread.state != ThreadState.terminated) return;
+                if (!thread.isTerminated()) return;
                 if (scheduler.callbackAfterReplProgramFinished == afterStatement) {
                     scheduler.callbackAfterReplProgramFinished = undefined;
                 }
                 finish(done);
             });
 
-            interpreter.setState(SchedulerState.running);
+            interpreter.startReplStatement();
         });
     }
 

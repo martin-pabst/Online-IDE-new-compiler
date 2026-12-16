@@ -1,3 +1,4 @@
+import type { JavaThread } from "../../JavaThread";
 import { BaseListType } from "../../../../common/BaseType.ts";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
 import { Thread } from "../../../../common/interpreter/Thread.ts";
@@ -83,7 +84,7 @@ export class ArrayListClass extends SystemCollection implements BaseListType {
     }
 
     _mj$toString$String$(t: Thread, callback: CallbackFunction) {
-        t._collectionToString(this.elements, callback);
+        (<JavaThread>t)._collectionToString(this.elements, callback);
     }
 
     _iterator() {

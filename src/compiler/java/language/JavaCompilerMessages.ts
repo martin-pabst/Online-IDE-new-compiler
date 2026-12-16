@@ -968,6 +968,13 @@ export class JCM {
         "fr": `La longueur de la première dimension du tableau ne doit pas être 0.`,
     })
 
+    static arrayLengthAfterDimensionWithoutLength = () => le({
+        "id": "arrayLengthAfterDimensionWithoutLength",
+        "de": "Nach einer Array-Dimension ohne Länge ([]) darf keine Dimension mit Länge mehr folgen.",
+        "en": `An array dimension with length can't follow a dimension without length ([]).`,
+        "fr": `Une dimension de tableau avec longueur ne peut pas suivre une dimension sans longueur ([]).`,
+    })
+
     /**
      * class TokenIterator
      */

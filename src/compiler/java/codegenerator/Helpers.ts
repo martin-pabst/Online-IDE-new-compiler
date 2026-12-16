@@ -1,0 +1,73 @@
+import { StepParams } from "../../common/interpreter/StepFunction.ts";
+import type { IRange } from "../../common/range/Range.ts";
+import type { JavaThread } from "../runtime/JavaThread.ts";
+
+/** e.g. __t.pushProgram (type check: the method exists) */
+function threadMember(name: keyof JavaThread): string {
+    return StepParams.thread + "." + name;
+}
+
+/**
+ * Names of the methods and fields of JavaThread which generated code uses
+ */
+export class Helpers {
+
+    static classes = threadMember("classes");
+    static threadStack = threadMember("s");
+    static print = threadMember("print");
+    static println = threadMember("println");
+
+    static return = threadMember("return");
+    static pushProgram = threadMember("pushProgram");
+
+    static enterTry = threadMember("enterTry");
+    static exitTry = threadMember("exitTry");
+    static caughtException = threadMember("caughtException");
+    static endFinally = threadMember("endFinally");
+    static leaveByReturn = threadMember("leaveByReturn");
+    static leaveByJump = threadMember("leaveByJump");
+    static enterSynchronized = threadMember("enterSynchronized");
+    static enterFullspeedMode = threadMember("enterFullspeedMode");
+    static leaveResource = threadMember("leaveResource");
+
+    static throwArithmeticException = threadMember("AE");
+    static throwNPE = threadMember("NPE");
+    static checkCast = threadMember("CheckCast");
+    static checkCastToArray = threadMember("CheckCastToArray");
+    static instanceof = threadMember("Instanceof");
+
+    static newArray = threadMember("newArray");
+    static checkIndex = threadMember("CheckIndex");
+    static missingElement = threadMember("MissingElement");
+
+    static toString = threadMember("ToString");
+    static nullstringIfNull = threadMember("NullstringIfNull");
+    static doubleToString = threadMember("DoubleToString");
+    static floatToString = threadMember("FloatToString");
+    static primitiveStringToStringObject = threadMember("primitiveStringToStringObject");
+    static primitiveArrayToString = threadMember("_primitiveElementOrArrayToString");
+    static objectArrayToString = threadMember("_arrayOfObjectsToString");
+
+    static assertionObservers = threadMember("assertionObservers");
+    static registerCodeReached = threadMember("registerCodeReached");
+
+    static startReplProgram = threadMember("startREPLProgram");
+    static returnFromReplProgram = threadMember("returnFromREPLProgram");
+
+    static callbackParameter = "callback";
+
+    static elementRelativeToStackbase(index: number) {
+        return StepParams.stack + "[" + StepParams.stackBase + (index != 0 ? " + " + index : "") + "]";
+    }
+
+    /** Arguments for the position in the source code of runtime functions which throw exceptions, e.g. NPE(...) */
+    static rangeArgs(range: IRange): string {
+        return `${range.startLineNumber}, ${range.startColumn}, ${range.endLineNumber}, ${range.endColumn}`;
+    }
+
+    static checkNPE(object: string, range: IRange) {
+        return `(${object} ?? ${Helpers.throwNPE}(${Helpers.rangeArgs(range)}))`;
+    }
+
+    static outerClassAttributeIdentifier = "__outerClass";
+}

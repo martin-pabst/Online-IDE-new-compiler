@@ -2,7 +2,6 @@ import type { IMain } from "../../common/IMain";
 import type { ExternalRuntime } from "../../common/interpreter/ExternalRuntime";
 import type { Interpreter } from "../../common/interpreter/Interpreter";
 import { Thread } from "../../common/interpreter/Thread";
-import { ThreadState } from "../../common/interpreter/ThreadState";
 import type { CompilerFile } from "../../common/module/CompilerFile";
 import type { ProgramPointerPositionInfo } from "../../common/monacoproviders/ProgramPointerManager";
 import type { DebugInfoSource } from "../debugger/DebugInfoSource";
@@ -335,7 +334,7 @@ export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
             return 0;
         }
 
-        thread.state = ThreadState.yieldUntilNextTick;
+        thread.yieldUntilNextTick();
         return 0;
     }
 
@@ -811,7 +810,7 @@ export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
             return;
         }
         if (done.status == "error" && !this.testRun) {
-            thread.state = ThreadState.terminatedWithException;
+            thread.terminate(true);
             return;
         }
         thread.return(undefined);

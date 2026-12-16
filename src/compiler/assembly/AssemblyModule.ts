@@ -2,7 +2,7 @@ import { BaseSymbolTable } from "../common/BaseSymbolTable";
 import { CodeFragment } from "../common/disassembler/CodeFragment";
 import { Program } from "../common/interpreter/Program";
 import { Step } from "../common/interpreter/Step";
-import { Helpers, StepParams } from "../common/interpreter/StepFunction";
+import { StepParams } from "../common/interpreter/StepFunction";
 import { Thread } from "../common/interpreter/Thread";
 import { CompilerFile } from "../common/module/CompilerFile";
 import { Module } from "../common/module/Module";
@@ -50,16 +50,11 @@ export class AssemblyModule extends Module {
     }
 
     startMainProgram(thread: Thread, setOneTimeBreakpointAtFirstVisibleLine: boolean): boolean {
-        let codeAsString1 =
-            `if(${Helpers.cpu}.executeNextStep(${StepParams.thread})) {
-    ${Helpers.return}(0);
-}
-return 1; // infinite loop`;
-        let codeAsString2 =
-            `if(${Helpers.cpu}.executeNextStep(${StepParams.thread})) {
-    ${Helpers.return}(0);
-}
-return 0; // infinite loop`;
+        // Each step executes one instruction. There are two of them, so that the position changes with each instruction
+        // (single steps!).
+        let executeInstruction = `if(${StepParams.thread}.__cpu.executeNextStep(${StepParams.thread})) ${StepParams.thread}.return(0);\n`;
+        let codeAsString1 = executeInstruction + "return 1; // infinite loop";
+        let codeAsString2 = executeInstruction + "return 0; // infinite loop";
 
         let program = new Program(this, undefined, "Main.main");
         this.steps = [

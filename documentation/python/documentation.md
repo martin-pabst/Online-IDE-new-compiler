@@ -180,50 +180,36 @@ thread.callbackAfterTerminated = () => this.#requestStop();
 The changes in the common layer are small:
 
 ```ts
-// Scheduler.getNextStepPosition: the program pointer asks the runtime
-if (currentThread.externalRuntime) {
-    return currentThread.externalRuntime.getCurrentPosition();
-}
+// Thread.getCurrentPosition: the program pointer asks the runtime
+if (this.externalRuntime) return this.externalRuntime.getCurrentPosition();
 
 // Interpreter.pause
-let externalRuntime = this.#getExternalRuntime();
+const externalRuntime = this.#getExternalRuntime();
 if (externalRuntime) {
     // pausing takes effect as soon as the runtime calls pauseAtExternalRuntimePosition
-    if (this.scheduler.state == SchedulerState.running) externalRuntime.requestPause();
-    return;
+    externalRuntime.requestPause();
 }
 
 // Interpreter: called by the runtime when the program has stopped at a statement
 pauseAtExternalRuntimePosition() {
-    if (this.scheduler.state == SchedulerState.running) {
-        this.#pauseIntern();       // state "paused", program pointer, debugger view
-    } else if (this.scheduler.state == SchedulerState.paused) {
-        this.showProgramPointer(this.scheduler.getNextStepPosition());
+    if (this.#state == SchedulerState.running) {
+        this.#pauseAtCurrentPosition();       // state "paused", program pointer, debugger view
+    } else if (this.#state == SchedulerState.paused) {
+        this.showProgramPointer(this.scheduler.getCurrentThread()?.getCurrentPosition());
         this.updateDebugger();
     }
 }
 ```
 
-`executeOneStep` (step into/over) and `#stepOut` call `externalRuntime.step(...)` when the program is paused,
+`Interpreter.#executeStep` (step into/over/out) calls `externalRuntime.step(...)` when the program is paused,
 and `Scheduler.init` calls `externalRuntime.pauseAtFirstStatement()` when a program is started by "step into".
 
 ### 3.3 Not wasting the main thread: `yieldUntilNextTick`
 
 While Python runs at full speed in the worker, the step function has nothing to do. If it simply returned,
-`LoadController` would call it thousands of times per timer tick. Therefore a new thread state tells the
-scheduler to stop executing steps until the next tick (every 33 ms):
-
-```ts
-// ThreadState
-yieldUntilNextTick
-
-// Scheduler.run
-case ThreadState.changeSpeedRequested:
-case ThreadState.yieldUntilNextTick:
-    currentThread.state = ThreadState.running;
-    this.stepCountSinceStartOfProgram += numberOfStepsInThisRun;
-    return SchedulerExitState.nothingMoreToDo
-```
+the `RunLoop` would call it thousands of times per timer tick. Therefore it calls `thread.yieldUntilNextTick()`: then
+`Thread.run` returns `RunResult.yieldUntilNextTick`, and the scheduler stops executing steps until the next tick (every
+33 ms).
 
 So in free-running mode `PythonRuntime.executeStep` is called about 30 times per second; it notices finished
 programs, speed changes and (in mode "sab") triggers the engine to flush its output buffer.
@@ -675,7 +661,7 @@ def __getattr__(name: str) -> Any: ...
        const done = this.#done!;
        if (done.status == "error") {
            if (done.error) this.#reportError(done.error);
-           thread.state = ThreadState.terminatedWithException;
+           thread.terminate(true);      // with exception
            return;
        }
        thread.return(undefined);
@@ -815,16 +801,16 @@ and removed while the program runs. "Goto cursor" uses a one-time breakpoint.
 
 ### 6.4 Step into, step over, step out
 
-**While paused:** `Interpreter.executeOneStep(stepInto)` delegates to the runtime and lets the interpreter run
+**While paused:** `Interpreter.#executeStep(kind)` delegates to the runtime and lets the interpreter run
 until the program stops again:
 
 ```ts
-let externalRuntime = this.#getExternalRuntime();
-if (externalRuntime && this.scheduler.state == SchedulerState.paused) {
+const externalRuntime = this.#getExternalRuntime();
+if (externalRuntime) {
     // the external runtime pauses again on its own and then calls pauseAtExternalRuntimePosition
-    externalRuntime.step(stepInto ? "into" : "over");
+    externalRuntime.step(kind);
     this.hideProgrampointerPosition();
-    this.setState(SchedulerState.running);
+    this.#setState(SchedulerState.running);
     return;
 }
 ```
@@ -1168,10 +1154,9 @@ the engine writes only files changed in the IDE meanwhile (`PythonEngine.#writeP
 breakpoints in functions of the project's files work as usual. `PythonRepl.#executeStandalone` creates a thread
 of its own with the console's program (one `PythonStep` of a `PythonModule` for `<console>`), whose
 `PythonRuntime` gets the statement (`PythonCompiler.createConsoleRuntime`). As in the Java console, the
-interpreter's other threads are set aside meanwhile (`Scheduler.saveAllThreadsBut`: in state "stopped" the
-interpreter keeps the main thread of the next run ready), and the runtime ends with
+interpreter's other threads are set aside meanwhile (`Scheduler.saveAllThreadsBut`), and the runtime ends with
 `Thread.returnFromREPLProgram`: the scheduler calls `callbackAfterReplProgramFinished`, which restores the
-interpreter's state without the message "execution time". `Interpreter.#getExternalRuntime` prefers the current
+interpreter's state without the message "execution time" (`Interpreter.endReplStatement`). `Interpreter.#getExternalRuntime` prefers the current
 thread's runtime, so pause and single steps work in functions the statement calls. While the statement runs, the
 repl's state is "none" (the stop button stops it); afterwards it's "standalone": the debugger view stays visible
 and shows the console's namespace, and the stop button discards it. Editing the program hides the debugger

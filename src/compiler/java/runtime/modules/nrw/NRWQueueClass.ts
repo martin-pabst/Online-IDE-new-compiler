@@ -1,3 +1,4 @@
+import type { JavaThread } from "../../JavaThread";
 import { BaseListType } from "../../../../common/BaseType.ts";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
 import { Thread } from "../../../../common/interpreter/Thread.ts";
@@ -93,13 +94,13 @@ export class NRWQueueClass extends SystemCollection implements BaseListType {
         }
         let element = this.head.contentObject;
         if (typeof element == "object" || Array.isArray(element) || element == null) {
-            t._arrayOfObjectsToString(this.getElements(), () => {
+            (<JavaThread>t)._arrayOfObjectsToString(this.getElements(), () => {
                 t.s.push(new StringClass(t.s.pop()));
                 if (callback) callback();
             })
             return;
         } else {
-            t.s.push(new StringClass(t._primitiveElementOrArrayToString(this.getElements())));
+            t.s.push(new StringClass((<JavaThread>t)._primitiveElementOrArrayToString(this.getElements())));
             if (callback) callback();
             return;
         }

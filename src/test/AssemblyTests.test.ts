@@ -122,7 +122,7 @@ function compileAndTest(name: string, program: string, lineOffset: number,
 
             let printManager = new StoreOutputPrintManager();
 
-            let interpreter = new Interpreter(printManager);
+            let interpreter = new Interpreter({ printManager: printManager });
             interpreter.setExecutable(executable);
 
             if (!executable.isCompiledToJavascript) {
@@ -134,23 +134,6 @@ function compileAndTest(name: string, program: string, lineOffset: number,
             interpreter.attachAssertionObserver(new ViteTestAssertions(context, lineOffset));
 
             interpreter.runMainProgramSynchronously();
-
-            let codeNotReachedAssertions = interpreter.codeReachedAssertions.getUnreachedAssertions();
-            if (codeNotReachedAssertions.length > 0) {
-                console.log(chalk.red("Test failed: ") + "CodeReached-assertions not reached");
-
-                for (let cnr of codeNotReachedAssertions) {
-                    console.log(chalk.gray("Details:     ") + cnr.messageIfNotReached);
-                    console.log(chalk.gray("Position:    ") + chalk.white("Line ") +
-                        chalk.blue(cnr.range.startLineNumber + lineOffset) + chalk.white(", Column ") +
-                        chalk.blue(cnr.range.startColumn) + chalk.white(": " + cnr.messageIfNotReached));
-                    printCode(program, cnr.range.startLineNumber, lineOffset);
-                }
-
-                //@ts-ignore
-                context.task.fails = 1;
-            }
-
         }
 
         for (let expectedError of expectedCompilationErrors.filter(e => !e.found)) {

@@ -34,18 +34,17 @@ export class JavaVisualDebuggerSupport implements VisualDebuggerLanguageSupport 
      */
     getContext(): JavaEvaluationContext | undefined {
         let interpreter = this.main.getInterpreter();
-        let scheduler = interpreter?.scheduler;
-        if (!scheduler) return undefined;
+        if (!interpreter) return undefined;
         let repl = this.main.getRepl();
-        let state = scheduler.state;
+        let state = interpreter.state;
         let slow = state == SchedulerState.running && !interpreter.isMaxSpeed
             && (interpreter.stepsPerSecondGoal ?? Infinity) < MAX_STEPS_PER_SECOND_FOR_UPDATES;
 
         let debugger_ = this.main.getDebugger();
         if ((state == SchedulerState.paused || slow) && debugger_ instanceof JavaDebugger) {
-            let frame = debugger_.getSelectedFrame();
-            if (frame && frame.programState.program && !frame.programState.program.isReplProgram) {
-                return { kind: "frame", thread: frame.thread, programState: frame.programState };
+            let selected = debugger_.getSelectedFrame();
+            if (selected && !selected.frame.program.isReplProgram) {
+                return { kind: "frame", thread: selected.thread, frame: selected.frame };
             }
         }
         if (repl instanceof JavaRepl && repl.state == "standalone" && state != SchedulerState.running && repl.standaloneThread) {

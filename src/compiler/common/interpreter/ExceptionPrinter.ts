@@ -1,11 +1,11 @@
 import { DOM } from "../../../tools/DOM";
 import { JavaCompilerStringConstants } from "../../java/JavaCompilerStringConstants";
 import { IMain } from "../IMain";
+import { InterpreterMessages } from "../language/InterpreterMessages";
 import { CompilerFile } from "../module/CompilerFile";
 import { IRange } from "../range/Range";
-import { Exception } from "./ExceptionInfo";
 import { IPrintManager } from "./IPrintManager";
-import { Stacktrace } from "./ThrowableType";
+import { Exception, Stacktrace } from "./ThrowableType";
 import '/assets/css/exception.css';
 
 
@@ -56,6 +56,9 @@ export class ExceptionPrinter {
         headingDiv.textContent = `${exception.getIdentifier()}${inThread}: ${exception.getMessage()}`;
 
         for (let ste of stacktrace) {
+            if (ste.omittedCallsBefore) {
+                DOM.makeDiv(outerDiv, 'jo_exceptionPrinter_stacktrace').textContent = InterpreterMessages.OmittedCalls(ste.omittedCallsBefore);
+            }
             if (!ste.range) continue;
             let stacktraceDiv = DOM.makeDiv(outerDiv, 'jo_exceptionPrinter_stacktrace');
             let location;

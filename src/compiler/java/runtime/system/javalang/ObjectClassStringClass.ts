@@ -1,9 +1,8 @@
 import { JRC } from "../../../language/JavaRuntimeLibraryComments";
 import { ValueRenderer } from "../../../../common/debugger/ValueRenderer.ts";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
-import { Thread } from "../../../../common/interpreter/Thread";
-import { ThreadState } from "../../../../common/interpreter/ThreadState.ts";
-import { LibraryDeclarations, LibraryMethodDeclaration } from "../../../module/libraries/DeclareType.ts";
+import type { Thread } from "../../../../common/interpreter/Thread";
+import { LibraryDeclarations } from "../../../module/libraries/DeclareType.ts";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType";
 import { JCM } from "../../../language/JavaCompilerMessages.ts";
 import { IPrimitiveTypeWrapper } from "../primitiveTypes/wrappers/IPrimitiveTypeWrapper.ts";
@@ -11,6 +10,7 @@ import type { ClassClass } from "../ClassClass.ts";
 import { JavaTypeWithInstanceInitializer } from "../../../types/JavaTypeWithInstanceInitializer.ts";
 import { compareTo, compareToIgnoreCase } from "../../../../../tools/StringTools.ts";
 import { doubleToString, floatToString } from "../primitiveTypes/JavaNumberToString.ts";
+import { Monitor } from "./Monitor.ts";
 
 export type ObjectClassOrNull = ObjectClass | null;
 
@@ -34,111 +34,34 @@ export class ObjectClass {
 
     static type: NonPrimitiveType;
 
-    private runnableOrWaitingThreads?: Thread[];
-    private threadHoldingLockToThisObject?: Thread;
-    private reentranceCounter?: number;                 // == 1 when thread first entered synchronized block
-
-    constructor() {
-
-    }
+    /**
+     * Lock of this object, see Monitor.of. (Only declared: fields which each object has cost memory and time, and most
+     * objects never need a lock.)
+     */
+    declare __monitor?: Monitor;
 
     /**
-     *
-     * To understand wait and notify see this answer:
-     * https://stackoverflow.com/questions/75679994/why-notify-method-is-needed-in-java-synchronization
-     *
      * In almost all cases all you need is synchronized methods, nothing else.
-     *
-     * @param t
-     * @param callback
-     * @param milliseconds
-    */
-    _mj$wait$void$(t: Thread, callback: CallbackFunction, milliseconds?: number) {
-        if (this.threadHoldingLockToThisObject != t) {
-            this.throwIllegalMonitorException(t, JCM.threadWantsToWaitAndHasNoLockOnObject());
-        }
-
-        let that = this;
-
-        if (milliseconds) {
-            t.state = ThreadState.timedWaiting;
-
-            setTimeout(() => {
-                if (t.state == ThreadState.timedWaiting) t.state = ThreadState.runnable;
-                if (!this.threadHoldingLockToThisObject) {
-                    this.restoreOneRunnalbeThreadToRunning()
-                }
-            }, milliseconds);
-
-        } else {
-            t.state = ThreadState.waiting;
-        }
-
-        if (!that.runnableOrWaitingThreads) that.runnableOrWaitingThreads = [];
-        if (that.runnableOrWaitingThreads.indexOf(t) < 0) that.runnableOrWaitingThreads.push(t);
-
-        this.threadHoldingLockToThisObject = undefined;
-        t.lastReentrenceCounter = this.reentranceCounter;
-        this.reentranceCounter = undefined;
-
-        // console.log("Thread " + t.name + " now waiting with reentrance counter " + t.lastReentrenceCounter + "...");
-        t.scheduler.suspendThread(t);
-
-        this.restoreOneRunnalbeThreadToRunning();
-
+     */
+    _mj$wait$void$(t: Thread, callback: CallbackFunction, milliseconds: number = 0) {
+        this.#getOwnMonitor(t, JCM.threadWantsToWaitAndHasNoLockOnObject).wait(t, milliseconds);
         if (callback) callback();
     }
 
-
     _mj$notify$void$(t: Thread, callback: CallbackFunction) {
-        if (this.threadHoldingLockToThisObject != t) {
-            this.throwIllegalMonitorException(t, JCM.threadWantsToNotifyAndHasNoLockOnObject());
-        }
-        if (this.runnableOrWaitingThreads) {
-            for (let i = 0; i < this.runnableOrWaitingThreads.length; i++) {
-                if ([ThreadState.waiting, ThreadState.timedWaiting].indexOf(this.runnableOrWaitingThreads[i].state) >= 0) {
-                    this.runnableOrWaitingThreads[i].state = ThreadState.runnable;
-                    break;
-                }
-            }
-        }
+        this.#getOwnMonitor(t, JCM.threadWantsToNotifyAndHasNoLockOnObject).notify();
         if (callback) callback();
     }
 
     _mj$notifyAll$void$(t: Thread, callback: CallbackFunction) {
-        if (this.threadHoldingLockToThisObject != t) {
-            this.throwIllegalMonitorException(t, JCM.threadWantsToNotifyAndHasNoLockOnObject());
-        }
-        if (this.runnableOrWaitingThreads) {
-            for (let t of this.runnableOrWaitingThreads) {
-                t.state = ThreadState.runnable;
-            }
-        }
+        this.#getOwnMonitor(t, JCM.threadWantsToNotifyAndHasNoLockOnObject).notifyAll();
         if (callback) callback();
     }
 
-    restoreOneRunnalbeThreadToRunning() {
-        if (this.runnableOrWaitingThreads) {
-            for (let i = 0; i < this.runnableOrWaitingThreads.length; i++) {
-                let t = this.runnableOrWaitingThreads[i];
-                if (t.state == ThreadState.runnable) {
-                    this.runnableOrWaitingThreads.splice(i, 1);
-                    t.scheduler.restoreThread(t);
-
-                    this.threadHoldingLockToThisObject = t;
-                    this.reentranceCounter = t.lastReentrenceCounter || 0;
-                    // t.registerEnteringSynchronizedBlock(this);
-
-                    // console.log("Thread " + t.name + " unblocked with reentrance counter " + t.lastReentrenceCounter + ".");
-                    return;
-                }
-            }
-            // console.log("Found no blocked thread.");
-        }
-    }
-
-    throwIllegalMonitorException(t: Thread, message: string) {
-        throw new t.classes["IllegalMonitorStateException"](message);
+    #getOwnMonitor(t: Thread, errorMessage: () => string): Monitor {
+        const monitor = Monitor.of(this);
+        if (!monitor.isOwnedBy(t)) throw new t.classes["IllegalMonitorStateException"](errorMessage());
+        return monitor;
     }
 
     _constructor() {
@@ -169,70 +92,6 @@ export class ObjectClass {
         t.s.push(this == otherObject);
         if (callback) callback();
         return;
-    }
-
-    /**
-     * returns 1 if thread may pass, 0 otherwise
-     * @param t
-     * @param pushLockObject
-     */
-    beforeEnteringSynchronizedBlock(t: Thread): number {
-
-        if (this.threadHoldingLockToThisObject && this.threadHoldingLockToThisObject != t) {
-            t.state = ThreadState.runnable;
-            // console.log("Thread " + t.name + " tries to enter block => blocked!");
-            t.scheduler.suspendThread(t);
-            if (!this.runnableOrWaitingThreads) this.runnableOrWaitingThreads = [];
-            this.runnableOrWaitingThreads.push(t);
-            // console.log("Thread " + t.name + " blocked.");
-            return 0;
-        }
-
-        this.threadHoldingLockToThisObject = t;
-        this.reentranceCounter = this.reentranceCounter || 0;
-        if (this.reentranceCounter > 0) {
-            // console.error("Thread " + t.name + " entered with reentranceCounter = " + this.reentranceCounter);
-        }
-        this.reentranceCounter++;
-        // console.log("Thread " + t.name + " entered block on first attempt => reentranceCounter is now " + this.reentranceCounter);
-        t.registerEnteringSynchronizedBlock(this);
-        return 1;
-    }
-
-
-    // enterSynchronizedBlock(t: Thread, pushLockObject: boolean = false) {
-
-    //     if (pushLockObject) t.s.push(this);
-
-    //     if (!this.threadHoldingLockToThisObject) {
-    //         this.threadHoldingLockToThisObject = t;
-    //         this.reentranceCounter = 1;
-    //     } else {
-    //         this.reentranceCounter!++;
-    //     }
-
-    //     t.registerEnteringSynchronizedBlock(this);
-    // }
-
-    leaveSynchronizedBlock(t: Thread, registerLeaving: boolean = true) {
-        
-        this.reentranceCounter!--;
-        if (this.reentranceCounter <= 0) {
-            // console.error("Thread " + t.name + " leaves synchronized block with reentranceCounter = " + this.reentranceCounter);
-            if(this.reentranceCounter < 0){
-                console.error("Thread " + t.name + " left synchronized block with reentranceCounter = " + this.reentranceCounter);
-            }
-            // console.log("Thread " + t.name + " leaves synchronized block.")
-            if (registerLeaving) t.registerLeavingSynchronizedBlock();
-            // this._mj$notifyAll$void$(t, undefined);
-            this.threadHoldingLockToThisObject = undefined;
-            this.reentranceCounter = undefined;
-            t.lastReentrenceCounter = undefined;
-            // console.log("Thread " + t.name + " leaves synchronized block.");
-            this.restoreOneRunnalbeThreadToRunning();
-        } else {
-            // console.error("Reentrence counter of " + t.name + " was > 1???");
-        }
     }
 
     __internalHashCode(): any {

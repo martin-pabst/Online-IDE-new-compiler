@@ -672,12 +672,11 @@ export class MainEmbedded implements MainBase {
         let keyboardManager = new KeyboardManager(jQuery('html'), this);
         let programPointerManager = new ProgramPointerManager(this);
 
-        this.interpreter = new Interpreter(
-            printManager, this.actionManager,
-            new GraphicsManager(graphicsDiv, coordinatesDiv), keyboardManager,
-            breakpointManager,
-            programPointerManager, inputManager,
-            fileManager, new ExceptionMarker(this), this);
+        this.interpreter = new Interpreter({
+            printManager, keyboardManager, breakpointManager, programPointerManager, inputManager, fileManager,
+            graphicsManager: new GraphicsManager(graphicsDiv, coordinatesDiv), exceptionMarker: new ExceptionMarker(this),
+            actionManager: this.actionManager, main: this
+        });
 
         this.interpreter.eventManager.on("done", () => {
             this.runExitListeners.forEach((listener) => {

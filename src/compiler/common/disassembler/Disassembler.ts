@@ -39,7 +39,7 @@ export class Disassembler {
         this.disassemblerDiv = DOM.makeDiv(parentElement, 'jo_disassemblerDiv', 'jo_scrollable');
 
         this.main.getInterpreter().eventManager.on("showProgramPointer", () => {
-            let step = this.main.getInterpreter().scheduler.getNextStep();
+            let step = this.main.getInterpreter().scheduler.getCurrentThread()?.currentFrame?.nextStep;
             if (step) {
                 this.showProgramPointer(step);
             } else {

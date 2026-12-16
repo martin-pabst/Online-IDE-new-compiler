@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { CallbackParameter } from "../../../../common/interpreter/CallbackParameter";
 import { Thread } from "../../../../common/interpreter/Thread";
-import { ThreadState } from "../../../../common/interpreter/ThreadState";
 import { JRC } from "../../../language/JavaRuntimeLibraryComments";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType";
 import { ObjectClass } from "../../system/javalang/ObjectClassStringClass";
@@ -60,9 +59,9 @@ export class RobotWorldClass extends ObjectClass {
             this.world3d.currentCamera.camera3d.position.z = 10;
 
             this.robotCubeFactory = new RobotCubeFactory(this);
-            t.state = ThreadState.waiting;
+            const token = t.block();
             await this.robotCubeFactory.init();
-            t.state = ThreadState.running;
+            if (!t.unblock(token)) return;
 
             const ambientLight = new THREE.AmbientLight(0xeeeeee, 3);
             this.world3d.scene.add(ambientLight);

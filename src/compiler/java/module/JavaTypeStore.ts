@@ -165,6 +165,7 @@ export class JavaTypeStore {
     private initFastExtendsImplementsLookupRecursive(type: JavaType) {
         if (type instanceof NonPrimitiveType) {
             type.registerExtendsImplementsOnAncestors();
+            type.innerTypes.forEach(innerType => this.initFastExtendsImplementsLookupRecursive(innerType));
         } else if (type instanceof JavaPackage) {
             type.childrenList.forEach(childType => {
                 this.initFastExtendsImplementsLookupRecursive(childType);

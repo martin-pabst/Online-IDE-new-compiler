@@ -1,7 +1,7 @@
-import { generateSecret } from "../../../tools/StringTools";
-import { JavaBaseModule } from "../../java/module/JavaBaseModule";
-import { JavaModuleManager } from "../../java/module/JavaModuleManager";
-import { IRange } from "../range/Range";
+import { generateSecret } from "../../../../tools/StringTools";
+import { JavaBaseModule } from "../../module/JavaBaseModule";
+import { JavaModuleManager } from "../../module/JavaModuleManager";
+import { IRange } from "../../../common/range/Range";
 
 export class CodeReachedAssertion {
 

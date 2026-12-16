@@ -1,17 +1,14 @@
-import type { Exception, ExceptionInfo } from "../../../common/interpreter/ExceptionInfo";
 import type { Program } from "../../../common/interpreter/Program";
-import type { ProgramState } from "../../../common/interpreter/ProgramState";
 import type { Scheduler } from "../../../common/interpreter/Scheduler";
 import type { KlassObjectRegistry } from "../../../common/interpreter/StepFunction";
-import { Thread } from "../../../common/interpreter/Thread";
-import { ThreadState } from "../../../common/interpreter/ThreadState";
+import type { Thread } from "../../../common/interpreter/Thread";
+import { RunResult as ThreadRunResult } from "../../../common/interpreter/ThreadState";
+import type { Exception, Throwable } from "../../../common/interpreter/ThrowableType";
 import { VDM } from "../../../common/debugger/visual/VisualDebuggerMessages";
+import { JavaThread } from "../../runtime/JavaThread";
 import { ThrowableClass } from "../../runtime/system/javalang/ThrowableClass";
 
 export type RunResult = { completed: true, value: any, error?: undefined } | { completed: false, error: string };
-
-/** a catch block for every exception (see #run) */
-const CATCH_ALL: Record<string, boolean> = { "Throwable": true, "Exception": true, "RuntimeException": true, "Error": true, "Object": true };
 
 /**
  * Runs java code synchronously for the visual debugger: expressions (compiled by the console's compiler) and
@@ -20,8 +17,8 @@ const CATCH_ALL: Record<string, boolean> = { "Throwable": true, "Exception": tru
  * - an expression shares the stack of the thread of the frame it is evaluated in (it reads the frame's local
  *   variables relative to the frame's stack base); the values it pushes are removed afterwards,
  * - breakpoints are ignored,
- * - an exception which the code doesn't catch itself is caught by a catch block at the bottom of the thread, so it
- *   is neither printed nor marked in the editor; it becomes the error of the evaluation,
+ * - an exception which the code doesn't catch itself is neither printed nor marked in the editor; it becomes the error
+ *   of the evaluation,
  * - the number of steps is limited (endless loop in toString()).
  */
 export class JavaSynchronousRunner {
@@ -29,11 +26,10 @@ export class JavaSynchronousRunner {
     constructor(private scheduler: Scheduler, private maxSteps: number = 20000) {
     }
 
-    #createThread(stack: any[], classes: KlassObjectRegistry): Thread {
-        let thread = new Thread(this.scheduler, "visual debugger", stack);
+    #createThread(stack: any[], classes: KlassObjectRegistry): JavaThread {
+        let thread = new JavaThread(this.scheduler, "visual debugger", stack);
         thread.classes = classes;
-        thread.state = ThreadState.running;
-        thread.haltAtNextBreakpoint = false;
+        thread.ignoresBreakpoints = true;
         return thread;
     }
 
@@ -44,21 +40,10 @@ export class JavaSynchronousRunner {
     runReplProgram(program: Program, stack: any[], stackBase: number, classes: KlassObjectRegistry): RunResult {
         let stackLength = stack.length;
         let thread = this.#createThread(stack, classes);
-        let state: ProgramState = {
-            program: program,
-            currentStepList: program.stepsSingle,
-            stackBase: stackBase,
-            stepIndex: 0,
-            exceptionInfoList: []
-        };
-        thread.programStack.push(state);
-        thread.currentProgramState = state;
-        try {
-            return this.#run(thread, () => thread.state == ThreadState.immediatelyAfterReplStatement,
-                () => thread.replReturnValue?.value);
-        } finally {
-            if (stack.length > stackLength) stack.length = stackLength;
-        }
+        thread.pushReplProgram(program, undefined, stackBase);
+        let result = this.#run(thread);
+        if (stack.length > stackLength) stack.length = stackLength;
+        return result.completed ? { completed: true, value: thread.replReturnValue?.value } : result;
     }
 
     /**
@@ -77,8 +62,11 @@ export class JavaSynchronousRunner {
         } catch (exception) {
             return { completed: false, error: JavaSynchronousRunner.#exceptionText(exception) };
         }
-        if (done) return { completed: true, value: value };
-        return this.#run(thread, () => done, () => value);
+        if (!done) {
+            let result = this.#run(thread);
+            if (!result.completed) return result;
+        }
+        return { completed: true, value: value };
     }
 
     static #exceptionText(exception: any): string {
@@ -90,63 +78,34 @@ export class JavaSynchronousRunner {
         return String(exception?.message ?? exception);
     }
 
-    #run(thread: Thread, isDone: () => boolean, result: () => any): RunResult {
-        let error: string | undefined;
+    /**
+     * @returns value: undefined
+     */
+    #run(thread: JavaThread): RunResult {
+        let exception: Throwable | undefined;
+        thread.onUncaughtException = e => exception = e;
 
-        let bottom = thread.programStack[0];
-        if (bottom) {
-            let catchAll: ExceptionInfo = {
-                catchBlockInfos: [{ exceptionTypes: CATCH_ALL, catchBlockBeginsWithStepIndex: 0 }],
-                stackSize: thread.s.length,
-                callInsteadOfCatchBlock: (t: Thread, exception: Exception) => {
-                    error = JavaSynchronousRunner.#exceptionText(exception);
-                }
-            };
-            // exceptionInfoList is processed from its end: the catch-all block comes last
-            bottom.exceptionInfoList.unshift(catchAll);
+        let result: ThreadRunResult;
+        let remainingSteps = this.maxSteps;
+        do {
+            result = thread.runDetached(remainingSteps);
+            remainingSteps -= thread.numberOfSteps;
+        } while (result == ThreadRunResult.speedChanged && remainingSteps > 0);
+
+        // in the middle of its program, e.g. because it waits for a lock or sleeps: can't be done synchronously
+        thread.abandon();
+
+        if (exception) return { completed: false, error: JavaSynchronousRunner.#exceptionText(exception) };
+        switch (result) {
+            case ThreadRunResult.terminated:
+            case ThreadRunResult.replStatementDone:
+                return { completed: true, value: undefined };
+            case ThreadRunResult.budgetExhausted:
+            case ThreadRunResult.speedChanged:
+                return { completed: false, error: VDM.tooManySteps() };
+            default:
+                return { completed: false, error: VDM.notEvaluated() };
         }
-
-        let steps = 0;
-        try {
-            while (!isDone() && error === undefined) {
-                if (thread.programStack.length == 0) break;
-                switch (thread.state) {
-                    case ThreadState.running:
-                        break;
-                    case ThreadState.stoppedAtBreakpoint:
-                    case ThreadState.changeSpeedRequested:
-                        thread.state = ThreadState.running;
-                        break;
-                    default:
-                        // e.g. waiting for a lock, sleeping: can't be done synchronously
-                        return { completed: false, error: VDM.notEvaluated() };
-                }
-                if (++steps > this.maxSteps) return { completed: false, error: VDM.tooManySteps() };
-
-                let programState = thread.currentProgramState;
-                let step = programState.currentStepList[programState.stepIndex];
-                if (!step) break;
-                programState.lastExecutedStep = step;
-                thread.haltAtNextBreakpoint = false;
-                try {
-                    programState.stepIndex = step.run!(thread, thread.s, programState.stackBase);
-                } catch (exception) {
-                    if (exception instanceof ThrowableClass) {
-                        // the program may catch it itself, otherwise the catch-all block catches it
-                        if (!thread.currentProgramState.lastExecutedStep) thread.currentProgramState.lastExecutedStep = step;
-                        thread.throwRuntimeExceptionOnLastExecutedStep(<any>exception);
-                    } else {
-                        error = JavaSynchronousRunner.#exceptionText(exception);
-                    }
-                }
-            }
-        } catch (exception) {
-            error = JavaSynchronousRunner.#exceptionText(exception);
-        }
-
-        if (error !== undefined) return { completed: false, error: error };
-        if (!isDone()) return { completed: false, error: VDM.notEvaluated() };
-        return { completed: true, value: result() };
     }
 
 }

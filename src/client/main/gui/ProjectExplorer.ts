@@ -825,7 +825,7 @@ export class ProjectExplorer {
         this.main.editor.editor.setModel(null); // detach current model from editor
         this.main.getCurrentWorkspace()?.disposeMonacoModels();
 
-        if (this.main.interpreter.scheduler.state == SchedulerState.running) {
+        if (this.main.interpreter.state == SchedulerState.running) {
             this.main.interpreter.stop(false);
         }
 
@@ -912,7 +912,7 @@ export class ProjectExplorer {
             editor.updateOptions({ readOnly: workspace?.readonly && !this.main.user.is_teacher });
             this.dontScrollIntoViewOnNextSetActive = true;
             editor.setModel(file.getMonacoModel());
-            if ([SchedulerState.running, SchedulerState.paused].indexOf(this.main.getInterpreter().scheduler.state) < 0) {
+            if ([SchedulerState.running, SchedulerState.paused].indexOf(this.main.getInterpreter().state) < 0) {
                 setTimeout(() => {
                     editor.focus();
                 }, 100);

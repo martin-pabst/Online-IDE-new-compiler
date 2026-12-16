@@ -1,9 +1,10 @@
-import { Helpers, StepParams } from "../../common/interpreter/StepFunction";
+import { StepParams } from "../../common/interpreter/StepFunction";
 import type { IRange } from "../../common/range/Range";
 import type { JavaMethod } from "../types/JavaMethod";
 import type { NonPrimitiveType } from "../types/NonPrimitiveType";
 import type { StaticNonPrimitiveType } from "../types/StaticNonPrimitiveType";
 import { javaCall, term, type Expr } from "./Expr";
+import { Helpers } from "./Helpers";
 
 /**
  * Idioms of the javascript code which the code generator emits. Each of them is spelled out only here.

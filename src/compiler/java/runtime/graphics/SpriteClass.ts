@@ -84,7 +84,7 @@ export class SpriteClass extends ShapeClass {
                 try {
                     this.setTexture(this.spriteLibrary, this.imageIndex);
                 } catch (e) {
-                    t.throwRuntimeExceptionOnLastExecutedStep(e);
+                    t.throwAsSoonAsPossible(e);
                     return;
                 }
             } else {
@@ -99,7 +99,7 @@ export class SpriteClass extends ShapeClass {
             let sprite = <PIXI.Sprite>this.container;
             if (sprite == null) {
                 let sl = (typeof spriteLibrary == "string") ? spriteLibrary : spriteLibrary?.name;
-                t.throwRuntimeExceptionOnLastExecutedStep(new RuntimeExceptionClass(JRC.spriteErrorImageNotFound(sl, imageIndex)));
+                t.throwAsSoonAsPossible(new RuntimeExceptionClass(JRC.spriteErrorImageNotFound(sl, imageIndex)));
                 return;
             }
 

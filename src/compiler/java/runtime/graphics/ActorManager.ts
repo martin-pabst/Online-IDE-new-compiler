@@ -93,7 +93,7 @@ export class ActorManager {
     runningactThread?: Thread;
     tickHappenedWhenThreadNotEmpty: boolean = false;
     #callActMethodsIntern(dt: number) {
-        if (this.runningactThread && [ThreadState.running, ThreadState.waiting].indexOf(this.runningactThread.state) >= 0 ) {
+        if (this.runningactThread && [ThreadState.runnable, ThreadState.waiting].includes(this.runningactThread.state)) {
             this.tickHappenedWhenThreadNotEmpty = true;
             return;
         }
@@ -111,6 +111,8 @@ export class ActorManager {
         if (this.actors["act"].length == 0 && this.actors["actWithTime"].length == 0) return;
 
         this.runningactThread = this.interpreter.scheduler.createThread("act method-thread");
+        this.runningactThread.ignoresSpeedControl = true;
+        this.runningactThread.maxStepsPerSecond = undefined;
         for (let actor of this.actors["act"]) {
             if (actor.isActing) actor._mj$act$void$(this.runningactThread, undefined);
         }
@@ -118,17 +120,17 @@ export class ActorManager {
             if (actor.isActing) actor._mj$act$void$double(this.runningactThread, undefined, dt);
         }
 
-        if (this.runningactThread.programStack.length > 0) {
-            this.runningactThread.state = ThreadState.running;
-            this.runningactThread.callbackAfterTerminated = () => {
-                if(this.tickHappenedWhenThreadNotEmpty){
-                    this.callActMethods(dt);
-                }
-            }
-        } else {
-            this.interpreter.scheduler.removeThread(this.runningactThread);
+        if (this.runningactThread.frames.length == 0) {
             this.runningactThread = undefined;
+            return;
         }
+
+        this.runningactThread.callbackAfterTerminated = () => {
+            if(this.tickHappenedWhenThreadNotEmpty){
+                this.callActMethods(dt);
+            }
+        }
+        this.runningactThread.start();
 
     }
 
@@ -161,7 +163,7 @@ export class ActorManager {
         for (let actor of this.actors["keyPressed"]) {
             actor._mj$onKeyTyped$void$String(t, undefined, new StringClass(key));
         }
-        t.state = ThreadState.running;
+        t.start();
     }
 
     onKeyUp(key: string): void {
@@ -171,7 +173,7 @@ export class ActorManager {
         for (let actor of this.actors["keyUp"]) {
             actor._mj$onKeyUp$void$String(t, undefined, new StringClass(key));
         }
-        t.state = ThreadState.running;
+        t.start();
     }
 
     onKeyDown(key: string, isShift: boolean, isCtrl: boolean, isAlt: boolean): void {
@@ -181,7 +183,7 @@ export class ActorManager {
         for (let actor of this.actors["keyDown"]) {
             actor._mj$onKeyDown$void$String(t, undefined, new StringClass(key));
         }
-        t.state = ThreadState.running;
+        t.start();
 
     }
 }

@@ -37,7 +37,7 @@ class FrameworkTest {
             return file;
         });
         this.compiler.setFiles(this.files);
-        this.interpreter = new Interpreter(this.printManager);
+        this.interpreter = new Interpreter({ printManager: this.printManager });
         const main = <IMain><unknown>{
             getInterpreter: () => this.interpreter,
             showProgramPosition: () => { }
@@ -145,7 +145,7 @@ class TestWithConstructor:
         // one test with two parameter sets, one of them fails
         expect(t.results.get("tests.py::test_parameters")).toMatch(/^assert .*2-2-5.* \| assert 4 == 5\n.*where 4 = add\(2, 2\) \| 5 \| 4$/);
 
-        expect(t.interpreter.scheduler.state).toBe(SchedulerState.stopped);
+        expect(t.interpreter.state).toBe(SchedulerState.stopped);
     }, TIMEOUT_MS);
 
     test("each test is reported (started, then finished); a broken file doesn't stop the others", async () => {

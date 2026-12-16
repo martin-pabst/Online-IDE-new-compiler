@@ -1,82 +1,102 @@
-import { ReplReturnValue } from "../repl/ReplReturnValue.ts";
-import { ArithmeticExceptionClass } from "../../java/runtime/system/javalang/ArithmeticExceptionClass.ts";
-import { ClassCastExceptionClass } from "../../java/runtime/system/javalang/ClassCastExceptionClass.ts";
-import { IndexOutOfBoundsExceptionClass } from "../../java/runtime/system/javalang/IndexOutOfBoundsExceptionClass.ts";
-import { NullPointerExceptionClass } from "../../java/runtime/system/javalang/NullPointerExceptionClass.ts";
-import { ObjectClass, StringClass } from "../../java/runtime/system/javalang/ObjectClassStringClass.ts";
-import { RuntimeExceptionClass } from "../../java/runtime/system/javalang/RuntimeException.ts";
-import { ThrowableClass } from "../../java/runtime/system/javalang/ThrowableClass.ts";
-import { doubleToString, floatToString } from "../../java/runtime/system/primitiveTypes/JavaNumberToString.ts";
-import { NonPrimitiveType } from "../../java/types/NonPrimitiveType.ts";
+import type { CPU } from "../../assembly/CPU.ts";
 import { InterpreterMessages } from "../language/InterpreterMessages.ts";
-import { IRange } from "../range/Range.ts";
-import { ArrayToStringCaster, TextContainer } from "./ArrayToStringCaster.ts";
-import { CallbackParameter } from "./CallbackParameter.ts";
-import { CatchBlockInfo, Exception, ExceptionInfo } from "./ExceptionInfo.ts";
-import { ExceptionPrinter } from "./ExceptionPrinter.ts";
-import { Program } from "./Program";
-import { Step } from "./Step.ts";
-import { ProgramState } from "./ProgramState.ts";
-import { Scheduler } from "./Scheduler";
-import { CallbackFunction, KlassObjectRegistry } from "./StepFunction.ts";
-import { SystemException } from "./SystemException.ts";
-import { ThreadState } from "./ThreadState.ts";
-import { IThrowable, Stacktrace } from "./ThrowableType.ts";
-import { CPU } from "../../assembly/CPU.ts";
-import { Memory } from "../../assembly/Memory.ts";
+import type { ProgramPointerPositionInfo } from "../monacoproviders/ProgramPointerManager.ts";
+import type { ReplReturnValue } from "../repl/ReplReturnValue.ts";
 import type { ExternalRuntime } from "./ExternalRuntime.ts";
+import { Frame } from "./Frame.ts";
+import { HandlerKind, TryHandler, TryPhase, type Handler, type ResourceHandler } from "./Handler.ts";
+import type { Program } from "./Program";
+import type { Scheduler } from "./Scheduler";
+import type { Step } from "./Step.ts";
+import type { CallbackFunction, KlassObjectRegistry } from "./StepFunction.ts";
+import { SystemException } from "./SystemException.ts";
+import { RunResult, ThreadState } from "./ThreadState.ts";
+import type { Stacktrace, StacktraceElement, Throwable } from "./ThrowableType.ts";
 
+// The main loop only reads local constants: vitest turns each read of an imported binding into a function call.
+const RUNNABLE = ThreadState.runnable;
+const BUDGET_EXHAUSTED = RunResult.budgetExhausted;
 
-export type ThreadStateInfoAfterRun = {
-    state: ThreadState,
-    stepsExecuted: number;
+/**
+ * Endless recursion ends with an exception when there are so many method calls inside each other (in java, it's a few
+ * ten thousand). Without this limit it would fill the memory within seconds until the page freezes.
+ */
+const MAX_FRAMES = 1_000_000;
+
+/** Longer stack traces are shortened: the innermost and the outermost calls remain. */
+const MAX_INNERMOST_CALLS_IN_STACKTRACE = 40;
+const MAX_OUTERMOST_CALLS_IN_STACKTRACE = 10;
+
+/**
+ * Identifies one call of Thread.block
+ */
+export type BlockToken = number;
+
+/**
+ * A method with @Fullspeed annotation
+ */
+const FULLSPEED: ResourceHandler = {
+    kind: HandlerKind.resource,
+    release: (thread) => thread.leaveFullspeedMode()
 }
 
+/**
+ * Executes programs step by step. A thread has a stack of values (s) and a stack of frames, one for each method which
+ * hasn't finished yet. Methods without leading _ or # may be called by generated code.
+ *
+ * This class doesn't depend on the programming language; see JavaThread for what generated java code needs in addition.
+ */
 export class Thread {
-    s: any[] = [];  // stack
-    programStack: ProgramState[] = [];
 
-    currentProgramState!: ProgramState;  // also lies on top of programStack
+    /** stack of values: [this, parameters, local variables, values of unfinished terms] for each frame */
+    s: any[];
 
-    #lastRange?: IRange;
+    frames: Frame[] = [];
+
+    /** top of frames */
+    currentFrame: Frame | undefined = undefined;
+
+    /** number of steps executed by the current (or last) call of run */
+    numberOfSteps: number = 0;
+
+    /** see run: steps are executed until there is a reason to return */
+    #result: RunResult = BUDGET_EXHAUSTED;
 
     #state: ThreadState = ThreadState.new;
-    get state() { return this.#state } // setter: see below
 
-    exception?: Exception;
-    stackTrace?: Stacktrace;
+    /** exception which caused the thread to terminate */
+    exception?: Throwable;
 
-    #stepEndsWhenProgramstackLengthLowerOrEqual: number = -1;
-    #stepEndsWhenStepIndexIsNotEqualTo: number = Number.MAX_SAFE_INTEGER;
+    /** called instead of showing the exception to the user */
+    onUncaughtException?: (exception: Throwable) => void;
+
+    /** see throwAsSoonAsPossible */
+    #pendingException?: Throwable;
 
     haltAtNextBreakpoint: boolean = true;
 
-    #stepCallback!: () => void;
+    /** e.g. for code which the debugger executes */
+    ignoresBreakpoints: boolean = false;
 
-    classes: KlassObjectRegistry;
-
+    /** undefined: no limit */
     maxStepsPerSecond?: number;
+
+    /** The speed control of the IDE doesn't apply to this thread. */
+    ignoresSpeedControl: boolean = false;
+
+    /** With speed limit: time up to which the thread has used up its steps */
     lastTimeThreadWasRun: number = performance.now();
 
-    #isExecutingReplProgram: boolean = false;
-    #stacksizeBeforeREPLProgram: number = 0;
-    replReturnValue?: ReplReturnValue;
-
-    numberOfSteps: number = 0;
-
-    #lastCheckedArrays: any[][] = [];
+    /**
+     * Number of methods with @Fullspeed annotation the thread is in. As long as it is > 0, the speed limit doesn't apply.
+     */
+    fullspeedCounter: number = 0;
 
     callbackAfterTerminated?: () => void;
 
+    classes: KlassObjectRegistry;
+
     threadObject?: any;     // For java: type is ThreadClass
-
-    lastReentrenceCounter?: number;
-
-    /**
-     * counts how many times a method with @Fullspeed annotation was entered.
-     * As long as this counter is > 0, this thread is executing in fullspeed-mode
-     */
-    fullspeedCounter: number = 0;
 
     /**
      * For Assembler programs
@@ -88,484 +108,691 @@ export class Thread {
      */
     externalRuntime?: ExternalRuntime;
 
-
-    get assertionObservers() {
-        return this.scheduler.interpreter.assertionObserverList;
-    }
-
-    constructor(public scheduler: Scheduler, public name: string, initialStack: any[]) {
+    constructor(public scheduler: Scheduler, public name: string, initialStack: any[] = []) {
         this.s = initialStack;
         this.classes = scheduler.classObjectRegistry;
     }
 
-    /**
-     * returns true if Thread exits
-     */
-    run(maxNumberOfSteps: number): ThreadStateInfoAfterRun {
-        this.numberOfSteps = 0;
-        let stack = this.s; // for performance reasons
-        let step: Step;
-        let currentProgramState!: ProgramState;
-        let stepIndex!: number;
+    // ----------------- state ----------------------------------------------------------
 
-        if (!this.currentProgramState) {
-            this.state = ThreadState.terminated;
-            return {
-                state: this.state,
-                stepsExecuted: 0
-            };
-        }
+    get state(): ThreadState {
+        return this.#state;
+    }
 
-        try {
-            //@ts-ignore
-            while (this.numberOfSteps < maxNumberOfSteps && this.state == ThreadState.running) {
-                // For performance reasons: store all necessary data in local variables
-                currentProgramState = this.currentProgramState;
-                stepIndex = currentProgramState.stepIndex;
-                let currentStepList = currentProgramState.currentStepList;
-                let stackBase = currentProgramState.stackBase;
+    isTerminated(): boolean {
+        return this.#state >= ThreadState.terminated;
+    }
 
-                if (this.#stepEndsWhenProgramstackLengthLowerOrEqual >= 0) {
-                    // singlestep-mode (slower...)
-                    while (this.numberOfSteps < maxNumberOfSteps &&
-                        this.state == ThreadState.running && !this.#isSingleStepCompleted()) {
-                        step = currentStepList[stepIndex];
-
-                        /**
-                         * Behold, here the steps run!
-                         */
-                        stepIndex = step.run!(this, stack, stackBase);
-                        if (currentProgramState != this.currentProgramState) {
-                            currentProgramState.stepIndex = stepIndex;
-
-                            currentProgramState = this.currentProgramState;
-                            stepIndex = currentProgramState.stepIndex;
-                            currentStepList = currentProgramState.currentStepList;
-                            stackBase = currentProgramState.stackBase;
-                        }
-
-                        this.currentProgramState.stepIndex = stepIndex;
-                        this.numberOfSteps++;
-                        this.#lastRange = step.range as IRange;
-                    }
-                    if (this.#isSingleStepCompleted()) {
-                        if (currentProgramState) currentProgramState.lastExecutedStep = step!;
-                        this.#stepCallback();
-                        return { state: this.#state, stepsExecuted: this.numberOfSteps }
-                    }
-
-                } else {
-                    // not in singlestep-mode (faster!)
-                    while (this.numberOfSteps < maxNumberOfSteps && this.state == ThreadState.running) {
-                        step = currentStepList[stepIndex];
-
-                        /**
-                         * Behold, here the steps run!
-                         * parameter identifers inside function:
-                         *                    t, s, sb, h
-                         */
-
-                        // console.log(step.codeAsString);
-
-                        stepIndex = step.run!(this, stack, stackBase);
-
-                        if (currentProgramState != this.currentProgramState) {
-                            currentProgramState.stepIndex = stepIndex;
-
-                            currentProgramState.lastExecutedStep = step; // for Exception printing
-
-                            currentProgramState = this.currentProgramState;
-                            stepIndex = currentProgramState.stepIndex;
-                            currentStepList = currentProgramState.currentStepList;
-                            stackBase = currentProgramState.stackBase;
-                        }
-
-                        this.numberOfSteps++;
-                    }
-                }
-
-
-                currentProgramState.stepIndex = stepIndex;
-                // this.currentProgram might by now not be the same as before this inner while-loop
-                // because callMethod or returnFromMethod may have been called since from within
-                // step.run
-            }
-
-            if (currentProgramState) currentProgramState.lastExecutedStep = step!;
-
-        } catch (exception) {
-            if (currentProgramState) currentProgramState.stepIndex = stepIndex;
-
-            if (exception instanceof ThrowableClass) {
-                this.#throwException(exception, step!);
-            } else {
-                if (this.#state != ThreadState.terminatedWithException) {
-                    this.#handleSystemException(exception, step!, currentProgramState);
-                }
-            }
-
-        }
-
-        return { state: this.#state, stepsExecuted: this.numberOfSteps }
+    isBlocked(): boolean {
+        return this.#state > RUNNABLE && this.#state < ThreadState.terminated;
     }
 
     /**
-     * We use this method if we are in a call chain outside of Thread.run-method, e.g.
-     * called by a network-event in database-classes.
+     * Hands the thread over to the scheduler. If there's nothing to execute it ends at once. (The console uses the same
+     * thread for all its statements, so a thread may be started again.)
      */
-    throwRuntimeExceptionOnLastExecutedStep(exception: Exception & IThrowable) {
-        let lastExcecutedStep = this.currentProgramState!.lastExecutedStep;
-        if (!lastExcecutedStep) {
-            lastExcecutedStep = this.currentProgramState.currentStepList[this.currentProgramState.stepIndex];
+    start(atRandomPosition: boolean = false) {
+        if (!this.isBlocked()) {
+            if (this.frames.length == 0) {
+                this.terminate();
+                return;
+            }
+            this.#state = RUNNABLE;
+            this.lastTimeThreadWasRun = performance.now();
         }
-        this.#throwException(exception, lastExcecutedStep);
+        this.scheduler.addThread(this, atRandomPosition);
     }
 
-    #handleSystemException(exception: any, step: Step, currentProgramState: ProgramState) {
-        console.log(exception);
-        console.log(step!.codeAsString);
-        //@ts-ignore
-        this.#throwException(new SystemException("SystemException", InterpreterMessages.SystemException() + exception), step!);
+    terminate(withException: boolean = false) {
+        if (this.isTerminated()) return;
+
+        this.#state = withException ? ThreadState.terminatedWithException : ThreadState.terminated;
+        this.#result = withException ? RunResult.terminatedWithException : RunResult.terminated;
+        this.#blockToken = undefined;
+        this.scheduler.removeThread(this);
+
+        const callback = this.callbackAfterTerminated;
+        this.callbackAfterTerminated = undefined;
+        callback?.();
     }
 
-    public set state(state: ThreadState) {
+    /**
+     * Terminates a thread which is in the middle of its program and releases the locks it holds.
+     */
+    abandon() {
+        for (let i = this.frames.length - 1; i >= 0; i--) {
+            const handlers = this.frames[i].handlers ?? [];
+            while (handlers.length > 0) {
+                const handler = handlers.pop()!;
+                if (handler.kind == HandlerKind.resource) handler.release(this);
+            }
+        }
+        this.terminate();
+    }
+
+    // ----------------- waiting --------------------------------------------------------
+
+    #lastBlockToken: BlockToken = 0;
+    /** undefined: thread isn't blocked */
+    #blockToken?: BlockToken;
+    #waitsForOtherThread: boolean = false;
+
+    /** The thread is blocked, but executes a console statement at the moment (see pushReplProgram). */
+    #interruptedBlock?: { state: ThreadState, token: BlockToken, waitsForOtherThread: boolean, unblock?: () => void };
+
+    /**
+     * The thread stops after the current step until unblock or throwWhenBlocked is called with the returned token.
+     * Library methods which wait for something use these methods (and nothing else) to do so.
+     * @param waitsForOtherThread false: the thread waits for an event outside of the program (input, network, timer ...),
+     *          so the program isn't over even if no other thread is left
+     */
+    block(state: ThreadState = ThreadState.waiting, waitsForOtherThread: boolean = false): BlockToken {
         this.#state = state;
-        if (state == ThreadState.terminated && this.callbackAfterTerminated) {
-            this.callbackAfterTerminated();
-            this.callbackAfterTerminated = undefined;
-        }
+        this.#waitsForOtherThread = waitsForOtherThread;
+        this.#result = RunResult.blocked;
+        this.#blockToken = ++this.#lastBlockToken;
+        this.scheduler.threadIsBlocked(this);
+        return this.#blockToken;
     }
 
-    #isSingleStepCompleted() {
-        // if step to execute is on same position in program text as next step: execute both!
-        if (this.programStack.length == this.#stepEndsWhenProgramstackLengthLowerOrEqual) {
-            let nextStep = this.currentProgramState.program.stepsSingle[this.currentProgramState.stepIndex];
-            if (nextStep && nextStep.range && this.#lastRange) {
-                if (this.#lastRange.startLineNumber == nextStep.range.startLineNumber && this.#lastRange.startColumn == nextStep.range.startColumn) {
-                    return false;
+    /**
+     * Continues the thread after block has been called. Does nothing if the thread isn't waiting for this token any
+     * more, e.g. because it has been woken up in another way or the program has been stopped.
+     * @param values are pushed onto the thread's stack: return value of the method which has called block
+     * @returns true if the thread continues
+     */
+    unblock(token: BlockToken, ...values: any[]): boolean {
+        return this.#unblock(token, () => this.s.push(...values));
+    }
+
+    /**
+     * Like unblock, but the method which has called block throws exception.
+     */
+    throwWhenBlocked(token: BlockToken, exception: Throwable): boolean {
+        return this.#unblock(token, () => this.throwAsSoonAsPossible(exception));
+    }
+
+    /**
+     * The blocked thread now waits for something else, e.g. at first for notify and then for the lock.
+     */
+    changeBlock(token: BlockToken, state: ThreadState, waitsForOtherThread: boolean) {
+        if (token !== this.#blockToken) return;
+        this.#state = state;
+        this.#waitsForOtherThread = waitsForOtherThread;
+    }
+
+    #unblock(token: BlockToken, action: () => void): boolean {
+        if (this.#interruptedBlock?.token === token) {
+            this.#interruptedBlock.unblock = action;
+            return true;
+        }
+        if (token !== this.#blockToken) return false;
+        this.#continueAfterBlock();
+        action();
+        return true;
+    }
+
+    #continueAfterBlock() {
+        this.#blockToken = undefined;
+        this.#state = RUNNABLE;
+        this.#result = BUDGET_EXHAUSTED;
+        this.lastTimeThreadWasRun = performance.now();      // the thread doesn't catch up on steps while waiting
+        this.scheduler.threadIsRunnable(this);
+    }
+
+    /**
+     * The program is over when only such threads are left: nobody can wake them up any more.
+     */
+    isWaitingForOtherThread(): boolean {
+        return this.isBlocked() && this.#waitsForOtherThread;
+    }
+
+    sleep(milliseconds: number) {
+        const token = this.block(ThreadState.timedWaiting);
+        setTimeout(() => this.unblock(token), milliseconds);
+    }
+
+    // ----------------- run loop -------------------------------------------------------
+
+    /**
+     * Executes steps. This is the innermost one of three nested loops: RunLoop.tick calls Scheduler.run calls Thread.run.
+     */
+    run(maxNumberOfSteps: number): RunResult {
+        this.numberOfSteps = 0;
+        if (this.#state !== RUNNABLE) return this.#result;
+        if (!this.currentFrame) {
+            this.terminate();
+            return this.#result;
+        }
+
+        this.#result = BUDGET_EXHAUSTED;
+        if (this.#singleStep) {
+            this.#runSingleStep(maxNumberOfSteps);
+        } else {
+            this.#runSteps(maxNumberOfSteps);
+        }
+        return this.#result;
+    }
+
+    /**
+     * Like run, for a thread which hasn't been started: the scheduler doesn't know it, so it runs at once even if the
+     * program is paused.
+     */
+    runDetached(maxNumberOfSteps: number): RunResult {
+        if (this.#state == ThreadState.new) this.#state = RUNNABLE;
+        return this.run(maxNumberOfSteps);
+    }
+
+    /**
+     * Executes steps until this.numberOfSteps == maxNumberOfSteps or until there is a reason to stop (this.#result).
+     */
+    #runSteps(maxNumberOfSteps: number) {
+        const stack = this.s;
+
+        while (true) {
+            try {
+                if (this.#pendingException) this.#throwPendingException();
+
+                while (this.numberOfSteps < maxNumberOfSteps && this.#result === BUDGET_EXHAUSTED) {
+                    this.numberOfSteps++;
+                    const frame = this.currentFrame!;
+                    frame.lastStepIndex = frame.stepIndex;
+
+                    // Behold, here the steps run! A step may call another method or return from its own one, then
+                    // currentFrame changes: the index it returns belongs to the frame it has been executed in.
+                    frame.stepIndex = frame.steps[frame.stepIndex].run!(this, stack, frame.stackBase);
                 }
+
+                if (this.#result !== RunResult.exceptionPending) return;
+                this.#result = BUDGET_EXHAUSTED;
+
+            } catch (exception) {
+                this.#unwind(this.#toThrowable(exception));
             }
         }
-
-        return this.programStack.length < this.#stepEndsWhenProgramstackLengthLowerOrEqual ||
-            this.programStack.length == this.#stepEndsWhenProgramstackLengthLowerOrEqual &&
-            this.currentProgramState.stepIndex != this.#stepEndsWhenStepIndexIsNotEqualTo;
     }
 
-    markSingleStepOver(callbackWhenSingleStepOverEnds: () => void) {
+    // ----------------- single steps, breakpoints --------------------------------------
 
-        this.#stepEndsWhenProgramstackLengthLowerOrEqual = this.programStack.length;
-        this.#stepEndsWhenStepIndexIsNotEqualTo = this.currentProgramState.stepIndex;
+    #singleStep?: {
+        /** The single step isn't complete as long as there are more frames. */
+        maxNumberOfFrames: number,
+        /** undefined: no step executed yet */
+        lastStep?: Step
+    };
 
-        this.#stepCallback = () => {
-            this.#stepEndsWhenProgramstackLengthLowerOrEqual = -1;
-            callbackWhenSingleStepOverEnds();
-        };
+    /**
+     * The next call of run executes one step whose position can be shown to the user, then run returns
+     * RunResult.singleStepDone.
+     */
+    markStepInto() {
+        this.#singleStep = { maxNumberOfFrames: Infinity };
+    }
 
+    /** Like markStepInto, but methods which are called by the step are executed completely. */
+    markStepOver() {
+        this.#singleStep = { maxNumberOfFrames: this.frames.length };
+    }
+
+    /** The current method is executed until its end. */
+    markStepOut() {
+        this.#singleStep = { maxNumberOfFrames: this.frames.length - 1 };
     }
 
     unmarkStep() {
-        this.#stepEndsWhenProgramstackLengthLowerOrEqual = -1;
+        this.#singleStep = undefined;
     }
 
-    markStepOut(callbackWhenStepOutEnds: () => void) {
-
-        this.#stepEndsWhenProgramstackLengthLowerOrEqual = this.programStack.length - 1;
-        this.#stepEndsWhenStepIndexIsNotEqualTo = -1;
-        this.#stepCallback = () => {
-            this.#stepEndsWhenProgramstackLengthLowerOrEqual = -1;
-            callbackWhenStepOutEnds();
-        };
-    }
-
-    startIfNotEmptyOrDestroy() {
-        if (this.programStack.length == 0) {
-            this.scheduler.removeThread(this);
-            this.return;
-        }
-        if ([ThreadState.new, ThreadState.runnable].indexOf(this.state) >= 0) {
-            this.state = ThreadState.running;
+    #runSingleStep(maxNumberOfSteps: number) {
+        const singleStep = this.#singleStep!;
+        while (this.numberOfSteps < maxNumberOfSteps && this.#result === BUDGET_EXHAUSTED) {
+            // The step may have been executed in an earlier call of run: if it has blocked the thread, the single step
+            // is complete as soon as the thread continues.
+            if (singleStep.lastStep && this.#isSingleStepComplete(singleStep.maxNumberOfFrames, singleStep.lastStep)) {
+                this.#singleStep = undefined;
+                this.#result = RunResult.singleStepDone;
+                return;
+            }
+            singleStep.lastStep = this.currentFrame!.nextStep;
+            this.#runSteps(this.numberOfSteps + 1);
         }
     }
 
-    #throwException(exception: Exception & IThrowable, step: Step) {
+    #isSingleStepComplete(maxNumberOfFrames: number, lastStep: Step): boolean {
+        if (this.frames.length > maxNumberOfFrames) return false;
 
-        exception.file = this.currentProgramState.program.module.file;
-        exception.range = exception.range || step.getValidRangeOrUndefined();
-        exception.thread = this;
+        const nextRange = this.currentFrame?.nextStep?.getValidRangeOrUndefined();
+        if (!nextRange) return false;       // position can't be shown to the user
 
-        let classNames = exception.getExtendedImplementedIdentifiers().slice();
-        classNames.push(exception.getIdentifier());
-
-        let rawStackTrace: ProgramState[] = [];
-        let newProgramStates: ProgramState[] = [];
-        let foundCatchBlockInfo: CatchBlockInfo | undefined;
-
-        do {
-
-            let ps = this.programStack[this.programStack.length - 1];
-
-            while (ps?.exceptionInfoList.length > 0) {
-                let exInfo = ps.exceptionInfoList.pop()!;
-
-                if (exInfo.aquiredObjectLocks) {
-                    while (exInfo.aquiredObjectLocks.length > 0) this.#leaveSynchronizedBlock(exInfo.aquiredObjectLocks.pop()!);
-                }
-
-                for (let cn of classNames) {
-                    for (let catchBlockInfo of exInfo.catchBlockInfos) {
-                        if (catchBlockInfo.exceptionTypes[cn]) {
-                            foundCatchBlockInfo = catchBlockInfo;
-                            break;
-                        }
-                    }
-                    if (foundCatchBlockInfo) break;
-                }
-
-                if (foundCatchBlockInfo) {
-                    rawStackTrace.push(Object.assign({}, ps));
-                    exception.stacktrace = rawStackTrace.map(state => {
-                        return {
-                            methodIdentifierWithClass: state.program.methodIdentifierWithClass,
-                            range: <IRange>state.currentStepList[state.stepIndex].range,
-                            file: state.program.module.file
-                        }
-                    });
-
-                    // prepare stack and program stack for executing catch block:
-                    let ps1 = Object.assign({}, ps);
-                    ps1.stepIndex = foundCatchBlockInfo.catchBlockBeginsWithStepIndex;
-                    ps1.recentlyThrownException = exception;
-                    ps1.afterExceptionTrimStackToSize = exInfo.stackSize;
-                    newProgramStates.push(ps1);
-
-                    if(exInfo.callInsteadOfCatchBlock){
-                        ps1.stepIndex = ps1.lastExecutedStep.index + 1;
-                        exInfo.callInsteadOfCatchBlock(this, exception);
-                    }
-
-                    break;
-                } else {
-                    if (exInfo.finallyBlockIndex) {
-                        let ps2 = Object.assign({}, ps);
-                        ps2.stepIndex = exInfo.finallyBlockIndex;
-                        ps2.recentlyThrownException = exception;
-                        ps2.afterExceptionTrimStackToSize = exInfo.stackSize;
-                        newProgramStates.push(ps2);
-                    }
-                }
-            }
-
-            if (ps?.aquiredObjectLocks) {
-                while (ps.aquiredObjectLocks.length > 0) this.#leaveSynchronizedBlock(ps.aquiredObjectLocks.pop()!);
-            }
-
-            rawStackTrace.push(ps);
-            this.programStack.pop();
-
-        } while (this.programStack.length > 0 && !foundCatchBlockInfo)
-
-        if (this.programStack.length == 0 && !foundCatchBlockInfo) {
-            this.stackTrace = rawStackTrace.filter(ste => ste != null).map(ste => {
-
-                return {
-                    range: ste.lastExecutedStep ? ste.lastExecutedStep.getValidRangeOrUndefined() : ste.currentStepList[ste.stepIndex].getValidRangeOrUndefined(),
-                    methodIdentifierWithClass: ste.program.methodIdentifierWithClass,
-                    file: ste.program.module.file
-                }
-
-            });
-            if (this.stackTrace.length > 0) {
-                this.stackTrace[0].range = exception.range;
-            }
-            this.exception = exception;
-            // ExceptionPrinter.print(exception, this.stackTrace, this.scheduler.interpreter.printManager);
-            ExceptionPrinter.printWithLinks(exception, this.stackTrace, this.scheduler.interpreter.printManager,
-                this.scheduler.interpreter.breakpointManager?.main);
-
-            this.scheduler.interpreter.exceptionMarker?.markException(exception, step)
-            this.scheduler.interpreter.exception = exception;
-
-            this.state = ThreadState.terminatedWithException;
-
-            //@ts-ignore
-            this.currentProgramState = undefined;
-        } else {
-            while (newProgramStates.length > 0) this.programStack.push(newProgramStates.pop()!);
-            this.currentProgramState = this.programStack[this.programStack.length - 1];
+        // step over: a statement which consists of several steps is executed as a whole
+        if (this.frames.length == maxNumberOfFrames) {
+            const lastRange = lastStep.range;
+            return lastRange?.startLineNumber != nextRange.startLineNumber || lastRange?.startColumn != nextRange.startColumn;
         }
 
-        if (this.#isExecutingReplProgram) this.returnFromREPLProgram(exception, step);
-
+        return true;
     }
-
-    getExceptionAndTrimStack(removeException: boolean): Exception | undefined {
-        let exception = this.currentProgramState.recentlyThrownException;
-        if (!exception) return undefined;
-        if (removeException) this.currentProgramState.recentlyThrownException = undefined;
-        this.s.length = this.currentProgramState.afterExceptionTrimStackToSize!;
-        return exception;
-    }
-
-    beginTryBlock(exceptionInfo: ExceptionInfo) {
-        exceptionInfo.stackSize = this.s.length;
-        this.currentProgramState.exceptionInfoList.push(exceptionInfo);
-    }
-
-    endCatchTryBlock() {
-        this.currentProgramState.exceptionInfoList.pop();
-    }
-
 
     /**
-     * return is called from within the step function
+     * Called by a step with breakpoint
+     */
+    haltAtBreakpoint() {
+        this.#result = RunResult.breakpoint;
+    }
+
+    /**
+     * The program is paused and shall go on: don't halt again if there's a breakpoint at the current position.
+     */
+    skipBreakpointAtCurrentPosition() {
+        if (this.currentFrame?.nextStep?.isBreakpoint()) this.haltAtNextBreakpoint = false;
+    }
+
+    // ----------------- speed, position ------------------------------------------------
+
+    /**
+     * See RunResult.yieldUntilNextTick
+     */
+    yieldUntilNextTick() {
+        this.#result = RunResult.yieldUntilNextTick;
+    }
+
+    /**
+     * Call this after changing the speed of the running thread.
+     */
+    onSpeedChanged() {
+        this.lastTimeThreadWasRun = performance.now();
+        this.#result = RunResult.speedChanged;
+    }
+
+    /** Beginning of a method with @Fullspeed annotation; its end: leaveResource */
+    enterFullspeedMode() {
+        this.fullspeedCounter++;
+        this.currentFrame!.pushHandler(FULLSPEED);
+    }
+
+    /** Called when the method returns or is left by an exception */
+    leaveFullspeedMode() {
+        this.fullspeedCounter--;
+        if (this.fullspeedCounter == 0 && this.maxStepsPerSecond) this.onSpeedChanged();
+    }
+
+    /**
+     * Position of the statement which is executed next, for displaying it in the editor
+     */
+    getCurrentPosition(): ProgramPointerPositionInfo | undefined {
+        if (this.__cpu) return this.__cpu.getCurrentPosition();
+        if (this.externalRuntime) return this.externalRuntime.getCurrentPosition();
+
+        const step = this.currentFrame?.nextStep;
+        if (!step) return undefined;
+        return {
+            programOrmoduleOrFile: this.currentFrame!.program,
+            //@ts-ignore
+            range: step.range
+        }
+    }
+
+    hasCPU() {
+        return !!this.__cpu;
+    }
+
+    // ----------------- calling methods ------------------------------------------------
+
+    /**
+     * Calls a method. The caller has pushed this (if any) and the parameters onto the stack.
+     */
+    pushProgram(program: Program, callback?: CallbackFunction) {
+        if (this.frames.length >= MAX_FRAMES) throw this.createStackOverflowException(InterpreterMessages.StackOverflow(MAX_FRAMES));
+
+        this.#pushFrame(new Frame(program, this.s.length - program.numberOfParameters - program.numberOfThisObjects, callback));
+        for (let i = 0; i < program.numberOfLocalVariables; i++) {
+            this.s.push(null);
+        }
+    }
+
+    protected createStackOverflowException(message: string): Throwable {
+        return new SystemException("StackOverflow", message);
+    }
+
+    #pushFrame(frame: Frame) {
+        this.frames.push(frame);
+        this.currentFrame = frame;
+    }
+
+    #popFrame(): Frame | undefined {
+        const frame = this.frames.pop();
+        this.currentFrame = this.frames[this.frames.length - 1];
+        return frame;
+    }
+
+    /**
+     * Return from a method which isn't inside of a try statement, synchronized block, ... (otherwise: leaveByReturn)
      */
     return(returnValue: any) {
-        while (this.s.length > this.currentProgramState.stackBase) {
-            this.s.pop();
-        }
+        const stack = this.s;
+        const frame = this.#popFrame()!;
 
-        let callback = this.programStack.pop()?.callbackAfterFinished;
-        if (typeof returnValue !== "undefined") this.s.push(returnValue);
-        if (callback != null) {
-            callback();
-        }
+        // setting stack.length is considerably slower
+        while (stack.length > frame.stackBase) stack.pop();
+        if (returnValue !== undefined) stack.push(returnValue);
 
-        if (this.programStack.length > 0) {
-            this.currentProgramState = this.programStack[this.programStack.length - 1];
-            // if (this.scheduler.executeMode == ExecuteMode.singleSteps &&
-            //     this.currentProgramState.currentStepList == this.currentProgramState.program.stepsMultiple) {
-            //     this.switchFromMultipleToSingleStep(this.currentProgramState);
-            // }
-        } else {
-            this.state = ThreadState.terminated;
-        }
+        // may call other methods
+        if (frame.callbackAfterFinished) frame.callbackAfterFinished();
+
+        if (this.frames.length == 0) this.terminate();
     }
 
-    startREPLProgram() {
-        this.#stacksizeBeforeREPLProgram = this.s.length;
-        this.#isExecutingReplProgram = true;
+    // ----------------- try, catch, finally, synchronized ------------------------------
+
+    /*
+     * Each frame has a stack of handlers (see Handler.ts). Control leaves a try statement or a synchronized block
+     * - at its end: exitTry, endFinally, leaveResource;
+     * - by return, break and continue: leaveByReturn, leaveByJump;
+     * - by an exception: #unwind.
+     * In each case finally blocks are executed and locks are released from the inside to the outside. A finally block is
+     * compiled only once; the completion of its handler tells what happens at its end.
+     */
+
+    enterTry(tryInfoIndex: number) {
+        const frame = this.currentFrame!;
+        frame.pushHandler(new TryHandler(frame.program.tryInfos[tryInfoIndex], this.s.length));
     }
 
     /**
-     * return from REPL-Program
+     * End of a try or catch block. If there's a finally block, execution continues there.
      */
-    returnFromREPLProgram(exception?: Exception & IThrowable, step?: Step) {
-        this.#isExecutingReplProgram = false;
+    exitTry() {
+        const handlers = this.currentFrame!.handlers!;
+        const handler = <TryHandler>handlers[handlers.length - 1];
+        if (handler.info.finallyStepIndex === undefined) {
+            handlers.pop();
+        } else {
+            handler.phase = TryPhase.finallyBlock;
+        }
+    }
 
-        // TODO: getStacktrace and get exception to the output...
-        let replProgram = this.programStack.pop();
-        while (replProgram && !replProgram.program.isReplProgram) {
-            replProgram = this.programStack.pop();
+    /**
+     * Beginning of a catch block
+     */
+    caughtException(): Throwable {
+        const handlers = this.currentFrame!.handlers!;
+        return (<TryHandler>handlers[handlers.length - 1]).caughtException!;
+    }
+
+    /**
+     * End of a finally block
+     * @param stepIndex first step behind the try statement
+     * @returns index of the step which is executed next
+     */
+    endFinally(stepIndex: number): number {
+        const completion = (<TryHandler>this.currentFrame!.handlers!.pop()).completion;
+        switch (completion?.kind) {
+            case "throw": throw completion.exception;
+            case "return": return this.leaveByReturn(completion.value);
+            case "jump": return this.leaveByJump(completion.handlerCount, completion.stepIndex);
+            default: return stepIndex;
+        }
+    }
+
+    /**
+     * End of a synchronized block, a synchronized method or a method with @Fullspeed annotation
+     */
+    leaveResource() {
+        (<ResourceHandler>this.currentFrame!.handlers!.pop()).release(this);
+    }
+
+    /**
+     * return statement inside of a try statement, synchronized block, ...
+     * @returns index of the step which is executed next
+     */
+    leaveByReturn(returnValue: any): number {
+        const tryHandler = this.#leaveHandlers(0);
+        if (!tryHandler) {
+            this.return(returnValue);
+            return 0;       // the frame doesn't exist any more
+        }
+        tryHandler.completion = { kind: "return", value: returnValue };
+        return tryHandler.info.finallyStepIndex!;
+    }
+
+    /**
+     * break or continue statement which leaves a try statement, synchronized block, ...
+     * @param handlerCount number of try statements, synchronized blocks, ... of the method around the jump target
+     * @param stepIndex jump target
+     * @returns index of the step which is executed next
+     */
+    leaveByJump(handlerCount: number, stepIndex: number): number {
+        const tryHandler = this.#leaveHandlers(handlerCount);
+        if (!tryHandler) return stepIndex;
+        tryHandler.completion = { kind: "jump", stepIndex: stepIndex, handlerCount: handlerCount };
+        return tryHandler.info.finallyStepIndex!;
+    }
+
+    /**
+     * Leaves the innermost handlers until handlerCount are left or until there's a finally block to execute.
+     * @returns handler whose finally block has to be executed before the remaining handlers can be left
+     */
+    #leaveHandlers(handlerCount: number): TryHandler | undefined {
+        const handlers = this.currentFrame!.handlers!;
+        while (handlers.length > handlerCount) {
+            const handler = handlers[handlers.length - 1];
+            if (handler.kind == HandlerKind.try && handler.phase != TryPhase.finallyBlock && handler.info.finallyStepIndex !== undefined) {
+                handler.phase = TryPhase.finallyBlock;
+                return handler;
+            }
+            handlers.pop();
+            if (handler.kind == HandlerKind.resource) handler.release(this);
+        }
+        return undefined;
+    }
+
+    /**
+     * Exceptions are thrown by javascript's throw statement in steps. Callbacks which aren't called by a step (network
+     * events, ...) or which are async functions can't do this, they use this method: the thread throws exception at its
+     * current position as soon as the current step is over.
+     */
+    throwAsSoonAsPossible(exception: Throwable) {
+        this.#pendingException = exception;
+        this.#result = RunResult.exceptionPending;
+    }
+
+    #throwPendingException() {
+        const exception = this.#pendingException;
+        this.#pendingException = undefined;
+        throw exception;
+    }
+
+    #toThrowable(exception: any): Throwable {
+        if (typeof exception?.isInstanceOf == "function") return exception;
+
+        console.log(exception);
+        console.log(this.currentFrame?.lastExecutedStep?.codeAsString);
+        return new SystemException("SystemException", InterpreterMessages.SystemException() + exception);
+    }
+
+    /**
+     * Looks for the innermost catch or finally block which handles the exception: execution continues there. Methods
+     * without such a block are left.
+     */
+    #unwind(exception: Throwable) {
+        if (!exception.step) this.#storePosition(exception);
+
+        for (let frame = this.currentFrame; frame; frame = this.currentFrame) {
+
+            while (frame.handlers && frame.handlers.length > 0) {
+                if (this.#handleException(exception, frame, frame.handlers)) return;
+            }
+
+            if (frame.program.isReplProgram) {
+                // the exception ends the console's statement, but not the paused program below it
+                this.#onUncaughtException(exception);
+                this.returnFromREPLProgram(true);
+                return;
+            }
+
+            this.#popFrame();
         }
 
-        this.replReturnValue = undefined;
+        this.exception = exception;
+        this.#onUncaughtException(exception);
+        this.terminate(true);
+    }
 
-        let text = this.s.length > this.#stacksizeBeforeREPLProgram + 1 ? this.s.pop() : undefined;
-        let value = this.s.length > this.#stacksizeBeforeREPLProgram ? this.s.pop() : undefined;
+    /**
+     * Innermost handler of frame handles exception or is removed.
+     * @returns true: execution continues in this frame
+     */
+    #handleException(exception: Throwable, frame: Frame, handlers: Handler[]): boolean {
+        const handler = handlers[handlers.length - 1];
+
+        switch (handler.kind) {
+
+            case HandlerKind.try:
+                if (handler.phase == TryPhase.tryBlock) {
+                    const catchInfo = handler.info.catches.find(c => c.exceptionTypes.some(type => exception.isInstanceOf(type)));
+                    if (catchInfo) {
+                        handler.phase = TryPhase.catchBlock;
+                        handler.caughtException = exception;
+                        this.s.length = handler.stackSize;
+                        frame.stepIndex = catchInfo.stepIndex;
+                        return true;
+                    }
+                }
+                if (handler.phase != TryPhase.finallyBlock && handler.info.finallyStepIndex !== undefined) {
+                    handler.phase = TryPhase.finallyBlock;
+                    handler.completion = { kind: "throw", exception: exception };
+                    this.s.length = handler.stackSize;
+                    frame.stepIndex = handler.info.finallyStepIndex;
+                    return true;
+                }
+                handlers.pop();
+                return false;
+
+            case HandlerKind.resource:
+                handlers.pop();
+                handler.release(this);
+                return false;
+
+            case HandlerKind.native:
+                handlers.pop();
+                if (!handler.catches(exception)) return false;
+                this.s.length = handler.stackSize;
+                frame.stepIndex = frame.lastStepIndex + 1;
+                handler.onException(exception);
+                return true;
+        }
+    }
+
+    /**
+     * Called when exception is thrown for the first time: where has this happened?
+     */
+    #storePosition(exception: Throwable) {
+        exception.thread = this;
+
+        const frame = this.currentFrame;
+        if (!frame) return;
+
+        exception.step = frame.lastExecutedStep ?? frame.nextStep;
+        exception.file = frame.program.module.file;
+        // some exceptions already know their position exactly, e.g. ArithmeticException
+        exception.range = exception.range || exception.step?.getValidRangeOrUndefined();
+
+        exception.stacktrace = this.#getStacktrace();
+        exception.stacktrace[0].range = exception.range;
+    }
+
+    /** innermost call first */
+    #getStacktrace(): Stacktrace {
+        const toElement = (frame: Frame): StacktraceElement => ({
+            range: frame.lastExecutedStep?.getValidRangeOrUndefined(),
+            methodIdentifierWithClass: frame.program.methodIdentifierWithClass,
+            file: frame.program.module.file
+        });
+
+        const omittedCalls = this.frames.length - MAX_INNERMOST_CALLS_IN_STACKTRACE - MAX_OUTERMOST_CALLS_IN_STACKTRACE;
+        if (omittedCalls <= 0) return this.frames.map(toElement).reverse();
+
+        const innermost = this.frames.slice(-MAX_INNERMOST_CALLS_IN_STACKTRACE).map(toElement).reverse();
+        const outermost = this.frames.slice(0, MAX_OUTERMOST_CALLS_IN_STACKTRACE).map(toElement).reverse();
+        outermost[0].omittedCallsBefore = omittedCalls;
+        return [...innermost, ...outermost];
+    }
+
+    #onUncaughtException(exception: Throwable) {
+        if (this.onUncaughtException) {
+            this.onUncaughtException(exception);
+        } else {
+            this.scheduler.interpreter.showUncaughtException(exception);
+        }
+    }
+
+    // ----------------- statements of the console --------------------------------------
+
+    #stackSizeBeforeReplProgram: number = 0;
+    replReturnValue?: ReplReturnValue;
+
+    /**
+     * Executes a statement of the console in the context of the current frame: it shares the frame's part of the stack.
+     * If the thread is blocked (e.g. it sleeps), the statement is executed nevertheless.
+     */
+    pushReplProgram(program: Program, callback?: CallbackFunction, stackBase: number = this.currentFrame?.stackBase ?? 0) {
+        if (this.#blockToken !== undefined) {
+            this.#interruptedBlock = { state: this.#state, token: this.#blockToken, waitsForOtherThread: this.#waitsForOtherThread };
+            this.#continueAfterBlock();
+        }
+        this.#pushFrame(new Frame(program, stackBase, callback));
+    }
+
+    /**
+     * Beginning of a console statement
+     */
+    startREPLProgram() {
+        this.#stackSizeBeforeReplProgram = this.s.length;
+    }
+
+    /**
+     * End of a console statement. On top of the stack are its value and the text of its value (if any).
+     */
+    returnFromREPLProgram(withException: boolean = false) {
+        let frame = this.#popFrame();
+        while (frame && !frame.program.isReplProgram) frame = this.#popFrame();
+
+        const stackSize = this.#stackSizeBeforeReplProgram;
+        if (withException) this.s.length = Math.min(stackSize, this.s.length);
+        const text = this.s.length > stackSize + 1 ? this.s.pop() : undefined;
+        const value = this.s.length > stackSize ? this.s.pop() : undefined;
+        while (this.s.length > stackSize) this.s.pop();
 
         this.replReturnValue = {
             value: value,
             text: text,
-            type: replProgram?.program.module.returnType
+            type: frame?.program.module.returnType
         }
 
-        // shouldn't be necessary:
-        while (this.s.length > this.#stacksizeBeforeREPLProgram) {
-            this.s.pop();
-        }
+        frame?.callbackAfterFinished?.();
 
-        if (replProgram?.callbackAfterFinished) {
-            replProgram.callbackAfterFinished();
-        }
-
-
-        this.currentProgramState = this.programStack[this.programStack.length - 1];
-        this.state = ThreadState.immediatelyAfterReplStatement;
-
-        if (!this.currentProgramState) {
-            this.currentProgramState = {
-                currentStepList: [],
-                stepIndex: 0,
-                exceptionInfoList: [],
-                //@ts-ignore
-                program: undefined,
-                stackBase: 0
-            }
-        }
-
+        if (this.#blockToken !== undefined) this.#continueAfterBlock();     // the statement itself has been waiting
+        this.#result = RunResult.replStatementDone;
+        this.#resumeInterruptedBlock();
     }
 
+    #resumeInterruptedBlock() {
+        const block = this.#interruptedBlock;
+        if (!block) return;
+        this.#interruptedBlock = undefined;
 
-    /**
-     * call a java method which is executed by this thread
-     * @param program
-     */
-    pushProgram(program: Program, callback?: CallbackFunction) {
-        // Object creation is faster than Object.assign, see
-        // https://measurethat.net/Benchmarks/Show/18401/0/objectassign-vs-creating-new-objects3
-        let state: ProgramState = {
-            program: program,
-            currentStepList: program.stepsSingle,
-            // currentStepList: this.scheduler.executeMode == NExecuteMode.singleSteps ? program.stepsSingle : program.stepsMultiple,
-            stackBase: this.s.length - program.numberOfParameters - program.numberOfThisObjects,  // 1 because of [this, parameter 1, ..., parameter n]
-            stepIndex: 0,
-            callbackAfterFinished: callback,
-            exceptionInfoList: []
+        if (block.unblock) {
+            block.unblock();
+            this.#result = RunResult.replStatementDone;
+        } else {
+            this.#state = block.state;
+            this.#waitsForOtherThread = block.waitsForOtherThread;
+            this.#blockToken = block.token;
+            this.scheduler.threadIsBlocked(this);
         }
-
-        for (let i = 0; i < program.numberOfLocalVariables; i++) {
-            this.s.push(null);
-        }
-
-        this.programStack.push(state);
-        this.currentProgramState = state;
     }
 
-    /**
-     * call a java method which is executed by this thread
-     * @param program
-     */
-    pushReplProgram(program: Program, callback?: CallbackFunction) {
-
-        // Object creation is faster than Object.assign, see
-        // https://measurethat.net/Benchmarks/Show/18401/0/objectassign-vs-creating-new-objects3
-        let state: ProgramState = {
-            program: program,
-            currentStepList: program.stepsSingle,
-            // currentStepList: this.scheduler.executeMode == NExecuteMode.singleSteps ? program.stepsSingle : program.stepsMultiple,
-            stackBase: this.currentProgramState ? this.currentProgramState.stackBase : 0,
-            stepIndex: 0,
-            callbackAfterFinished: callback,
-            exceptionInfoList: []
-        }
-
-        this.programStack.push(state);
-        this.currentProgramState = state;
-    }
-
-    newArray(defaultValue: any, ...dimensions: number[]): Array<any> {
-        let n0 = dimensions[0];
-
-        if (n0 < 0) {
-            throw new RuntimeExceptionClass(InterpreterMessages.ArrayLengthNegative());
-        }
-
-        if (dimensions.length == 1) {
-            return Array(n0).fill(defaultValue);
-        }
-        else {
-            let array = [];
-            let subdimensions = dimensions.slice(1);
-            // Recursive call
-            for (let i = 0; i < n0; i++) {
-                array.push(this.newArray(defaultValue, ...subdimensions));
-            }
-            return array;
-        }
-
-    }
-
+    // ----------------- output ---------------------------------------------------------
 
     print(text: string | undefined, color: number | undefined) {
         if (text == null) text = "null";
@@ -581,336 +808,8 @@ export class Thread {
         this.scheduler.interpreter.printManager.clear();
     }
 
-    /**
-     * Runtime method to throw Arithmetic exception
-     * @param message
-     * @param startLineNumber
-     * @param startColumn
-     * @param endLineNumber
-     * @param endColumn
-     */
-    AE(message: string, startLineNumber: number, startColumn: number, endLineNumber: number, endColumn: number) {
-
-        let range: IRange = {
-            startLineNumber: startLineNumber,
-            startColumn: startColumn,
-            endLineNumber: endLineNumber,
-            endColumn: endColumn
-        }
-
-        let exception = new ArithmeticExceptionClass(message);
-        exception.range = range;
-
-        throw exception;
-    }
-
-    NPE(startLineNumber: number, startColumn: number, endLineNumber: number, endColumn: number) {
-
-        let range: IRange = {
-            startLineNumber: startLineNumber,
-            startColumn: startColumn,
-            endLineNumber: endLineNumber,
-            endColumn: endColumn
-        }
-
-        let exception = new NullPointerExceptionClass(InterpreterMessages.NullPointerException());
-        exception.range = range;
-
-        throw exception;
-    }
-
-    CheckCast(object: ObjectClass, destType: string, startLineNumber: number, startColumn: number, endLineNumber: number, endColumn: number): ObjectClass {
-        if (object == null) return object;
-
-        let type = object.getType() as NonPrimitiveType;
-
-        if (type.fastExtendsImplements(destType)) return object;
-
-        let range: IRange = {
-            startLineNumber: startLineNumber,
-            startColumn: startColumn,
-            endLineNumber: endLineNumber,
-            endColumn: endColumn
-        }
-
-        let exception = new ClassCastExceptionClass(InterpreterMessages.ClassCastException(type.identifier, destType));
-        exception.range = range;
-
-        throw exception;
-    }
-
-    CheckCastToArray(object: ObjectClass, startLineNumber: number, startColumn: number, endLineNumber: number, endColumn: number): ObjectClass {
-        if (object == null) return object;
-        if (Array.isArray(object)) return object;
-
-        let type = object.getType() as NonPrimitiveType;
-
-        let range: IRange = {
-            startLineNumber: startLineNumber,
-            startColumn: startColumn,
-            endLineNumber: endLineNumber,
-            endColumn: endColumn
-        }
-
-        let exception = new ClassCastExceptionClass(InterpreterMessages.CastToArrayException(type.identifier));
-        exception.range = range;
-
-        throw exception;
-
-    }
-
-
-    Instanceof(object: ObjectClass, type: string, stackOffsetForPatternIdentifier?: number): boolean {
-        if (object == null) return false;
-        let objType = object.getType() as NonPrimitiveType;
-        let ret = objType.fastExtendsImplements(type);
-        if (stackOffsetForPatternIdentifier) {
-            this.s[stackOffsetForPatternIdentifier] = ret ? object : null;
-        }
-        return ret;
-    }
-
-    ToString(t: Thread, callback: CallbackParameter, object: ObjectClass, maximumLength: number = 200) {
-        if (object == null) {
-            t.s.push(null);
-            if (callback) callback();
-            return;
-        }
-
-        if (Array.isArray(object)) {
-            this._arrayOfObjectsToString(object, () => {
-                this.s.push(new StringClass(this.s.pop()));
-                if (callback) callback();
-            }, maximumLength);
-            return;
-        }
-
-        if (typeof object == "object") {
-            object._mj$toString$String$(t, callback);
-            return;
-        }
-
-        t.s.push("" + object);    // parameter object is indeed no object
-        if (callback) callback();
-        return;
-    }
-
-    NullstringIfNull(s: StringClass): string {
-        return s == null ? "null" : s.value;
-    }
-
-    /** double value (or null) as java converts it to a string */
-    DoubleToString(d: number | null | undefined): string {
-        return doubleToString(d);
-    }
-
-    /** float value (or null) as java converts it to a string */
-    FloatToString(f: number | null | undefined): string {
-        return floatToString(f);
-    }
-
-    EnterFullspeedMode() {
-        this.fullspeedCounter++;
-    }
-
-    ExitFullspeedMode() {
-        this.fullspeedCounter--;
-        if (this.fullspeedCounter == 0) {
-            this.state = ThreadState.changeSpeedRequested;
-        }
-    }
-
-    exit() {
-        this.state = ThreadState.terminated;
-    }
-
-    registerCodeReached(key: string) {
-        this.scheduler.interpreter.registerCodeReached(key);
-    }
-
-    registerEnteringSynchronizedBlock(aquiredLock: ObjectClass) {
-        let ps = this.programStack[this.programStack.length - 1];
-        if (ps.exceptionInfoList.length > 0) {
-            let ei = ps.exceptionInfoList[ps.exceptionInfoList.length - 1];
-            if (!ei.aquiredObjectLocks) ei.aquiredObjectLocks = [];
-            ei.aquiredObjectLocks.push(aquiredLock);
-        } else {
-            if (!ps.aquiredObjectLocks) ps.aquiredObjectLocks = [];
-            ps.aquiredObjectLocks.push(aquiredLock);
-        }
-    }
-
-    registerLeavingSynchronizedBlock() {
-        let ps = this.programStack[this.programStack.length - 1];
-        if (ps.exceptionInfoList.length > 0) {
-            let ei = ps.exceptionInfoList[ps.exceptionInfoList.length - 1];
-            if (ei.aquiredObjectLocks && ei.aquiredObjectLocks.length > 0) ei.aquiredObjectLocks.pop();
-        } else {
-            if (ps.aquiredObjectLocks && ps.aquiredObjectLocks.length > 0) ps.aquiredObjectLocks.pop();
-        }
-
-    }
-
-    leaveAllSynchronizedBlocksInCurrentMethod() {
-        let ps = this.programStack[this.programStack.length - 1];
-
-        while (ps?.exceptionInfoList.length > 0) {
-            let exInfo = ps.exceptionInfoList.pop()!;
-
-            if (exInfo.aquiredObjectLocks) {
-                while (exInfo.aquiredObjectLocks.length > 0) exInfo.aquiredObjectLocks.pop().leaveSynchronizedBlock(this, false);
-            }
-
-        }
-
-        if (ps.aquiredObjectLocks) {
-            while (ps.aquiredObjectLocks.length > 0) {
-                ps.aquiredObjectLocks.pop().leaveSynchronizedBlock(this, false);
-            }
-        }
-
-    }
-
-    #leaveSynchronizedBlock(aquiredLock: ObjectClass) {
-        aquiredLock.leaveSynchronizedBlock(this);
-    }
-
-    _arrayOfObjectsToString(array: any[], callback?: CallbackParameter, maximumLength: number = 200) {
-        let textContainer: TextContainer = { text: "" };
-        ArrayToStringCaster.arrayOfObjectsToString(textContainer, this, array, () => {
-            this.s.push(textContainer.text);
-            if (callback) callback();
-        }, maximumLength);
-    }
-
-    /**
-     * toString() of a collection (ArrayList, HashSet, ...) with the given elements: pushes a String object onto the
-     * stack. As in java, the elements are converted by their toString method, so strings appear without quotes:
-     * [a, b]. (Arrays put strings in quotes, see _arrayOfObjectsToString.)
-     */
-    _collectionToString(elements: any[], callback?: CallbackParameter) {
-        if (elements.length == 0) {
-            this.s.push(new StringClass("[]"));
-            if (callback) callback();
-            return;
-        }
-        let textContainer: TextContainer = { text: "" };
-        ArrayToStringCaster.arrayOfObjectsToString(textContainer, this, elements, () => {
-            this.s.push(new StringClass(textContainer.text));
-            if (callback) callback();
-        }, 200, false);
-    }
-
-    _primitiveElementOrArrayToString(element: any): string {
-        if (Array.isArray(element)) {
-            return "[" + element.map(e => this._primitiveElementOrArrayToString(e)).join(", ") + "]";
-        }
-
-        if (typeof element == "string") return '"' + element + '"';
-
-        return "" + element;
-    }
-
-    /*
-     * The following methods are used to check array indices, see TermCodeGenerator.compileSelectArrayElement
-     *  java: 17 + a[3][4]   -> javascript: 17 + __t.ArrayValue2(a, 3, 4)
-     *
-     *  java: a[4] = 17 -> javascript: (__t.lastCheckedArray = a)[__t.CheckLastIndex(4)] = 17   (__t stores result of __t.Array1(a, 3))
-     *  java: a[3][4] = 17 -> javascript: __t.Array1(a, 3)[__t.CheckLastIndex(4)] = 17   (__t stores result of __t.Array1(a, 3))
-     *  java: a[3][4][5] = 17 -> javascript: __t.Array2(a, 3, 4)[__t.CheckLastIndex(5)] = 17 (__t stores result of __t.Array2(a, 3, 4))
-     */
-    IOBE(startLineNumber: number, startColumn: number, endLineNumber: number, endColumn: number) {
-        let range: IRange = {
-            startLineNumber: startLineNumber,
-            startColumn: startColumn,
-            endLineNumber: endLineNumber,
-            endColumn: endColumn
-        }
-        let exception = new IndexOutOfBoundsExceptionClass(InterpreterMessages.SimpleArrayIndexOutOfBoundsException());
-        exception.range = range;
-        throw exception;
-    }
-
-    ArrayValue1(array: any[], index: number) {
-        if (index < 0 || index >= array.length) throw new IndexOutOfBoundsExceptionClass(InterpreterMessages.ArrayIndexOutOfBoundsException(index, array.length, 1));
-        return array[index];
-    }
-
-    ArrayValue2(array: any[][], index1: number, index2: number) {
-        if (index1 < 0 || index1 >= array.length) throw new IndexOutOfBoundsExceptionClass(InterpreterMessages.ArrayIndexOutOfBoundsException(index1, array.length, 1));
-        let a2 = array[index1];
-        if (index2 < 0 || index2 >= a2.length) throw new IndexOutOfBoundsExceptionClass(InterpreterMessages.ArrayIndexOutOfBoundsException(index2, a2.length, 2));
-        return a2[index2];
-    }
-
-    ArrayValue3(array: any[], index1: number, index2: number, index3: number) {
-        if (index1 < 0 || index1 >= array.length) throw new IndexOutOfBoundsExceptionClass(InterpreterMessages.ArrayIndexOutOfBoundsException(index1, array.length, 1));
-        let a2 = array[index1];
-        if (index2 < 0 || index2 >= a2.length) throw new IndexOutOfBoundsExceptionClass(InterpreterMessages.ArrayIndexOutOfBoundsException(index2, a2.length, 2));
-        a2 = a2[index2];
-        if (index3 < 0 || index3 >= a2.length) throw new IndexOutOfBoundsExceptionClass(InterpreterMessages.ArrayIndexOutOfBoundsException(index3, a2.length, 3));
-        return a2[index3];
-    }
-
-    ArrayValueN(array: any[], ...indices: number[]) {
-        for (let i = 0; i < indices.length; i++) {
-            let index = indices[i];
-            if (index < 0 || index >= array.length) throw new IndexOutOfBoundsExceptionClass(InterpreterMessages.ArrayIndexOutOfBoundsException(index, array.length, i + 1));
-            array = array[index];
-        }
-        return array;
-    }
-
-    Array0(array: any[]) {
-        this.#lastCheckedArrays.push(array);
-        return array;
-    }
-
-    Array1(array: any[], index: number) {
-        if (index < 0 || index >= array.length) throw new IndexOutOfBoundsExceptionClass(InterpreterMessages.ArrayIndexOutOfBoundsException(index, array.length, 1));
-        let ret = array[index];
-        this.#lastCheckedArrays.push(ret);
-        return ret;
-    }
-
-    Array2(array: any[][], index1: number, index2: number) {
-        if (index1 < 0 || index1 >= array.length) throw new IndexOutOfBoundsExceptionClass(InterpreterMessages.ArrayIndexOutOfBoundsException(index1, array.length, 1));
-        let a2 = array[index1];
-        if (index2 < 0 || index2 >= a2.length) throw new IndexOutOfBoundsExceptionClass(InterpreterMessages.ArrayIndexOutOfBoundsException(index2, a2.length, 2));
-
-        let ret = a2[index2];
-        this.#lastCheckedArrays.push(ret);
-        return ret;
-
-    }
-
-    ArrayN(array: any[], ...indices: number[]) {
-        for (let i = 0; i < indices.length; i++) {
-            let index = indices[i];
-            if (index < 0 || index >= array.length) throw new IndexOutOfBoundsExceptionClass(InterpreterMessages.ArrayIndexOutOfBoundsException(index, array.length, i + 1));
-            array = array[index];
-        }
-
-        let ret = array;
-        this.#lastCheckedArrays.push(ret);
-        return ret;
-    }
-
-    primitiveStringToStringObject(s: string | null): StringClass {
-        if (s == null) return null;
-        return new StringClass(s);
-    }
-
-
-    CheckLastIndex(index: number, dimension: number): number {
-        let array = this.#lastCheckedArrays.pop();
-        if(array == null) throw new NullPointerExceptionClass(InterpreterMessages.AccessingElementOfNullArray());
-        if (index < 0 || index >= array!.length) throw new IndexOutOfBoundsExceptionClass(InterpreterMessages.ArrayIndexOutOfBoundsException(index, array!.length, dimension));
-        return index;
-    }
-
-    hasCPU(){
-        return !!this.__cpu;
+    get assertionObservers() {
+        return this.scheduler.interpreter.assertionObserverList;
     }
 
 }

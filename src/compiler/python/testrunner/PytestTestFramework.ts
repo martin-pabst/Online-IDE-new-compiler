@@ -57,7 +57,7 @@ export class PytestTestFramework extends TestFramework {
 
         // the engine runs one program at a time: a running program (or test run) is stopped (its thread is
         // terminated, which stops the runtime; this run starts when the engine is idle)
-        if (interpreter.isRunningOrPaused()) interpreter.setState(SchedulerState.stopped);
+        interpreter.terminateProgram();
 
         const testsById: Map<string, PythonTestCase> = new Map(tests.map(test => [test.nodeId, test]));
         const started: Set<PythonTestCase> = new Set();
@@ -91,15 +91,11 @@ export class PytestTestFramework extends TestFramework {
         const thread = interpreter.scheduler.initTestAndReturnMainThread(executable, program, () => resolveThreadFinished());
         runtime = this.compiler.createTestRuntime(thread, { tests: Array.from(testsById.keys()), onEvent: onEvent });
         if (!runtime) {
-            interpreter.setState(SchedulerState.stopped);
             this.#failAll(tests, listener, () => TestFailureHtml.error(PytestMessages.pythonNotAvailable()));
             return;
         }
 
-        // Interpreter.start doesn't initialize a new program run if it is paused
-        interpreter.setState(SchedulerState.paused);
-        thread.state = ThreadState.running;
-        interpreter.start();
+        interpreter.startTest(thread);
 
         const done = await runtime.whenDone();
         if (done.status != "stopped") {
