@@ -17,6 +17,10 @@ const assetUrlModule = fileURLToPath(new URL('./src/headless/stubs/asset-url-mod
 const assetTextModule = fileURLToPath(new URL('./src/headless/stubs/asset-text-module.ts', import.meta.url))
 // Fonts, stylesheets and the SQL.js worker resolve here instead of being bundled.
 const emptyModule = fileURLToPath(new URL('./src/headless/stubs/empty-module.ts', import.meta.url))
+// Library modules other than NRW: JavaLibraryManager imports them statically, headless never creates them.
+// Hover documentation of the runtime classes; empty in the headless build.
+const libraryComments = fileURLToPath(new URL('./src/headless/stubs/library-comments.ts', import.meta.url))
+const unusedLibraries = fileURLToPath(new URL('./src/headless/stubs/unused-library-modules.ts', import.meta.url))
 
 export default defineConfig({
     publicDir: false,
@@ -33,13 +37,16 @@ export default defineConfig({
         sourcemap: false,
         rolldownOptions: {
             output: {
-                inlineDynamicImports: true
+                codeSplitting: false
             },
             shimMissingExports: true
         }
     },
     resolve: {
         alias: [
+            { find: /^.*\/graphics\/(gng\/GNGModule|scratch\/ScratchModule|zeichnen\/ZeichnenModule)$/, replacement: unusedLibraries },
+            { find: /^.*\/modules\/niedersachsen\/NiedersachsenModule$/, replacement: unusedLibraries },
+            { find: /^.*\/language\/JavaRuntimeLibraryComments(\.ts|\.js)?$/, replacement: libraryComments },
             { find: /^monaco-editor$/, replacement: libraryStubs },
             { find: /^pixi\.js$/, replacement: libraryStubs },
             { find: /^three(\/.*)?$/, replacement: libraryStubs },

@@ -28,6 +28,7 @@ cdn-preview/
 /package-lock.json
 /.playwright-mcp
 
-# Questworld headless library build
+# Headless library build (npm run build-headless)
 /dist-headless/
-node_modules
+# A worktree may link node_modules to the main checkout; /node_modules/ does not match a symlink.
+/node_modules

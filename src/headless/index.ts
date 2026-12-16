@@ -78,9 +78,14 @@ const OBSERVED: Array<{ klass: { prototype: object }; cls: NrwOp["cls"]; methods
  * The compiler copies every native method onto the prototype under an
  * internal name (`_mn$remove$void$`) while compiling, so the wrapping happens
  * after compiling, and is undone after the run.
+ *
+ * Only the outermost call is recorded: natives call each other (`append` uses
+ * `insert`), and the log must show what the program called, not how the
+ * library implements it.
  */
 function observe(ops: NrwOp[], maxOps: number): () => void {
   const restore: Array<() => void> = [];
+  let depth = 0;
   for (const { klass, cls, methods } of OBSERVED) {
     const proto = klass.prototype as Record<string, unknown>;
     for (const method of methods) {
@@ -90,8 +95,13 @@ function observe(ops: NrwOp[], maxOps: number): () => void {
         if (proto[key] !== native) continue;
         const orig = native as (...a: unknown[]) => unknown;
         proto[key] = function (this: unknown, ...a: unknown[]) {
-          if (ops.length < maxOps) ops.push({ cls, method });
-          return orig.apply(this, a);
+          if (depth === 0 && ops.length < maxOps) ops.push({ cls, method });
+          depth++;
+          try {
+            return orig.apply(this, a);
+          } finally {
+            depth--;
+          }
         };
         restore.push(() => (proto[key] = orig));
       }
