@@ -153,3 +153,12 @@ byte b = c;
 short s = c;
 int i = c;
 byte b2 = (byte) c;
+
+/**::
+ * System.currentTimeMillis() returns an int which fits into int range, so int arithmetic on it doesn't wrap around
+ */
+int lastTime = 0;
+int now = System.currentTimeMillis();
+assertTrue(now >= 0, "currentTimeMillis is not negative");
+assertTrue(System.currentTimeMillis() - lastTime >= 0, "difference to an earlier time is not negative");
+assertTrue(System.currentTimeMillis() - now >= 0, "time doesn't go backwards");

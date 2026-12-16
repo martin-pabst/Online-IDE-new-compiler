@@ -156,8 +156,14 @@ export class SystemClass extends ObjectClass {
         t.scheduler.interpreter.exit(status);
     }
 
+    /**
+     * Deliberately int (not long as in java), so that student programs may store it in an int variable.
+     * Therefore the value has to stay in int range, otherwise int arithmetic on it wraps around (e.g.
+     * System.currentTimeMillis() - lastTime is negative): milliseconds since page load; after
+     * synchronizeToServerTimeMillis the server's time modulo 2^31, which is the same on all clients.
+     */
     static _currentTimeMillis(){
-        return Math.round(Date.now()) + SystemClass.deltaTimeMillis;
+        return Math.floor(performance.now() + SystemClass.deltaTimeMillis) % 2147483648;
     }
 
     static _currentTimeNano(){

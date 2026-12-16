@@ -4413,8 +4413,8 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static SystemCurrentTimeMillisComment = () => lm({
-        "de": "Gibt die Anzahl der Millisekunden, die seit dem 01.01.1970 00:00:00 UTC vergangen sind, zurück.",
-        "en": "Milliseconds since 1970-01-01 00:00:00 UTC.",
+        "de": "Gibt die Anzahl der Millisekunden zurück, die seit dem Laden der Seite vergangen sind (anders als in Java nicht seit dem 01.01.1970, damit der Wert in einen int passt). Nach dem Verbinden mit einem WebSocket ist es die Zeit des Servers (modulo 2^31), die auf allen Clients gleich ist.",
+        "en": "Milliseconds since the page was loaded (unlike Java not since 1970-01-01, so that the value fits into an int). After connecting to a WebSocket it is the server's time (modulo 2^31), which is the same on all clients.",
     })
 
     static SystemNanoTimeComment = () => lm({
