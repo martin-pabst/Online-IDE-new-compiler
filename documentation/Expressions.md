@@ -66,8 +66,9 @@ For `int f(int a, int b) { int c = ...; }`, `a` is `__s[__sb + 1]`, `b` is `__s[
 `__s[__sb + 3]`. Temporary values are pushed on top of the method's part of the stack (`__s.push(...)`,
 `__s.pop()`).
 
-(In the main program, `__s[0]` holds the main class, and variables declared at the top level are static fields of it,
-e.g. `__s[0].$f_a`.)
+(Statements, variables and methods outside of classes belong to an invisible main class. In the main program and its
+methods, `__s[__sb]` is the only object of this class, and variables declared at the top level are fields of it, e.g.
+`__s[__sb].$f_a`. See `JavaRuntime.getMainObject`.)
 
 ### The one rule that shapes everything
 
@@ -664,7 +665,7 @@ int r = Random.randint(i++, 5);
 
 ```js
 let __r0;
-__s[0].$f_r = (__r0 = __s[0].$f_i++, Math.floor(Math.random()*(5-(__r0)+1)+__r0));
+__s[__sb].$f_r = (__r0 = __s[__sb].$f_i++, Math.floor(Math.random()*(5-(__r0)+1)+__r0));
 ```
 
 The assignments go into the value as a comma expression, and `pre` only gets the register declaration. So the term
@@ -680,12 +681,12 @@ assertEquals(i++, i - 1, "assertEquals evaluates arguments right to left");
 
 ```js
 let __r0, __r1;
-__r0 = __s[0].$f_i++;
-__r1 = __s[0].$f_i - 1;
+__r0 = __s[__sb].$f_i++;
+__r1 = __s[__sb].$f_i - 1;
 let _z_ = "assertEquals evaluates arguments right to left"; let _y_ = __r1; let _x_ = __r0; for(__ao of __t.assertionObservers){__ao.notifyOnAssertEqualsNumber(__t, this, _x_, _y_, _z_);};
 ```
 
-(Both examples are from the main program, where `i` is `__s[0].$f_i`.)
+(Both examples are from the main program, where `i` is `__s[__sb].$f_i`.)
 
 Which terms count as variable reads? Those with `variableRead: true`:
 

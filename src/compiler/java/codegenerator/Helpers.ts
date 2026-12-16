@@ -13,6 +13,7 @@ function threadMember(name: keyof JavaThread): string {
 export class Helpers {
 
     static classes = threadMember("classes");
+    static mainObject = threadMember("mainObject");
     static threadStack = threadMember("s");
     static print = threadMember("print");
     static println = threadMember("println");

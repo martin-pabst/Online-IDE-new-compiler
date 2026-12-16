@@ -41,7 +41,7 @@ export type MemberOptions = {
 /**
  * Members which the main class has for technical reasons
  */
-const hiddenMembersOfMainClass = new Set(['args', 'fromJson', 'class']);
+const hiddenMembersOfMainClass = new Set(['args', 'fromJson', 'toJson', 'class']);
 
 /**
  * Fields and methods of a type, e.g. after "a." or inside a class.
@@ -115,6 +115,8 @@ export class MemberCompletions {
             for (let intf of c.getImplements()) interfaces.push(intf, ...intf.getAllImplementedInterfaces());
             // private members of base classes are invisible
             if (visibilityUpTo == TokenType.keywordPrivate) visibilityUpTo = TokenType.keywordProtected;
+            // the methods of Object (wait, notify, ...) are of no use in the main program
+            if (klass.isMainClass) break;
         }
 
         // e.g. methods of an abstract class which it doesn't implement and default methods

@@ -18,13 +18,11 @@ import { CompilerFile } from "../compiler/common/module/CompilerFile";
 import { StoreOutputPrintManager } from "./StoreOutputPrintManager";
 import type { Error as CompilerError } from "../compiler/common/Error";
 import { Thread } from "../compiler/common/interpreter/Thread";
-import { JavaCompilerStringConstants } from "../compiler/java/JavaCompilerStringConstants";
 
 /**
  * Operand stack check: when a method returns, its part of the thread's stack has to consist of exactly
  * this object, parameters and local variables. Values left over by the generated code (e.g. the return
  * value of a method called as a statement) would pile up in long running loops.
- * The main program additionally holds the main class (pushed by its first step).
  */
 let unbalancedStackMessages: string[] | undefined;
 const originalThreadReturn = Thread.prototype.return;
@@ -33,7 +31,6 @@ Thread.prototype.return = function (this: Thread, returnValue: any) {
         let frame = this.currentFrame!;
         let program = frame.program;
         let expectedSize = frame.stackBase + program.numberOfThisObjects + program.numberOfParameters + program.numberOfLocalVariables;
-        if (program.methodIdentifierWithClass.endsWith("." + JavaCompilerStringConstants.mainMethodIdentifier)) expectedSize++;
         let leftover = this.s.length - expectedSize;
         if (leftover != 0 && unbalancedStackMessages.length < 5) {
             unbalancedStackMessages.push(`${program.methodIdentifierWithClass}: ${leftover} value(s) left over on operand stack when returning`);

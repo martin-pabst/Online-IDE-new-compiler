@@ -329,6 +329,7 @@ export class Scheduler {
     #init(executable: Executable) {
         this.classObjectRegistry = executable.classObjectRegistry;
         this.#removeAllThreads();
+        this.interpreter.languageRuntime?.beforeProgramInitialized?.();
 
         // a test that was stopped (or interrupted by a new executable) must neither suppress the event "done"
         // of the next program run nor get its callback called when that run ends

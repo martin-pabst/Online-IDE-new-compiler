@@ -9,6 +9,7 @@ import { IPosition } from "../range/Position.ts";
 import jQuery from 'jquery';
 import { JavaField } from "../../java/types/JavaField.ts";
 import { Interpreter } from "../interpreter/Interpreter.ts";
+import type { JavaRuntime } from "../../java/runtime/JavaRuntime.ts";
 import { StringClass } from "../../java/runtime/system/javalang/ObjectClassStringClass.ts";
 import { min } from "moment";
 
@@ -477,7 +478,11 @@ export class StackElementDebuggerEntry extends DebuggerSymbolEntry {
 
 }
 
-export class StaticFieldDebuggerEntry extends DebuggerSymbolEntry {
+/**
+ * Variable declared at the outmost scope of the main program, i.e. a field of the main class. The object is taken from
+ * the runtime and not from the stack, because the frame may belong to a lambda function inside the main program.
+ */
+export class MainProgramVariableDebuggerEntry extends DebuggerSymbolEntry {
 
     constructor(symbolTableSection: SymbolTableSection,
         private field: JavaField) {
@@ -501,12 +506,12 @@ export class StaticFieldDebuggerEntry extends DebuggerSymbolEntry {
         } else {
             this.treeViewNode.getMainDiv().style.display = '';
 
-            let klass = interpreter.scheduler.classObjectRegistry[this.field.classEnum.identifier];
+            let mainObject = (<JavaRuntime>interpreter.languageRuntime).getMainObject(this.field.classEnum.runtimeClass!);
 
-            let value = klass[this.field.getInternalName()];
+            let value = mainObject[this.field.getInternalName()];
 
             this.render(value, (newValue: any) => {
-                klass[this.field.getInternalName()] = newValue;
+                mainObject[this.field.getInternalName()] = newValue;
             });
         }
 

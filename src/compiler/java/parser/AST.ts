@@ -351,10 +351,6 @@ export interface ASTSymbolNode extends ASTTermNode {
 //     rightSide: ASTTermNode;
 // }
 
-export interface ASTFirstMainMethodStatementNode extends ASTStatementNode {
-    kind: TokenType.firstMainProgramStatement
-}
-
 /**
  * condition ? termIfTrue : termIfFalse. termIfTrue or termIfFalse is undefined if the parser has reported a syntax
  * error.

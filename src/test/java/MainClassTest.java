@@ -308,3 +308,120 @@ int g(int a) {
  * { "expectedOutput": "0\n" }
  */
 public class Main { public static void main(String[] args) { println(args.length); } }
+
+/**::
+ * Method outside classes runs in another thread
+ * { "expectedOutput": "5\n6\n7\n" }
+ */
+int x = 5;
+
+void printAndIncrement() {
+   println(x);
+   x++;
+}
+
+Thread t = new Thread(() -> {
+   printAndIncrement();
+   printAndIncrement();
+});
+t.start();
+t.join();
+println(x);
+
+/**::
+ * this inside methods outside classes: parameters may have the same names as variables of the main program
+ */
+int x = 5;
+String name = "a";
+
+void set(int x, String name) {
+   this.x = x;
+   this.name = name;
+}
+
+set(7, "b");
+assertEquals(7, x, "this.x = x");
+assertEquals("b", this.name, "this in the main program itself");
+
+/**::
+ * Anonymous classes in the main program use its variables and methods
+ * { "expectedOutput": "5\n6\n8\n" }
+ */
+int x = 5;
+
+void printAndIncrement() {
+   println(x);
+   x++;
+}
+
+int twice(int n) {
+   return 2 * n;
+}
+
+Runnable r = new Runnable() {
+   int y = x;
+   public void run() {
+      printAndIncrement();
+      println(x);
+      x = twice(y) - 2;
+   }
+};
+r.run();
+println(x);
+
+/**::
+ * Anonymous classes and lambda functions inside methods outside classes
+ * { "expectedOutput": "3\n13\n" }
+ */
+int x = 1;
+
+Runnable create(int a) {
+   return new Runnable() {
+      public void run() {
+         Runnable inner = () -> { x += a; println(x); };
+         inner.run();
+      }
+   };
+}
+
+create(2).run();
+create(10).run();
+
+/**::
+ * Methods outside classes which are synchronized on this
+ */
+int counter = 0;
+
+void increment() {
+   synchronized (this) {
+      int h = counter;
+      Thread.sleep(1);
+      counter = h + 1;
+   }
+}
+
+Thread[] threads = new Thread[3];
+for (int i = 0; i < 3; i++) {
+   threads[i] = new Thread(() -> { for (int j = 0; j < 5; j++) increment(); });
+   threads[i].start();
+}
+for (Thread t : threads) t.join();
+assertEquals(15, counter, "all threads use the same object");
+
+/**::
+ * Error: method outside classes overrides a method of class Object with other return type
+ * { "expectedCompilationError": {"id": "overridingMethodHasIncompatibleReturnType", "line": 5}}
+ */
+void toString() {
+   println("x");
+}
+
+/**::
+ * Error: classes can't access the variables of the main program
+ * { "expectedCompilationError": {"id": "identifierNotKnown", "line": 8}}
+ */
+int x = 5;
+
+class A {
+   int get() { return x; }
+}

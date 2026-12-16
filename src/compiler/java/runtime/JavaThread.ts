@@ -203,6 +203,16 @@ export class JavaThread extends Thread {
         return "" + element;
     }
 
+    // ----------------- main program ---------------------------------------------------
+
+    /**
+     * Object of the main class of a file, see JavaRuntime.getMainObject
+     * @param className e.g. $MainClass3
+     */
+    mainObject(className: string): any {
+        return JavaRuntime.of(this.scheduler.interpreter).getMainObject(this.classes[className]);
+    }
+
     // ----------------- synchronized, assertions ---------------------------------------
 
     /**

@@ -18,6 +18,11 @@ export interface LanguageRuntime {
     keepsProgramRunning?(): boolean;
 
     /**
+     * A program or a test is going to be prepared: the state of the last run isn't needed any more.
+     */
+    beforeProgramInitialized?(): void;
+
+    /**
      * A program has been prepared and is about to start.
      */
     onProgramInitialized?(executable: Executable): void;

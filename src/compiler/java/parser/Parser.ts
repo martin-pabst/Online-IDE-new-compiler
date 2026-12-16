@@ -73,8 +73,6 @@ export class Parser extends StatementParser {
         let mainMethod = this.nodeFactory.buildMethodNode(undefined, false, this.nodeFactory.buildNodeWithModifiers(EmptyRange.instance),
             { tt: TokenType.identifier, value: JavaCompilerStringConstants.mainMethodIdentifier, range: EmptyRange.instance }, globalRange, [], this.javaCompiledModule.mainClass);
 
-        mainMethod.isStatic = true;
-
         let mainStatement: ASTBlockNode = {
             kind: TokenType.block,
             range: globalRange,
@@ -83,11 +81,6 @@ export class Parser extends StatementParser {
 
         mainMethod.statement = mainStatement;
         this.mainMethodStatements = mainStatement.statements;
-        this.mainMethodStatements.push({
-            kind: TokenType.firstMainProgramStatement,
-            range: EmptyRange.instance
-        })
-
 
         let stringArrayType = this.nodeFactory.buildArrayTypeNode(this.buildBaseType("String"));
         let parameter = this.nodeFactory.buildParameterNode(EmptyRange.instance, { tt: TokenType.identifier, value: "args", range: EmptyRange.instance }, stringArrayType, false, true);
@@ -193,7 +186,6 @@ export class Parser extends StatementParser {
         this.isCodeOutsideClassdeclarations = true;
 
         let modifiers = this.nodeFactory.buildNodeWithModifiers(this.cct.range);
-        modifiers.isStatic = true;
         modifiers.visibility = visibilityModifier == null ? TokenType.keywordPublic : visibilityModifier as Visibility;
         this.parseFieldOrMethodDeclaration(this.module.mainClass!, modifiers, undefined);
 
@@ -206,7 +198,7 @@ export class Parser extends StatementParser {
     parseMainProgramFragment() {
 
         /**
-         * Map<String, Integer> test(ArrayList<String> list){...} // -> static method
+         * Map<String, Integer> test(ArrayList<String> list){...} // -> method of the main class
          *
          * others: statements of main method
          */
@@ -826,7 +818,8 @@ export class Parser extends StatementParser {
     anonymousInnerClassCounter: number = 0;
     parseAnonymousInnerClassBody(newObjectNode: ASTNewObjectNode): ASTAnonymousClassNode | undefined {
 
-        let parent: TypeScope = this.currentClassOrInterface || this.javaCompiledModule.ast!;
+        // in the main program the enclosing class is the main class (there is none in the console)
+        let parent: TypeScope = this.currentClassOrInterface || this.javaCompiledModule.mainClass || this.javaCompiledModule.ast!;
 
         let classNode = this.nodeFactory.buildClassNode(this.nodeFactory.buildNodeWithModifiers(this.cct.range), undefined, parent, [], this.javaCompiledModule);
         classNode.identifierRange = newObjectNode.range;

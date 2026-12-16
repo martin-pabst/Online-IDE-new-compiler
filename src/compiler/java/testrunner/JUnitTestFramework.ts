@@ -6,7 +6,7 @@ import { Program } from "../../common/interpreter/Program";
 import { SchedulerState } from "../../common/interpreter/SchedulerState";
 import { StepParams } from "../../common/interpreter/StepFunction";
 import { Helpers } from "../codegenerator/Helpers";
-import { classObject } from "../codegenerator/GeneratedCode";
+import { classObject, mainObject } from "../codegenerator/GeneratedCode";
 import { ThreadState } from "../../common/interpreter/ThreadState";
 import { ProgrammingLanguageData } from "../../common/programminglanguage/ProgrammingLanguageData";
 import { TestFailureHtml } from "../../common/testrunner/TestFailureHtml";
@@ -108,8 +108,8 @@ export class JUnitTestFramework extends TestFramework {
     }
 
     /**
-     * Program which instantiates the test class with its parameterless constructor (unless the test method is static)
-     * and calls the test method.
+     * Program which instantiates the test class with its parameterless constructor (unless the test method is static or
+     * belongs to the main program) and calls the test method.
      */
     #createTestStub(method: JavaMethod): Program | undefined {
         let klass = method.classEnumInterface as JavaClass;
@@ -125,15 +125,20 @@ export class JUnitTestFramework extends TestFramework {
             program.createAndAddStep(statement1);
         } else {
             // Step 1: instantiate object and call its parameterless constructor
-            let parameterlessConstructor = klass.getAllMethods().find(m => m.isConstructor && m.parameters.length == 0);
-            if (!parameterlessConstructor) {
-                console.log("Couldn't find parameterless constructor for class " + klass.identifier + ".");
-                return undefined;
-            }
+            if (klass.isMainClass) {
+                program.createAndAddStep(`${StepParams.stack}.push(${mainObject(klass)});
+                              return 1;\n`);
+            } else {
+                let parameterlessConstructor = klass.getAllMethods().find(m => m.isConstructor && m.parameters.length == 0);
+                if (!parameterlessConstructor) {
+                    console.log("Couldn't find parameterless constructor for class " + klass.identifier + ".");
+                    return undefined;
+                }
 
-            let statement1 = `new ${classObject(klass)}().${parameterlessConstructor.getInternalName("java")}(${StepParams.thread}, () => {});
+                let statement1 = `new ${classObject(klass)}().${parameterlessConstructor.getInternalName("java")}(${StepParams.thread}, () => {});
                               return 1;\n`;
-            program.createAndAddStep(statement1);
+                program.createAndAddStep(statement1);
+            }
 
             // Step 2: call test method
             let statement2 = `${Helpers.elementRelativeToStackbase(0)}.${method.getInternalName("java")}(${StepParams.thread}, undefined);

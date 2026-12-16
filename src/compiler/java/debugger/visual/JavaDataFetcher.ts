@@ -9,6 +9,7 @@ import { HashSetClass } from "../../runtime/system/collections/HashSetClass";
 import { EnumClass } from "../../runtime/system/javalang/EnumClass";
 import { StringClass } from "../../runtime/system/javalang/ObjectClassStringClass";
 import { doubleToString, floatToString } from "../../runtime/system/primitiveTypes/JavaNumberToString";
+import type { NonPrimitiveType } from "../../types/NonPrimitiveType";
 import { JavaEvaluationContext, JavaExpressionEvaluator } from "./JavaExpressionEvaluator";
 import { JavaSynchronousRunner } from "./JavaSynchronousRunner";
 
@@ -175,9 +176,14 @@ export class JavaDataFetcher implements DataFetcher {
             let fetched: FetchedRoot;
             if (root.identityOnly) {
                 let evaluation = this.#evaluator.evaluate(root.expression, context, runner);
-                result.roots[root.key] = evaluation.ok === true
-                    ? { value: toValue(evaluation.value, evaluation.type.toString(), 0, false), stale: false }
-                    : { error: evaluation.error, stale: false };
+                if (evaluation.ok === false) {
+                    result.roots[root.key] = { error: evaluation.error, stale: false };
+                } else if ((<NonPrimitiveType>evaluation.type).isMainClass) {
+                    // "this" in the main program: users don't know the object of the main class
+                    result.roots[root.key] = { stale: false };
+                } else {
+                    result.roots[root.key] = { value: toValue(evaluation.value, evaluation.type.toString(), 0, false), stale: false };
+                }
                 continue;
             }
             if (root.programValue) {

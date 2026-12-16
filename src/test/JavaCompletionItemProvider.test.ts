@@ -328,6 +328,33 @@ describe("completion of identifiers", () => {
         expect(r.visibleLabels).toEqual(["while(Bedingung){Anweisungen}"]);
     });
 
+    test("main program: its variables and methods, but neither this nor the methods of Object", async () => {
+        let r = await complete(`
+            int value = 0;
+            void increment() { value++; }
+            §
+        `);
+        expectCompletions(r, { contains: ["value", "increment()"], notContains: ["this", "super", "notify()", "toString()", "toJson()"] });
+    });
+
+    test("method of the main program: this", async () => {
+        let r = await complete(`
+            int value = 0;
+            void set(int newValue) {
+               th§
+            }
+        `);
+        expectCompletions(r, { contains: ["value", "newValue", "this"], notContains: ["super", "notify()"] });
+
+        r = await complete(`
+            int value = 0;
+            void set(int value) {
+               this.§
+            }
+        `);
+        expectCompletions(r, { contains: ["value", "set(int value)"], notContains: ["notify()", "toJson()"] });
+    });
+
     test("statement snippets can be switched off", async () => {
         let r = await complete(`
             int i = 0;

@@ -243,4 +243,55 @@ describe("java console in paused program", () => {
         expect(t.printManager.output).toBe("7\n");
     });
 
+    test("variables and methods of the main program", async () => {
+        const t = new ConsoleTest();
+        await t.compile([
+            "int x = 5;",                                                   // 1
+            "int twice(int n) {",                                           // 2
+            "   return 2 * n;",                                             // 3
+            "}",                                                            // 4
+            "Runnable r = () -> {",                                         // 5
+            "   println(x);",                                               // 6
+            "};",                                                           // 7
+            "println(x);",                                                  // 8
+            "r.run();",                                                     // 9
+            "println(twice(1));"].join("\n"));                              // 10
+
+        t.runUntilBreakpoint(8);
+        expect(await t.text("twice(x)")).toBe("10");
+        await t.text("x = 7;");
+        expect(await t.text("this.x")).toBe("7");
+        t.continueProgram();
+        expect(t.printManager.output).toBe("7\n7\n2\n");
+    });
+
+    test("variables and methods of the main program, paused in a method or a lambda function of the main program", async () => {
+        const program = [
+            "int x = 5;",                                                   // 1
+            "int twice(int n) {",                                           // 2
+            "   return 2 * n;",                                             // 3
+            "}",                                                            // 4
+            "Runnable r = () -> {",                                         // 5
+            "   println(twice(x));",                                        // 6
+            "};",                                                           // 7
+            "r.run();"].join("\n");                                         // 8
+
+        const t = new ConsoleTest();
+        await t.compile(program);
+        t.runUntilBreakpoint(3);
+        expect(await t.text("n + x")).toBe("10");
+        await t.text("x = 7;");
+        expect(await t.text("twice(x)")).toBe("14");
+        t.continueProgram();
+        expect(t.printManager.output).toBe("10\n");
+
+        const t1 = new ConsoleTest();
+        await t1.compile(program);
+        t1.runUntilBreakpoint(6);
+        await t1.text("x = 7;");
+        expect(await t1.text("twice(x)")).toBe("14");
+        t1.continueProgram();
+        expect(t1.printManager.output).toBe("14\n");
+    });
+
 });

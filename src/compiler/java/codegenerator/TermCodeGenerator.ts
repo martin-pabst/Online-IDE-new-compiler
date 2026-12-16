@@ -23,7 +23,7 @@ import { Visibility } from "../types/Visibility.ts";
 import { BinopCastCodeGenerator } from "./BinopCastCodeGenerator.ts";
 import { at, Code, hook, HookOp, jump, Label, STEP } from "./Code";
 import { apply, Build, combine, Expr, frame, isConstant, isPure, isVariableReadOrStable, javaCall, joined, map, parenthesize, template, term, toStack, toStatement } from "./Expr";
-import { classObject, THIS } from "./GeneratedCode.ts";
+import { classObject, mainObject, THIS } from "./GeneratedCode.ts";
 import { Helpers } from "./Helpers.ts";
 import { JavaLocalVariable } from "./JavaLocalVariable";
 import { JavaSymbolTable } from "./JavaSymbolTable";
@@ -1135,19 +1135,10 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         this.registerStaticFieldRead(field);
 
-        // local variable in main program declared at outmost scope is
-        // modeled as field in order to be able to reach it inside methods declared in main program.
-        if (field._isStatic && field.classEnum.isMainClass && !this.isRepl) {
-            if (range.startLineNumber < field.identifierRange.startLineNumber) {
-                this.pushError(JCM.localVariableUsedBeforeDeclaration(field.identifier), "error", range);
-            }
-            if (outerClassLevel == 0) {   // outerClassLevel > 0 could be inside run-Method or runnable which runs on other thread and has other stack than main program
-                const snippet = term(`${StepParams.stack}[0].${field.getInternalName()}`, field.type, range);
-                snippet.variableRead = true;
-                snippet.lefty = this.isAssignable(field);
-                this.registerUsagePosition(field, range);
-                return snippet;
-            }
+        // Variables declared at the outmost scope of the main program are fields of the main class (see
+        // StatementParser.convertLocalVariableToFieldOfMainClass).
+        if (field.classEnum?.isMainClass && !this.isRepl && range.startLineNumber < field.identifierRange.startLineNumber) {
+            this.pushError(JCM.localVariableUsedBeforeDeclaration(field.identifier), "error", range);
         }
 
 
@@ -1618,7 +1609,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         if ((<NonPrimitiveType>type).isMainClass) {
             let globalMethod = this.searchGlobalMethod(node.identifier, parameterTypes, node.identifierRange, typeArguments, argumentSnippets);
             if (globalMethod) {
-                let snippet: Expr = { ...term(classObject(globalMethod.staticMainClass), globalMethod.staticMainClass, node.identifierRange), stable: true };
+                let snippet: Expr = { ...term(mainObject(globalMethod.mainClass), globalMethod.mainClass, node.identifierRange), stable: true };
                 return {
                     methods: { ...methods, best: globalMethod.method, inference: globalMethod.inference },
                     receiver: { ...receiver, snippet, checkObject: noCheck, needsNullCheck: false }
@@ -1870,20 +1861,20 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
     }
 
     /**
-     * Static method of the main program of one of the modules
+     * Method of the main program of one of the modules
      * @param typeArguments explicit type arguments of the call (see searchMethod)
      */
     searchGlobalMethod(identifier: string, parameterTypes: (JavaType | undefined)[], methodCallRange: IRange,
-        typeArguments?: NonPrimitiveType[], argumentSnippets?: (Expr | undefined)[]): { method: JavaMethod, inference?: InferenceContext, staticMainClass: StaticNonPrimitiveType } | undefined {
+        typeArguments?: NonPrimitiveType[], argumentSnippets?: (Expr | undefined)[]): { method: JavaMethod, inference?: InferenceContext, mainClass: JavaClass } | undefined {
         for (let mainClass of this.compiledTypesTypestore.getMainClasses()) {
-            let methods = this.searchMethod(identifier, mainClass.staticType,
-                parameterTypes, false, true, false, methodCallRange, typeArguments, argumentSnippets
+            let methods = this.searchMethod(identifier, mainClass,
+                parameterTypes, false, false, false, methodCallRange, typeArguments, argumentSnippets
             )
             if (methods.best) {
                 return {
                     method: methods.best,
                     inference: methods.inference,
-                    staticMainClass: mainClass.staticType
+                    mainClass: mainClass
                 }
             }
         }

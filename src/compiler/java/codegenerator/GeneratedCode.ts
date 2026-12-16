@@ -26,6 +26,13 @@ export function classObject(type: NonPrimitiveType | StaticNonPrimitiveType): st
 }
 
 /**
+ * Object of the main class of a file (see JavaRuntime.getMainObject). Code inside of the main class uses THIS instead.
+ */
+export function mainObject(mainClass: NonPrimitiveType): string {
+    return `${Helpers.mainObject}("${mainClass.pathAndIdentifierAsDotSeparatedString}")`;
+}
+
+/**
  * First statement of the constructors of non-static inner classes: they get the enclosing object as invisible first
  * parameter (position 1 of the stack frame). Field initializers may need it, so it is stored before they run.
  */

@@ -76,7 +76,8 @@ export class CodeGenerator extends InnerClassCodeGenerator {
             if (node.isAnonymousInnerType || !type) continue;
 
             node.symbolTable = new JavaSymbolTable(this.module, node.range, false, parentSymbolTable, type);
-            // main class of a module with main program (its static fields are the main program's variables)
+            // main class of a module with main program: the debugger shows its fields as variables of the main program
+            // (see SymbolTableSection), but no object "this"
             if (node.kind == TokenType.keywordClass && node.isMainClass && (<ASTGlobalNode>node.parent)?.mainProgramNode) {
                 node.symbolTable.hiddenWhenDebugging = true;
             }

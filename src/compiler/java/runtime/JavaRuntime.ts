@@ -1,6 +1,7 @@
 import type { Executable } from "../../common/Executable.ts";
 import type { Interpreter } from "../../common/interpreter/Interpreter.ts";
 import type { LanguageRuntime } from "../../common/interpreter/LanguageRuntime.ts";
+import type { Klass } from "../../common/interpreter/StepFunction.ts";
 import type { JavaModuleManager } from "../module/JavaModuleManager.ts";
 import { ActorManager } from "./graphics/ActorManager.ts";
 import type { IWorld } from "./graphics/IWorld.ts";
@@ -19,6 +20,9 @@ export class JavaRuntime implements LanguageRuntime {
 
     /** number of timers started by Timer.repeat */
     runningTimers: number = 0;
+
+    /** see getMainObject */
+    #mainObjects: Map<Klass, any> = new Map();
 
     private constructor(private interpreter: Interpreter) {
         ArrayClassSimulator.prepareArrayPrototype();
@@ -45,6 +49,25 @@ export class JavaRuntime implements LanguageRuntime {
         const world: IWorld | undefined = this.interpreter.retrieveObject("WorldClass");
         return this.actorManager.hasActors() || !!world?.hasActors() || !!world?.hasGUIElementsWithUserDefinedListeners
             || this.runningTimers > 0;
+    }
+
+    /**
+     * The statements, variables and methods outside of classes belong to the main class of their file. Like in java
+     * (JEP 512, implicitly declared classes) they are instance members of a single object: the main object of the file.
+     * A program may call such methods of other files, so there is one object for each file. It is created when it is
+     * needed for the first time and belongs to one program run.
+     */
+    getMainObject(mainRuntimeClass: Klass): any {
+        let mainObject = this.#mainObjects.get(mainRuntimeClass);
+        if (!mainObject) {
+            mainObject = new mainRuntimeClass();
+            this.#mainObjects.set(mainRuntimeClass, mainObject);
+        }
+        return mainObject;
+    }
+
+    beforeProgramInitialized() {
+        this.#mainObjects.clear();
     }
 
     onProgramInitialized(executable: Executable) {

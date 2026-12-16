@@ -17,6 +17,7 @@ import { LexerOutput } from "../lexer/Lexer.ts";
 import { TokenList } from "../lexer/Token";
 import { Quickfix } from "../monacoproviders/quickfix/Quickfix.ts";
 import { ASTBlockNode, ASTClassDefinitionNode, ASTGlobalNode } from "../parser/AST";
+import type { JavaThread } from "../runtime/JavaThread.ts";
 import { JavaArrayType } from "../types/JavaArrayType.ts";
 import { JavaClass } from "../types/JavaClass.ts";
 import { JavaMethod } from "../types/JavaMethod.ts";
@@ -217,7 +218,7 @@ export class JavaCompiledModule extends JavaBaseModule {
 
             if (mainMethod) {
                 let statements = mainMethod.statement as ASTBlockNode;
-                if (statements.statements.length > 1) return this.mainClass.resolvedType;
+                if (statements.statements.length > 0) return this.mainClass.resolvedType;
             }
 
         }
@@ -242,12 +243,19 @@ export class JavaCompiledModule extends JavaBaseModule {
 
         if (!mainMethod) return false;
 
-        let methodStub = mainRuntimeClass[mainMethod.getRuntimeName("java")];
-        if (!methodStub) return false;
+        let args = mainMethod.parameters.map(() => []);      // String[] args
+        let methodName = mainMethod.getRuntimeName("java");
+        if (mainMethod.isStatic) {
+            // public static void main(String[] args)
+            if (!mainRuntimeClass[methodName]) return false;
+            mainRuntimeClass[methodName](thread, ...args);
+        } else {
+            // statements outside of classes
+            let mainObject = (<JavaThread>thread).mainObject(startableMainClass.pathAndIdentifierAsDotSeparatedString);
+            if (!mainObject[methodName]) return false;
+            mainObject[methodName](thread, undefined, ...args);
+        }
 
-        let THIS = mainRuntimeClass;
-
-        methodStub.call(THIS, thread, ...mainMethod.parameters.map(() => []));      // String[] args
         if (setOneTimeBreakpointAtFirstVisibleLine) {
             let firstVisibleStep = thread.currentFrame?.steps.find(s => s.range.startLineNumber >= 0);
             firstVisibleStep?.setBreakpoint(firstVisibleStep.range.startLineNumber, true);

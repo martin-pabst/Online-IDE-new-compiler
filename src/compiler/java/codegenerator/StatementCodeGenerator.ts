@@ -8,7 +8,7 @@ import { JCM } from "../language/JavaCompilerMessages.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { JavaTypeStore } from "../module/JavaTypeStore";
 import { ReplaceTokenQuickfix } from "../monacoproviders/quickfix/ReplaceTokenQuickfix.ts";
-import { ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBinaryNode, ASTBlockNode, ASTBreakNode, ASTCaseNode, ASTContinueNode, ASTDoWhileNode, ASTEnhancedForLoopNode, ASTFirstMainMethodStatementNode, ASTForLoopNode, ASTIfNode, ASTInitialFieldAssignmentInMainProgramNodes, ASTLambdaFunctionDeclarationNode, ASTMethodReferenceNode, ASTLocalVariableDeclaration, ASTLocalVariableDeclarations, ASTMethodCallNode, ASTNode, ASTPrintStatementNode, ASTReturnNode, ASTStatementNode, ASTSwitchCaseNode, ASTSymbolNode, ASTSynchronizedBlockNode, ASTTermNode, ASTThrowNode, ASTTryCatchNode, ASTUnaryPrefixNode, ASTWhileNode } from "../parser/AST";
+import { ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBinaryNode, ASTBlockNode, ASTBreakNode, ASTCaseNode, ASTContinueNode, ASTDoWhileNode, ASTEnhancedForLoopNode, ASTForLoopNode, ASTIfNode, ASTInitialFieldAssignmentInMainProgramNodes, ASTLambdaFunctionDeclarationNode, ASTMethodReferenceNode, ASTLocalVariableDeclaration, ASTLocalVariableDeclarations, ASTMethodCallNode, ASTNode, ASTPrintStatementNode, ASTReturnNode, ASTStatementNode, ASTSwitchCaseNode, ASTSymbolNode, ASTSynchronizedBlockNode, ASTTermNode, ASTThrowNode, ASTTryCatchNode, ASTUnaryPrefixNode, ASTWhileNode } from "../parser/AST";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType";
 import { JavaArrayType } from "../types/JavaArrayType.ts";
 import { IJavaClass, JavaClass } from "../types/JavaClass.ts";
@@ -20,7 +20,7 @@ import { NonPrimitiveType } from "../types/NonPrimitiveType.ts";
 import { at, BlockOp, Code, isEmptyCode, jump, Label, lateCode, STEP } from "./Code";
 import { combine, Expr, frame, isConstant, statement, term, toStatement } from "./Expr";
 import { FlowState } from "./FlowAnalyzer.ts";
-import { classObject, THIS } from "./GeneratedCode.ts";
+import { THIS } from "./GeneratedCode.ts";
 import { Helpers } from "./Helpers.ts";
 import { JavaLocalVariable } from "./JavaLocalVariable";
 import { TermCodeGenerator } from "./TermCodeGenerator";
@@ -154,8 +154,6 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
                 break;
             case TokenType.initialFieldAssignementInMainProgram:
                 snippet = this.compileInitialFieldAssignmentInMainProgram(<ASTInitialFieldAssignmentInMainProgramNodes>ast); break;
-            case TokenType.firstMainProgramStatement:
-                snippet = this.compileFirstMainProgramStatement(<ASTFirstMainMethodStatementNode>ast); break;
 
 
             default:
@@ -206,11 +204,6 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
             }
             return this.compileStatementOrTerm(statementNode) ?? [];
         }).flat();
-    }
-
-    compileFirstMainProgramStatement(arg0: ASTFirstMainMethodStatementNode): Code {
-        let klass = this.currentSymbolTable.classContext;
-        return [`${StepParams.stack}.push(${classObject(klass)});\n`];
     }
 
     compileInitialFieldAssignmentInMainProgram(node: ASTInitialFieldAssignmentInMainProgramNodes): Code | undefined {

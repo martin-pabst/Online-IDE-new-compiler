@@ -3,13 +3,13 @@ import { JavaSymbolTable } from "../../java/codegenerator/JavaSymbolTable";
 import { BaseSymbol, BaseSymbolTable } from "../BaseSymbolTable";
 import { IPosition } from "../range/Position";
 import { JavaDebugger } from "../../java/debugger/JavaDebugger";
-import { DebuggerSymbolEntry, StackElementDebuggerEntry, StaticFieldDebuggerEntry } from "./DebuggerSymbolEntry";
+import { DebuggerSymbolEntry, MainProgramVariableDebuggerEntry, StackElementDebuggerEntry } from "./DebuggerSymbolEntry";
 import { DebuggerWatchEntry } from "./DebuggerWatchEntry";
 
 export class SymbolTableSection {
 
     children: StackElementDebuggerEntry[] = [];
-    staticFieldChildren: StaticFieldDebuggerEntry[] = [];
+    mainProgramVariables: MainProgramVariableDebuggerEntry[] = [];
 
     constructor(public treeview: Treeview<DebuggerSymbolEntry, DebuggerSymbolEntry>,
         public symbolTable: BaseSymbolTable, public debugger1: JavaDebugger) {
@@ -42,9 +42,11 @@ export class SymbolTableSection {
             ));
         }
     
-        if(this.symbolTable instanceof JavaSymbolTable && this.symbolTable.classContext?.isMainClass && this.symbolTable.classContext != this.symbolTable.parent?.classContext){
-            for(let field of this.symbolTable.classContext.getFields().filter(field => field.isStatic() && !field.hiddenWhenDebugging)){
-                this.staticFieldChildren.push(new StaticFieldDebuggerEntry(this, field));
+        // The symbol table of a main class is hidden. Its fields, the variables of the main program, are shown together with
+        // the symbols of the tables directly below it: those of the main program and of the methods declared there.
+        if(this.symbolTable instanceof JavaSymbolTable && this.symbolTable.classContext?.isMainClass && this.symbolTable.parent?.hiddenWhenDebugging){
+            for(let field of this.symbolTable.classContext.getFields().filter(field => !field.isStatic() && !field.hiddenWhenDebugging)){
+                this.mainProgramVariables.push(new MainProgramVariableDebuggerEntry(this, field));
             }
         }
         
@@ -53,7 +55,7 @@ export class SymbolTableSection {
     renewValues(stack: any[], stackBase: number, position: IPosition) {
 
         this.children.forEach(c => c.fetchValueFromStackAndRender(stack, stackBase, position));
-        this.staticFieldChildren.forEach(c => c.fetchValueAndRender(position, this.debugger1.main.getInterpreter()));
+        this.mainProgramVariables.forEach(c => c.fetchValueAndRender(position, this.debugger1.main.getInterpreter()));
 
     }
 
@@ -61,7 +63,7 @@ export class SymbolTableSection {
         for(let child of this.children){
             child.attachNodesToTreeview();
         }
-        for(let child of this.staticFieldChildren){
+        for(let child of this.mainProgramVariables){
             child.attachNodesToTreeview();
         }
     }

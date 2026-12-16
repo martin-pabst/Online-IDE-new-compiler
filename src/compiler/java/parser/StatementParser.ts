@@ -114,7 +114,7 @@ export abstract class StatementParser extends TermParser {
                 // In main program we convert local variables in uppermost nesting level to fields
                 // in order to make them usable in methods inside main program.
                 if (this.isInsideMainMethod && this.nestingLevel == 0) {
-                    statement = this.convertLocalVariableToStaticField();
+                    statement = this.convertLocalVariableToFieldOfMainClass();
                 } else {
                     statement = this.parseLocalVariableDeclaration();
                 }
@@ -134,7 +134,6 @@ export abstract class StatementParser extends TermParser {
             case "methoddeclaration":
                 if (this.isCodeOutsideClassdeclarations && this.currentMethod == null) {
                     let modifiers = this.nodeFactory.buildNodeWithModifiers(this.cct.range);
-                    modifiers.isStatic = true;
                     this.parseFieldOrMethodDeclaration(this.module.mainClass!, modifiers, undefined);
                     return undefined;
                 } else {
@@ -160,10 +159,13 @@ export abstract class StatementParser extends TermParser {
 
 
 
-    convertLocalVariableToStaticField(): ASTStatementNode | undefined {
+    /**
+     * Variables declared at the outmost scope of the main program are fields of the main class, so that the methods
+     * declared in the main program can access them.
+     */
+    convertLocalVariableToFieldOfMainClass(): ASTStatementNode | undefined {
 
         let modifiers = this.nodeFactory.buildNodeWithModifiers(this.cct.range);
-        modifiers.isStatic = true;
         let type: ASTTypeNode;
         if (this.comesToken(TokenType.varType, true)) {
             type = this.nodeFactory.buildVarTypeNode();

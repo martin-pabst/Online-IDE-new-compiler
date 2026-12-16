@@ -146,12 +146,13 @@ const snippetDefinitions: SnippetDefinition[] = [
     },
     {
         label: "this", insertText: e => atStatementStart(e) ? "this." : "this", isKeyword: true, inConsole: true,
-        detail: MPL.accessToFieldOrMethodOfThisClass, when: e => atStatementOrExpression(e) && !e.context.isStatic,
+        detail: MPL.accessToFieldOrMethodOfThisClass, when: e => atStatementOrExpression(e) && !e.context.isStatic && !e.context.inMainProgram,
         retrigger: undefined
     },
     {
         label: "super", insertText: "super.", isKeyword: true,
-        detail: MPL.useSuperToCallBaseClassMethod, when: e => atStatementOrExpression(e) && !e.context.isStatic,
+        detail: MPL.useSuperToCallBaseClassMethod,
+        when: e => atStatementOrExpression(e) && !e.context.isStatic && !e.context.inMainProgram && !e.context.classContext?.isMainClass,
         retrigger: "suggest"
     },
     { label: "true", insertText: "true", detail: MPL.booleanLiteral, isKeyword: true, inConsole: true, when: inExpression },

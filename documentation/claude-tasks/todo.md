@@ -21,3 +21,9 @@
   * use dynagraph for server status page: https://dygraphs.com/2.2.0/gallery/#g/range-selector
   * use graphviz for plotting the object graph? https://graphviz.org/
 
+
+
+
+Existing problems I left alone
+Lambdas and anonymous classes can't call private methods of their enclosing class, although Java allows it. This also affects ordinary classes.
+Code completion offers nothing on an empty line inside a method.
