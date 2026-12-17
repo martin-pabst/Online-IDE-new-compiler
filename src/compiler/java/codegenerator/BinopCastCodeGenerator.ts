@@ -910,9 +910,8 @@ export abstract class BinopCastCodeGenerator {
      * (see https://docs.oracle.com/javase/specs/jls/se21/html/jls-5.html#jls-5.2)
      */
     isImplicitConstantNarrowingPossible(snippet: Expr | undefined, destinationType: JavaType | undefined): boolean {
-        if (this.isDoubleConstantForFloat(snippet, destinationType)) return true;
+        if (this.isLenientConstantConversionPossible(snippet, destinationType)) return true;
         if (!snippet?.type || !destinationType || !isConstant(snippet)) return false;
-        if (this.isIntegralDoubleConstantForInteger(snippet, destinationType)) return true;
         if (![this.byteType, this.shortType, this.intType, this.charType].includes(snippet.type)) return false;
 
         let value = snippet.constant;
@@ -932,7 +931,7 @@ export abstract class BinopCastCodeGenerator {
      * Lenient (unlike java): a double or float constant (after constant folding) whose value is integral (within 1e-14)
      * and in the range of int resp. long converts implicitly to int resp. long, e.g. int n = 1e3;
      */
-    isIntegralDoubleConstantForInteger(snippet: Expr, destinationType: JavaType): boolean {
+    isIntegralFloatingConstantForInteger(snippet: Expr, destinationType: JavaType): boolean {
         if (snippet.type != this.doubleType && snippet.type != this.floatType) return false;
         let value = snippet.constant;
         if (typeof value != "number" || !isFinite(value)) return false;
@@ -943,21 +942,22 @@ export abstract class BinopCastCodeGenerator {
     }
 
     /**
-     * Lenient (unlike java): a double constant in the range of float converts implicitly to float in assignments,
-     * return statements and method arguments, e.g. float f = 1.5; setOpacity(0.5);
+     * Lenient constant conversions which java does not allow:
+     *  - an integral float/double constant to int/long
+     *  - a double constant in the range of float to float
      */
-    isDoubleConstantForFloat(snippet: Expr | undefined, destinationType: JavaType | undefined): boolean {
+    isLenientConstantConversionPossible(snippet: Expr | undefined, destinationType: JavaType | undefined): boolean {
         if (!snippet || !destinationType || !isConstant(snippet)) return false;
-        if (this.isIntegralDoubleConstantForInteger(snippet, destinationType)) return true;   // int f() { return 1e3; }
+        if (this.isIntegralFloatingConstantForInteger(snippet, destinationType)) return true;
         return destinationType == this.floatType && snippet.type == this.doubleType
             && Math.abs(<number>snippet.constant) <= 3.4028234663852886e38;
     }
 
     /**
-     * Converts an argument of a method call to the parameter type (see isDoubleConstantForFloat)
+     * Converts an argument of a method call to the parameter type (see isLenientConstantConversionPossible)
      */
     compileArgumentCast(snippet: Expr, parameterType: JavaType): Expr {
-        let lenient = this.isDoubleConstantForFloat(snippet, parameterType);
+        let lenient = this.isLenientConstantConversionPossible(snippet, parameterType);
         return this.compileCast(snippet, parameterType, lenient ? "explicit" : "implicit");
     }
 

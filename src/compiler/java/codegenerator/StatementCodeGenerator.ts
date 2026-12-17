@@ -276,7 +276,7 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
                 if (termExpression.type.isPrimitive) termExpression = this.box(termExpression);
                 if (termExpression.type != this.voidType) method.lambdaReturnTypes.push(termExpression.type);
             } else {
-                let lenient = this.isDoubleConstantForFloat(termExpression, method.returnParameterType);   // float f() { return 1.5; }
+                let lenient = this.isLenientConstantConversionPossible(termExpression, method.returnParameterType);
                 if (!lenient && !this.canCastTo(termExpression.type, method.returnParameterType, "implicit")) {
                     this.pushError(JCM.wrongReturnValueType(method.returnParameterType.toString(), termExpression.type?.toString() || "(---)"), "error", node.keywordReturnRange);
                     return undefined;

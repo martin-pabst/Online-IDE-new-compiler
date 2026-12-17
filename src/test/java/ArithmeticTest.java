@@ -410,13 +410,21 @@ int ok = b + b;
 int a = 1e3;
 long l = 2.5e10;
 int b = 2 * 3.0;
+int fromFloat = 3f;
+int withinTolerance = 1.000000000000001;
 a += 1e2;
 l -= 1e1;
 int[] arr = {1e1, 2};
+int[] sized = new int[1e2];
+sized[1e1] = 7;
 assertEquals(1000 + 100, a, "a");
 assertEquals(25000000000L - 10, l, "l");
 assertEquals(6, b, "b");
+assertEquals(3, fromFloat, "float constant");
+assertEquals(1, withinTolerance, "within tolerance");
 assertEquals(10, arr[0], "arr");
+assertEquals(100, sized.length, "array dimension");
+assertEquals(7, sized[10], "array index");
 
 /**::
  * Non-integral double constant is still an error
@@ -424,6 +432,15 @@ assertEquals(10, arr[0], "arr");
  */
 int ok = 1e3;
 int bad = 1.5;
+
+/**::
+ * Integral double constants outside the destination range and outside the tolerance are errors
+ * { "expectedCompilationErrors": [{"id": "cantAssignValueToLocalVariable", "line": 5}, {"id": "cantAssignValueToLocalVariable", "line": 6}, {"id": "integerValueExpected", "line": 7}, {"id": "indexMustHaveIntegerValue", "line": 8}] }
+ */
+int tooLargeForInt = 2147483648.0;
+long tooLargeForLong = 9223372036854775808.0;
+int[] badSize = new int[1.00000000000001e2];
+int badIndex = badSize[0.5];
 
 /**::
  * Integral double constants as method arguments and return values of int and long

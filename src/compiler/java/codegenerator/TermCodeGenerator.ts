@@ -858,10 +858,14 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             }
 
             if (!(indsnip?.type?.isUsableAsIndex())) {
-                if (indsnip) this.pushError(JCM.indexMustHaveIntegerValue(), "error", index);
+                if (indsnip && this.isImplicitConstantNarrowingPossible(indsnip, this.intType)) {
+                    indsnip = this.compileCast(indsnip, this.intType, "explicit");
+                } else {
+                    if (indsnip) this.pushError(JCM.indexMustHaveIntegerValue(), "error", index);
 
-                // set dummy replacement to keep on compiling...
-                indsnip = term('0', this.intType, index.range);
+                    // set dummy replacement to keep on compiling...
+                    indsnip = term('0', this.intType, index.range);
+                }
             }
 
             indexSnippets.push(indsnip);
@@ -917,6 +921,9 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         if (unboxedDimesionTerm.type?.isPrimitive) {
             if (unboxedDimesionTerm.type.isUsableAsIndex()) {
                 return unboxedDimesionTerm;
+            }
+            if (this.isImplicitConstantNarrowingPossible(unboxedDimesionTerm, this.intType)) {
+                return this.compileCast(unboxedDimesionTerm, this.intType, "explicit");
             }
         }
 
@@ -1921,8 +1928,8 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
      * @param typeArguments explicit type arguments of the call, e.g. String in Util.<String>id(x). Generic methods
      *          get them instead of inferred ones (and have to have as many type parameters), other methods ignore them
      *          (as in java).
-     * @param argumentSnippets compiled arguments (if known): a double constant fits to a float parameter
-     *          (see isDoubleConstantForFloat)
+     * @param argumentSnippets compiled arguments (if known): lenient constant conversions can apply
+     *          (see isLenientConstantConversionPossible)
      * @returns best: the chosen method, inference: its inference context if it's generic
      */
     searchMethod(identifier: string, objectType: JavaType, parameterTypes: (JavaType | undefined)[],
@@ -2026,7 +2033,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                             } else {
                                 castsNeeded++;
                             }
-                        } else if (this.isDoubleConstantForFloat(argumentSnippets?.[i], toType)) {
+                        } else if (this.isLenientConstantConversionPossible(argumentSnippets?.[i], toType)) {
                             castsNeeded++;
                         } else {
                             suitable = false;
