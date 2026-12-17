@@ -83,10 +83,9 @@ export class ArcClass extends FilledShapeClass {
 
     _mj$copy$Arc$(t: Thread, callback: CallbackFunction) {
         let copy = new ArcClass();
-        copy._cj$_constructor_$Arc$double$double$double$double$double$double(t, callback, this.mx, this.my, this.innerRadius, this.outerRadius, this.startAngleRad, this.endAngleRad);
+        copy._cj$_constructor_$Arc$double$double$double$double$double$double(t, undefined, this.mx, this.my, this.innerRadius, this.outerRadius, this.startAngleRad, this.endAngleRad);
         copy.copyFrom(this);
         copy.render();
-        t.s.push(copy);
         if (callback) callback();
     }
 

@@ -107,10 +107,9 @@ export class TextClass extends FilledShapeClass {
 
     _mj$copy$Text$(t: Thread, callback: CallbackFunction) {
         let copy = new TextClass();
-        copy._cj$_constructor_$Text$double$double$double$string(t, callback, this.x, this.y, this.fontsize, this.text, this.fontFamily);
+        copy._cj$_constructor_$Text$double$double$double$string(t, undefined, this.x, this.y, this.fontsize, this.text, this.fontFamily);
         copy.copyFrom(this);
         copy.render();
-        t.s.push(copy);
         if (callback) callback();
     }
 

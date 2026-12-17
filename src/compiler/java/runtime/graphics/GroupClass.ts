@@ -88,7 +88,6 @@ export class GroupClass extends ShapeClass implements BaseListType {
 
             let f = () => {
                 if (index >= this.shapes.length) {
-                    t.s.push(g);
                     if (callback) callback();
                     return;
                 }

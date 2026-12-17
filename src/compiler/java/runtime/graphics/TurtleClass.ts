@@ -641,7 +641,7 @@ export class TurtleClass extends FilledShapeClass {
 
     _mj$copy$Turtle$(t: Thread, callback: CallbackFunction) {
         let copy = new TurtleClass();
-        copy._cj$_constructor_$Turtle$double$double(t, callback, this.lineElements[0].x, this.lineElements[0].y, this.showTurtle);
+        copy._cj$_constructor_$Turtle$double$double(t, undefined, this.lineElements[0].x, this.lineElements[0].y, this.showTurtle);
         copy.lineElements = this.lineElements.map(element => ({ ...element }));
         copy.filledPathParts = this.filledPathParts.map(part => ({
             ...part,
@@ -656,7 +656,6 @@ export class TurtleClass extends FilledShapeClass {
         copy.turtle.visible = this.showTurtle;
         copy.copyFrom(this);
         copy.render();
-        t.s.push(copy);
         if (callback) callback();
     }
 

@@ -80,10 +80,9 @@ export class EllipseClass extends FilledShapeClass {
 
     _mj$copy$Ellipse$(t: Thread, callback: CallbackFunction){
         let copy = new EllipseClass();
-        copy._cj$_constructor_$Ellipse$double$double$double$double(t, callback, this.mx, this.my, this.radiusX, this.radiusY);
+        copy._cj$_constructor_$Ellipse$double$double$double$double(t, undefined, this.mx, this.my, this.radiusX, this.radiusY);
         copy.copyFrom(this);
         copy.render();
-        t.s.push(copy);
         if(callback) callback();
     }
 

@@ -51,10 +51,9 @@ export class LineClass extends FilledShapeClass {
 
     _mj$copy$Line$(t: Thread, callback: CallbackFunction){
         let copy = new LineClass();
-        copy._cj$_constructor_$Line$double$double$double$double(t, callback, this.hitPolygonInitial[0].x, this.hitPolygonInitial[0].y, this.hitPolygonInitial[1].x, this.hitPolygonInitial[1].y);
+        copy._cj$_constructor_$Line$double$double$double$double(t, undefined, this.hitPolygonInitial[0].x, this.hitPolygonInitial[0].y, this.hitPolygonInitial[1].x, this.hitPolygonInitial[1].y);
         copy.copyFrom(this);
         copy.render();
-        t.s.push(copy);
         if(callback) callback();
     }
 

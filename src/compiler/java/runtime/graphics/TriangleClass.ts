@@ -41,10 +41,9 @@ export class TriangleClass extends PolygonClass {
 
     _mj$copy$Triangle$(t: Thread, callback: CallbackParameter){
         let copy = new TriangleClass();
-        copy._cj$_constructor_$Polygon$boolean$double_I(t, callback, true, [this.hitPolygonInitial[0].x, this.hitPolygonInitial[0].y,this.hitPolygonInitial[1].x, this.hitPolygonInitial[1].y,this.hitPolygonInitial[2].x, this.hitPolygonInitial[2].y,] );
+        copy._cj$_constructor_$Polygon$boolean$double_I(t, undefined, true, [this.hitPolygonInitial[0].x, this.hitPolygonInitial[0].y,this.hitPolygonInitial[1].x, this.hitPolygonInitial[1].y,this.hitPolygonInitial[2].x, this.hitPolygonInitial[2].y,] );
         copy.copyFrom(this);
         copy.render();
-        t.s.push(copy);
         if(callback) callback();
     }
 

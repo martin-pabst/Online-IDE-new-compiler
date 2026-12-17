@@ -80,11 +80,10 @@ export class SectorClass extends FilledShapeClass {
 
     _mj$copy$Sector$(t: Thread, callback: CallbackFunction) {
         let copy = new SectorClass();
-        copy._cj$_constructor_$Sector$double$double$double$double$double(t, callback, this.mx, this.my, this.radius, this.startAngleRad, this.endAngleRad);
+        copy._cj$_constructor_$Sector$double$double$double$double$double(t, undefined, this.mx, this.my, this.radius, this.startAngleRad, this.endAngleRad);
         copy.drawRadii = this.drawRadii;
         copy.copyFrom(this);
         copy.render();
-        t.s.push(copy);
         if (callback) callback();
     }
 

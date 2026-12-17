@@ -166,12 +166,11 @@ export class BitmapClass extends ShapeClass {
 
     _mj$copy$Bitmap$(t: Thread, callback: CallbackFunction) {
         let copy = new BitmapClass();
-        copy._cj$_constructor_$Bitmap$int$int$double$double$double$double(t, callback, this.anzahlX, this.anzahlY, this.left, this.top, this.width, this.height,
+        copy._cj$_constructor_$Bitmap$int$int$double$double$double$double(t, undefined, this.anzahlX, this.anzahlY, this.left, this.top, this.width, this.height,
             this, true
         );
         copy.copyFrom(this);
         copy.render();
-        t.s.push(copy);
         if (callback) callback();
     }
 

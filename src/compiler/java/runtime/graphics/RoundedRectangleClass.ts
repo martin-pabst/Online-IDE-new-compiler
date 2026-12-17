@@ -90,10 +90,9 @@ export class RoundedRectangleClass extends FilledShapeClass {
 
     _mj$copy$RoundedRectangle$(t: Thread, callback: CallbackFunction){
         let copy = new RoundedRectangleClass();
-        copy._cj$_constructor_$RoundedRectangle$double$double$double$double$double(t, callback, this.left, this.top, this.width, this.height, this.radius);
+        copy._cj$_constructor_$RoundedRectangle$double$double$double$double$double(t, undefined, this.left, this.top, this.width, this.height, this.radius);
         copy.copyFrom(this);
         copy.render();
-        t.s.push(copy);
         if(callback) callback();
     }
 

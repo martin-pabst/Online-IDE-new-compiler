@@ -137,10 +137,9 @@ export class PolygonClass extends FilledShapeClass {
 
     _mj$copy$Polygon$(t: Thread, callback: CallbackFunction) {
         let copy = new PolygonClass();
-        copy._cj$_constructor_$Polygon$boolean$double_I(t, callback, this.closeAndFill, [], this.isClosed);
+        copy._cj$_constructor_$Polygon$boolean$double_I(t, undefined, this.closeAndFill, [], this.isClosed);
         copy.copyFrom(this);
         copy.render();
-        t.s.push(copy);
         if (callback) callback();
     }
 

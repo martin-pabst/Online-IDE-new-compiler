@@ -69,10 +69,9 @@ export class CircleClass extends FilledShapeClass {
 
     _mj$copy$Circle$(t: Thread, callback: CallbackFunction){
         let copy = new CircleClass();
-        copy._cj$_constructor_$Circle$double$double$double(t, callback, this.mx, this.my, this.radius);
+        copy._cj$_constructor_$Circle$double$double$double(t, undefined, this.mx, this.my, this.radius);
         copy.copyFrom(this);
         copy.render();
-        t.s.push(copy);
         if(callback) callback();
     }
 

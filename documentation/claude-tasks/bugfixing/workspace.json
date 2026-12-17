@@ -1,0 +1,26 @@
+{
+   "name": "Embedded-Workspace",
+   "id": 0,
+   "modules": [
+      {
+         "name": "CyclicBackgroundTest.java",
+         "text": "new CyclicBackgroundTest();\n\nclass CyclicBackgroundTest extends Actor {\n   \n   CyclicBackground cb1;\n   CyclicBackground cb2;\n   CyclicBackground cb3;\n   \n   int time = 0;\n\n   CyclicBackgroundTest() {\n      cb1 = new CyclicBackground(new Sprite(0, 0, SpriteLibrary.Background, 2));\n      cb2 = new CyclicBackground(new Sprite(0, 0, SpriteLibrary.Background, 1));\n      cb3 = new CyclicBackground(new Sprite(0, 0, SpriteLibrary.Background, 0));\n      println(\"Konstruktor fertig\");\n   }\n\n   public void act() {\n      println(\"act\");\n      time++;\n      cb1.setPosition(-time, 0);\n      cb2.setPosition(-time * 2, 200);\n      cb3.setPosition(-time * 4, 400);\n   }\n\n}",
+         "identical_to_repository_version": true,
+         "is_copy_of_id": null,
+         "repository_file_version": null,
+         "isFolder": false
+      },
+      {
+         "name": "CyclicBackground.java",
+         "text": "class CyclicBackground extends Group {\n   \n   Sprite[] images;\n   double spriteWidth;\n\n   CyclicBackground(Sprite image) {\n      spriteWidth = image.getWidth();\n      int count = Math.ceil(getWorld().getWidth() / spriteWidth) + 1;\n      images = new Sprite[count];\n      image.defineCenterRelative(0, 0);\n      images[0] = image;\n      add(image);\n      for (int i = 1; i < count; i++) {\n         images[i] = image.copy();\n         println(images[i]);\n         add(images[i]);\n      }\n   }\n\n   void setPosition(double left, double top) {\n      if (images[0] == null) {\n         println(\"null\");\n         return;\n      }\n      if (left > 0) {\n         left -= Math.ceil(-left / spriteWidth) * spriteWidth;\n      }\n      \n      double x = left + Math.floor(-left / spriteWidth) * spriteWidth;\n      for (int i = 0; i < images.length; i++) {\n         println(i);\n         images[i].moveTo(x, top);\n         x += spriteWidth;\n      }\n   }\n\n\n}",
+         "identical_to_repository_version": true,
+         "is_copy_of_id": null,
+         "repository_file_version": null,
+         "isFolder": false
+      }
+   ],
+   "settings": {
+      "language": "Java",
+      "libraries": []
+   }
+}

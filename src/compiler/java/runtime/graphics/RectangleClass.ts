@@ -89,10 +89,9 @@ export class RectangleClass extends FilledShapeClass {
     }
     _mj$copy$Rectangle$(t: Thread, callback: CallbackFunction){
         let copy = new RectangleClass();
-        copy._cj$_constructor_$Rectangle$double$double$double$double(t, callback, this.left, this.top, this.initialWidth, this.initialHeight);
+        copy._cj$_constructor_$Rectangle$double$double$double$double(t, undefined, this.left, this.top, this.initialWidth, this.initialHeight);
         copy.copyFrom(this);
         copy.render();
-        t.s.push(copy);
         if(callback) callback();
     }
 

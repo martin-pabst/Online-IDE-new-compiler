@@ -308,13 +308,17 @@ export class SpriteClass extends ShapeClass {
 
     _mj$copy$Sprite$(t: Thread, callback: CallbackParameter) {
         let copy = new SpriteClass();
-        copy._cj$_constructor_$Sprite$double$double$SpriteLibrary$int$ScaleMode(
-            t, callback, this.x, this.y, SpriteLibraryEnum.values.find(v => v.name == this.spriteLibrary)!,
-            this.imageIndex, ScaleModeEnum.values[this.scaleModeOrdinal]
-        )
+        // not one of the Sprite constructors: they load an image from a sprite library,
+        // but a sprite made from a shape has none. The copy shares the original's texture.
+        copy._cj$_constructor_$Shape$(t, undefined);
+        copy.spriteLibrary = this.spriteLibrary;
+        copy.textureName = this.textureName;
+        copy.imageIndex = this.imageIndex;
+        copy.scaleModeOrdinal = this.scaleModeOrdinal;
+        copy.container = new PIXI.Sprite((<PIXI.Sprite>this.container).texture);
+        copy.world.app.stage.addChild(copy.container);
+        copy.addToDefaultGroupAndSetDefaultVisibility();
         copy.copyFrom(this);
-        copy.render();
-        t.s.push(copy);
         if (callback) callback();
     }
 
