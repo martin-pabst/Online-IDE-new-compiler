@@ -910,16 +910,16 @@ export class Treeview<E, K> extends AccordionElement {
         this.nodes.forEach(el => el.setFocus(false));
     }
 
-    selectElement(element: E, invokeCallback: boolean) {
+    selectElement(element: E, invokeCallback: boolean, scrollIntoView: boolean = true) {
         if (!element) {
             this.unselectAllNodes(true);
             return;
         }
         let node = this.findNodeByElement(element);
-        this.selectNodeAndSetFocus(node, invokeCallback);
+        this.selectNodeAndSetFocus(node, invokeCallback, scrollIntoView);
     }
 
-    selectNodeAndSetFocus(node: TreeviewNode<E, K>, invokeCallback: boolean) {
+    selectNodeAndSetFocus(node: TreeviewNode<E, K>, invokeCallback: boolean, scrollIntoView: boolean = true) {
         if (!node) return;
         node.select(invokeCallback);
         node.setFocus(true);
@@ -927,7 +927,7 @@ export class Treeview<E, K> extends AccordionElement {
         this.lastClickedNode = node;
         this.setNewNodesIntoRootFolder(false);
         node.expand();
-        if (this.scrollToSelectedElementEnabled()) {
+        if (this.scrollToSelectedElementEnabled() && scrollIntoView) {
             node.scrollIntoView();
         }
     }

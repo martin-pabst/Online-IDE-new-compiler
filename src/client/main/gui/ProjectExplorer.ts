@@ -262,7 +262,7 @@ export class ProjectExplorer {
         this.fileTreeview.nodeClickedCallback =
             (file: GUIFile) => {
                 if (!file.isFolder) {
-                    this.setFileActive(file);
+                    this.setFileActive(file, false);
                     this.main.getBottomDiv()?.errorManager?.moveCurrentFileToTop();
                     if (this.main.currentWorkspace.settings?.language == ProgrammingLanguageData.ByAssembly.name) {
                         this.main.getCompiler().forceRecompilation();
@@ -847,7 +847,7 @@ export class ProjectExplorer {
         this.main.debugger?.visualDebugger?.onWorkspaceChanged();
         this.renderFiles(w);
 
-        if (selectElement) this.workspaceTreeview.selectElement(w, false);
+        if (selectElement) this.workspaceTreeview.selectElement(w, false, scrollIntoView);
 
         w.createMonacoModels();
 
@@ -856,9 +856,9 @@ export class ProjectExplorer {
         let files = w.getFiles();
 
         if (w.currentlyOpenFile != null) {
-            this.setFileActive(w.currentlyOpenFile);
+            this.setFileActive(w.currentlyOpenFile, true);
         } else if (files.length > 0) {
-            this.setFileActive(files[0]);
+            this.setFileActive(files[0], true);
         } else {
             this.setFileActive(null);
         }
@@ -890,7 +890,7 @@ export class ProjectExplorer {
 
     lastOpenFile: GUIFile = null;
     dontScrollIntoViewOnNextSetActive: boolean = false;
-    setFileActive(file: GUIFile) {
+    setFileActive(file: GUIFile, scrollIntoView: boolean = true) {
 
         if (file?.isFolder) return;
 
@@ -918,7 +918,7 @@ export class ProjectExplorer {
                 }, 100);
             }
 
-            this.fileTreeview.selectElement(file, false);
+            this.fileTreeview.selectElement(file, false, scrollIntoView);
             file.restoreViewState(editor);
             this.lastOpenFile = file;
 
