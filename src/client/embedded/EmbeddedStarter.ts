@@ -1,6 +1,5 @@
 
 import jQuery from 'jquery';
-import * as PIXI from 'pixi.js';
 import { MainEmbedded } from "./MainEmbedded.js";
 
 import editorWorker from 'monaco-editor/editor/editor.worker?worker'
@@ -21,9 +20,7 @@ import "/assets/css/helper.css";
 import "/assets/css/icons.css";
 import "/assets/css/run.css";
 
-import spritesheetjson from '/assets/graphics/spritesheet.json.txt';
-import spritesheetpng from '/assets/graphics/spritesheet.png';
-import { PixiSpritesheetData } from "../spritemanager/PixiSpritesheetData.js";
+import { loadSystemSpritesheet } from "../spritemanager/SystemSpritesheet.js";
 import * as monaco from 'monaco-editor'
 
 declare global {
@@ -39,25 +36,6 @@ export type JOScript = {
     text: string,
     url?: string,
     readOnly?: boolean
-}
-
-function loadSpritesheet() {
-    fetch(spritesheetjson)
-        .then((response) => response.json())
-        .then((spritesheetData: PixiSpritesheetData) => {
-            PIXI.Assets.load(spritesheetpng).then((texture: PIXI.Texture) => {
-                let source: PIXI.ImageSource = texture.source;
-                source.minFilter = "nearest";
-                source.magFilter = "nearest";
-
-                spritesheetData.meta.size.w = texture.width;
-                spritesheetData.meta.size.h = texture.height;
-                let spritesheet = new PIXI.Spritesheet(texture, spritesheetData);
-                spritesheet.parse().then(() => {
-                    PIXI.Assets.cache.set('spritesheet', spritesheet);
-                });
-            })
-        });
 }
 
 function initMonacoEditor(): void {
@@ -226,7 +204,7 @@ jQuery(function () {
     embeddedStarter.initEditor();
     embeddedStarter.initGUI();
 
-    loadSpritesheet();
+    loadSystemSpritesheet();
 
     //@ts-ignore
     console.log("Online-IDE embedded Version " + APP_VERSION + " vom " + BUILD_DATE);

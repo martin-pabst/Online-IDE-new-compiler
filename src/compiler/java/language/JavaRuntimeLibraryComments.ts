@@ -1958,6 +1958,11 @@ export class JRC {
         "en": "Mirrors tile in y-direction.",
     })
 
+    static spriteSpritesheetNotLoadedError = () => lm({
+        "de": "Die Bilder der SpriteLibrary konnten nicht geladen werden. Bitte lade die Seite neu.",
+        "en": "The images of the SpriteLibrary couldn't be loaded. Please reload the page.",
+    })
+
     static spriteShapeIsNullError = () => lm({
         "de": "Die übergebene Figur hat den Wert null.",
         "en": "Given shape is null.",

@@ -342,10 +342,14 @@ export class SpriteClass extends ShapeClass {
         let sheet: PIXI.Spritesheet = PIXI.Assets.get('spritesheet');
 
         let nameWithIndex = spriteLibrary + "#" + imageIndex;
-        let texture: PIXI.Texture | undefined = sheet.textures[nameWithIndex];
+        let texture: PIXI.Texture | undefined = sheet?.textures[nameWithIndex];
         if (texture == null) {
             sheet = this.world.interpreter?.graphicsManager?.pixiUserSpritesheet;
             texture = sheet?.textures[nameWithIndex];
+        }
+
+        if (texture == null && !PIXI.Assets.cache.has('spritesheet')) {
+            throw new RuntimeExceptionClass(JRC.spriteSpritesheetNotLoadedError());
         }
 
         if (texture != null) {

@@ -1,3 +1,4 @@
+import { RequiredResources } from "../interpreter/RequiredResources";
 import { Slider } from "../../../tools/components/Slider";
 import { Treeview } from "../../../tools/components/treeview/Treeview";
 import { TreeviewNode } from '../../../tools/components/treeview/TreeviewNode';
@@ -311,6 +312,9 @@ export class TestRunner {
         if (treeviewEntry) {
             treeviewEntry.treeviewNode.setSelected(true);
             this.clearOutput();
+            const resources = RequiredResources.whenLoaded();
+            if (resources) await resources;
+            if (testRun != this.#testRunCounter) return;
             await treeviewEntry.runTests(this.#testFramework, () => testRun == this.#testRunCounter);
         }
         // a newer run reports its own end

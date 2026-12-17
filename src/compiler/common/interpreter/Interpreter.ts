@@ -6,6 +6,7 @@ import { IMain } from "../IMain.ts";
 import { InterpreterMessages as ProgramMessages } from "../language/InterpreterMessages.ts";
 import { Module } from "../module/Module.ts";
 import { ProgramPointerManager, ProgramPointerPositionInfo } from "../monacoproviders/ProgramPointerManager.ts";
+import { RequiredResources } from "./RequiredResources.ts";
 import { ActionManager } from "./ActionManager.ts";
 import { getActiveControls, isStartButtonVisible, type ControlButtonsInfo } from "./ControlButtons.ts";
 import { EventManager } from "./EventManager";
@@ -264,6 +265,7 @@ export class Interpreter {
     /**
      * Like start, but waits until all edits are compiled: right after a keystroke the compiler hasn't run yet (it
      * waits for a short pause in typing) or is still running, and until it's done the edited module isn't startable.
+     * Also waits for resources which are still loading (see RequiredResources).
      * Used by the start buttons and F5.
      */
     startWhenCompiled(fileToStart?: GUIFile, showProgramPointerBeforeFirstStep: boolean = false): Promise<void> {
@@ -271,19 +273,26 @@ export class Interpreter {
     }
 
     /**
-     * Calls action, which starts the program, as soon as all edits are compiled. A paused or running program isn't
+     * Calls action, which starts the program, as soon as all resources are loaded and all edits are compiled. A paused or running program isn't
      * started anew, so then action is called at once. Only the latest request is carried out: clicking twice starts
      * the program once, and stop cancels a waiting request.
      */
     async #runWhenCompiled(action: () => void): Promise<void> {
         const compiler = this.main?.getCompiler();
-        if (!compiler || this.isRunningOrPaused()) {
+        if (this.isRunningOrPaused()) {
+            action();
+            return;
+        }
+
+        const resources = RequiredResources.whenLoaded();
+        if (!compiler && !resources) {
             action();
             return;
         }
 
         const request = ++this.#startRequestCounter;
-        await compiler.finishPendingCompilation();
+        if (resources) await resources;
+        await compiler?.finishPendingCompilation();
         if (request == this.#startRequestCounter) action();
     }
 
