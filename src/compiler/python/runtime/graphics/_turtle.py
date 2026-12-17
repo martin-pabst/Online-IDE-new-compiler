@@ -84,6 +84,10 @@ class Turtle(FilledShape):
         self._new_run = False
         return self
 
+    def back(self, length: float) -> "Turtle":
+        """Moves length backward without turning, like forward(-length)."""
+        return self.forward(-float(length))
+
     def turn(self, angle_in_deg: float) -> "Turtle":
         """Turns the turtle counterclockwise."""
         self._heading = (self._heading - float(angle_in_deg)) % 360

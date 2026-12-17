@@ -1541,6 +1541,11 @@ export class JRC {
         "en": "Makes the turtle walk forward given length. While walking it draws a line with current BorderColor. Use setBorderColor(null) to get invisible lines.",
     })
 
+    static TurtleBackComment = () => lm({
+        "de": "Weist die Turtle an, die angegebene Länge rückwärts zu gehen, ohne ihre Blickrichtung zu ändern. Wirkt wie forward(-length).",
+        "en": "Makes the turtle walk backward given length without changing its heading. Same as forward(-length).",
+    })
+
     static TurtleTurnComment = () => lm({
         "de": "Bewirkt, dass sich die Turtle um den angegebenen Winkel (in Grad!) dreht, d.h. ihre Blickrichtung ändert. Ein positiver Winkel bewirkt eine Drehung gegen den Uhrzeigersinn. Diese Methode wirkt sich NICHT auf die bisher gezeichneten Strecken aus. Willst Du alles bisher Gezeichnete inklusive Turtle drehen, so nutze die Methode rotate.",
         "en": "Makes the turtle (NOT the lines drawn by it) turn counterclockwise by given angle in Degrees. If you want to rotate all lines drawn by the turtle, then use method rotate instead.",

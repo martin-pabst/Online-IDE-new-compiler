@@ -563,6 +563,8 @@ class Turtle(FilledShape):
         ${j(JRC.TurtleConstructorComment2)}
     def forward(self, length: float) -> Self:
         ${j(JRC.TurtleForwardComment)}
+    def back(self, length: float) -> Self:
+        ${j(JRC.TurtleBackComment)}
     def turn(self, angle_in_deg: float) -> Self:
         ${j(JRC.TurtleTurnComment)}
     def left(self, angle_in_deg: float) -> Self:

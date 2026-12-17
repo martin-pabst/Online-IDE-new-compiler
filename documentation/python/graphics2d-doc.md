@@ -210,7 +210,7 @@ italic, bold italic).
 
 ### Turtle
 
-`Turtle(x=100, y=200, show_turtle=True)`: `forward(length)`, `turn(angle)`, `pen_up()`, `pen_down()`,
+`Turtle(x=100, y=200, show_turtle=True)`: `forward(length)`, `back(length)`, `turn(angle)`, `pen_up()`, `pen_down()`,
 `set_angle(angle)` (heading), `get_turtle_angle()`, `move_to(x, y)` (without drawing), `get_x()`, `get_y()`,
 `get_last_segment_length()`, `close_and_fill(b)`, `show_turtle(b)`, `clear()`,
 `collides_with_border_color(color)`, `collides_with(shape)`. The pen color and width are the border color and width

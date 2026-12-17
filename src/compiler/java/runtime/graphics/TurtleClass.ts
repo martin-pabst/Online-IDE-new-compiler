@@ -48,6 +48,7 @@ export class TurtleClass extends FilledShapeClass {
         { type: "method", signature: "Turtle(double x, double y)", java: TurtleClass.prototype._cj$_constructor_$Turtle$double$double, comment: JRC.TurtleConstructorComment1 },
         { type: "method", signature: "Turtle(double x, double y, boolean showTurtle)", java: TurtleClass.prototype._cj$_constructor_$Turtle$double$double, comment: JRC.TurtleConstructorComment2 },
         { type: "method", signature: "final Turtle forward(double length)", native: TurtleClass.prototype._forward, comment: JRC.TurtleForwardComment },
+        { type: "method", signature: "final Turtle back(double length)", native: TurtleClass.prototype._back, comment: JRC.TurtleBackComment },
         { type: "method", signature: "final void turn(double angleInDeg)", native: TurtleClass.prototype._turn, comment: JRC.TurtleTurnComment },
         { type: "method", signature: "final void left(double angleInDeg)", native: TurtleClass.prototype._left, comment: JRC.TurtleLeftComment },
         { type: "method", signature: "final void right(double angleInDeg)", native: TurtleClass.prototype._right, comment: JRC.TurtleRightComment },
@@ -268,6 +269,10 @@ export class TurtleClass extends FilledShapeClass {
         }
         this.recordPathPosition(newLineElement);
         return this;
+    }
+
+    _back(length: number) {
+        return this._forward(-length);
     }
 
     _moveTo(x: number, y: number) {

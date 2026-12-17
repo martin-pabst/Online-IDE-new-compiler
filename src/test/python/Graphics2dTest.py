@@ -312,6 +312,8 @@ assert abs(turtle.get_x() - 150) < 1e-9
 turtle.turn(90)
 turtle.forward(-20)
 assert abs(turtle.get_y() - 120) < 1e-9, turtle.get_y()
+assert turtle.back(30) is turtle
+assert abs(turtle.get_y() - 150) < 1e-9, turtle.get_y()
 turn_turtle = Turtle(0, 0, False)
 assert turn_turtle.left(30) is turn_turtle
 assert abs(turn_turtle.get_turtle_angle() - 30) < 1e-9
