@@ -327,6 +327,54 @@
       "expectedDiagnostics": []
     },
     {
+      "id": "Group/add#0",
+      "member": "Group/add",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n\n  // a badge: a slime with a name above it, moved and hidden as one\n  Group badge = new Group(-200, 0);\n  badge.add(new Sprite(\"slime\", \"slimeGreen\"), 0, 0);\n  badge.add(new Text(\"Slimy\", 0, 0, 0), 0, 50);\n  myStage.add(badge);\n\n  while (true) {\n    badge.changePosition(4, 0);\n    if (badge.getX() > 200) {\n      badge.hide();\n      badge.setPosition(-200, 0);\n      myStage.waitSeconds(0.5);\n      badge.show();\n    }\n    myStage.waitSeconds(0.02);\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Group/hide#0",
+      "member": "Group/hide",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n\n  // a badge: a slime with a name above it, moved and hidden as one\n  Group badge = new Group(-200, 0);\n  badge.add(new Sprite(\"slime\", \"slimeGreen\"), 0, 0);\n  badge.add(new Text(\"Slimy\", 0, 0, 0), 0, 50);\n  myStage.add(badge);\n\n  while (true) {\n    badge.changePosition(4, 0);\n    if (badge.getX() > 200) {\n      badge.hide();\n      badge.setPosition(-200, 0);\n      myStage.waitSeconds(0.5);\n      badge.show();\n    }\n    myStage.waitSeconds(0.02);\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Group/setPosition#0",
+      "member": "Group/setPosition",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n\n  // a badge: a slime with a name above it, moved and hidden as one\n  Group badge = new Group(-200, 0);\n  badge.add(new Sprite(\"slime\", \"slimeGreen\"), 0, 0);\n  badge.add(new Text(\"Slimy\", 0, 0, 0), 0, 50);\n  myStage.add(badge);\n\n  while (true) {\n    badge.changePosition(4, 0);\n    if (badge.getX() > 200) {\n      badge.hide();\n      badge.setPosition(-200, 0);\n      myStage.waitSeconds(0.5);\n      badge.show();\n    }\n    myStage.waitSeconds(0.02);\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Group/show#0",
+      "member": "Group/show",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n\n  // a badge: a slime with a name above it, moved and hidden as one\n  Group badge = new Group(-200, 0);\n  badge.add(new Sprite(\"slime\", \"slimeGreen\"), 0, 0);\n  badge.add(new Text(\"Slimy\", 0, 0, 0), 0, 50);\n  myStage.add(badge);\n\n  while (true) {\n    badge.changePosition(4, 0);\n    if (badge.getX() > 200) {\n      badge.hide();\n      badge.setPosition(-200, 0);\n      myStage.waitSeconds(0.5);\n      badge.show();\n    }\n    myStage.waitSeconds(0.02);\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
       "id": "HtmlColor/constructor#0",
       "member": "HtmlColor/constructor",
       "runnable": true,
@@ -675,6 +723,18 @@
       "expectedDiagnostics": []
     },
     {
+      "id": "Pen/getCanvas#0",
+      "member": "Pen/getCanvas",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n\n  // paint and ink on canvases of their own: ink was named second, so it lies on top\n  Pen paint = new Pen();\n  myStage.add(paint);\n  paint.setLayer(Layer.MAIN);\n  paint.setCanvas(\"paint\");\n  Pen ink = new Pen();\n  myStage.add(ink);\n  ink.setLayer(Layer.MAIN);\n  ink.setCanvas(\"ink\");\n\n  ink.setColor(new Color(0, 0, 0));\n  ink.setSize(4);\n  ink.setPosition(-200, 0);\n  ink.down();\n  ink.setPosition(200, 0);\n  ink.up();\n\n  paint.setColor(new Color(240, 120, 0));\n  paint.setSize(60);\n  paint.setPosition(-150, 0);\n  paint.down();\n  paint.setPosition(150, 0);\n  paint.up();\n\n  // wiping the paint leaves the ink\n  paint.setErasing(true);\n  paint.setSize(30);\n  paint.setPosition(0, -60);\n  paint.down();\n  paint.setPosition(0, 60);\n  paint.up();\n  myStage.display(\"The ink line stays above the paint and through the wiped stripe\");\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
       "id": "Pen/getColor#0",
       "member": "Pen/getColor",
       "runnable": true,
@@ -718,6 +778,18 @@
         {
           "name": "Example.java",
           "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  Pen myPen = new Pen();\n  myStage.add(myPen);\n\n  myPen.setSize(4);\n  myPen.down();\n  // A tangle of straight lines, one every third of a second.\n  while (true) {\n    myPen.goToRandomPosition();\n    myStage.waitSeconds(0.3);\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Pen/setCanvas#0",
+      "member": "Pen/setCanvas",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n\n  // paint and ink on canvases of their own: ink was named second, so it lies on top\n  Pen paint = new Pen();\n  myStage.add(paint);\n  paint.setLayer(Layer.MAIN);\n  paint.setCanvas(\"paint\");\n  Pen ink = new Pen();\n  myStage.add(ink);\n  ink.setLayer(Layer.MAIN);\n  ink.setCanvas(\"ink\");\n\n  ink.setColor(new Color(0, 0, 0));\n  ink.setSize(4);\n  ink.setPosition(-200, 0);\n  ink.down();\n  ink.setPosition(200, 0);\n  ink.up();\n\n  paint.setColor(new Color(240, 120, 0));\n  paint.setSize(60);\n  paint.setPosition(-150, 0);\n  paint.down();\n  paint.setPosition(150, 0);\n  paint.up();\n\n  // wiping the paint leaves the ink\n  paint.setErasing(true);\n  paint.setSize(30);\n  paint.setPosition(0, -60);\n  paint.down();\n  paint.setPosition(0, 60);\n  paint.up();\n  myStage.display(\"The ink line stays above the paint and through the wiped stripe\");\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -1095,6 +1167,114 @@
       "expectedDiagnostics": []
     },
     {
+      "id": "Snapshot/area#0",
+      "member": "Snapshot/area",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  myStage.usePensInWorld(1200, 480);\n  Pen myPen = new Pen();\n  myStage.add(myPen);\n  myPen.setLayer(Layer.MAIN);\n  myPen.setColor(new Color(0, 120, 255));\n  myPen.setSize(30);\n  myPen.setPosition(-550, -200);\n  myPen.down();\n  myPen.setPosition(550, 200); // far beyond what the camera shows\n  myPen.up();\n  Sprite mySprite = new Sprite(\"slime\", \"slimeGreen\");\n  myStage.add(mySprite);\n\n  // the whole drawing, without the slime, at half its size: the camera stays where it is\n  Pixels drawing = Snapshot.of(myStage)\n      .area(-600, -240, 1200, 480)\n      .size(600, 240)\n      .layers(Layer.MAIN)\n      .withoutSprites()\n      .take();\n  try {\n    drawing.save(\"drawings/whole-world.png\");\n    myStage.display(\"Saved drawings/whole-world.png\");\n  } catch (IOException e) {\n    myStage.display(\"Could not save: \" + e.getMessage());\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Snapshot/layers#0",
+      "member": "Snapshot/layers",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  myStage.usePensInWorld(1200, 480);\n  Pen myPen = new Pen();\n  myStage.add(myPen);\n  myPen.setLayer(Layer.MAIN);\n  myPen.setColor(new Color(0, 120, 255));\n  myPen.setSize(30);\n  myPen.setPosition(-550, -200);\n  myPen.down();\n  myPen.setPosition(550, 200); // far beyond what the camera shows\n  myPen.up();\n  Sprite mySprite = new Sprite(\"slime\", \"slimeGreen\");\n  myStage.add(mySprite);\n\n  // the whole drawing, without the slime, at half its size: the camera stays where it is\n  Pixels drawing = Snapshot.of(myStage)\n      .area(-600, -240, 1200, 480)\n      .size(600, 240)\n      .layers(Layer.MAIN)\n      .withoutSprites()\n      .take();\n  try {\n    drawing.save(\"drawings/whole-world.png\");\n    myStage.display(\"Saved drawings/whole-world.png\");\n  } catch (IOException e) {\n    myStage.display(\"Could not save: \" + e.getMessage());\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Snapshot/of#0",
+      "member": "Snapshot/of",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  myStage.usePensInWorld(1200, 480);\n  Pen myPen = new Pen();\n  myStage.add(myPen);\n  myPen.setLayer(Layer.MAIN);\n  myPen.setColor(new Color(0, 120, 255));\n  myPen.setSize(30);\n  myPen.setPosition(-550, -200);\n  myPen.down();\n  myPen.setPosition(550, 200); // far beyond what the camera shows\n  myPen.up();\n  Sprite mySprite = new Sprite(\"slime\", \"slimeGreen\");\n  myStage.add(mySprite);\n\n  // the whole drawing, without the slime, at half its size: the camera stays where it is\n  Pixels drawing = Snapshot.of(myStage)\n      .area(-600, -240, 1200, 480)\n      .size(600, 240)\n      .layers(Layer.MAIN)\n      .withoutSprites()\n      .take();\n  try {\n    drawing.save(\"drawings/whole-world.png\");\n    myStage.display(\"Saved drawings/whole-world.png\");\n  } catch (IOException e) {\n    myStage.display(\"Could not save: \" + e.getMessage());\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Snapshot/onlyCanvas#0",
+      "member": "Snapshot/onlyCanvas",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  Pen hints = new Pen();\n  myStage.add(hints);\n  hints.setCanvas(\"hints\");\n  hints.setColor(new Color(200, 200, 200));\n  hints.setSize(80);\n  hints.setPosition(0, 0);\n  hints.down();\n  hints.up();\n  Pen drawing = new Pen();\n  myStage.add(drawing);\n  drawing.setCanvas(\"drawing\");\n  drawing.setColor(new Color(220, 0, 80));\n  drawing.setSize(10);\n  drawing.setPosition(-100, -50);\n  drawing.down();\n  drawing.setPosition(100, 50);\n  drawing.up();\n\n  // the drawing alone: transparent where nothing is drawn\n  Pixels onlyDrawing = Snapshot.of(myStage).onlyCanvas(\"drawing\").take();\n  // everything but the hints, and no stage colour behind it\n  Pixels withoutHints = Snapshot.of(myStage).withoutCanvas(\"hints\").withoutBackdrop().take();\n  myStage.display(\"centre: \" + onlyDrawing.getColor(300, 120) + \" / beside: alpha \"\n      + withoutHints.getColor(300, 160).getAlpha());\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Snapshot/size#0",
+      "member": "Snapshot/size",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  myStage.usePensInWorld(1200, 480);\n  Pen myPen = new Pen();\n  myStage.add(myPen);\n  myPen.setLayer(Layer.MAIN);\n  myPen.setColor(new Color(0, 120, 255));\n  myPen.setSize(30);\n  myPen.setPosition(-550, -200);\n  myPen.down();\n  myPen.setPosition(550, 200); // far beyond what the camera shows\n  myPen.up();\n  Sprite mySprite = new Sprite(\"slime\", \"slimeGreen\");\n  myStage.add(mySprite);\n\n  // the whole drawing, without the slime, at half its size: the camera stays where it is\n  Pixels drawing = Snapshot.of(myStage)\n      .area(-600, -240, 1200, 480)\n      .size(600, 240)\n      .layers(Layer.MAIN)\n      .withoutSprites()\n      .take();\n  try {\n    drawing.save(\"drawings/whole-world.png\");\n    myStage.display(\"Saved drawings/whole-world.png\");\n  } catch (IOException e) {\n    myStage.display(\"Could not save: \" + e.getMessage());\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Snapshot/take#0",
+      "member": "Snapshot/take",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  myStage.usePensInWorld(1200, 480);\n  Pen myPen = new Pen();\n  myStage.add(myPen);\n  myPen.setLayer(Layer.MAIN);\n  myPen.setColor(new Color(0, 120, 255));\n  myPen.setSize(30);\n  myPen.setPosition(-550, -200);\n  myPen.down();\n  myPen.setPosition(550, 200); // far beyond what the camera shows\n  myPen.up();\n  Sprite mySprite = new Sprite(\"slime\", \"slimeGreen\");\n  myStage.add(mySprite);\n\n  // the whole drawing, without the slime, at half its size: the camera stays where it is\n  Pixels drawing = Snapshot.of(myStage)\n      .area(-600, -240, 1200, 480)\n      .size(600, 240)\n      .layers(Layer.MAIN)\n      .withoutSprites()\n      .take();\n  try {\n    drawing.save(\"drawings/whole-world.png\");\n    myStage.display(\"Saved drawings/whole-world.png\");\n  } catch (IOException e) {\n    myStage.display(\"Could not save: \" + e.getMessage());\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Snapshot/withoutBackdrop#0",
+      "member": "Snapshot/withoutBackdrop",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  Pen hints = new Pen();\n  myStage.add(hints);\n  hints.setCanvas(\"hints\");\n  hints.setColor(new Color(200, 200, 200));\n  hints.setSize(80);\n  hints.setPosition(0, 0);\n  hints.down();\n  hints.up();\n  Pen drawing = new Pen();\n  myStage.add(drawing);\n  drawing.setCanvas(\"drawing\");\n  drawing.setColor(new Color(220, 0, 80));\n  drawing.setSize(10);\n  drawing.setPosition(-100, -50);\n  drawing.down();\n  drawing.setPosition(100, 50);\n  drawing.up();\n\n  // the drawing alone: transparent where nothing is drawn\n  Pixels onlyDrawing = Snapshot.of(myStage).onlyCanvas(\"drawing\").take();\n  // everything but the hints, and no stage colour behind it\n  Pixels withoutHints = Snapshot.of(myStage).withoutCanvas(\"hints\").withoutBackdrop().take();\n  myStage.display(\"centre: \" + onlyDrawing.getColor(300, 120) + \" / beside: alpha \"\n      + withoutHints.getColor(300, 160).getAlpha());\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Snapshot/withoutCanvas#0",
+      "member": "Snapshot/withoutCanvas",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  Pen hints = new Pen();\n  myStage.add(hints);\n  hints.setCanvas(\"hints\");\n  hints.setColor(new Color(200, 200, 200));\n  hints.setSize(80);\n  hints.setPosition(0, 0);\n  hints.down();\n  hints.up();\n  Pen drawing = new Pen();\n  myStage.add(drawing);\n  drawing.setCanvas(\"drawing\");\n  drawing.setColor(new Color(220, 0, 80));\n  drawing.setSize(10);\n  drawing.setPosition(-100, -50);\n  drawing.down();\n  drawing.setPosition(100, 50);\n  drawing.up();\n\n  // the drawing alone: transparent where nothing is drawn\n  Pixels onlyDrawing = Snapshot.of(myStage).onlyCanvas(\"drawing\").take();\n  // everything but the hints, and no stage colour behind it\n  Pixels withoutHints = Snapshot.of(myStage).withoutCanvas(\"hints\").withoutBackdrop().take();\n  myStage.display(\"centre: \" + onlyDrawing.getColor(300, 120) + \" / beside: alpha \"\n      + withoutHints.getColor(300, 160).getAlpha());\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Snapshot/withoutSprites#0",
+      "member": "Snapshot/withoutSprites",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  myStage.usePensInWorld(1200, 480);\n  Pen myPen = new Pen();\n  myStage.add(myPen);\n  myPen.setLayer(Layer.MAIN);\n  myPen.setColor(new Color(0, 120, 255));\n  myPen.setSize(30);\n  myPen.setPosition(-550, -200);\n  myPen.down();\n  myPen.setPosition(550, 200); // far beyond what the camera shows\n  myPen.up();\n  Sprite mySprite = new Sprite(\"slime\", \"slimeGreen\");\n  myStage.add(mySprite);\n\n  // the whole drawing, without the slime, at half its size: the camera stays where it is\n  Pixels drawing = Snapshot.of(myStage)\n      .area(-600, -240, 1200, 480)\n      .size(600, 240)\n      .layers(Layer.MAIN)\n      .withoutSprites()\n      .take();\n  try {\n    drawing.save(\"drawings/whole-world.png\");\n    myStage.display(\"Saved drawings/whole-world.png\");\n  } catch (IOException e) {\n    myStage.display(\"Could not save: \" + e.getMessage());\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
       "id": "SoundPlayback/isPlaying#0",
       "member": "SoundPlayback/isPlaying",
       "runnable": true,
@@ -1137,7 +1317,7 @@
       "files": [
         {
           "name": "Example.java",
-          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  Sprite zeta = new Sprite(\"green\", \"slimeGreen\");\n  zeta.addCostume(\"yellow\", \"slimeBlue\");\n  myStage.add(zeta);\n  myStage.waitSeconds(1);\n}\n"
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  Pen myPen = new Pen();\n  myStage.add(myPen);\n  myPen.setColor(new Color(220, 40, 120));\n  myPen.setSize(16);\n  myPen.setPosition(-40, -40);\n  myPen.down();\n  myPen.setPosition(40, 40);\n  myPen.up();\n\n  // the drawing becomes a costume: no file is written\n  Pixels drawing = Snapshot.of(myStage).area(-50, -50, 100, 100).withoutBackdrop().take();\n  myStage.eraseAll();\n  Sprite picture = new Sprite();\n  picture.addCostume(\"drawing\", drawing);\n  myStage.add(picture);\n  while (true) {\n    picture.turnRight(3);\n    myStage.waitSeconds(0.02);\n  }\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -1186,6 +1366,18 @@
         {
           "name": "Example.java",
           "source": "void main() {\n  Stage myStage = new ReceiveStage();\n  myStage.add(new BroadcastSprite());\n  myStage.add(new ReceiveSprite());\n  while (true) {}\n}\n\nclass ReceiveStage extends Stage {\n  public ReceiveStage() {\n  }\n\n  public void whenIReceive(String message) {\n    if (message.equals(\"change-custome\")) {\n      Color color = this.getColor();\n      this.setColor(color.withHue(color.getHue() + 50));\n    }\n  }\n}\n\nclass BroadcastSprite extends Sprite {\n  public BroadcastSprite() {\n    this.addCostume(\"zeta\", \"slimeGreen\");\n    this.addCostume(\"gamma\", \"slimePurple\");\n  }\n\n  public void whenClicked() {\n    this.broadcast(\"change-custome\");\n    this.nextCostume();\n  }\n}\n\nclass ReceiveSprite extends Sprite {\n  public ReceiveSprite() {\n    this.addCostume(\"zeta\", \"slimeGreen\");\n    this.addCostume(\"gamma\", \"slimePurple\");\n    this.changeX(50);\n  }\n\n  @Override\n  public void whenIReceive(String message) {\n    if (\"change-custome\".equals(message)) {\n      this.nextCostume();\n      this.say(\"Got it!\");\n    }\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Sprite/changeBrightnessEffect#0",
+      "member": "Sprite/changeBrightnessEffect",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  Sprite mySprite = new Sprite(\"slime\", \"slimeBlue\");\n  myStage.add(mySprite);\n  // a hit flash: white at once, then back to the costume in small steps\n  while (true) {\n    mySprite.setBrightnessEffect(100);\n    for (int i = 0; i < 20; i++) {\n      myStage.waitSeconds(0.02);\n      mySprite.changeBrightnessEffect(-5);\n    }\n    myStage.waitSeconds(1);\n  }\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -2079,6 +2271,18 @@
       "expectedDiagnostics": []
     },
     {
+      "id": "Sprite/setBrightnessEffect#0",
+      "member": "Sprite/setBrightnessEffect",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  Sprite mySprite = new Sprite(\"slime\", \"slimeBlue\");\n  myStage.add(mySprite);\n  // -100 is a black silhouette, 0 the costume as drawn, 100 a white silhouette\n  while (true) {\n    mySprite.setBrightnessEffect(-100);\n    myStage.waitSeconds(1);\n    mySprite.setBrightnessEffect(0);\n    myStage.waitSeconds(1);\n    mySprite.setBrightnessEffect(100);\n    myStage.waitSeconds(1);\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
       "id": "Sprite/setColorEffect#0",
       "member": "Sprite/setColorEffect",
       "runnable": true,
@@ -2619,6 +2823,18 @@
       "expectedDiagnostics": []
     },
     {
+      "id": "Stage/changeBrightnessEffect#0",
+      "member": "Stage/changeBrightnessEffect",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  myStage.addBackdrop(\"forest\", \"background\");\n  // night falls slowly, then it is day again at once\n  while (true) {\n    myStage.setBrightnessEffect(0);\n    for (int i = 0; i < 30; i++) {\n      myStage.waitSeconds(0.05);\n      myStage.changeBrightnessEffect(-2);\n    }\n    myStage.waitSeconds(1);\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
       "id": "Stage/changeColorEffect#0",
       "member": "Stage/changeColorEffect",
       "runnable": true,
@@ -2710,6 +2926,18 @@
         {
           "name": "Example.java",
           "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n\n  Pen myPen = new Pen();\n  myStage.add(myPen);\n  myPen.setSize(4);\n  myPen.down();\n  // Draws a while, then wipes everything the pens and stamps have left behind.\n  while (true) {\n    myPen.goToRandomPosition();\n    myStage.waitSeconds(0.2);\n    if (myStage.getTimer().every(3)) {\n      myStage.eraseAll();\n    }\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Stage/eraseCanvas#0",
+      "member": "Stage/eraseCanvas",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n\n  // paint and ink on canvases of their own: ink was named second, so it lies on top\n  Pen paint = new Pen();\n  myStage.add(paint);\n  paint.setLayer(Layer.MAIN);\n  paint.setCanvas(\"paint\");\n  Pen ink = new Pen();\n  myStage.add(ink);\n  ink.setLayer(Layer.MAIN);\n  ink.setCanvas(\"ink\");\n\n  ink.setColor(new Color(0, 0, 0));\n  ink.setSize(4);\n  ink.setPosition(-200, 0);\n  ink.down();\n  ink.setPosition(200, 0);\n  ink.up();\n\n  paint.setColor(new Color(240, 120, 0));\n  paint.setSize(60);\n  paint.setPosition(-150, 0);\n  paint.down();\n  paint.setPosition(150, 0);\n  paint.up();\n\n  // wiping the paint leaves the ink\n  paint.setErasing(true);\n  paint.setSize(30);\n  paint.setPosition(0, -60);\n  paint.down();\n  paint.setPosition(0, 60);\n  paint.up();\n  myStage.display(\"The ink line stays above the paint and through the wiped stripe\");\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -3069,7 +3297,7 @@
       "files": [
         {
           "name": "Example.java",
-          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  Sprite gamma = new Sprite(\"gamma\", \"slimePurple\");\n  myStage.add(gamma);\n  myStage.waitSeconds(2);\n  myStage.remove(gamma);\n  myStage.waitSeconds(2);\n}\n"
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n\n  // a badge: a slime with a name above it, moved and hidden as one\n  Group badge = new Group(-200, 0);\n  badge.add(new Sprite(\"slime\", \"slimeGreen\"), 0, 0);\n  badge.add(new Text(\"Slimy\", 0, 0, 0), 0, 50);\n  myStage.add(badge);\n\n  while (true) {\n    badge.changePosition(4, 0);\n    if (badge.getX() > 200) {\n      badge.hide();\n      badge.setPosition(-200, 0);\n      myStage.waitSeconds(0.5);\n      badge.show();\n    }\n    myStage.waitSeconds(0.02);\n  }\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -3106,6 +3334,18 @@
         {
           "name": "Example.java",
           "source": "void main() {\n\n  Window myWindow = new Window(600, 240);\n  myWindow.setStage(new MyStage());\n}\n\nclass MyStage extends Stage {\n  public MyStage() {\n    this.setColor(40, 40, 70);\n    this.display(\"Press S to save a screenshot\");\n  }\n\n  public void whenKeyPressed(KeyCode key) {\n    if (key == KeyCode.S) {\n      this.saveScreenshot(\"screenshots/stage.png\", () -> this.display(\"Saved screenshots/stage.png\"));\n    }\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Stage/setBrightnessEffect#0",
+      "member": "Stage/setBrightnessEffect",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  myStage.addBackdrop(\"forest\", \"background\");\n  // night falls slowly, then it is day again at once\n  while (true) {\n    myStage.setBrightnessEffect(0);\n    for (int i = 0; i < 30; i++) {\n      myStage.waitSeconds(0.05);\n      myStage.changeBrightnessEffect(-2);\n    }\n    myStage.waitSeconds(1);\n  }\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -3574,6 +3814,18 @@
         {
           "name": "Example.java",
           "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n\n  Text hello = new Text(\"Hello\", -25, 12, 200);\n  hello.setStyle(TextStyle.BOX);\n  hello.setBackgroundColor(250, 240, 180);\n  myStage.add(hello);\n\n  // Added last, so it covers the one added before it.\n  Text world = new Text(\"World\", 25, -12, 200);\n  world.setStyle(TextStyle.BOX);\n  world.setBackgroundColor(180, 220, 250);\n  myStage.add(world);\n\n  while (true) {\n    myStage.waitSeconds(1.2);\n    hello.goToFrontLayer();\n    myStage.waitSeconds(1.2);\n    world.goToFrontLayer();\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "Text/measure#0",
+      "member": "Text/measure",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window myWindow = new Window(600, 240);\n  Stage myStage = new Stage();\n  myWindow.setStage(myStage);\n  Text label = new Text(\"\", 0, 0, 0, TextStyle.BOX);\n  myStage.add(label);\n  // the longest title that fits into 200 pixels\n  String[] titles = {\"The Great Gallery of Every Painting\", \"Gallery of Paintings\", \"Gallery\"};\n  for (String title : titles) {\n    TextMetrics m = label.measure(title);\n    if (m.fitsIn(200, 40)) {\n      label.showText(title);\n      break;\n    }\n  }\n  TextMetrics shown = label.measure();\n  myStage.display(\"box: \" + Math.round(shown.boxWidth()) + \" x \" + Math.round(shown.boxHeight())\n      + \", lines: \" + shown.lineCount());\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -4515,6 +4767,18 @@
       "expectedDiagnostics": []
     },
     {
+      "id": "drawing/Drawing/imageNineSlice#0",
+      "member": "drawing/Drawing/imageNineSlice",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window window = new Window(400, 240);\n  Stage stage = new Stage();\n  stage.add(new Road());\n  window.setStage(stage);\n}\n\nclass Road extends DrawingSprite {\n  @Override public void draw(Drawing drawing) {\n    drawing.clip(0, 0, 320, 180);\n    drawing.rectangle(0, 0, 320, 180, new Color(90, 170, 220));\n    drawing.polygon(new double[] {-160, 160, 30, -30},\n        new double[] {-90, -90, 30, 30}, new Color(70, 70, 70));\n    drawing.image(\"slimeGreen\", 0, -50, 40, 30);\n    drawing.noClip();\n  }\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
       "id": "drawing/Drawing/imageWidth#0",
       "member": "drawing/Drawing/imageWidth",
       "runnable": true,
@@ -4617,7 +4881,7 @@
       "files": [
         {
           "name": "Example.java",
-          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage settings = new Stage();\n  settings.setColor(new Color(60, 90, 140));\n\n  // arrow keys, WASD, a controller or the mouse move the focus; Enter, Space or A press\n  Slider music = new Slider(\"Music\", 0, 100, window.getMusicVolume()) {\n    @Override\n    public void whenChanged(double value) {\n      Window.getInstance().setMusicVolume(value);\n    }\n  };\n  music.setPosition(0, 100);\n  Toggle full = new Toggle(\"Fullscreen\", window.isFullScreen()) {\n    @Override\n    public void whenChanged(boolean on) {\n      Window.getInstance().setFullScreen(on);\n    }\n  };\n  full.setPosition(0, 40);\n  Choice level = new Choice(\"Difficulty\", \"Easy\", \"Normal\", \"Hard\");\n  level.setPosition(0, -20);\n  Button done = new Button(\"Done\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Saved: \" + level.getSelected());\n    }\n  };\n  done.setPosition(0, -100);\n\n  settings.add(music);\n  settings.add(full);\n  settings.add(level);\n  settings.add(done);\n  music.focus();\n  window.setStage(settings);\n  window.playMusic(\"jingles_NES00\");\n}\n"
+          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage settings = new Stage();\n  settings.setColor(new Color(60, 90, 140));\n  settings.addSound(\"metalClick\");\n\n  // arrow keys, WASD, a controller or the mouse move the focus; Enter, Space or A press\n  Slider music = new Slider(\"Music\", 0, 100, window.getMusicVolume()) {\n    @Override\n    public void whenChanged(double value) {\n      Window.getInstance().setMusicVolume(value);\n    }\n\n    @Override\n    public void whenChangeFinished(double value) {\n      settings.playSound(\"metalClick\"); // once the player lets go, not at every step\n    }\n  };\n  music.setPosition(0, 100);\n  Toggle full = new Toggle(\"Fullscreen\", window.isFullScreen()) {\n    @Override\n    public void whenChanged(boolean on) {\n      Window.getInstance().setFullScreen(on);\n    }\n  };\n  full.setPosition(0, 40);\n  Choice level = new Choice(\"Difficulty\", \"Easy\", \"Normal\", \"Hard\");\n  level.setPosition(0, -20);\n  Button done = new Button(\"Done\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Saved: \" + level.getSelected());\n    }\n  };\n  done.setPosition(0, -100);\n\n  settings.add(music);\n  settings.add(full);\n  settings.add(level);\n  settings.add(done);\n  music.focus();\n  window.setStage(settings);\n  window.playMusic(\"jingles_NES00\");\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -4629,7 +4893,7 @@
       "files": [
         {
           "name": "Example.java",
-          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage settings = new Stage();\n  settings.setColor(new Color(60, 90, 140));\n\n  // arrow keys, WASD, a controller or the mouse move the focus; Enter, Space or A press\n  Slider music = new Slider(\"Music\", 0, 100, window.getMusicVolume()) {\n    @Override\n    public void whenChanged(double value) {\n      Window.getInstance().setMusicVolume(value);\n    }\n  };\n  music.setPosition(0, 100);\n  Toggle full = new Toggle(\"Fullscreen\", window.isFullScreen()) {\n    @Override\n    public void whenChanged(boolean on) {\n      Window.getInstance().setFullScreen(on);\n    }\n  };\n  full.setPosition(0, 40);\n  Choice level = new Choice(\"Difficulty\", \"Easy\", \"Normal\", \"Hard\");\n  level.setPosition(0, -20);\n  Button done = new Button(\"Done\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Saved: \" + level.getSelected());\n    }\n  };\n  done.setPosition(0, -100);\n\n  settings.add(music);\n  settings.add(full);\n  settings.add(level);\n  settings.add(done);\n  music.focus();\n  window.setStage(settings);\n  window.playMusic(\"jingles_NES00\");\n}\n"
+          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage settings = new Stage();\n  settings.setColor(new Color(60, 90, 140));\n  settings.addSound(\"metalClick\");\n\n  // arrow keys, WASD, a controller or the mouse move the focus; Enter, Space or A press\n  Slider music = new Slider(\"Music\", 0, 100, window.getMusicVolume()) {\n    @Override\n    public void whenChanged(double value) {\n      Window.getInstance().setMusicVolume(value);\n    }\n\n    @Override\n    public void whenChangeFinished(double value) {\n      settings.playSound(\"metalClick\"); // once the player lets go, not at every step\n    }\n  };\n  music.setPosition(0, 100);\n  Toggle full = new Toggle(\"Fullscreen\", window.isFullScreen()) {\n    @Override\n    public void whenChanged(boolean on) {\n      Window.getInstance().setFullScreen(on);\n    }\n  };\n  full.setPosition(0, 40);\n  Choice level = new Choice(\"Difficulty\", \"Easy\", \"Normal\", \"Hard\");\n  level.setPosition(0, -20);\n  Button done = new Button(\"Done\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Saved: \" + level.getSelected());\n    }\n  };\n  done.setPosition(0, -100);\n\n  settings.add(music);\n  settings.add(full);\n  settings.add(level);\n  settings.add(done);\n  music.focus();\n  window.setStage(settings);\n  window.playMusic(\"jingles_NES00\");\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -4641,7 +4905,7 @@
       "files": [
         {
           "name": "Example.java",
-          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage settings = new Stage();\n  settings.setColor(new Color(60, 90, 140));\n\n  // arrow keys, WASD, a controller or the mouse move the focus; Enter, Space or A press\n  Slider music = new Slider(\"Music\", 0, 100, window.getMusicVolume()) {\n    @Override\n    public void whenChanged(double value) {\n      Window.getInstance().setMusicVolume(value);\n    }\n  };\n  music.setPosition(0, 100);\n  Toggle full = new Toggle(\"Fullscreen\", window.isFullScreen()) {\n    @Override\n    public void whenChanged(boolean on) {\n      Window.getInstance().setFullScreen(on);\n    }\n  };\n  full.setPosition(0, 40);\n  Choice level = new Choice(\"Difficulty\", \"Easy\", \"Normal\", \"Hard\");\n  level.setPosition(0, -20);\n  Button done = new Button(\"Done\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Saved: \" + level.getSelected());\n    }\n  };\n  done.setPosition(0, -100);\n\n  settings.add(music);\n  settings.add(full);\n  settings.add(level);\n  settings.add(done);\n  music.focus();\n  window.setStage(settings);\n  window.playMusic(\"jingles_NES00\");\n}\n"
+          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage settings = new Stage();\n  settings.setColor(new Color(60, 90, 140));\n  settings.addSound(\"metalClick\");\n\n  // arrow keys, WASD, a controller or the mouse move the focus; Enter, Space or A press\n  Slider music = new Slider(\"Music\", 0, 100, window.getMusicVolume()) {\n    @Override\n    public void whenChanged(double value) {\n      Window.getInstance().setMusicVolume(value);\n    }\n\n    @Override\n    public void whenChangeFinished(double value) {\n      settings.playSound(\"metalClick\"); // once the player lets go, not at every step\n    }\n  };\n  music.setPosition(0, 100);\n  Toggle full = new Toggle(\"Fullscreen\", window.isFullScreen()) {\n    @Override\n    public void whenChanged(boolean on) {\n      Window.getInstance().setFullScreen(on);\n    }\n  };\n  full.setPosition(0, 40);\n  Choice level = new Choice(\"Difficulty\", \"Easy\", \"Normal\", \"Hard\");\n  level.setPosition(0, -20);\n  Button done = new Button(\"Done\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Saved: \" + level.getSelected());\n    }\n  };\n  done.setPosition(0, -100);\n\n  settings.add(music);\n  settings.add(full);\n  settings.add(level);\n  settings.add(done);\n  music.focus();\n  window.setStage(settings);\n  window.playMusic(\"jingles_NES00\");\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -4653,7 +4917,7 @@
       "files": [
         {
           "name": "Example.java",
-          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage settings = new Stage();\n  settings.setColor(new Color(60, 90, 140));\n\n  // arrow keys, WASD, a controller or the mouse move the focus; Enter, Space or A press\n  Slider music = new Slider(\"Music\", 0, 100, window.getMusicVolume()) {\n    @Override\n    public void whenChanged(double value) {\n      Window.getInstance().setMusicVolume(value);\n    }\n  };\n  music.setPosition(0, 100);\n  Toggle full = new Toggle(\"Fullscreen\", window.isFullScreen()) {\n    @Override\n    public void whenChanged(boolean on) {\n      Window.getInstance().setFullScreen(on);\n    }\n  };\n  full.setPosition(0, 40);\n  Choice level = new Choice(\"Difficulty\", \"Easy\", \"Normal\", \"Hard\");\n  level.setPosition(0, -20);\n  Button done = new Button(\"Done\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Saved: \" + level.getSelected());\n    }\n  };\n  done.setPosition(0, -100);\n\n  settings.add(music);\n  settings.add(full);\n  settings.add(level);\n  settings.add(done);\n  music.focus();\n  window.setStage(settings);\n  window.playMusic(\"jingles_NES00\");\n}\n"
+          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage settings = new Stage();\n  settings.setColor(new Color(60, 90, 140));\n  settings.addSound(\"metalClick\");\n\n  // arrow keys, WASD, a controller or the mouse move the focus; Enter, Space or A press\n  Slider music = new Slider(\"Music\", 0, 100, window.getMusicVolume()) {\n    @Override\n    public void whenChanged(double value) {\n      Window.getInstance().setMusicVolume(value);\n    }\n\n    @Override\n    public void whenChangeFinished(double value) {\n      settings.playSound(\"metalClick\"); // once the player lets go, not at every step\n    }\n  };\n  music.setPosition(0, 100);\n  Toggle full = new Toggle(\"Fullscreen\", window.isFullScreen()) {\n    @Override\n    public void whenChanged(boolean on) {\n      Window.getInstance().setFullScreen(on);\n    }\n  };\n  full.setPosition(0, 40);\n  Choice level = new Choice(\"Difficulty\", \"Easy\", \"Normal\", \"Hard\");\n  level.setPosition(0, -20);\n  Button done = new Button(\"Done\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Saved: \" + level.getSelected());\n    }\n  };\n  done.setPosition(0, -100);\n\n  settings.add(music);\n  settings.add(full);\n  settings.add(level);\n  settings.add(done);\n  music.focus();\n  window.setStage(settings);\n  window.playMusic(\"jingles_NES00\");\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -4665,7 +4929,19 @@
       "files": [
         {
           "name": "Example.java",
-          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage settings = new Stage();\n  settings.setColor(new Color(60, 90, 140));\n\n  // arrow keys, WASD, a controller or the mouse move the focus; Enter, Space or A press\n  Slider music = new Slider(\"Music\", 0, 100, window.getMusicVolume()) {\n    @Override\n    public void whenChanged(double value) {\n      Window.getInstance().setMusicVolume(value);\n    }\n  };\n  music.setPosition(0, 100);\n  Toggle full = new Toggle(\"Fullscreen\", window.isFullScreen()) {\n    @Override\n    public void whenChanged(boolean on) {\n      Window.getInstance().setFullScreen(on);\n    }\n  };\n  full.setPosition(0, 40);\n  Choice level = new Choice(\"Difficulty\", \"Easy\", \"Normal\", \"Hard\");\n  level.setPosition(0, -20);\n  Button done = new Button(\"Done\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Saved: \" + level.getSelected());\n    }\n  };\n  done.setPosition(0, -100);\n\n  settings.add(music);\n  settings.add(full);\n  settings.add(level);\n  settings.add(done);\n  music.focus();\n  window.setStage(settings);\n  window.playMusic(\"jingles_NES00\");\n}\n"
+          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage settings = new Stage();\n  settings.setColor(new Color(60, 90, 140));\n  settings.addSound(\"metalClick\");\n\n  // arrow keys, WASD, a controller or the mouse move the focus; Enter, Space or A press\n  Slider music = new Slider(\"Music\", 0, 100, window.getMusicVolume()) {\n    @Override\n    public void whenChanged(double value) {\n      Window.getInstance().setMusicVolume(value);\n    }\n\n    @Override\n    public void whenChangeFinished(double value) {\n      settings.playSound(\"metalClick\"); // once the player lets go, not at every step\n    }\n  };\n  music.setPosition(0, 100);\n  Toggle full = new Toggle(\"Fullscreen\", window.isFullScreen()) {\n    @Override\n    public void whenChanged(boolean on) {\n      Window.getInstance().setFullScreen(on);\n    }\n  };\n  full.setPosition(0, 40);\n  Choice level = new Choice(\"Difficulty\", \"Easy\", \"Normal\", \"Hard\");\n  level.setPosition(0, -20);\n  Button done = new Button(\"Done\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Saved: \" + level.getSelected());\n    }\n  };\n  done.setPosition(0, -100);\n\n  settings.add(music);\n  settings.add(full);\n  settings.add(level);\n  settings.add(done);\n  music.focus();\n  window.setStage(settings);\n  window.playMusic(\"jingles_NES00\");\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "ui/Slider/whenChangeFinished#0",
+      "member": "ui/Slider/whenChangeFinished",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage settings = new Stage();\n  settings.setColor(new Color(60, 90, 140));\n  settings.addSound(\"metalClick\");\n\n  // arrow keys, WASD, a controller or the mouse move the focus; Enter, Space or A press\n  Slider music = new Slider(\"Music\", 0, 100, window.getMusicVolume()) {\n    @Override\n    public void whenChanged(double value) {\n      Window.getInstance().setMusicVolume(value);\n    }\n\n    @Override\n    public void whenChangeFinished(double value) {\n      settings.playSound(\"metalClick\"); // once the player lets go, not at every step\n    }\n  };\n  music.setPosition(0, 100);\n  Toggle full = new Toggle(\"Fullscreen\", window.isFullScreen()) {\n    @Override\n    public void whenChanged(boolean on) {\n      Window.getInstance().setFullScreen(on);\n    }\n  };\n  full.setPosition(0, 40);\n  Choice level = new Choice(\"Difficulty\", \"Easy\", \"Normal\", \"Hard\");\n  level.setPosition(0, -20);\n  Button done = new Button(\"Done\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Saved: \" + level.getSelected());\n    }\n  };\n  done.setPosition(0, -100);\n\n  settings.add(music);\n  settings.add(full);\n  settings.add(level);\n  settings.add(done);\n  music.focus();\n  window.setStage(settings);\n  window.playMusic(\"jingles_NES00\");\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -4677,7 +4953,67 @@
       "files": [
         {
           "name": "Example.java",
-          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage settings = new Stage();\n  settings.setColor(new Color(60, 90, 140));\n\n  // arrow keys, WASD, a controller or the mouse move the focus; Enter, Space or A press\n  Slider music = new Slider(\"Music\", 0, 100, window.getMusicVolume()) {\n    @Override\n    public void whenChanged(double value) {\n      Window.getInstance().setMusicVolume(value);\n    }\n  };\n  music.setPosition(0, 100);\n  Toggle full = new Toggle(\"Fullscreen\", window.isFullScreen()) {\n    @Override\n    public void whenChanged(boolean on) {\n      Window.getInstance().setFullScreen(on);\n    }\n  };\n  full.setPosition(0, 40);\n  Choice level = new Choice(\"Difficulty\", \"Easy\", \"Normal\", \"Hard\");\n  level.setPosition(0, -20);\n  Button done = new Button(\"Done\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Saved: \" + level.getSelected());\n    }\n  };\n  done.setPosition(0, -100);\n\n  settings.add(music);\n  settings.add(full);\n  settings.add(level);\n  settings.add(done);\n  music.focus();\n  window.setStage(settings);\n  window.playMusic(\"jingles_NES00\");\n}\n"
+          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage settings = new Stage();\n  settings.setColor(new Color(60, 90, 140));\n  settings.addSound(\"metalClick\");\n\n  // arrow keys, WASD, a controller or the mouse move the focus; Enter, Space or A press\n  Slider music = new Slider(\"Music\", 0, 100, window.getMusicVolume()) {\n    @Override\n    public void whenChanged(double value) {\n      Window.getInstance().setMusicVolume(value);\n    }\n\n    @Override\n    public void whenChangeFinished(double value) {\n      settings.playSound(\"metalClick\"); // once the player lets go, not at every step\n    }\n  };\n  music.setPosition(0, 100);\n  Toggle full = new Toggle(\"Fullscreen\", window.isFullScreen()) {\n    @Override\n    public void whenChanged(boolean on) {\n      Window.getInstance().setFullScreen(on);\n    }\n  };\n  full.setPosition(0, 40);\n  Choice level = new Choice(\"Difficulty\", \"Easy\", \"Normal\", \"Hard\");\n  level.setPosition(0, -20);\n  Button done = new Button(\"Done\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Saved: \" + level.getSelected());\n    }\n  };\n  done.setPosition(0, -100);\n\n  settings.add(music);\n  settings.add(full);\n  settings.add(level);\n  settings.add(done);\n  music.focus();\n  window.setStage(settings);\n  window.playMusic(\"jingles_NES00\");\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "ui/TextField/constructor#0",
+      "member": "ui/TextField/constructor",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage stage = new Stage();\n  stage.setColor(new Color(60, 90, 140));\n  Text greeting = new Text(\"\", 0, -80, 0);\n  stage.add(greeting);\n\n  // click it (or Enter) and type; Enter ends typing, Escape gives up, Ctrl+V pastes\n  TextField name = new TextField(\"Your name\") {\n    @Override\n    public void whenChanged(String text) {\n      greeting.showText(\"typing: \" + text);\n    }\n\n    @Override\n    public void whenSubmitted(String text) {\n      greeting.showText(\"Hello, \" + text + \"!\");\n    }\n  };\n  name.setMaxLength(16);\n  name.setPosition(0, 40);\n  stage.add(name);\n  name.startEditing();\n  window.setStage(stage);\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "ui/TextField/startEditing#0",
+      "member": "ui/TextField/startEditing",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage stage = new Stage();\n  stage.setColor(new Color(60, 90, 140));\n  Text greeting = new Text(\"\", 0, -80, 0);\n  stage.add(greeting);\n\n  // click it (or Enter) and type; Enter ends typing, Escape gives up, Ctrl+V pastes\n  TextField name = new TextField(\"Your name\") {\n    @Override\n    public void whenChanged(String text) {\n      greeting.showText(\"typing: \" + text);\n    }\n\n    @Override\n    public void whenSubmitted(String text) {\n      greeting.showText(\"Hello, \" + text + \"!\");\n    }\n  };\n  name.setMaxLength(16);\n  name.setPosition(0, 40);\n  stage.add(name);\n  name.startEditing();\n  window.setStage(stage);\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "ui/TextField/stopEditing#0",
+      "member": "ui/TextField/stopEditing",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage stage = new Stage();\n  stage.setColor(new Color(60, 90, 140));\n  Text greeting = new Text(\"\", 0, -80, 0);\n  stage.add(greeting);\n\n  // click it (or Enter) and type; Enter ends typing, Escape gives up, Ctrl+V pastes\n  TextField name = new TextField(\"Your name\") {\n    @Override\n    public void whenChanged(String text) {\n      greeting.showText(\"typing: \" + text);\n    }\n\n    @Override\n    public void whenSubmitted(String text) {\n      greeting.showText(\"Hello, \" + text + \"!\");\n    }\n  };\n  name.setMaxLength(16);\n  name.setPosition(0, 40);\n  stage.add(name);\n  name.startEditing();\n  window.setStage(stage);\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "ui/TextField/whenChanged#0",
+      "member": "ui/TextField/whenChanged",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage stage = new Stage();\n  stage.setColor(new Color(60, 90, 140));\n  Text greeting = new Text(\"\", 0, -80, 0);\n  stage.add(greeting);\n\n  // click it (or Enter) and type; Enter ends typing, Escape gives up, Ctrl+V pastes\n  TextField name = new TextField(\"Your name\") {\n    @Override\n    public void whenChanged(String text) {\n      greeting.showText(\"typing: \" + text);\n    }\n\n    @Override\n    public void whenSubmitted(String text) {\n      greeting.showText(\"Hello, \" + text + \"!\");\n    }\n  };\n  name.setMaxLength(16);\n  name.setPosition(0, 40);\n  stage.add(name);\n  name.startEditing();\n  window.setStage(stage);\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "ui/TextField/whenSubmitted#0",
+      "member": "ui/TextField/whenSubmitted",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage stage = new Stage();\n  stage.setColor(new Color(60, 90, 140));\n  Text greeting = new Text(\"\", 0, -80, 0);\n  stage.add(greeting);\n\n  // click it (or Enter) and type; Enter ends typing, Escape gives up, Ctrl+V pastes\n  TextField name = new TextField(\"Your name\") {\n    @Override\n    public void whenChanged(String text) {\n      greeting.showText(\"typing: \" + text);\n    }\n\n    @Override\n    public void whenSubmitted(String text) {\n      greeting.showText(\"Hello, \" + text + \"!\");\n    }\n  };\n  name.setMaxLength(16);\n  name.setPosition(0, 40);\n  stage.add(name);\n  name.startEditing();\n  window.setStage(stage);\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -4689,7 +5025,7 @@
       "files": [
         {
           "name": "Example.java",
-          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage settings = new Stage();\n  settings.setColor(new Color(60, 90, 140));\n\n  // arrow keys, WASD, a controller or the mouse move the focus; Enter, Space or A press\n  Slider music = new Slider(\"Music\", 0, 100, window.getMusicVolume()) {\n    @Override\n    public void whenChanged(double value) {\n      Window.getInstance().setMusicVolume(value);\n    }\n  };\n  music.setPosition(0, 100);\n  Toggle full = new Toggle(\"Fullscreen\", window.isFullScreen()) {\n    @Override\n    public void whenChanged(boolean on) {\n      Window.getInstance().setFullScreen(on);\n    }\n  };\n  full.setPosition(0, 40);\n  Choice level = new Choice(\"Difficulty\", \"Easy\", \"Normal\", \"Hard\");\n  level.setPosition(0, -20);\n  Button done = new Button(\"Done\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Saved: \" + level.getSelected());\n    }\n  };\n  done.setPosition(0, -100);\n\n  settings.add(music);\n  settings.add(full);\n  settings.add(level);\n  settings.add(done);\n  music.focus();\n  window.setStage(settings);\n  window.playMusic(\"jingles_NES00\");\n}\n"
+          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage settings = new Stage();\n  settings.setColor(new Color(60, 90, 140));\n  settings.addSound(\"metalClick\");\n\n  // arrow keys, WASD, a controller or the mouse move the focus; Enter, Space or A press\n  Slider music = new Slider(\"Music\", 0, 100, window.getMusicVolume()) {\n    @Override\n    public void whenChanged(double value) {\n      Window.getInstance().setMusicVolume(value);\n    }\n\n    @Override\n    public void whenChangeFinished(double value) {\n      settings.playSound(\"metalClick\"); // once the player lets go, not at every step\n    }\n  };\n  music.setPosition(0, 100);\n  Toggle full = new Toggle(\"Fullscreen\", window.isFullScreen()) {\n    @Override\n    public void whenChanged(boolean on) {\n      Window.getInstance().setFullScreen(on);\n    }\n  };\n  full.setPosition(0, 40);\n  Choice level = new Choice(\"Difficulty\", \"Easy\", \"Normal\", \"Hard\");\n  level.setPosition(0, -20);\n  Button done = new Button(\"Done\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Saved: \" + level.getSelected());\n    }\n  };\n  done.setPosition(0, -100);\n\n  settings.add(music);\n  settings.add(full);\n  settings.add(level);\n  settings.add(done);\n  music.focus();\n  window.setStage(settings);\n  window.playMusic(\"jingles_NES00\");\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -4701,7 +5037,7 @@
       "files": [
         {
           "name": "Example.java",
-          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage settings = new Stage();\n  settings.setColor(new Color(60, 90, 140));\n\n  // arrow keys, WASD, a controller or the mouse move the focus; Enter, Space or A press\n  Slider music = new Slider(\"Music\", 0, 100, window.getMusicVolume()) {\n    @Override\n    public void whenChanged(double value) {\n      Window.getInstance().setMusicVolume(value);\n    }\n  };\n  music.setPosition(0, 100);\n  Toggle full = new Toggle(\"Fullscreen\", window.isFullScreen()) {\n    @Override\n    public void whenChanged(boolean on) {\n      Window.getInstance().setFullScreen(on);\n    }\n  };\n  full.setPosition(0, 40);\n  Choice level = new Choice(\"Difficulty\", \"Easy\", \"Normal\", \"Hard\");\n  level.setPosition(0, -20);\n  Button done = new Button(\"Done\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Saved: \" + level.getSelected());\n    }\n  };\n  done.setPosition(0, -100);\n\n  settings.add(music);\n  settings.add(full);\n  settings.add(level);\n  settings.add(done);\n  music.focus();\n  window.setStage(settings);\n  window.playMusic(\"jingles_NES00\");\n}\n"
+          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage settings = new Stage();\n  settings.setColor(new Color(60, 90, 140));\n  settings.addSound(\"metalClick\");\n\n  // arrow keys, WASD, a controller or the mouse move the focus; Enter, Space or A press\n  Slider music = new Slider(\"Music\", 0, 100, window.getMusicVolume()) {\n    @Override\n    public void whenChanged(double value) {\n      Window.getInstance().setMusicVolume(value);\n    }\n\n    @Override\n    public void whenChangeFinished(double value) {\n      settings.playSound(\"metalClick\"); // once the player lets go, not at every step\n    }\n  };\n  music.setPosition(0, 100);\n  Toggle full = new Toggle(\"Fullscreen\", window.isFullScreen()) {\n    @Override\n    public void whenChanged(boolean on) {\n      Window.getInstance().setFullScreen(on);\n    }\n  };\n  full.setPosition(0, 40);\n  Choice level = new Choice(\"Difficulty\", \"Easy\", \"Normal\", \"Hard\");\n  level.setPosition(0, -20);\n  Button done = new Button(\"Done\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Saved: \" + level.getSelected());\n    }\n  };\n  done.setPosition(0, -100);\n\n  settings.add(music);\n  settings.add(full);\n  settings.add(level);\n  settings.add(done);\n  music.focus();\n  window.setStage(settings);\n  window.playMusic(\"jingles_NES00\");\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -4713,7 +5049,7 @@
       "files": [
         {
           "name": "Example.java",
-          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage settings = new Stage();\n  settings.setColor(new Color(60, 90, 140));\n\n  // arrow keys, WASD, a controller or the mouse move the focus; Enter, Space or A press\n  Slider music = new Slider(\"Music\", 0, 100, window.getMusicVolume()) {\n    @Override\n    public void whenChanged(double value) {\n      Window.getInstance().setMusicVolume(value);\n    }\n  };\n  music.setPosition(0, 100);\n  Toggle full = new Toggle(\"Fullscreen\", window.isFullScreen()) {\n    @Override\n    public void whenChanged(boolean on) {\n      Window.getInstance().setFullScreen(on);\n    }\n  };\n  full.setPosition(0, 40);\n  Choice level = new Choice(\"Difficulty\", \"Easy\", \"Normal\", \"Hard\");\n  level.setPosition(0, -20);\n  Button done = new Button(\"Done\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Saved: \" + level.getSelected());\n    }\n  };\n  done.setPosition(0, -100);\n\n  settings.add(music);\n  settings.add(full);\n  settings.add(level);\n  settings.add(done);\n  music.focus();\n  window.setStage(settings);\n  window.playMusic(\"jingles_NES00\");\n}\n"
+          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage settings = new Stage();\n  settings.setColor(new Color(60, 90, 140));\n  settings.addSound(\"metalClick\");\n\n  // arrow keys, WASD, a controller or the mouse move the focus; Enter, Space or A press\n  Slider music = new Slider(\"Music\", 0, 100, window.getMusicVolume()) {\n    @Override\n    public void whenChanged(double value) {\n      Window.getInstance().setMusicVolume(value);\n    }\n\n    @Override\n    public void whenChangeFinished(double value) {\n      settings.playSound(\"metalClick\"); // once the player lets go, not at every step\n    }\n  };\n  music.setPosition(0, 100);\n  Toggle full = new Toggle(\"Fullscreen\", window.isFullScreen()) {\n    @Override\n    public void whenChanged(boolean on) {\n      Window.getInstance().setFullScreen(on);\n    }\n  };\n  full.setPosition(0, 40);\n  Choice level = new Choice(\"Difficulty\", \"Easy\", \"Normal\", \"Hard\");\n  level.setPosition(0, -20);\n  Button done = new Button(\"Done\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Saved: \" + level.getSelected());\n    }\n  };\n  done.setPosition(0, -100);\n\n  settings.add(music);\n  settings.add(full);\n  settings.add(level);\n  settings.add(done);\n  music.focus();\n  window.setStage(settings);\n  window.playMusic(\"jingles_NES00\");\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -4725,7 +5061,19 @@
       "files": [
         {
           "name": "Example.java",
-          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage settings = new Stage();\n  settings.setColor(new Color(60, 90, 140));\n\n  // arrow keys, WASD, a controller or the mouse move the focus; Enter, Space or A press\n  Slider music = new Slider(\"Music\", 0, 100, window.getMusicVolume()) {\n    @Override\n    public void whenChanged(double value) {\n      Window.getInstance().setMusicVolume(value);\n    }\n  };\n  music.setPosition(0, 100);\n  Toggle full = new Toggle(\"Fullscreen\", window.isFullScreen()) {\n    @Override\n    public void whenChanged(boolean on) {\n      Window.getInstance().setFullScreen(on);\n    }\n  };\n  full.setPosition(0, 40);\n  Choice level = new Choice(\"Difficulty\", \"Easy\", \"Normal\", \"Hard\");\n  level.setPosition(0, -20);\n  Button done = new Button(\"Done\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Saved: \" + level.getSelected());\n    }\n  };\n  done.setPosition(0, -100);\n\n  settings.add(music);\n  settings.add(full);\n  settings.add(level);\n  settings.add(done);\n  music.focus();\n  window.setStage(settings);\n  window.playMusic(\"jingles_NES00\");\n}\n"
+          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage settings = new Stage();\n  settings.setColor(new Color(60, 90, 140));\n  settings.addSound(\"metalClick\");\n\n  // arrow keys, WASD, a controller or the mouse move the focus; Enter, Space or A press\n  Slider music = new Slider(\"Music\", 0, 100, window.getMusicVolume()) {\n    @Override\n    public void whenChanged(double value) {\n      Window.getInstance().setMusicVolume(value);\n    }\n\n    @Override\n    public void whenChangeFinished(double value) {\n      settings.playSound(\"metalClick\"); // once the player lets go, not at every step\n    }\n  };\n  music.setPosition(0, 100);\n  Toggle full = new Toggle(\"Fullscreen\", window.isFullScreen()) {\n    @Override\n    public void whenChanged(boolean on) {\n      Window.getInstance().setFullScreen(on);\n    }\n  };\n  full.setPosition(0, 40);\n  Choice level = new Choice(\"Difficulty\", \"Easy\", \"Normal\", \"Hard\");\n  level.setPosition(0, -20);\n  Button done = new Button(\"Done\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Saved: \" + level.getSelected());\n    }\n  };\n  done.setPosition(0, -100);\n\n  settings.add(music);\n  settings.add(full);\n  settings.add(level);\n  settings.add(done);\n  music.focus();\n  window.setStage(settings);\n  window.playMusic(\"jingles_NES00\");\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "ui/Widget/setFont#0",
+      "member": "ui/Widget/setFont",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage stage = new Stage();\n  stage.setColor(new Color(30, 30, 40));\n\n  // the panel from pictures, nine-sliced: the corners keep their size at any width\n  Button start = new Button(\"Start\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Started!\");\n    }\n  };\n  start.setPanel(\"buttonBlue\", \"buttonGreen\", 12);\n  start.setTextSize(20);\n  start.setTextColor(new Color(30, 40, 70)); // dark letters on the light pictures\n  start.setWidth(260);\n  start.setHeight(50);\n  start.setPosition(0, 40);\n\n  Button quit = new Button(\"Quit\");\n  quit.setPanel(\"buttonRed\", 12);\n  quit.setTextColor(new Color(90, 20, 20));\n  quit.setPosition(0, -40);\n\n  stage.add(start);\n  stage.add(quit);\n  start.focus();\n  window.setStage(stage);\n}\n"
         }
       ],
       "expectedDiagnostics": []
@@ -4737,7 +5085,31 @@
       "files": [
         {
           "name": "Example.java",
-          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage settings = new Stage();\n  settings.setColor(new Color(60, 90, 140));\n\n  // arrow keys, WASD, a controller or the mouse move the focus; Enter, Space or A press\n  Slider music = new Slider(\"Music\", 0, 100, window.getMusicVolume()) {\n    @Override\n    public void whenChanged(double value) {\n      Window.getInstance().setMusicVolume(value);\n    }\n  };\n  music.setPosition(0, 100);\n  Toggle full = new Toggle(\"Fullscreen\", window.isFullScreen()) {\n    @Override\n    public void whenChanged(boolean on) {\n      Window.getInstance().setFullScreen(on);\n    }\n  };\n  full.setPosition(0, 40);\n  Choice level = new Choice(\"Difficulty\", \"Easy\", \"Normal\", \"Hard\");\n  level.setPosition(0, -20);\n  Button done = new Button(\"Done\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Saved: \" + level.getSelected());\n    }\n  };\n  done.setPosition(0, -100);\n\n  settings.add(music);\n  settings.add(full);\n  settings.add(level);\n  settings.add(done);\n  music.focus();\n  window.setStage(settings);\n  window.playMusic(\"jingles_NES00\");\n}\n"
+          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage settings = new Stage();\n  settings.setColor(new Color(60, 90, 140));\n  settings.addSound(\"metalClick\");\n\n  // arrow keys, WASD, a controller or the mouse move the focus; Enter, Space or A press\n  Slider music = new Slider(\"Music\", 0, 100, window.getMusicVolume()) {\n    @Override\n    public void whenChanged(double value) {\n      Window.getInstance().setMusicVolume(value);\n    }\n\n    @Override\n    public void whenChangeFinished(double value) {\n      settings.playSound(\"metalClick\"); // once the player lets go, not at every step\n    }\n  };\n  music.setPosition(0, 100);\n  Toggle full = new Toggle(\"Fullscreen\", window.isFullScreen()) {\n    @Override\n    public void whenChanged(boolean on) {\n      Window.getInstance().setFullScreen(on);\n    }\n  };\n  full.setPosition(0, 40);\n  Choice level = new Choice(\"Difficulty\", \"Easy\", \"Normal\", \"Hard\");\n  level.setPosition(0, -20);\n  Button done = new Button(\"Done\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Saved: \" + level.getSelected());\n    }\n  };\n  done.setPosition(0, -100);\n\n  settings.add(music);\n  settings.add(full);\n  settings.add(level);\n  settings.add(done);\n  music.focus();\n  window.setStage(settings);\n  window.playMusic(\"jingles_NES00\");\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "ui/Widget/setPanel#0",
+      "member": "ui/Widget/setPanel",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage stage = new Stage();\n  stage.setColor(new Color(30, 30, 40));\n\n  // the panel from pictures, nine-sliced: the corners keep their size at any width\n  Button start = new Button(\"Start\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Started!\");\n    }\n  };\n  start.setPanel(\"buttonBlue\", \"buttonGreen\", 12);\n  start.setTextSize(20);\n  start.setTextColor(new Color(30, 40, 70)); // dark letters on the light pictures\n  start.setWidth(260);\n  start.setHeight(50);\n  start.setPosition(0, 40);\n\n  Button quit = new Button(\"Quit\");\n  quit.setPanel(\"buttonRed\", 12);\n  quit.setTextColor(new Color(90, 20, 20));\n  quit.setPosition(0, -40);\n\n  stage.add(start);\n  stage.add(quit);\n  start.focus();\n  window.setStage(stage);\n}\n"
+        }
+      ],
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "ui/Widget/setTextSize#0",
+      "member": "ui/Widget/setTextSize",
+      "runnable": true,
+      "files": [
+        {
+          "name": "Example.java",
+          "source": "void main() {\n  Window window = new Window(480, 360);\n  Stage stage = new Stage();\n  stage.setColor(new Color(30, 30, 40));\n\n  // the panel from pictures, nine-sliced: the corners keep their size at any width\n  Button start = new Button(\"Start\") {\n    @Override\n    public void whenPressed() {\n      this.setLabel(\"Started!\");\n    }\n  };\n  start.setPanel(\"buttonBlue\", \"buttonGreen\", 12);\n  start.setTextSize(20);\n  start.setTextColor(new Color(30, 40, 70)); // dark letters on the light pictures\n  start.setWidth(260);\n  start.setHeight(50);\n  start.setPosition(0, 40);\n\n  Button quit = new Button(\"Quit\");\n  quit.setPanel(\"buttonRed\", 12);\n  quit.setTextColor(new Color(90, 20, 20));\n  quit.setPosition(0, -40);\n\n  stage.add(start);\n  stage.add(quit);\n  start.focus();\n  window.setStage(stage);\n}\n"
         }
       ],
       "expectedDiagnostics": []

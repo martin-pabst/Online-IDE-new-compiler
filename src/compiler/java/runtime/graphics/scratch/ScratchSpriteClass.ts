@@ -7,6 +7,7 @@ import { LibraryDeclarations } from "../../../module/libraries/DeclareType";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType";
 import { ClassClass } from "../../system/ClassClass";
 import { RuntimeExceptionClass } from "../../system/javalang/RuntimeException";
+import type { ScratchPixelsClass } from "./ScratchPixels";
 import { ObjectClass, StringClass } from "../../system/javalang/ObjectClassStringClass";
 import { ShapeClass } from "../ShapeClass";
 import { KeyCodeEnum } from "./KeyCodeEnum";
@@ -25,7 +26,7 @@ import { ScratchPenClass } from "./ScratchPenClass";
 import { IScratchEventReceiver, ScratchRuntimeManager } from "./ScratchRuntimeManager";
 import { ScratchSoundBank } from "./ScratchSounds";
 import { ScratchBoundsClass } from "./ScratchBoundsClass";
-import { createColorEffectFilter } from "./ScratchEffects";
+import { createEffectsFilter } from "./ScratchEffects";
 import { roundToScratchPixelGrid, scratchDefaultFontFamily } from "./ScratchFont";
 import { ScratchShapeClass } from "./ScratchShapeClasses";
 import { ScratchTextClass } from "./ScratchTextClass";
@@ -84,11 +85,13 @@ export class ScratchSpriteClass extends ShapeClass {
         { type: "method", signature: "void whenAddedToStage()", java: ScratchSpriteClass.prototype._mj$whenAddedToStage$void$, comment: SRC.spriteWhenAddedToStageComment },
         { type: "method", signature: "void whenRemovedFromStage()", java: ScratchSpriteClass.prototype._mj$whenRemovedFromStage$void$, comment: SRC.spriteWhenRemovedFromStageComment },
         { type: "method", signature: "void whenClicked()", java: ScratchSpriteClass.prototype._mj$whenClicked$void$, comment: SRC.spriteWhenClickedComment },
+        { type: "method", signature: "void whenClicked(MouseCode button)", java: ScratchSpriteClass.prototype._mj$whenClicked$void$MouseCode, comment: SRC.spriteWhenClickedButtonComment },
         { type: "method", signature: "void whenKeyPressed(KeyCode key)", java: ScratchSpriteClass.prototype._mj$whenKeyPressed$void$KeyCode, comment: SRC.spriteWhenKeyPressedComment },
         { type: "method", signature: "void whenKeyReleased(KeyCode key)", java: ScratchSpriteClass.prototype._mj$whenKeyReleased$void$KeyCode, comment: SRC.spriteWhenKeyReleasedComment },
         { type: "method", signature: "void whenMouseClicked(MouseCode button)", java: ScratchSpriteClass.prototype._mj$whenMouseClicked$void$MouseCode, comment: SRC.spriteWhenMouseClickedComment },
         { type: "method", signature: "void whenMouseReleased(MouseCode button)", java: ScratchSpriteClass.prototype._mj$whenMouseReleased$void$MouseCode, comment: SRC.spriteWhenMouseReleasedComment },
         { type: "method", signature: "void whenReleased()", java: ScratchSpriteClass.prototype._mj$whenReleased$void$, comment: SRC.spriteWhenReleasedComment },
+        { type: "method", signature: "void whenReleased(MouseCode button)", java: ScratchSpriteClass.prototype._mj$whenReleased$void$MouseCode, comment: SRC.spriteWhenReleasedButtonComment },
         { type: "method", signature: "void whenDropped()", java: ScratchSpriteClass.prototype._mj$whenDropped$void$, comment: SRC.spriteWhenDroppedComment },
         { type: "method", signature: "void whenCharacterTyped(String character)", java: ScratchSpriteClass.prototype._mj$whenCharacterTyped$void$String, comment: SRC.spriteWhenCharacterTypedComment },
         { type: "method", signature: "void setDraggable(boolean draggable)", native: ScratchSpriteClass.prototype._setDraggable, comment: SRC.spriteSetDraggableComment },
@@ -106,6 +109,7 @@ export class ScratchSpriteClass extends ShapeClass {
         // costumes
         { type: "method", signature: "void addCostume(string imagePath)", java: ScratchSpriteClass.prototype._mj$addCostume$void$string, comment: SRC.spriteAddCostumeComment },
         { type: "method", signature: "void addCostume(string name, string imagePath)", java: ScratchSpriteClass.prototype._mj$addCostume$void$string$string, comment: SRC.spriteAddCostume2Comment },
+        { type: "method", signature: "void addCostume(string name, Pixels pixels)", native: ScratchSpriteClass.prototype._addCostumePixels, comment: SRC.spriteAddCostumePixelsComment },
         { type: "method", signature: "void addCostume(string name, string spriteSheetPath, int x, int y, int width, int height)", java: ScratchSpriteClass.prototype._mj$addCostume$void$string$string$int$int$int$int, comment: SRC.spriteAddCostume3Comment },
         { type: "method", signature: "void addCostumes(string prefix, string spriteSheet, int tileWidth, int tileHeight)", java: ScratchSpriteClass.prototype._mj$addCostumes$void$string$string$int$int, comment: SRC.spriteAddCostumesComment },
         { type: "method", signature: "void switchCostume(string name)", native: ScratchSpriteClass.prototype._switchCostumeByName, comment: SRC.spriteSwitchCostumeComment },
@@ -193,6 +197,9 @@ export class ScratchSpriteClass extends ShapeClass {
         { type: "method", signature: "void setColorEffect(double effect)", native: ScratchSpriteClass.prototype._setColorEffect, comment: SRC.spriteSetColorEffectComment },
         { type: "method", signature: "void changeColorEffect(double by)", native: ScratchSpriteClass.prototype._changeColorEffect, comment: SRC.spriteChangeColorEffectComment },
         { type: "method", signature: "double getColorEffect()", native: ScratchSpriteClass.prototype._getColorEffect, comment: SRC.spriteGetColorEffectComment },
+        { type: "method", signature: "void setBrightnessEffect(double value)", native: ScratchSpriteClass.prototype._setBrightnessEffect, comment: SRC.spriteSetBrightnessEffectComment },
+        { type: "method", signature: "void changeBrightnessEffect(double by)", native: ScratchSpriteClass.prototype._changeBrightnessEffect, comment: SRC.spriteChangeBrightnessEffectComment },
+        { type: "method", signature: "double getBrightnessEffect()", native: ScratchSpriteClass.prototype._getBrightnessEffect, comment: SRC.spriteGetBrightnessEffectComment },
         { type: "method", signature: "void setTint(Color c)", native: ScratchSpriteClass.prototype._setTintObj, comment: SRC.spriteSetTintComment },
         { type: "method", signature: "void setTint(double r, double g, double b)", native: ScratchSpriteClass.prototype._setTintRGB, comment: SRC.spriteSetTint3Comment },
         { type: "method", signature: "Color getTint()", native: ScratchSpriteClass.prototype._getTint, comment: SRC.spriteGetTintComment },
@@ -419,11 +426,15 @@ export class ScratchSpriteClass extends ShapeClass {
     _mj$whenRemovedFromStage$void$(_t: Thread, callback: CallbackParameter): void { if (callback) callback(); }
     _mj$whenStartsAsClone$void$(_t: Thread, callback: CallbackParameter): void { if (callback) callback(); }
     _mj$whenClicked$void$(_t: Thread, callback: CallbackParameter): void { if (callback) callback(); }
+    /** With the button that clicked the sprite; unless overridden, whenClicked() as before. */
+    _mj$whenClicked$void$MouseCode(t: Thread, callback: CallbackParameter, _button: MouseCodeEnum): void { this._mj$whenClicked$void$(t, callback); }
     _mj$whenKeyPressed$void$KeyCode(_t: Thread, callback: CallbackParameter, _key: KeyCodeEnum): void { if (callback) callback(); }
     _mj$whenKeyReleased$void$KeyCode(_t: Thread, callback: CallbackParameter, _key: KeyCodeEnum): void { if (callback) callback(); }
     _mj$whenMouseClicked$void$MouseCode(_t: Thread, callback: CallbackParameter, _code: MouseCodeEnum): void { if (callback) callback(); }
     _mj$whenMouseReleased$void$MouseCode(_t: Thread, callback: CallbackParameter, _code: MouseCodeEnum): void { if (callback) callback(); }
     _mj$whenReleased$void$(_t: Thread, callback: CallbackParameter): void { if (callback) callback(); }
+    /** With the button that was let go; unless overridden, whenReleased() as before. */
+    _mj$whenReleased$void$MouseCode(t: Thread, callback: CallbackParameter, _button: MouseCodeEnum): void { this._mj$whenReleased$void$(t, callback); }
     _mj$whenDropped$void$(_t: Thread, callback: CallbackParameter): void { if (callback) callback(); }
     _mj$whenCharacterTyped$void$String(_t: Thread, callback: CallbackParameter, _character: StringClass): void { if (callback) callback(); }
     _mj$whenMouseMoved$void$double$double(_t: Thread, callback: CallbackParameter, _x: number, _y: number): void { if (callback) callback(); }
@@ -467,7 +478,8 @@ export class ScratchSpriteClass extends ShapeClass {
             iReceive: this._mj$whenIReceive$void$String !== proto._mj$whenIReceive$void$String,
             keyPressed: this._mj$whenKeyPressed$void$KeyCode !== proto._mj$whenKeyPressed$void$KeyCode,
             keyReleased: this._mj$whenKeyReleased$void$KeyCode !== proto._mj$whenKeyReleased$void$KeyCode,
-            clicked: this._mj$whenClicked$void$ !== proto._mj$whenClicked$void$,
+            clicked: this._mj$whenClicked$void$ !== proto._mj$whenClicked$void$
+                || this._mj$whenClicked$void$MouseCode !== proto._mj$whenClicked$void$MouseCode,
             mouseClicked: this._mj$whenMouseClicked$void$MouseCode !== proto._mj$whenMouseClicked$void$MouseCode,
             mouseReleased: this._mj$whenMouseReleased$void$MouseCode !== proto._mj$whenMouseReleased$void$MouseCode,
             characterTyped: this._mj$whenCharacterTyped$void$String !== proto._mj$whenCharacterTyped$void$String,
@@ -759,7 +771,7 @@ export class ScratchSpriteClass extends ShapeClass {
     attachToStage(stage: ScratchStageLike) {
         if (this.stage === stage) return;
         this.stage = stage;
-        if (this.penObj) { this.penObj.stage = stage; this.penObj.attachToWorld(this.world as any); }
+        if (this.penObj) { this.penObj.stage = stage; this.penObj.attachToWorld(this.world as any); this.penObj.namedCanvas(); }
         this.syncWorldRegistration(!stage.scratchLayers || isScratchStageActive(stage as any));
         const layer = spriteLayerOfLayer(this, this.spriteLayer);
         if (layer && this.container && !this.container.destroyed) layer.addChild(this.container);
@@ -844,6 +856,7 @@ export class ScratchSpriteClass extends ShapeClass {
     private shaderFilter?: PIXI.Filter;
     private colorEffectFilter?: PIXI.Filter;
     private colorEffect: number = 0;
+    private brightnessEffect: number = 0;
 
     private applyShader(filter: PIXI.Filter | undefined) {
         this.shaderFilter = filter;
@@ -853,9 +866,9 @@ export class ScratchSpriteClass extends ShapeClass {
     private refreshFilters() {
         if (!this.container || this.container.destroyed) return;
         const filters: PIXI.Filter[] = [];
-        if (this.colorEffect !== 0) {
-            // Scratch's colour effect, the desktop's own shader maths
-            this.colorEffectFilter = createColorEffectFilter(this.colorEffect);
+        if (this.colorEffect !== 0 || this.brightnessEffect !== 0) {
+            // Scratch's colour and brightness effects, the desktop's own shader maths
+            this.colorEffectFilter = createEffectsFilter(this.colorEffect, this.brightnessEffect);
             filters.push(this.colorEffectFilter);
         }
         if (this.shaderFilter) filters.push(this.shaderFilter);
@@ -866,6 +879,10 @@ export class ScratchSpriteClass extends ShapeClass {
     _changeColorEffect(by: number) { this._setColorEffect(this.colorEffect + by); }
     _getColorEffect(): number { return this.colorEffect; }
 
+    _setBrightnessEffect(effect: number) { this.brightnessEffect = Math.max(-100, Math.min(100, effect)); this.refreshFilters(); }
+    _changeBrightnessEffect(by: number) { this._setBrightnessEffect(this.brightnessEffect + by); }
+    _getBrightnessEffect(): number { return this.brightnessEffect; }
+
     // ---- costumes ----
     _mj$addCostume$void$string(t: Thread, callback: CallbackParameter, imagePath: string) {
         this.loadCostume(t, assetNameFromPath(imagePath), imagePath, callback);
@@ -873,6 +890,16 @@ export class ScratchSpriteClass extends ShapeClass {
 
     _mj$addCostume$void$string$string(t: Thread, callback: CallbackParameter, name: string, imagePath: string) {
         this.loadCostume(t, name, imagePath, callback);
+    }
+
+    /** A costume made from pixels (a Snapshot, a drawing): no file is read or written. */
+    _addCostumePixels(name: string, pixels: ScratchPixelsClass) {
+        if (!pixels) throw new RuntimeExceptionClass("addCostume braucht Pixel / needs pixels");
+        if (this.costumes.some(c => c.name === name)) return;
+        const canvas = pixels.toCanvas();
+        if (!canvas) return;
+        this.costumes.push({ name, texture: PIXI.Texture.from(canvas) });
+        if (this.currentCostume < 0) this._applyCostumeIndex(this.costumes.length - 1);
     }
 
     private loadCostume(t: Thread, name: string, imagePath: string, callback: CallbackParameter) {
@@ -1862,7 +1889,15 @@ export class ScratchSpriteClass extends ShapeClass {
             (this.container as any).tint ?? 0xffffff);
     }
 
-    private printStamp(texture: PIXI.Texture, layerName: ScratchLayerName,
+    /** A stamp on a pen's named canvas (Pen.setCanvas). */
+    _stampInto(container: PIXI.Container) {
+        if (this.currentCostume < 0) return;
+        this.printStamp(this.costumes[this.currentCostume].texture, container,
+            this.container.localTransform.clone(), this.container.alpha,
+            (this.container as any).tint ?? 0xffffff);
+    }
+
+    private printStamp(texture: PIXI.Texture, layerName: ScratchLayerName | PIXI.Container,
         matrix: PIXI.Matrix, alpha: number, tint: number) {
         const stamp = new PIXI.Sprite(texture);
         const center = this.rotationCenterOf(texture.width, texture.height);
@@ -1870,7 +1905,8 @@ export class ScratchSpriteClass extends ShapeClass {
         stamp.setFromMatrix(matrix);
         stamp.alpha = alpha;
         stamp.tint = tint;
-        (scratchLayerOf(this, layerName) ?? this.world.app.stage).addChild(stamp);
+        const into = typeof layerName === "string" ? scratchLayerOf(this, layerName) : layerName;
+        (into && !into.destroyed ? into : this.world.app.stage).addChild(stamp);
     }
 
     private flushPendingStamps(texture: PIXI.Texture) {

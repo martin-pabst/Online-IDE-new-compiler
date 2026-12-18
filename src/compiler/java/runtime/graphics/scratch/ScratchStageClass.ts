@@ -1,4 +1,4 @@
-import { clearBakedPenLayer } from "./ScratchPenEraser";
+import { clearBakedPenLayer, clearNamedCanvas } from "./ScratchPenEraser";
 import { ScratchSoundPlaybackClass } from "./ScratchSoundPlaybackClass";
 import * as PIXI from "pixi.js";
 import { CallbackParameter } from "../../../../common/interpreter/CallbackParameter";
@@ -21,14 +21,16 @@ import { ScratchColorClass } from "./ScratchColorClass";
 import { ScratchCostumes, assetNameFromPath } from "./ScratchCostumes";
 import { DEBUG_COLOR, DEBUG_FONT_FAMILY, DEBUG_FONT_SIZE, round2, roundInt } from "./ScratchDebug";
 import { loadScratchFont, roundToScratchPixelGrid, scratchDefaultFontFamily } from "./ScratchFont";
-import { applyCameraTransform, createScratchLayers, ScratchLayers } from "./ScratchLayers";
+import { applyCameraTransform, createScratchLayers, ScratchLayers, scratchNamedCanvases } from "./ScratchLayers";
+import { Layer } from "./LayerEnum";
+import { ScratchGroupClass } from "./ScratchGroupClass";
 import { scratchSpriteList } from "./ScratchLists";
 import { ScratchPenClass } from "./ScratchPenClass";
 import { IScratchEventReceiver, ScratchRuntimeManager } from "./ScratchRuntimeManager";
 import { ScratchSoundBank } from "./ScratchSounds";
 import { isLibraryInstance, ScratchSpriteClass } from "./ScratchSpriteClass";
 import { ScratchTextClass } from "./ScratchTextClass";
-import { createColorEffectFilter } from "./ScratchEffects";
+import { createColorEffectFilter, createEffectsFilter } from "./ScratchEffects";
 import { ScratchTimerClass } from "./ScratchTimerClass";
 import {
     beginScratchStages, IScratchStageLike, isScratchStageActive,
@@ -125,6 +127,8 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
         { type: "method", signature: "void close()", native: ScratchStageClass.prototype._closePauseMenu, comment: SRC.stageCloseComment },
         { type: "method", signature: "Stage getPausedStage()", native: ScratchStageClass.prototype._getPausedStage, comment: SRC.stageGetPausedStageComment },
         { type: "method", signature: "void add(Text text)", java: ScratchStageClass.prototype._mj$add$void$Text, comment: SRC.stageAdd3Comment },
+        { type: "method", signature: "void add(Group group)", java: ScratchStageClass.prototype._mj$add$void$Group, comment: SRC.stageAddGroupComment },
+        { type: "method", signature: "void remove(Group group)", java: ScratchStageClass.prototype._mj$remove$void$Group, comment: SRC.stageRemoveGroupComment },
         { type: "method", signature: "void remove(Text text)", native: ScratchStageClass.prototype._removeText, comment: SRC.stageRemoveComment },
         { type: "method", signature: "void remove(Pen pen)", native: ScratchStageClass.prototype._removePen, comment: SRC.stageRemove2Comment },
         { type: "method", signature: "void remove(Sprite sprite)", java: ScratchStageClass.prototype._mj$remove$void$Sprite, comment: SRC.stageRemove3Comment },
@@ -164,6 +168,9 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
         { type: "method", signature: "void setColorEffect(double effect)", native: ScratchStageClass.prototype._setColorEffect, comment: SRC.stageSetColorEffectComment },
         { type: "method", signature: "void changeColorEffect(double by)", native: ScratchStageClass.prototype._changeColorEffect, comment: SRC.stageChangeColorEffectComment },
         { type: "method", signature: "double getColorEffect()", native: ScratchStageClass.prototype._getColorEffect, comment: SRC.stageGetColorEffectComment },
+        { type: "method", signature: "void setBrightnessEffect(double value)", native: ScratchStageClass.prototype._setBrightnessEffect, comment: SRC.stageSetBrightnessEffectComment },
+        { type: "method", signature: "void changeBrightnessEffect(double by)", native: ScratchStageClass.prototype._changeBrightnessEffect, comment: SRC.stageChangeBrightnessEffectComment },
+        { type: "method", signature: "double getBrightnessEffect()", native: ScratchStageClass.prototype._getBrightnessEffect, comment: SRC.stageGetBrightnessEffectComment },
 
         { type: "method", signature: "Camera getCamera()", native: ScratchStageClass.prototype._getCamera, comment: SRC.stageGetCameraComment },
 
@@ -198,6 +205,7 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
 
 
         { type: "method", signature: "void eraseAll()", native: ScratchStageClass.prototype._eraseAll, comment: SRC.stageEraseAllComment },
+        { type: "method", signature: "void eraseCanvas(string name)", native: ScratchStageClass.prototype._eraseCanvas, comment: SRC.stageEraseCanvasComment },
         { type: "method", signature: "void usePensInWorld(int width, int height)", native: ScratchStageClass.prototype._usePensInWorld, comment: SRC.stageUsePensInWorldComment },
         { type: "method", signature: "void saveScreenshot(string path)", native: ScratchStageClass.prototype._saveScreenshot, comment: SRC.stageSaveScreenshotComment },
         { type: "method", signature: "void saveScreenshot(string path, Runnable done)", native: ScratchStageClass.prototype._saveScreenshot, comment: SRC.stageSaveScreenshot2Comment },
@@ -522,6 +530,7 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
         this.pens.add(pen);
         pen.stage = this;
         pen.attachToWorld(this.world);
+        pen.namedCanvas(); // a named canvas takes its place among the layer's now
     }
 
     /** Texts get the same treatment: their hooks run before add() returns. */
@@ -558,6 +567,14 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
     private removeTextsAndPens() {
         for (const text of [...this.texts]) this._removeText(text);
         for (const pen of [...this.pens]) this._removePen(pen);
+    }
+
+    /** Stage.add(Group): everything in the group, its groups' too; later members follow. */
+    _mj$add$void$Group(t: Thread, callback: CallbackParameter, group: ScratchGroupClass) {
+        ScratchGroupClass.addTo(t, callback, this, group);
+    }
+    _mj$remove$void$Group(t: Thread, callback: CallbackParameter, group: ScratchGroupClass) {
+        ScratchGroupClass.removeFrom(t, callback, this, group);
     }
 
     _mj$remove$void$Sprite(t: Thread, callback: CallbackParameter, sprite: ScratchSpriteClass) {
@@ -667,6 +684,7 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
         // has to be put back on it
         this.applyBackdropTint();
         this.applyBackdropTransparency();
+        this.applyBackdropBrightness();
         this.fireBackdropSwitch(bd.name);
     }
 
@@ -735,6 +753,23 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
     _changeColorEffect(by: number) { this._setColorEffect(this.stageColorEffect + by); }
     _getColorEffect(): number { return this.stageColorEffect; }
 
+    /**
+     * The backdrop's brightness effect, as on the desktop: only the backdrop
+     * picture, not the sprites or pens in front of it.
+     */
+    private backdropBrightness: number = 0;
+    _setBrightnessEffect(effect: number) {
+        this.backdropBrightness = Math.max(-100, Math.min(100, effect));
+        this.applyBackdropBrightness();
+    }
+    _changeBrightnessEffect(by: number) { this._setBrightnessEffect(this.backdropBrightness + by); }
+    _getBrightnessEffect(): number { return this.backdropBrightness; }
+    private applyBackdropBrightness() {
+        const sprite = this.backdropSprite;
+        if (!sprite || sprite.destroyed) return;
+        sprite.filters = this.backdropBrightness === 0 ? [] : [createEffectsFilter(0, this.backdropBrightness)];
+    }
+
     // ---- timers ----
     private timer?: ScratchTimerClass;
     _getTimer(): ScratchTimerClass { return this.timer ??= new ScratchTimerClass(); }
@@ -755,7 +790,21 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
         for (const name of ["backgroundStamps", "foregroundStamps", "uiStamps"] as const) {
             clearScratchStampLayer(this.scratchLayers?.[name]);
         }
+        for (const canvas of scratchNamedCanvases(this)) clearNamedCanvas(canvas.container);
     }
+
+    /** Stage.eraseCanvas(name): erases one named canvas; the others and the layers' own stay. */
+    _eraseCanvas(name: string) {
+        const canvas = scratchNamedCanvases(this).find(c => c.name === name);
+        if (canvas) clearNamedCanvas(canvas.container);
+    }
+
+    /** The area pens draw on, as upstream's penArea: the world area of usePensInWorld, or the stage's. */
+    penArea(): { width: number, height: number } {
+        const r = this.scratchPenWorldRect;
+        return r ? { width: r.width, height: r.height } : { width: this.world.width, height: this.world.height };
+    }
+    scratchPenWorldRect?: PIXI.Rectangle;
 
     /**
      * Stage.usePensInWorld(width, height). The browser's pen and stamp layers
@@ -780,10 +829,14 @@ export class ScratchStageClass extends ActorClass implements InternalMouseListen
         this.penWorldMasks = [];
         // camera-local coordinates: world (0, 0) is the middle of the stage, y down
         const left = this.world.width / 2 - w / 2, top = this.world.height / 2 - h / 2;
-        for (const name of ["pen", "backgroundStamps", "foregroundStamps"] as const) {
+        this.scratchPenWorldRect = new PIXI.Rectangle(left, top, w, h);
+        const named = scratchNamedCanvases(this).filter(c => c.layer !== Layer.UI);
+        for (const canvas of named) clearNamedCanvas(canvas.container);
+        for (const container of [...(["pen", "backgroundStamps", "foregroundStamps"] as const).map(n => layers[n]),
+            ...named.map(c => c.container)]) {
             const mask = new PIXI.Graphics().rect(left, top, w, h).fill(0xffffff);
             layers.camera.addChild(mask);
-            layers[name].mask = mask;
+            container.mask = mask;
             this.penWorldMasks.push(mask);
         }
     }

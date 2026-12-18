@@ -1,4 +1,4 @@
-import { destroyPenLayerChild, eraseFromLayers } from "./ScratchPenEraser";
+import { clearNamedCanvas, destroyPenLayerChild, eraseFromLayers } from "./ScratchPenEraser";
 import * as PIXI from "pixi.js";
 import { CallbackParameter } from "../../../../common/interpreter/CallbackParameter";
 import { Thread } from "../../../../common/interpreter/Thread";
@@ -8,7 +8,7 @@ import { ObjectClass } from "../../system/javalang/ObjectClassStringClass";
 import { IWorld } from "../IWorld";
 import { Layer, LayerEnum } from "./LayerEnum";
 import { ScratchColorClass } from "./ScratchColorClass";
-import { scratchLayerOf } from "./ScratchLayers";
+import { scratchLayerOf, scratchNamedCanvasOf } from "./ScratchLayers";
 import { activeScratchStage } from "./ScratchStages";
 import { ScratchVector2Class } from "./ScratchVector2Class";
 import { SRC } from "./ScratchLibraryComments";
@@ -54,6 +54,8 @@ export class ScratchPenClass extends ObjectClass {
         { type: "method", signature: "Vector2 getPosition()", native: ScratchPenClass.prototype._getPosition, comment: SRC.penGetPositionComment },
         { type: "method", signature: "void stamp()", native: ScratchPenClass.prototype._stamp, comment: SRC.penStampComment },
         { type: "method", signature: "void eraseAll()", native: ScratchPenClass.prototype._eraseAll, comment: SRC.penEraseAllComment },
+        { type: "method", signature: "void setCanvas(string name)", native: ScratchPenClass.prototype._setCanvas, comment: SRC.penSetCanvasComment },
+        { type: "method", signature: "string getCanvas()", native: ScratchPenClass.prototype._getCanvas, comment: SRC.penGetCanvasComment },
         { type: "method", signature: "void setErasing(boolean erasing)", native: ScratchPenClass.prototype._setErasing, comment: SRC.penSetErasingComment },
         { type: "method", signature: "boolean isErasing()", native: ScratchPenClass.prototype._isErasing, comment: SRC.penIsErasingComment },
     ];
@@ -81,7 +83,9 @@ export class ScratchPenClass extends ObjectClass {
     /** 7.3's eraser mode: lines and dots take paint away from the pen's layer (see ScratchPenEraser). */
     private erasing: boolean = false;
     /** Set when the pen belongs to a sprite, so stamp() knows what to print. */
-    sprite?: { _stamp(): void, _stampForeground(): void, isUI?(): boolean, stage?: object };
+    sprite?: { _stamp(): void, _stampForeground(): void, _stampInto?(container: PIXI.Container): void, isUI?(): boolean, stage?: object };
+    /** The canvas of its own this pen draws on (Pen.setCanvas), or none: its layer's shared one. */
+    private canvas: string | null = null;
     /**
      * The stage this pen draws on: the one it was added to, or the one its sprite
      * belongs to. Until then it draws on the stage that is on screen.
@@ -111,6 +115,7 @@ export class ScratchPenClass extends ObjectClass {
         this.transparency = other.transparency;
         this.penLayer = other.penLayer;
         this.erasing = other.erasing;
+        this.canvas = other.canvas;
         if (other.penDown) this._down(); else this._up();
     }
 
@@ -130,6 +135,7 @@ export class ScratchPenClass extends ObjectClass {
         copy.transparency = this.transparency;
         copy.penLayer = this.penLayer;
         copy.erasing = this.erasing;
+        copy.canvas = this.canvas;
         if (this.penDown) copy._down(); else copy._up();
         return copy;
     }
@@ -140,11 +146,31 @@ export class ScratchPenClass extends ObjectClass {
         return "pen";   // BACKGROUND and MAIN
     }
 
+    /** The container of this pen's named canvas, made when first used; undefined without one. */
+    namedCanvas(): PIXI.Container | undefined {
+        return this.canvas === null ? undefined : scratchNamedCanvasOf(this, this.canvas, this.penLayer)?.container;
+    }
+
+    /**
+     * Pen.setCanvas: what the pen draws and stamps from now on goes on a canvas of its own,
+     * which keeps its place among the layer's canvases and is erased on its own
+     * (Stage.eraseCanvas). What it drew before stays where it is.
+     */
+    _setCanvas(name: string | null) {
+        const next = name ? name : null;
+        if (next === this.canvas) return;
+        this.canvas = next;
+        this.layer = undefined; // the old marks stay on the old canvas
+        if (this.stage) this.namedCanvas(); // claims its place now, as upstream
+    }
+
+    _getCanvas(): string | null { return this.canvas; }
+
     private getLayer(): PIXI.Graphics | undefined {
         if (!this.world) return undefined;
         if (!this.layer || this.layer.destroyed) {
             this.layer = new PIXI.Graphics();
-            const penLayer = scratchLayerOf(this, this.containerName());
+            const penLayer = this.namedCanvas() ?? scratchLayerOf(this, this.containerName());
             if (penLayer) penLayer.addChild(this.layer);
             else this.world.app.stage.addChildAt(this.layer, 0);
         }
@@ -197,6 +223,7 @@ export class ScratchPenClass extends ObjectClass {
 
     /** The canvases this pen's layer is made of here, back to front: on the desktop they are one. */
     private canvasLayers(): (PIXI.Container | undefined)[] {
+        if (this.canvas !== null) return [this.namedCanvas()];
         const name = this.containerName();
         return name === "pen"
             ? [scratchLayerOf(this, "pen"), scratchLayerOf(this, "backgroundStamps")]
@@ -246,7 +273,8 @@ export class ScratchPenClass extends ObjectClass {
 
     /** Re-parent the existing drawing when the pen switches layer. */
     private moveLayer() {
-        if (!this.layer || this.layer.destroyed || !this.world) return;
+        // a named canvas keeps the layer it was made in
+        if (!this.layer || this.layer.destroyed || !this.world || this.canvas !== null) return;
         const target = scratchLayerOf(this, this.containerName());
         if (target) target.addChild(this.layer);
     }
@@ -269,6 +297,8 @@ export class ScratchPenClass extends ObjectClass {
     _getPosition(): ScratchVector2Class { return new ScratchVector2Class(this.px, this.py); }
 
     _stamp() {
+        const named = this.namedCanvas();
+        if (named && this.sprite?._stampInto) { this.sprite._stampInto(named); return; }
         // a stamp lands on the pen's own layer; the sprite owns the two stamp
         // canvases (below and above the sprites) until it takes a layer argument
         if (this.penLayer === Layer.FOREGROUND || this.penLayer === Layer.UI) this.sprite?._stampForeground();
@@ -300,6 +330,7 @@ export class ScratchPenClass extends ObjectClass {
      * every pen drawing into it re-creates its graphics on its next move.
      */
     _eraseAll() {
+        if (this.canvas !== null) { clearNamedCanvas(this.namedCanvas()); return; }
         const container = scratchLayerOf(this, this.containerName());
         if (container) {
             for (const child of container.removeChildren()) destroyPenLayerChild(child);

@@ -64,6 +64,13 @@ try {
         await waitFor('rightDown');
         await page.mouse.up({ button: 'right' });
         await waitFor('stageReleased=RIGHT');
+        // the lamp hears which button clicked it, and that one's release
+        p = toPage(-150, -100);
+        await page.mouse.move(p.x, p.y);
+        await page.mouse.down({ button: 'right' });
+        await waitFor('lampClicked=');
+        await page.mouse.up({ button: 'right' });
+        await waitFor('lampReleased=');
 
         // typed characters; Ctrl+V types nothing
         // Playwright types what a US keyboard lacks as text, without a keydown:
@@ -100,6 +107,8 @@ try {
         assert.match(text, /stageReleased=LEFT at 100,3[01]\nreleased\ndropped=100,(49|50|51) draggable=true\n/, text);
         assert.match(text, /rightDown left=false any=true/);
         assert.match(text, /stageReleased=RIGHT at -150,100/);
+        assert.match(text, /lampClicked=RIGHT\n/, text);
+        assert.match(text, /stageReleased=RIGHT at -150,-(9\d|10\d)\nlampReleased=RIGHT dark=0,0,0 beside=255,255,255\n/, 'brightness -100 is a black silhouette\n' + text);
         assert.match(text, /typed=a\ntyped=Ö\ntyped=€\ntyped=!\n/, 'Ctrl+V types no "v"\n' + text);
         assert.match(text, /answer=LEVEL 7 clip=LEVEL\n7/, text);
         assert.deepEqual(downloads, ['stage.png'], 'saveScreenshot downloads the picture');

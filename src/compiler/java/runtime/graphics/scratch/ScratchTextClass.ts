@@ -17,6 +17,7 @@ import { TextStyle, TextStyleEnum } from "./TextStyleEnum";
 import { SRC } from "./ScratchLibraryComments";
 import { ScratchWorkspaceAssets } from "./ScratchWorkspaceAssets";
 import type { ScratchSpriteClass } from './ScratchSpriteClass';
+import { ScratchTextMetricsClass } from "./ScratchTextMetricsClass";
 import { WeakIterableSet } from '../WeakIterableSet';
 
 /**
@@ -112,6 +113,8 @@ export class ScratchTextClass extends ObjectClass {
         { type: "method", signature: "void setAlign(TextAlign align)", native: ScratchTextClass.prototype._setAlign, comment: SRC.textSetAlignComment },
         { type: "method", signature: "TextAlign getAlign()", native: ScratchTextClass.prototype._getAlign, comment: SRC.textGetAlignComment },
         { type: "method", signature: "void setStyle(TextStyle style)", native: ScratchTextClass.prototype._setStyle, comment: SRC.textSetStyleComment },
+        { type: "method", signature: "TextMetrics measure()", native: ScratchTextClass.prototype._measure, comment: SRC.textMeasureComment },
+        { type: "method", signature: "TextMetrics measure(string words)", native: ScratchTextClass.prototype._measureWords, comment: SRC.textMeasure2Comment },
         { type: "method", signature: "TextStyle getStyle()", native: ScratchTextClass.prototype._getStyle, comment: SRC.textGetStyleComment },
 
         { type: "method", signature: "void remove()", native: ScratchTextClass.prototype._remove, comment: SRC.textRemoveComment },
@@ -269,22 +272,7 @@ export class ScratchTextClass extends ObjectClass {
         // The "default" slot reads the live values, so a Window.usePixelArt()
         // or Text.useFont() also relayouts the texts already on stage; the
         // entry's family is only the snapshot taken when the text was built.
-        const fontSlot = this.fonts[this.currentFont];
-        const family = fontSlot.name === "default"
-            ? (ScratchTextClass.defaultFontIsBuiltin ? scratchDefaultFontFamily() : ScratchTextClass.defaultFont)
-            : fontSlot.family;
-        // In pixel-art mode every drawn size is rounded to whole pixels of the
-        // pixel font (upstream's layoutOf does the same); this.textSize itself
-        // keeps what was set, as getTextSize() reports it unrounded.
-        const size = family === SCRATCH_PIXEL_FONT_FAMILY ? roundToScratchPixelGrid(this.textSize) : this.textSize;
-        // No leading and no align: the layout below places every line itself,
-        // from the font's own metrics, so the style only carries the look.
-        const style = new PIXI.TextStyle({
-            fontFamily: family,
-            fontSize: size,
-            fill: this.textColor._get() & 0xffffff,
-        });
-        const layout = ScratchTextClass.layoutText(this.text, family, style, size, this.wrapWidth());
+        const { style, layout } = this.layoutOf(this.text);
 
         // PLAIN is upstream's default: no frame, just the text. Its first
         // line's baseline sits (ascent + descent) / 2 below the position - the
@@ -380,6 +368,42 @@ export class ScratchTextClass extends ObjectClass {
         }
         this.container = node;
     }
+
+    /** The font, size and look this text is drawn with, and the layout of {@code words} in them. */
+    private layoutOf(words: string): { style: PIXI.TextStyle, layout: ScratchTextLayout } {
+        const fontSlot = this.fonts[this.currentFont];
+        const family = fontSlot.name === "default"
+            ? (ScratchTextClass.defaultFontIsBuiltin ? scratchDefaultFontFamily() : ScratchTextClass.defaultFont)
+            : fontSlot.family;
+        // In pixel-art mode every drawn size is rounded to whole pixels of the
+        // pixel font (upstream's layoutOf does the same); this.textSize itself
+        // keeps what was set, as getTextSize() reports it unrounded.
+        const size = family === SCRATCH_PIXEL_FONT_FAMILY ? roundToScratchPixelGrid(this.textSize) : this.textSize;
+        // No leading and no align: the layout places every line itself,
+        // from the font's own metrics, so the style only carries the look.
+        const style = new PIXI.TextStyle({
+            fontFamily: family,
+            fontSize: size,
+            fill: this.textColor._get() & 0xffffff,
+        });
+        return { style, layout: ScratchTextClass.layoutText(words, family, style, size, this.wrapWidth()) };
+    }
+
+    /** Upstream's Text.measure: what the stage draws, as a TextMetrics. */
+    private metricsOf(words: string): ScratchTextMetricsClass {
+        const { layout } = this.layoutOf(words);
+        let boxWidth = layout.width, boxHeight = layout.height, padding = 0;
+        if (this.style !== TextStyle.PLAIN) {
+            boxWidth = this.style === TextStyle.BOX ? layout.width + PAD * 2 : Math.max(BUBBLE_MIN_WIDTH, layout.width + PAD * 2);
+            boxHeight = layout.height + PAD * 2;
+            padding = PAD;
+        }
+        return new ScratchTextMetricsClass(layout.lines.map(l => l.text), layout.width, layout.height,
+            layout.lineStep, layout.ascent, boxWidth, boxHeight, padding);
+    }
+
+    _measure(): ScratchTextMetricsClass { return this.metricsOf(this.text); }
+    _measureWords(words: string): ScratchTextMetricsClass { return this.metricsOf(words ?? ""); }
 
     /**
      * The width to wrap the words at, or none at all - upstream's Text.layout().

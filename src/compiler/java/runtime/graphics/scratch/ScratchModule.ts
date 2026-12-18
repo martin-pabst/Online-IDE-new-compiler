@@ -13,18 +13,19 @@ import { MouseCodeEnum } from "./MouseCodeEnum";
 import { RotationStyleEnum } from "./RotationStyleEnum";
 import { GamepadButtonEnum, GamepadListenerInterface, GamepadStickEnum, GamepadTriggerEnum, ScratchGamepadClass } from "./ScratchGamepadClasses";
 import { ActionListenerInterface, GamepadAxisEnum, ScratchActionsClass } from "./ScratchActionsClasses";
-import { ScratchButtonClass, ScratchChoiceClass, ScratchSliderClass, ScratchToggleClass, ScratchWidgetClass } from "./ScratchUiClasses";
+import { ScratchButtonClass, ScratchChoiceClass, ScratchSliderClass, ScratchTextFieldClass, ScratchToggleClass, ScratchWidgetClass } from "./ScratchUiClasses";
 import { ScratchBoundsClass } from "./ScratchBoundsClass";
 import { ScratchCameraClass } from "./ScratchCameraClass";
 import { ScratchClockClass } from "./ScratchClockClass";
 import { ScratchColorClass } from "./ScratchColorClass";
 import {
-    ScratchFileClass, ScratchGifRecorderClass,
+    ScratchFileClass, ScratchGifRecorderClass, ScratchHeadlessGameClass,
     ScratchMapObjectClass,
     ScratchPropertyClass,
     ScratchTilesetImageClass,
 } from "./ScratchDesktopOnlyClasses";
 import { ScratchPixelsClass } from "./ScratchPixels";
+import { ScratchSnapshotClass } from "./ScratchSnapshotClass";
 import { ScratchShaderClass, ScratchShadersClass } from "./ScratchShaders";
 import { ScratchIOExceptionClass, ScratchSaveDataClass } from './ScratchSaveDataClass';
 import { ScratchExceptionClass } from "./ScratchExceptionClass";
@@ -40,6 +41,8 @@ import { ScratchRandomClass } from "./ScratchRandomClass";
 import { ScratchStageClass } from "./ScratchStageClass";
 import { ScratchSpriteClass } from "./ScratchSpriteClass";
 import { ScratchTextClass } from "./ScratchTextClass";
+import { ScratchTextMetricsClass } from "./ScratchTextMetricsClass";
+import { ScratchGroupClass } from "./ScratchGroupClass";
 import { ScratchTimerClass } from "./ScratchTimerClass";
 import { ScratchVector2Class } from "./ScratchVector2Class";
 import { TransitionEnum } from "./TransitionEnum";
@@ -78,7 +81,7 @@ export class ScratchModule extends JavaLibraryModule implements ScratchListFlavo
             BooleanSupplierInterface,
             SupplierInterface, AutoCloseableInterface, GamepadListenerInterface,
             ScratchDrawingClass, ScratchDrawingSpriteClass, ScratchBitmapTextClass, ScratchSoundPlaybackClass,
-            ScratchWidgetClass, ScratchButtonClass, ScratchToggleClass, ScratchSliderClass, ScratchChoiceClass,
+            ScratchWidgetClass, ScratchButtonClass, ScratchToggleClass, ScratchSliderClass, ScratchChoiceClass, ScratchTextFieldClass,
             ScratchIOExceptionClass, ScratchSaveDataClass,
             ScratchOperatorsClass, ScratchRandomClass, ScratchClockClass, ScratchGamepadClass,
             ScratchHtmlColorClass, ScratchExceptionClass,
@@ -90,10 +93,10 @@ export class ScratchModule extends JavaLibraryModule implements ScratchListFlavo
             ScratchEllipseClass, ScratchTriangleClass, ScratchPolygonClass,
             ScratchWindowClass,
             ScratchStageClass, ScratchSpriteClass,
-            ScratchPenClass, ScratchTextClass,
+            ScratchPenClass, ScratchTextMetricsClass, ScratchTextClass, ScratchGroupClass,
             // desktop-only: declared so copied code still compiles and runs
-            ScratchPixelsClass, ScratchShaderClass, ScratchShadersClass,
-            ScratchGifRecorderClass,
+            ScratchPixelsClass, ScratchSnapshotClass, ScratchShaderClass, ScratchShadersClass,
+            ScratchGifRecorderClass, ScratchHeadlessGameClass,
             ScratchFileClass, ScratchMapObjectClass, ScratchTiledMapClass,
             ScratchPropertyClass, ScratchTilesetImageClass,
         );

@@ -1174,6 +1174,113 @@ export class SRC {
         "de": "Wird aufgerufen, wenn die Figur angeklickt wird",
         "en": "Called when the sprite is clicked",
     });
+    static groupClassComment = () => lm({ "de": "Eine Gruppe aus Figuren, Texten und Gruppen, die sich zusammen bewegen, zeigen, verstecken und die Ebene wechseln", "en": "A group of sprites, texts and groups that move, show, hide and change layer together" });
+    static groupConstructorComment = () => lm({ "de": "Erzeugt eine leere Gruppe bei (0, 0)", "en": "Creates an empty group at (0, 0)" });
+    static groupConstructor2Comment = () => lm({ "de": "Erzeugt eine leere Gruppe an dieser Stelle", "en": "Creates an empty group at this position" });
+    static groupAddComment = () => lm({ "de": "Fügt eine Figur hinzu; ist die Gruppe auf einer Bühne, kommt die Figur auch dorthin", "en": "Adds a sprite; when the group is on a stage, the sprite goes onto it too" });
+    static groupAdd2Comment = () => lm({ "de": "Fügt eine Figur hinzu, um dx und dy von der Gruppe versetzt", "en": "Adds a sprite, dx and dy away from the group's position" });
+    static groupAdd3Comment = () => lm({ "de": "Fügt einen Text hinzu; ist die Gruppe auf einer Bühne, kommt der Text auch dorthin", "en": "Adds a text; when the group is on a stage, the text goes onto it too" });
+    static groupAdd4Comment = () => lm({ "de": "Fügt einen Text hinzu, um dx und dy von der Gruppe versetzt", "en": "Adds a text, dx and dy away from the group's position" });
+    static groupAdd5Comment = () => lm({ "de": "Fügt eine Gruppe in diese Gruppe ein", "en": "Adds a group to this group" });
+    static groupRemoveComment = () => lm({ "de": "Nimmt eine Figur aus der Gruppe und von der Bühne", "en": "Takes a sprite out of the group and off the stage" });
+    static groupRemove2Comment = () => lm({ "de": "Nimmt einen Text aus der Gruppe und von der Bühne", "en": "Takes a text out of the group and off the stage" });
+    static groupRemove3Comment = () => lm({ "de": "Nimmt die Gruppe mit allem darin von der Bühne", "en": "Takes the group and everything in it off the stage" });
+    static groupGetStageComment = () => lm({ "de": "Die Bühne, auf der die Gruppe ist, oder null", "en": "The stage the group is on, or null" });
+    static groupGetSpritesComment = () => lm({ "de": "Die Figuren der Gruppe (ohne die ihrer Gruppen)", "en": "The group's sprites (not those of its groups)" });
+    static groupGetTextsComment = () => lm({ "de": "Die Texte der Gruppe (ohne die ihrer Gruppen)", "en": "The group's texts (not those of its groups)" });
+    static groupSetPositionComment = () => lm({ "de": "Setzt die Gruppe an diese Stelle; alles darin bewegt sich um denselben Betrag", "en": "Moves the group to this position; everything in it moves by the same amount" });
+    static groupChangePositionComment = () => lm({ "de": "Bewegt die Gruppe und alles darin um dx und dy", "en": "Moves the group and everything in it by dx and dy" });
+    static groupSetXComment = () => lm({ "de": "Setzt die x-Koordinate der Gruppe", "en": "Sets the group's x coordinate" });
+    static groupSetYComment = () => lm({ "de": "Setzt die y-Koordinate der Gruppe", "en": "Sets the group's y coordinate" });
+    static groupGetXComment = () => lm({ "de": "Die x-Koordinate der Gruppe", "en": "The group's x coordinate" });
+    static groupGetYComment = () => lm({ "de": "Die y-Koordinate der Gruppe", "en": "The group's y coordinate" });
+    static groupShowComment = () => lm({ "de": "Zeigt alles in der Gruppe", "en": "Shows everything in the group" });
+    static groupHideComment = () => lm({ "de": "Versteckt alles in der Gruppe; was später dazukommt, ist auch versteckt", "en": "Hides everything in the group; what is added later is hidden too" });
+    static groupIsVisibleComment = () => lm({ "de": "Ob die Gruppe gezeigt wird", "en": "Whether the group is shown" });
+    static groupSetLayerComment = () => lm({ "de": "Setzt alles in der Gruppe auf diese Ebene", "en": "Puts everything in the group on this layer" });
+    static groupGoToFrontLayerComment = () => lm({ "de": "Holt alles in der Gruppe nach vorn, in seiner Reihenfolge", "en": "Brings everything in the group to the front, keeping its order" });
+    static groupContainsComment = () => lm({ "de": "Ob der Punkt auf einer gezeigten Figur der Gruppe liegt", "en": "Whether the point is on a shown sprite of the group" });
+    static headlessGameClassComment = () => lm({ "de": "Führt ein Spiel ohne Fenster Tick für Tick aus, für Tests (nur Desktop)", "en": "Runs a game without a window, tick by tick, for tests (desktop only)" });
+    static headlessGameConstructorComment = () => lm({ "de": "Erzeugt ein Spiel ohne Fenster mit dieser Bühnengröße", "en": "Creates a game without a window with this stage size" });
+    static headlessGameGetWindowComment = () => lm({ "de": "Das Fenster des Spiels, das nichts zeigt", "en": "The game's window, which shows nothing" });
+    static headlessGameSetStageComment = () => lm({ "de": "Setzt die Bühne, die läuft", "en": "Sets the stage that runs" });
+    static headlessGameGetStageComment = () => lm({ "de": "Die Bühne, die läuft", "en": "The stage that runs" });
+    static headlessGameGetTicksComment = () => lm({ "de": "Wie viele Ticks gelaufen sind", "en": "How many ticks have run" });
+    static headlessGameHasEndedComment = () => lm({ "de": "Ob das Spiel beendet wurde (Window.exit)", "en": "Whether the game was ended (Window.exit)" });
+    static headlessGameRunTicksComment = () => lm({ "de": "Führt so viele Ticks aus", "en": "Runs this many ticks" });
+    static headlessGameRunSecondsComment = () => lm({ "de": "Führt die Ticks dieser Spielzeit aus", "en": "Runs the ticks of this much game time" });
+    static headlessGameRunUntilComment = () => lm({ "de": "Führt Ticks aus, bis die Bedingung gilt; gibt zurück, ob sie eintrat", "en": "Runs ticks until the condition holds; returns whether it did" });
+    static headlessGamePressKeyComment = () => lm({ "de": "Drückt eine Taste ab dem nächsten Tick", "en": "Presses a key from the next tick on" });
+    static headlessGameReleaseKeyComment = () => lm({ "de": "Lässt eine Taste los", "en": "Releases a key" });
+    static headlessGameTypeTextComment = () => lm({ "de": "Tippt diese Zeichen", "en": "Types these characters" });
+    static headlessGameMoveMouseComment = () => lm({ "de": "Bewegt die Maus an diese Stelle der Bühne", "en": "Moves the mouse to this point of the stage" });
+    static headlessGamePressMouseComment = () => lm({ "de": "Drückt eine Maustaste", "en": "Presses a mouse button" });
+    static headlessGameReleaseMouseComment = () => lm({ "de": "Lässt eine Maustaste los", "en": "Releases a mouse button" });
+    static headlessGameClickComment = () => lm({ "de": "Klickt mit der linken Maustaste an diese Stelle", "en": "Clicks the left mouse button at this point" });
+    static headlessGameTurnMouseWheelComment = () => lm({ "de": "Dreht das Mausrad", "en": "Turns the mouse wheel" });
+    static headlessGameGetPixelsComment = () => lm({ "de": "Die Pixel der Bühne, wie das Fenster sie zeigen würde", "en": "The stage's pixels, as the window would show them" });
+    static penSetCanvasComment = () => lm({ "de": "Zeichnet ab jetzt auf eine eigene Leinwand mit diesem Namen, die für sich gelöscht werden kann", "en": "Draws from now on onto a canvas of its own with this name, which can be erased on its own" });
+    static penGetCanvasComment = () => lm({ "de": "Der Name der eigenen Leinwand des Stifts, oder null", "en": "The name of the pen's own canvas, or null" });
+    static stageEraseCanvasComment = () => lm({ "de": "Löscht die Leinwand mit diesem Namen; die anderen bleiben", "en": "Erases the canvas with this name; the others stay" });
+    static stageAddGroupComment = () => lm({ "de": "Fügt eine Gruppe mit allem darin hinzu", "en": "Adds a group and everything in it" });
+    static stageRemoveGroupComment = () => lm({ "de": "Entfernt eine Gruppe mit allem darin", "en": "Removes a group and everything in it" });
+    static sliderWhenChangeFinishedComment = () => lm({ "de": "Wird aufgerufen, wenn der Wert fertig geändert ist: nach einem Tastenschritt oder beim Loslassen der Maus", "en": "Called when the player is done changing the value: after a key step, or when the mouse lets go" });
+    static snapshotClassComment = () => lm({ "de": "Ein Bild eines Teils der Bühne als Pixels: Hintergrund, Leinwände und Figuren", "en": "A picture of a part of the stage as Pixels: backdrop, canvases and sprites" });
+    static snapshotOfComment = () => lm({ "de": "Ein Bild dieser Bühne; ohne weitere Angaben die Fläche der Stifte", "en": "A picture of this stage; without more, the pens' area" });
+    static snapshotAreaComment = () => lm({ "de": "Der Ausschnitt: linke und untere Kante, Breite und Höhe in Bühnenkoordinaten", "en": "The area: left and bottom edge, width and height in stage coordinates" });
+    static snapshotSizeComment = () => lm({ "de": "Die Größe des Bildes in Pixeln", "en": "The size of the picture in pixels" });
+    static snapshotLayersComment = () => lm({ "de": "Nur diese Ebenen", "en": "Only these layers" });
+    static snapshotWithoutSpritesComment = () => lm({ "de": "Ohne die Figuren", "en": "Without the sprites" });
+    static snapshotWithoutBackdropComment = () => lm({ "de": "Ohne Hintergrund und Bühnenfarbe: durchsichtig, wo nichts ist", "en": "Without backdrop and stage colour: transparent where nothing is" });
+    static snapshotWithoutCanvasComment = () => lm({ "de": "Ohne die Leinwand mit diesem Namen", "en": "Without the canvas with this name" });
+    static snapshotOnlyCanvasComment = () => lm({ "de": "Nur die Leinwand mit diesem Namen", "en": "Only the canvas with this name" });
+    static snapshotTakeComment = () => lm({ "de": "Nimmt das Bild auf", "en": "Takes the picture" });
+    static spriteAddCostumePixelsComment = () => lm({ "de": "Fügt ein Kostüm aus Pixeln hinzu (z. B. einem Snapshot), ohne eine Datei", "en": "Adds a costume made from pixels (such as a Snapshot), without a file" });
+    static textFieldClassComment = () => lm({ "de": "Eine Zeile, in die man tippt: Klick oder Bestätigen startet, Enter schickt ab, Escape bricht ab", "en": "One line the player types into: a click or accept starts, Enter submits, Escape gives back" });
+    static textFieldConstructorComment = () => lm({ "de": "Erzeugt ein Textfeld mit diesem Platzhalter", "en": "Creates a text field with this placeholder" });
+    static textFieldWhenChangedComment = () => lm({ "de": "Wird bei jeder Änderung des Texts aufgerufen", "en": "Called whenever the text changes" });
+    static textFieldWhenSubmittedComment = () => lm({ "de": "Wird aufgerufen, wenn der Text abgeschickt wird (Enter oder Klick daneben)", "en": "Called when the text is submitted (Enter, or a click elsewhere)" });
+    static textFieldGetValueComment = () => lm({ "de": "Der eingegebene Text", "en": "The text typed in" });
+    static textFieldSetValueComment = () => lm({ "de": "Setzt den Text", "en": "Sets the text" });
+    static textFieldSetMaxLengthComment = () => lm({ "de": "Wie viele Zeichen höchstens", "en": "How many characters at most" });
+    static textFieldGetMaxLengthComment = () => lm({ "de": "Wie viele Zeichen höchstens", "en": "How many characters at most" });
+    static textFieldIsEditingComment = () => lm({ "de": "Ob gerade getippt wird", "en": "Whether the field is being typed into" });
+    static textFieldStartEditingComment = () => lm({ "de": "Beginnt das Tippen", "en": "Starts the typing" });
+    static textFieldStopEditingComment = () => lm({ "de": "Beendet das Tippen und schickt den Text ab", "en": "Ends the typing and submits the text" });
+    static widgetSetPanelComment = () => lm({ "de": "Zeichnet den Hintergrund aus einem Bild (Nine-Slice, Ränder bleiben gleich)", "en": "Draws the panel from an image (nine-slice: the edges keep their size)" });
+    static widgetSetPanel2Comment = () => lm({ "de": "Wie setPanel, mit einem eigenen Bild für den Fokus", "en": "As setPanel, with an image of its own for the focus" });
+    static widgetSetFontComment = () => lm({ "de": "Die Schrift der Beschriftung", "en": "The label's font" });
+    static widgetSetTextSizeComment = () => lm({ "de": "Die Schriftgröße der Beschriftung", "en": "The label's text size" });
+    static textMeasureComment = () => lm({
+        "de": "Misst den Text so, wie er gezeichnet wird: Zeilen, Größe der Wörter und des Kastens",
+        "en": "Measures the text as it is drawn: its lines, the size of the words and of the box",
+    });
+    static textMeasure2Comment = () => lm({
+        "de": "Misst andere Wörter in Schrift, Größe, Stil und Breite dieses Texts, ohne sie zu zeigen",
+        "en": "Measures other words in this text's font, size, style and width, without showing them",
+    });
+    static textMetricsClassComment = () => lm({
+        "de": "Wie groß ein Text gezeichnet wird: Zeilen, Breite und Höhe der Wörter und des Kastens",
+        "en": "How big a text is drawn: its lines, the width and height of the words and of the box",
+    });
+    static textMetricsLinesComment = () => lm({ "de": "Die Zeilen, wie sie umbrechen", "en": "The lines as they wrap" });
+    static textMetricsWidthComment = () => lm({ "de": "Breite der längsten Zeile", "en": "The width of the widest line" });
+    static textMetricsHeightComment = () => lm({ "de": "Höhe aller Zeilen", "en": "The height of all lines" });
+    static textMetricsLineHeightComment = () => lm({ "de": "Abstand von einer Grundlinie zur nächsten", "en": "How far one baseline is below the one before" });
+    static textMetricsBaselineComment = () => lm({ "de": "Wie weit die erste Grundlinie unter der Oberkante der Wörter liegt", "en": "How far the first baseline is below the top of the words" });
+    static textMetricsBoxWidthComment = () => lm({ "de": "Breite des Kastens oder der Sprechblase", "en": "The width of the box or bubble" });
+    static textMetricsBoxHeightComment = () => lm({ "de": "Höhe des Kastens oder der Sprechblase", "en": "The height of the box or bubble" });
+    static textMetricsPaddingComment = () => lm({ "de": "Abstand zwischen Rand und Wörtern; 0 bei reinem Text", "en": "The space between the edge and the words; 0 for plain text" });
+    static textMetricsLineCountComment = () => lm({ "de": "Anzahl der Zeilen", "en": "How many lines the text has" });
+    static textMetricsFitsInComment = () => lm({ "de": "Ob der Kasten (bei reinem Text: die Wörter) in diesen Platz passt", "en": "Whether the box (for plain text: the words) fits into that room" });
+    static spriteWhenClickedButtonComment = () => lm({
+        "de": "Wird aufgerufen, wenn die Figur angeklickt wird, mit der Maustaste, die geklickt hat (ruft sonst whenClicked() auf)",
+        "en": "Called when the sprite is clicked, with the button that clicked it (calls whenClicked() unless overridden)",
+    });
+    static spriteWhenReleasedButtonComment = () => lm({
+        "de": "Wird aufgerufen, wenn eine Maustaste losgelassen wird, die die Figur angeklickt hat, mit dieser Taste (ruft sonst whenReleased() auf)",
+        "en": "Called when a button that clicked this sprite is released, with that button (calls whenReleased() unless overridden)",
+    });
     static spriteWhenKeyPressedComment = () => lm({
         "de": "Wird beim Drücken einer Taste aufgerufen",
         "en": "Called when a key is pressed",
@@ -2419,6 +2526,18 @@ export class SRC {
         "de": "Gibt den Farbeffekt zurück",
         "en": "Returns the colour effect",
     });
+    static spriteSetBrightnessEffectComment = () => lm({
+        "de": "Setzt den Helligkeitseffekt (-100 schwarz, 0 unverändert, 100 weiß; der Umriss bleibt)",
+        "en": "Sets the brightness effect (-100 black, 0 unchanged, 100 white; the outline stays)",
+    });
+    static spriteChangeBrightnessEffectComment = () => lm({
+        "de": "Ändert den Helligkeitseffekt",
+        "en": "Changes the brightness effect",
+    });
+    static spriteGetBrightnessEffectComment = () => lm({
+        "de": "Gibt den Helligkeitseffekt zurück (-100 bis 100)",
+        "en": "Returns the brightness effect (-100 to 100)",
+    });
     static spriteSetLayerComment = () => lm({
         "de": "Legt die Ebene fest, auf der das Sprite gezeichnet wird",
         "en": "Sets the layer the sprite is drawn on",
@@ -2456,6 +2575,18 @@ export class SRC {
     static stageGetColorEffectComment = () => lm({
         "de": "Gibt den Farbeffekt der Bühne zurück",
         "en": "Returns the stage's colour effect",
+    });
+    static stageSetBrightnessEffectComment = () => lm({
+        "de": "Setzt den Helligkeitseffekt des Bühnenbilds (-100 schwarz, 0 unverändert, 100 weiß)",
+        "en": "Sets the backdrop's brightness effect (-100 black, 0 unchanged, 100 white)",
+    });
+    static stageChangeBrightnessEffectComment = () => lm({
+        "de": "Ändert den Helligkeitseffekt des Bühnenbilds",
+        "en": "Changes the backdrop's brightness effect",
+    });
+    static stageGetBrightnessEffectComment = () => lm({
+        "de": "Gibt den Helligkeitseffekt des Bühnenbilds zurück (-100 bis 100)",
+        "en": "Returns the backdrop's brightness effect (-100 to 100)",
     });
     static stageGetTransparencyComment = () => lm({
         "de": "Gibt die Transparenz der Bühne zurück (0 sichtbar bis 100 unsichtbar)",

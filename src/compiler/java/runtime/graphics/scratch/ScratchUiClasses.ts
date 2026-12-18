@@ -13,6 +13,10 @@ import { SCRATCH_FONT_FAMILY } from "./ScratchFont";
 import { SRC } from "./ScratchLibraryComments";
 import { LayerEnum } from "./LayerEnum";
 import { setUiFocusHook, UiMouseEvent } from "./ScratchUiHook";
+import { ScratchCostumes } from "./ScratchCostumes";
+import { ScratchWorkspaceAssets } from "./ScratchWorkspaceAssets";
+import { KeyCodeEnum } from "./KeyCodeEnum";
+import { getScratchClipboard } from "./ScratchClipboard";
 
 /**
  * The ui extension, mirroring org.openpatch.scratch.ui: Button, Toggle, Slider
@@ -57,6 +61,10 @@ export class ScratchWidgetClass extends ScratchDrawingSpriteClass {
         { type: "method", signature: "boolean isFocused()", native: ScratchWidgetClass.prototype._isFocused, comment: SRC.widgetIsFocusedComment },
         { type: "method", signature: "void setEnabled(boolean enabled)", native: ScratchWidgetClass.prototype._setEnabled, comment: SRC.widgetSetEnabledComment },
         { type: "method", signature: "boolean isEnabled()", native: ScratchWidgetClass.prototype._isEnabled, comment: SRC.widgetIsEnabledComment },
+        { type: "method", signature: "void setPanel(string image, double inset)", native: ScratchWidgetClass.prototype._setPanel, comment: SRC.widgetSetPanelComment },
+        { type: "method", signature: "void setPanel(string image, string focusedImage, double inset)", native: ScratchWidgetClass.prototype._setPanel2, comment: SRC.widgetSetPanel2Comment },
+        { type: "method", signature: "void setFont(string path)", native: ScratchWidgetClass.prototype._setFontWidget, comment: SRC.widgetSetFontComment },
+        { type: "method", signature: "void setTextSize(double size)", native: ScratchWidgetClass.prototype._setTextSizeWidget, comment: SRC.widgetSetTextSizeComment },
     ];
     static type: NonPrimitiveType;
 
@@ -65,6 +73,12 @@ export class ScratchWidgetClass extends ScratchDrawingSpriteClass {
     background: Rgba = { r: 32, g: 36, b: 52, a: 230 };
     focusColor: Rgba = { r: 255, g: 196, b: 64, a: 255 };
     textColor: Rgba = { r: 255, g: 255, b: 255, a: 255 };
+    /** The nine-slice pictures of the panel (setPanel), or none: a rounded colour panel. */
+    panel?: string;
+    focusedPanel?: string;
+    panelInset = 0;
+    font?: string;
+    textSize = 14;
 
     /** Called from each widget's constructor once DrawingSprite's has run. */
     initWidget(text: string, width: number, height: number) {
@@ -81,6 +95,23 @@ export class ScratchWidgetClass extends ScratchDrawingSpriteClass {
     _setTextColorWidget(c: ScratchColorClass) { if (c) this.textColor = rgba(c); }
     _focus() { focusOf(this.stage).focused = this; }
     _isFocused(): boolean { return !!this.stage && focusOf(this.stage).focused === this; }
+    _setPanel(image: string, inset: number) { this._setPanel2(image, image, inset); }
+    _setPanel2(image: string, focusedImage: string, inset: number) {
+        if (!image) { this.panel = this.focusedPanel = undefined; return; }
+        this.panel = image;
+        this.focusedPanel = focusedImage || image;
+        this.panelInset = Math.max(0, inset);
+        // drawn once loaded; a colour panel until then
+        for (const path of new Set([this.panel, this.focusedPanel])) {
+            ScratchCostumes.loadTexture(path).catch(e => console.warn(`Scratch: could not load panel '${path}'`, e));
+        }
+    }
+    _setFontWidget(path: string) { this.font = path || undefined; }
+    _setTextSizeWidget(size: number) { if (size > 0) this.textSize = size; }
+    textStyle(): PIXI.TextStyleOptions {
+        const family = this.font ? (ScratchWorkspaceAssets.getFontFamily(this.font) ?? this.font) : SCRATCH_FONT_FAMILY;
+        return { fontFamily: family, fontSize: this.textSize, fill: hex(this.textColor) };
+    }
     _setEnabled(enabled: boolean) { this.enabled = enabled; }
     _isEnabled(): boolean { return this.enabled; }
 
@@ -89,6 +120,14 @@ export class ScratchWidgetClass extends ScratchDrawingSpriteClass {
     step(_direction: number, _run: LearnerRunner): boolean { return false; }
     pressAt(_x: number, run: LearnerRunner) { this.accept(run); }
     dragTo(_x: number, _run: LearnerRunner) { }
+    /** The mouse button that pressed this widget went up (upstream's Widget.released). */
+    released(_run: LearnerRunner) { }
+    /** Whether the keys belong to this widget now: the arrows and accept do not move the focus. */
+    holdsKeyboard(): boolean { return false; }
+    /** The mouse pressed somewhere else while this widget had the focus. */
+    pressedElsewhere(_run: LearnerRunner) { }
+    /** The label's colour, and how visible it is. */
+    labelColor(): Rgba { return this.textColor; }
     labelText(): string { return this.label; }
     labelOffset(): number { return 0; }
     labelLeft(): boolean { return false; }
@@ -107,15 +146,26 @@ export class ScratchWidgetClass extends ScratchDrawingSpriteClass {
         if (focused && focus!.visible) {
             rounded(content, 0, 0, w + 8, h + 8, Math.min(12, (h + 8) / 2), this.focusColor);
         }
-        let panel = focused ? mix(this.background, this.focusColor, 0.3) : this.background;
-        if (!this.enabled) panel = { ...panel, a: panel.a * 0.5 };
-        rounded(content, 0, 0, w, h, Math.min(8, h / 2), panel);
+        const image = this.panel && ScratchCostumes.getTexture(focused ? this.focusedPanel! : this.panel);
+        if (image) {
+            const edge = Math.max(0, Math.min(this.panelInset, image.width / 2, image.height / 2, w / 2, h / 2));
+            const nine = new PIXI.NineSliceSprite({ texture: image, leftWidth: edge, rightWidth: edge, topHeight: edge, bottomHeight: edge });
+            nine.width = w;
+            nine.height = h;
+            nine.position.set(-w / 2, -h / 2);
+            content.addChild(nine);
+            // the same picture when focused gets lighter; a disabled one fades
+            if (!this.enabled) rounded(content, 0, 0, w, h, Math.min(8, h / 2), { r: 255, g: 255, b: 255, a: 110 });
+            else if (focused && this.focusedPanel === this.panel) rounded(content, 0, 0, w, h, Math.min(8, h / 2), { r: 255, g: 255, b: 255, a: 50 });
+        } else {
+            let panel = focused ? mix(this.background, this.focusColor, 0.3) : this.background;
+            if (!this.enabled) panel = { ...panel, a: panel.a * 0.5 };
+            rounded(content, 0, 0, w, h, Math.min(8, h / 2), panel);
+        }
         this.drawContent(content, w, h, this.focusColor);
-        const text = new PIXI.Text({
-            text: this.labelText(),
-            style: { fontFamily: SCRATCH_FONT_FAMILY, fontSize: 14, fill: hex(this.textColor) },
-        });
-        text.alpha = this.enabled ? this.textColor.a / 255 : 0.5;
+        const color = this.labelColor();
+        const text = new PIXI.Text({ text: this.labelText(), style: { ...this.textStyle(), fill: hex(color) } });
+        text.alpha = this.enabled ? color.a / 255 : 0.5;
         text.anchor.set(this.labelLeft() ? 0 : 0.5, 0.5);
         text.position.set(this.labelOffset(), 0);
         content.addChild(text);
@@ -179,6 +229,7 @@ export class ScratchSliderClass extends ScratchWidgetClass {
         { type: "method", signature: "void setValue(double value)", native: ScratchSliderClass.prototype._setValue, comment: SRC.sliderSetValueComment },
         { type: "method", signature: "void setStep(double step)", native: ScratchSliderClass.prototype._setStep, comment: SRC.sliderSetStepComment },
         { type: "method", signature: "double getStep()", native: ScratchSliderClass.prototype._getStep, comment: SRC.sliderGetStepComment },
+        { type: "method", signature: "void whenChangeFinished(double value)", java: ScratchSliderClass.prototype._mj$whenChangeFinished$void$double, comment: SRC.sliderWhenChangeFinishedComment },
     ];
     static type: NonPrimitiveType;
     min = 0; max = 100; value = 0; stepSize = 5;
@@ -193,6 +244,13 @@ export class ScratchSliderClass extends ScratchWidgetClass {
         });
     }
     _mj$whenChanged$void$double(_t: Thread, callback: CallbackParameter, _value: number) { callback?.(); }
+    _mj$whenChangeFinished$void$double(_t: Thread, callback: CallbackParameter, _value: number) { callback?.(); }
+    /** The player is done changing the value: after a keyboard step, or when the mouse lets go. */
+    private finished(run: LearnerRunner) {
+        const value = this.value;
+        run("scratch whenChangeFinished", t => this._mj$whenChangeFinished$void$double(t, undefined, value));
+    }
+    released(run: LearnerRunner) { this.finished(run); }
     _getValue(): number { return this.value; }
     _setValue(value: number) { this.value = this.clamp(value); }
     _setStep(step: number) { this.stepSize = Math.max(0, step); }
@@ -209,6 +267,7 @@ export class ScratchSliderClass extends ScratchWidgetClass {
     accept(_run: LearnerRunner) { }
     step(direction: number, run: LearnerRunner): boolean {
         this.change(this.value + direction * (this.stepSize > 0 ? this.stepSize : (this.max - this.min) / 20), run);
+        this.finished(run);
         return true;
     }
     private barLeft() { return this._getX() + 4; }
@@ -268,6 +327,145 @@ export class ScratchChoiceClass extends ScratchWidgetClass {
         return true;
     }
     labelText(): string { return this.label + ":  < " + this.options[this.index] + " >"; }
+}
+
+/** Upstream's TextField.PADDING: the space between the panel's left edge and the words. */
+const FIELD_PADDING = 14;
+
+/**
+ * org.openpatch.scratch.ui.TextField: one line the player types into. Clicking it or
+ * accepting it starts the typing; Enter submits, Escape gives back what was there, a
+ * click elsewhere submits. While it is typed into, it holds the keyboard.
+ */
+export class ScratchTextFieldClass extends ScratchWidgetClass {
+    static __javaDeclarations: LibraryDeclarations = [
+        { type: "declaration", package: "org.openpatch.scratch.ui", signature: "class TextField extends Widget", comment: SRC.textFieldClassComment },
+        { type: "method", signature: "TextField(string placeholder)", java: ScratchTextFieldClass.prototype._cj$_constructor_$TextField$string, comment: SRC.textFieldConstructorComment },
+        { type: "method", signature: "void whenChanged(String text)", java: ScratchTextFieldClass.prototype._mj$whenChanged$void$String, comment: SRC.textFieldWhenChangedComment },
+        { type: "method", signature: "void whenSubmitted(String text)", java: ScratchTextFieldClass.prototype._mj$whenSubmitted$void$String, comment: SRC.textFieldWhenSubmittedComment },
+        { type: "method", signature: "string getValue()", native: ScratchTextFieldClass.prototype._getValue, comment: SRC.textFieldGetValueComment },
+        { type: "method", signature: "void setValue(string text)", native: ScratchTextFieldClass.prototype._setValue, comment: SRC.textFieldSetValueComment },
+        { type: "method", signature: "void setMaxLength(int maxLength)", native: ScratchTextFieldClass.prototype._setMaxLength, comment: SRC.textFieldSetMaxLengthComment },
+        { type: "method", signature: "int getMaxLength()", native: ScratchTextFieldClass.prototype._getMaxLength, comment: SRC.textFieldGetMaxLengthComment },
+        { type: "method", signature: "boolean isEditing()", native: ScratchTextFieldClass.prototype._isEditing, comment: SRC.textFieldIsEditingComment },
+        { type: "method", signature: "void startEditing()", native: ScratchTextFieldClass.prototype._startEditing, comment: SRC.textFieldStartEditingComment },
+        { type: "method", signature: "void stopEditing()", native: ScratchTextFieldClass.prototype._stopEditing, comment: SRC.textFieldStopEditingComment },
+    ];
+    static type: NonPrimitiveType;
+    value = "";
+    private before = "";
+    private maxLength = 100;
+    private editing = false;
+    private blink = 0;
+    /** Runs learner code; set by the focus each batch, so typing can call whenChanged. */
+    private runner?: LearnerRunner;
+
+    _cj$_constructor_$TextField$string(t: Thread, callback: CallbackParameter, placeholder: string) {
+        this._cj$_constructor_$DrawingSprite$(t, () => { this.initWidget(placeholder, 300, 40); callback?.(); });
+    }
+    _mj$whenChanged$void$String(_t: Thread, callback: CallbackParameter, _text: StringClass) { callback?.(); }
+    _mj$whenSubmitted$void$String(_t: Thread, callback: CallbackParameter, _text: StringClass) { callback?.(); }
+
+    _getValue(): string { return this.value; }
+    _setValue(text: string) { this.value = this.cut(text ?? ""); }
+    _setMaxLength(maxLength: number) { this.maxLength = Math.max(0, maxLength); this.value = this.cut(this.value); }
+    _getMaxLength(): number { return this.maxLength; }
+    _isEditing(): boolean { return this.editing; }
+
+    private run(): LearnerRunner {
+        const interpreter = (this.world as any)?.interpreter;
+        return this.runner ?? (interpreter ? interpreterRunner(interpreter) : () => { });
+    }
+    private changed() {
+        const text = new StringClass(this.value);
+        this.run()("scratch whenChanged", t => this._mj$whenChanged$void$String(t, undefined, text));
+    }
+
+    _startEditing() {
+        if (this.editing || !this.enabled) return;
+        this.editing = true;
+        this.before = this.value;
+        this.blink = 0;
+        this._focus();
+    }
+    _stopEditing() {
+        if (!this.editing) return;
+        this.editing = false;
+        const text = new StringClass(this.value);
+        this.run()("scratch whenSubmitted", t => this._mj$whenSubmitted$void$String(t, undefined, text));
+    }
+
+    /** One line, at most maxLength characters (code points, as upstream). */
+    private cut(text: string): string {
+        const line = [...text.replace(/\r/g, "").replace(/\n/g, " ")];
+        return line.length <= this.maxLength ? line.join("") : line.slice(0, this.maxLength).join("");
+    }
+    private type(text: string) {
+        const next = this.cut(this.value + text);
+        if (next !== this.value) {
+            this.value = next;
+            this.blink = 0;
+            this.changed();
+        }
+    }
+
+    _mj$whenCharacterTyped$void$String(t: Thread, callback: CallbackParameter, character: StringClass) {
+        if (this.editing && this._isVisibleScratch() && this.enabled) this.type(character?.value ?? "");
+        callback?.();
+    }
+
+    _mj$whenKeyPressed$void$KeyCode(t: Thread, callback: CallbackParameter, key: KeyCodeEnum) {
+        if (this.editing && key) {
+            switch (key.name) {
+                case "ENTER": this._stopEditing(); break;
+                case "ESCAPE":
+                    this.editing = false;
+                    if (this.value !== this.before) { this.value = this.before; this.changed(); }
+                    break;
+                case "BACKSPACE":
+                    if (this.value) {
+                        this.value = [...this.value].slice(0, -1).join("");
+                        this.blink = 0;
+                        this.changed();
+                    }
+                    break;
+                case "V": {
+                    const ctrl = KeyCodeEnum.values.find(k => k.name === "CTRL");
+                    if (ctrl && this._isKeyPressed(ctrl)) {
+                        const pasted = getScratchClipboard();
+                        if (pasted) this.type(pasted.split(/\r?\n/)[0]);
+                    }
+                    break;
+                }
+            }
+        }
+        callback?.();
+    }
+
+    accept(run: LearnerRunner) { this.runner = run; this._startEditing(); }
+    pressAt(_x: number, run: LearnerRunner) { this.accept(run); }
+    holdsKeyboard(): boolean { return this.editing; }
+    pressedElsewhere(run: LearnerRunner) { this.runner = run; this._stopEditing(); }
+
+    labelText(): string {
+        this.blink++;
+        if (!this.editing && !this.value) return this.label;
+        const caret = this.editing && this.blink % 60 < 30 ? "|" : "";
+        // the end of the text, as much as fits: what is typed stays in view
+        const room = this._getSpriteWidth() - 2 * FIELD_PADDING;
+        const style = new PIXI.TextStyle(this.textStyle());
+        let shown = [...this.value];
+        while (shown.length > 0 && PIXI.CanvasTextMetrics.measureText(shown.join("") + "|", style).width > room) shown = shown.slice(1);
+        return shown.join("") + caret;
+    }
+    labelOffset(): number { return -this._getSpriteWidth() / 2 + FIELD_PADDING; }
+    labelLeft(): boolean { return true; }
+    /** the placeholder, faded */
+    labelColor(): Rgba { return !this.editing && !this.value ? { r: 255, g: 255, b: 255, a: 120 } : this.textColor; }
+    drawContent(content: PIXI.Container, w: number, h: number, accent: Rgba) {
+        // a line under the text while it is typed into
+        if (this.editing) rounded(content, 0, -h / 2 + 6, w - 2 * FIELD_PADDING, 2, 0, accent);
+    }
 }
 
 // ---- the focus, as the desktop's Focus ----
@@ -338,15 +536,27 @@ export function updateUiFocus(stage: object, mice: UiMouseEvent[], run: LearnerR
         const under = at(usable, event.x, event.y);
         if (event.kind === "move") {
             if (focus.dragging) focus.dragging.dragTo(event.x, run);
-            else if (under) { focus.focused = under; focus.visible = false; }
+            // hovering does not take the focus from a widget the player types into
+            else if (under && !focus.focused?.holdsKeyboard()) { focus.focused = under; focus.visible = false; }
         } else if (event.kind === "press") {
+            if (focus.focused && focus.focused !== under) focus.focused.pressedElsewhere(run);
             if (under) {
                 focus.focused = under;
                 focus.visible = false;
                 focus.dragging = under instanceof ScratchSliderClass ? under : undefined;
                 under.pressAt(event.x, run);
             }
-        } else focus.dragging = undefined;
+        } else {
+            focus.dragging?.released(run);
+            focus.dragging = undefined;
+        }
+    }
+
+    if (focus.focused?.holdsKeyboard()) {
+        // the keys type: held arrows and accept do not fire when the typing ends
+        focus.held.fill(1);
+        focus.acceptHeld = true;
+        return;
     }
 
     DIRECTIONS.forEach((action, d) => {

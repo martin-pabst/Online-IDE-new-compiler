@@ -111,3 +111,9 @@ export function clearBakedPenLayer(layer: PIXI.Container | undefined): void {
         }
     }
 }
+
+/** Empties a named canvas (Stage.eraseCanvas): its marks, stamps and baked pictures go. */
+export function clearNamedCanvas(container: PIXI.Container | undefined): void {
+    if (!container || container.destroyed) return;
+    for (const child of container.removeChildren()) destroyPenLayerChild(child);
+}

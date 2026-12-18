@@ -257,6 +257,9 @@ class MyStage extends Stage {
         this.setColorEffect(25);
         this.changeColorEffect(10);
         double fx = this.getColorEffect();
+        this.setBrightnessEffect(-40);
+        this.changeBrightnessEffect(10);
+        double bright = this.getBrightnessEffect();
         this.setColor(new Color(30, 60, 90));
         this.setTint(new Color(120, 120, 120));
         this.setTransparency(30);
@@ -370,6 +373,9 @@ class MySprite extends Sprite {
         this.setColorEffect(50);
         this.changeColorEffect(20);
         double fx = this.getColorEffect();
+        this.setBrightnessEffect(100);
+        this.changeBrightnessEffect(-5);
+        double bright = this.getBrightnessEffect();
         this.setTint(new Color(200, 200, 0));
         this.setTint(200, 200, 0);
         Color tint = this.getTint();
@@ -397,6 +403,8 @@ class MySprite extends Sprite {
     }
 
     public void whenClicked() { this.say("hi", 0.5); }
+    public void whenClicked(MouseCode button) { if (button == MouseCode.RIGHT) this.think("menu"); }
+    public void whenReleased(MouseCode button) { }
     public void whenRemovedFromStage() { }
     public void whenIReceive(String message) { this.think("hm"); }
     public void whenMouseMoved(double x, double y) { }
@@ -625,6 +633,117 @@ assertEquals(0.0, Gamepad.getTrigger(GamepadTrigger.LEFT), "a trigger is 0");
 assertEquals(0.0, Gamepad.getTrigger(3, GamepadTrigger.RIGHT), "a player's trigger is 0");
 
 print("gamepad");
+
+/**::
+ * 7.4: text metrics, pen canvases, snapshots, groups, text fields and custom widgets compile
+ * {"libraries": ["scratch"], "expectedOutput": "7.4"}
+ */
+import org.openpatch.scratch.ui.*;
+
+// called by nobody: measuring and snapshots need a window, this only has to compile
+class Api74 extends Stage {
+  void all() {
+    Text label = new Text("Hello", 0, 0, 200);
+    TextMetrics m = label.measure();
+    TextMetrics other = label.measure("Longer words");
+    List<String> lines = m.lines();
+    double w = m.width() + m.height() + m.lineHeight() + m.baseline() + m.boxWidth() + m.boxHeight() + m.padding();
+    boolean fits = other.fitsIn(200, 40) && m.lineCount() == lines.size();
+
+    Pen ink = new Pen();
+    ink.setCanvas("ink");
+    String canvas = ink.getCanvas();
+    this.add(ink);
+    this.eraseCanvas("ink");
+
+    Pixels picture = Snapshot.of(this).area(-50, -50, 100, 100).size(50, 50)
+        .layers(Layer.BACKGROUND, Layer.MAIN).withoutSprites().withoutBackdrop().withoutCanvas("ink").take();
+    Pixels inkOnly = Snapshot.of(this).onlyCanvas("ink").take();
+    Sprite copy = new Sprite();
+    copy.addCostume("copy", picture);
+
+    HeadlessGame game = new HeadlessGame(480, 360);
+    game.setStage(this);
+    game.runTicks(1);
+    game.runSeconds(0.5);
+    boolean met = game.runUntil(() -> true, 10);
+    game.pressKey(KeyCode.SPACE);
+    game.releaseKey(KeyCode.SPACE);
+    game.typeText("hi");
+    game.moveMouse(0, 0);
+    game.pressMouse(MouseCode.LEFT);
+    game.releaseMouse(MouseCode.LEFT);
+    game.click(10, 10);
+    game.turnMouseWheel(1);
+    long ticks = game.getTicks();
+    boolean ended = game.hasEnded();
+    Pixels shown = game.getPixels();
+    Window window = game.getWindow();
+    Stage stage = game.getStage();
+  }
+}
+
+class NameField extends TextField {
+  NameField() {
+    super("Your name");
+    this.setMaxLength(12);
+    this.setPanel("buttonBlue.png", 8);
+    this.setPanel("buttonBlue.png", "buttonGreen.png", 8);
+    this.setFont("fonts/MyFont.ttf");
+    this.setTextSize(18);
+  }
+  public void whenChanged(String text) { }
+  public void whenSubmitted(String text) { this.stopEditing(); }
+}
+
+class Volume extends Slider {
+  Volume() { super("Volume", 0, 100, 50); }
+  public void whenChangeFinished(double value) { }
+}
+
+class Framed extends DrawingSprite {
+  public void draw(Drawing drawing) { drawing.imageNineSlice("buttonBlue.png", 0, 0, 200, 60, 8); }
+}
+
+class GroupCheck {
+  void all() {
+    Group ship = new Group(10, 20);
+    Sprite hull = new Sprite();
+    Text name = new Text();
+    ship.add(hull, 5, 0);
+    ship.add(name, 0, -30);
+    Group flag = new Group();
+    ship.add(flag);
+    ship.changePosition(100, 0);
+    check(115.0, hull.getX(), "a group moves its sprites");
+    check(110.0, name.getX(), "and its texts");
+    check(100.0, flag.getX(), "and its groups");
+    ship.setPosition(0, 0);
+    check(5.0, hull.getX(), "setPosition moves by the difference");
+    check(-20.0, hull.getY(), "in y too");
+    ship.hide();
+    check(false, ship.isVisible(), "a hidden group");
+    check(false, hull.isVisible(), "hides its sprites");
+    check(1, ship.getSprites().size(), "one sprite");
+    check(1, ship.getTexts().size(), "one text");
+    check(null, ship.getStage(), "not on a stage");
+
+    TextField field = new TextField("Name");
+    field.setMaxLength(3);
+    field.setValue("Alexander");
+    check("Ale", field.getValue(), "the text is cut to its maximum length");
+    check(false, field.isEditing(), "not typed into before it is started");
+  }
+  void check(Object expected, Object actual, String what) { }
+}
+
+Group empty = new Group(3, 4);
+assertEquals(3.0, empty.getX(), "a group starts where it was made");
+empty.changePosition(1, 1);
+assertEquals(5.0, empty.getY(), "and moves");
+assertEquals(true, empty.isVisible(), "and is shown");
+
+print("7.4");
 
 /**::
  * An import that names nothing is an error

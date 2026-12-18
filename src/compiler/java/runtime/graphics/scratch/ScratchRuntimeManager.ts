@@ -25,6 +25,7 @@ export interface IScratchEventReceiver {
     _mj$whenKeyPressed$void$KeyCode?: (t: Thread, cb: any, key: KeyCodeEnum) => void;
     _mj$whenKeyReleased$void$KeyCode?: (t: Thread, cb: any, key: KeyCodeEnum) => void;
     _mj$whenClicked$void$?: (t: Thread, cb: any) => void;
+    _mj$whenClicked$void$MouseCode?: (t: Thread, cb: any, code: MouseCodeEnum) => void;
     _mj$whenMouseClicked$void$MouseCode?: (t: Thread, cb: any, code: MouseCodeEnum) => void;
     _mj$whenMouseReleased$void$MouseCode?: (t: Thread, cb: any, code: MouseCodeEnum) => void;
     _mj$whenCharacterTyped$void$String?: (t: Thread, cb: any, character: StringClass) => void;
@@ -60,7 +61,7 @@ type ListenerKind = "iReceive" | "keyPressed" | "keyReleased" | "clicked" | "mou
 /** What the runtime manager needs of a sprite for whenReleased and drag mode. */
 type PressableSprite = IScratchEventReceiver & {
     isDestroyed?: boolean;
-    _mj$whenReleased$void$(t: Thread, cb: any): void;
+    _mj$whenReleased$void$MouseCode(t: Thread, cb: any, code: MouseCodeEnum): void;
     _mj$whenDropped$void$(t: Thread, cb: any): void;
     _isDraggable(): boolean;
     _goToFrontLayer(): void;
@@ -435,7 +436,8 @@ export class ScratchRuntimeManager implements InternalMouseListener {
             obj._mj$whenMouseClicked$void$MouseCode!(t, undefined, code);
         }
         // ... then whenClicked of the frontmost sprite under the pointer
-        if (frontmost && clicked.includes(frontmost)) frontmost._mj$whenClicked$void$!(t, undefined);
+        // (with its button; the overload calls whenClicked() unless overridden)
+        if (frontmost && clicked.includes(frontmost)) frontmost._mj$whenClicked$void$MouseCode!(t, undefined, code);
         t.state = ThreadState.running;
     }
 
@@ -479,7 +481,7 @@ export class ScratchRuntimeManager implements InternalMouseListener {
         for (const obj of ScratchRuntimeManager.backToFront([...this.lists.mouseReleased].filter(o => this.receivesInput(o)))) {
             steps.push((t, next) => obj._mj$whenMouseReleased$void$MouseCode!(t, next, code));
         }
-        if (released && this.stillThere(released)) steps.push((t, next) => released._mj$whenReleased$void$(t, next));
+        if (released && this.stillThere(released)) steps.push((t, next) => released._mj$whenReleased$void$MouseCode(t, next, code));
         if (dropped) steps.push((t, next) => dropped._mj$whenDropped$void$(t, next));
         if (steps.length === 0) return;
         const t = this.interpreter.scheduler.createThread("scratch mouse released");

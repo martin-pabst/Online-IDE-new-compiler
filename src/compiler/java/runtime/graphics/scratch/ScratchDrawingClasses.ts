@@ -23,6 +23,7 @@ export class ScratchDrawingClass extends ObjectClass {
         { type: "method", signature: "void rectangle(double x, double y, double width, double height, Color color)", native: ScratchDrawingClass.prototype._rectangle },
         { type: "method", signature: "void image(string path, double x, double y)", java: ScratchDrawingClass.prototype._mj$image$void$string$double$double },
         { type: "method", signature: "void image(string path, double x, double y, double width, double height)", java: ScratchDrawingClass.prototype._mj$image$void$string$double$double$double$double },
+        { type: "method", signature: "void imageNineSlice(string path, double x, double y, double width, double height, double inset)", java: ScratchDrawingClass.prototype._mj$imageNineSlice$void$string$double$double$double$double$double },
         { type: "method", signature: "int imageWidth(string path)", java: ScratchDrawingClass.prototype._mj$imageWidth$int$string },
         { type: "method", signature: "int imageHeight(string path)", java: ScratchDrawingClass.prototype._mj$imageHeight$int$string },
         { type: "method", signature: "void clip(double x, double y, double width, double height)", native: ScratchDrawingClass.prototype._clip },
@@ -83,6 +84,28 @@ export class ScratchDrawingClass extends ObjectClass {
         path: string, x: number, y: number, width: number, height: number) {
         this.dimensions(x, y, width, height);
         ScratchCostumes.whenLoaded(t, [path], callback, () => this._image(path, x, y, width, height));
+    }
+    /**
+     * Upstream's Drawing.imageNineSlice: the image stretched to width x height around (x, y),
+     * its corners kept at their size and its edges stretched along. The inset is in the
+     * image's own pixels as a costume shows them, which PIXI's texture size already is for
+     * an `@2x` file.
+     */
+    _imageNineSlice(path: string, x: number, y: number, width: number, height: number, inset: number) {
+        this.dimensions(x, y, width, height);
+        const texture = this.texture(path);
+        // never more than half of the image or of the drawn size
+        const edge = Math.max(0, Math.min(inset, texture.width / 2, texture.height / 2, width / 2, height / 2));
+        const nine = new PIXI.NineSliceSprite({ texture, leftWidth: edge, rightWidth: edge, topHeight: edge, bottomHeight: edge });
+        nine.width = width;
+        nine.height = height;
+        nine.position.set(x - width / 2, -y - height / 2);
+        this.group.addChild(nine);
+    }
+    _mj$imageNineSlice$void$string$double$double$double$double$double(t: Thread, callback: CallbackParameter,
+        path: string, x: number, y: number, width: number, height: number, inset: number) {
+        this.dimensions(x, y, width, height);
+        ScratchCostumes.whenLoaded(t, [path], callback, () => this._imageNineSlice(path, x, y, width, height, inset));
     }
     _mj$imageWidth$int$string(t: Thread, callback: CallbackParameter, path: string) {
         this.requireActive();

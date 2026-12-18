@@ -35,6 +35,46 @@ export class ScratchGifRecorderClass extends ObjectClass {
     _snapshot() { desktopOnly("GifRecorder.snapshot()", RECORDER_HINT); }
 }
 
+const HEADLESS_HINT = "Ein Spiel ohne Fenster läuft nur in der Desktop-Version (für Tests). / A game without a window runs on the desktop only (for tests).";
+
+/**
+ * org.openpatch.scratch.HeadlessGame: runs a game without a window, tick by tick, for tests.
+ * A browser always has its window, so every method prints the notice and does nothing; the
+ * getters answer as a game that never ran.
+ */
+export class ScratchHeadlessGameClass extends ObjectClass {
+    static __javaDeclarations: LibraryDeclarations = [
+        { type: "declaration", package: "org.openpatch.scratch", signature: "class HeadlessGame extends Object", comment: SRC.headlessGameClassComment },
+        { type: "method", signature: "HeadlessGame(int width, int height)", native: ScratchHeadlessGameClass.prototype._c2, comment: SRC.headlessGameConstructorComment },
+        { type: "method", signature: "Window getWindow()", native: ScratchHeadlessGameClass.prototype._getWindow, comment: SRC.headlessGameGetWindowComment },
+        { type: "method", signature: "void setStage(Stage stage)", native: ScratchHeadlessGameClass.prototype._unsupported, comment: SRC.headlessGameSetStageComment },
+        { type: "method", signature: "Stage getStage()", native: ScratchHeadlessGameClass.prototype._getNull, comment: SRC.headlessGameGetStageComment },
+        { type: "method", signature: "long getTicks()", native: ScratchHeadlessGameClass.prototype._getTicks, comment: SRC.headlessGameGetTicksComment },
+        { type: "method", signature: "boolean hasEnded()", native: ScratchHeadlessGameClass.prototype._hasEnded, comment: SRC.headlessGameHasEndedComment },
+        { type: "method", signature: "void runTicks(int ticks)", native: ScratchHeadlessGameClass.prototype._unsupported, comment: SRC.headlessGameRunTicksComment },
+        { type: "method", signature: "void runSeconds(double seconds)", native: ScratchHeadlessGameClass.prototype._unsupported, comment: SRC.headlessGameRunSecondsComment },
+        { type: "method", signature: "boolean runUntil(BooleanSupplier condition, int maxTicks)", native: ScratchHeadlessGameClass.prototype._runUntil, comment: SRC.headlessGameRunUntilComment },
+        { type: "method", signature: "void pressKey(KeyCode key)", native: ScratchHeadlessGameClass.prototype._unsupported, comment: SRC.headlessGamePressKeyComment },
+        { type: "method", signature: "void releaseKey(KeyCode key)", native: ScratchHeadlessGameClass.prototype._unsupported, comment: SRC.headlessGameReleaseKeyComment },
+        { type: "method", signature: "void typeText(string text)", native: ScratchHeadlessGameClass.prototype._unsupported, comment: SRC.headlessGameTypeTextComment },
+        { type: "method", signature: "void moveMouse(double x, double y)", native: ScratchHeadlessGameClass.prototype._unsupported, comment: SRC.headlessGameMoveMouseComment },
+        { type: "method", signature: "void pressMouse(MouseCode button)", native: ScratchHeadlessGameClass.prototype._unsupported, comment: SRC.headlessGamePressMouseComment },
+        { type: "method", signature: "void releaseMouse(MouseCode button)", native: ScratchHeadlessGameClass.prototype._unsupported, comment: SRC.headlessGameReleaseMouseComment },
+        { type: "method", signature: "void click(double x, double y)", native: ScratchHeadlessGameClass.prototype._unsupported, comment: SRC.headlessGameClickComment },
+        { type: "method", signature: "void turnMouseWheel(double steps)", native: ScratchHeadlessGameClass.prototype._unsupported, comment: SRC.headlessGameTurnMouseWheelComment },
+        { type: "method", signature: "Pixels getPixels()", native: ScratchHeadlessGameClass.prototype._getNull, comment: SRC.headlessGameGetPixelsComment },
+    ];
+    static type: NonPrimitiveType;
+
+    _c2(_width: number, _height: number) { desktopOnly("HeadlessGame", HEADLESS_HINT); return this; }
+    _getWindow(): any { return desktopOnlyValue("HeadlessGame.getWindow()", null, HEADLESS_HINT); }
+    _getNull(): any { return desktopOnlyValue("HeadlessGame", null, HEADLESS_HINT); }
+    _getTicks(): number { return desktopOnlyValue("HeadlessGame.getTicks()", 0, HEADLESS_HINT); }
+    _hasEnded(): boolean { return desktopOnlyValue("HeadlessGame.hasEnded()", false, HEADLESS_HINT); }
+    _runUntil(_condition: any, _maxTicks: number): boolean { return desktopOnlyValue("HeadlessGame.runUntil()", false, HEADLESS_HINT); }
+    _unsupported() { desktopOnly("HeadlessGame", HEADLESS_HINT); }
+}
+
 const FILE_HINT = "Auf Dateien kann im Browser nicht zugegriffen werden. / Files are not accessible in the browser.";
 
 /** org.openpatch.scratch.save.File (7.0 members; desktop only in the browser) */

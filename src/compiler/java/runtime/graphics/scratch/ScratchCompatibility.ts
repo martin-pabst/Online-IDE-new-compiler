@@ -268,6 +268,186 @@ export const scratchBrowserMembers = [
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
   {
+    "id": "Group/add",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Group/changePosition",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Group/constructor",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Group/contains",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Group/getSprites",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Group/getStage",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Group/getTexts",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Group/getX",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Group/getY",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Group/goToFrontLayer",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Group/hide",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Group/isVisible",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Group/remove",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Group/setLayer",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Group/setPosition",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Group/setX",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Group/setY",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Group/show",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "HeadlessGame/click",
+    "status": "desktop-only",
+    "reason": "This API requires the desktop runtime. Browser declarations may report the limitation without performing the operation."
+  },
+  {
+    "id": "HeadlessGame/constructor",
+    "status": "desktop-only",
+    "reason": "This API requires the desktop runtime. Browser declarations may report the limitation without performing the operation."
+  },
+  {
+    "id": "HeadlessGame/getPixels",
+    "status": "desktop-only",
+    "reason": "This API requires the desktop runtime. Browser declarations may report the limitation without performing the operation."
+  },
+  {
+    "id": "HeadlessGame/getStage",
+    "status": "desktop-only",
+    "reason": "This API requires the desktop runtime. Browser declarations may report the limitation without performing the operation."
+  },
+  {
+    "id": "HeadlessGame/getTicks",
+    "status": "desktop-only",
+    "reason": "This API requires the desktop runtime. Browser declarations may report the limitation without performing the operation."
+  },
+  {
+    "id": "HeadlessGame/getWindow",
+    "status": "desktop-only",
+    "reason": "This API requires the desktop runtime. Browser declarations may report the limitation without performing the operation."
+  },
+  {
+    "id": "HeadlessGame/hasEnded",
+    "status": "desktop-only",
+    "reason": "This API requires the desktop runtime. Browser declarations may report the limitation without performing the operation."
+  },
+  {
+    "id": "HeadlessGame/moveMouse",
+    "status": "desktop-only",
+    "reason": "This API requires the desktop runtime. Browser declarations may report the limitation without performing the operation."
+  },
+  {
+    "id": "HeadlessGame/pressKey",
+    "status": "desktop-only",
+    "reason": "This API requires the desktop runtime. Browser declarations may report the limitation without performing the operation."
+  },
+  {
+    "id": "HeadlessGame/pressMouse",
+    "status": "desktop-only",
+    "reason": "This API requires the desktop runtime. Browser declarations may report the limitation without performing the operation."
+  },
+  {
+    "id": "HeadlessGame/releaseKey",
+    "status": "desktop-only",
+    "reason": "This API requires the desktop runtime. Browser declarations may report the limitation without performing the operation."
+  },
+  {
+    "id": "HeadlessGame/releaseMouse",
+    "status": "desktop-only",
+    "reason": "This API requires the desktop runtime. Browser declarations may report the limitation without performing the operation."
+  },
+  {
+    "id": "HeadlessGame/runSeconds",
+    "status": "desktop-only",
+    "reason": "This API requires the desktop runtime. Browser declarations may report the limitation without performing the operation."
+  },
+  {
+    "id": "HeadlessGame/runTicks",
+    "status": "desktop-only",
+    "reason": "This API requires the desktop runtime. Browser declarations may report the limitation without performing the operation."
+  },
+  {
+    "id": "HeadlessGame/runUntil",
+    "status": "desktop-only",
+    "reason": "This API requires the desktop runtime. Browser declarations may report the limitation without performing the operation."
+  },
+  {
+    "id": "HeadlessGame/setStage",
+    "status": "desktop-only",
+    "reason": "This API requires the desktop runtime. Browser declarations may report the limitation without performing the operation."
+  },
+  {
+    "id": "HeadlessGame/turnMouseWheel",
+    "status": "desktop-only",
+    "reason": "This API requires the desktop runtime. Browser declarations may report the limitation without performing the operation."
+  },
+  {
+    "id": "HeadlessGame/typeText",
+    "status": "desktop-only",
+    "reason": "This API requires the desktop runtime. Browser declarations may report the limitation without performing the operation."
+  },
+  {
     "id": "HtmlColor/constructor",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
@@ -418,6 +598,11 @@ export const scratchBrowserMembers = [
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
   {
+    "id": "Pen/getCanvas",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
     "id": "Pen/getColor",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
@@ -459,6 +644,11 @@ export const scratchBrowserMembers = [
   },
   {
     "id": "Pen/isErasing",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Pen/setCanvas",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
@@ -728,6 +918,56 @@ export const scratchBrowserMembers = [
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
   {
+    "id": "Snapshot/area",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Snapshot/constructor",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Snapshot/layers",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Snapshot/of",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Snapshot/onlyCanvas",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Snapshot/size",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Snapshot/take",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Snapshot/withoutBackdrop",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Snapshot/withoutCanvas",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Snapshot/withoutSprites",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
     "id": "SoundPlayback/constructor",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
@@ -774,6 +1014,11 @@ export const scratchBrowserMembers = [
   },
   {
     "id": "Sprite/broadcast",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Sprite/changeBrightnessEffect",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
@@ -884,6 +1129,11 @@ export const scratchBrowserMembers = [
   },
   {
     "id": "Sprite/getAnswer",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Sprite/getBrightnessEffect",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
@@ -1218,6 +1468,11 @@ export const scratchBrowserMembers = [
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
   {
+    "id": "Sprite/setBrightnessEffect",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
     "id": "Sprite/setColorEffect",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
@@ -1448,6 +1703,11 @@ export const scratchBrowserMembers = [
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
   {
+    "id": "Stage/changeBrightnessEffect",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
     "id": "Stage/changeColorEffect",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
@@ -1493,6 +1753,11 @@ export const scratchBrowserMembers = [
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
   {
+    "id": "Stage/eraseCanvas",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
     "id": "Stage/extension",
     "status": "desktop-only",
     "reason": "For extensions, which run against the desktop's window and render threads. The browser ships its extensions natively and loads no others."
@@ -1509,6 +1774,11 @@ export const scratchBrowserMembers = [
   },
   {
     "id": "Stage/getAnswer",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Stage/getBrightnessEffect",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
@@ -1669,6 +1939,11 @@ export const scratchBrowserMembers = [
   },
   {
     "id": "Stage/saveScreenshot",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Stage/setBrightnessEffect",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
@@ -1909,6 +2184,11 @@ export const scratchBrowserMembers = [
   },
   {
     "id": "Text/isVisible",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "Text/measure",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
@@ -2568,6 +2848,11 @@ export const scratchBrowserMembers = [
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
   {
+    "id": "drawing/Drawing/imageNineSlice",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
     "id": "drawing/Drawing/imageWidth",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
@@ -2669,6 +2954,11 @@ export const scratchBrowserMembers = [
   },
   {
     "id": "extension/Canvas/drawText",
+    "status": "desktop-only",
+    "reason": "This API requires the desktop runtime. Browser declarations may report the limitation without performing the operation."
+  },
+  {
+    "id": "extension/Canvas/imageDensity",
     "status": "desktop-only",
     "reason": "This API requires the desktop runtime. Browser declarations may report the limitation without performing the operation."
   },
@@ -3333,7 +3623,72 @@ export const scratchBrowserMembers = [
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
   {
+    "id": "ui/Slider/whenChangeFinished",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
     "id": "ui/Slider/whenChanged",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "ui/TextField/constructor",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "ui/TextField/getMaxLength",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "ui/TextField/getValue",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "ui/TextField/isEditing",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "ui/TextField/setMaxLength",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "ui/TextField/setValue",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "ui/TextField/startEditing",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "ui/TextField/stopEditing",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "ui/TextField/whenChanged",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "ui/TextField/whenCharacterTyped",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "ui/TextField/whenKeyPressed",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "ui/TextField/whenSubmitted",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
@@ -3408,12 +3763,27 @@ export const scratchBrowserMembers = [
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
   {
+    "id": "ui/Widget/setFont",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
     "id": "ui/Widget/setLabel",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },
   {
+    "id": "ui/Widget/setPanel",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
     "id": "ui/Widget/setTextColor",
+    "status": "implemented",
+    "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
+  },
+  {
+    "id": "ui/Widget/setTextSize",
     "status": "implemented",
     "reason": "Declared by the browser; behavioral limitations and compiler dialect differences still apply."
   },

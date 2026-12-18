@@ -1,6 +1,6 @@
 import org.openpatch.scratch.*;
 
-/** Mouse releases, drag mode, mouse buttons, typed characters, the clipboard, screenshots and world pens (7.3). */
+/** Mouse releases, drag mode, mouse buttons, clicks with their button, typed characters, the clipboard, screenshots and world pens (7.3). */
 public class InputProbe {
   static Stage stage;
 
@@ -31,6 +31,7 @@ public class InputProbe {
     stage.setClipboard("SEED-42");
     println("clip=" + stage.getClipboard() + "," + window.getClipboard());
     stage.add(new Card());
+    stage.add(new Lamp());
     println("INPUT_READY");
   }
 }
@@ -44,6 +45,23 @@ class Card extends Sprite {
   public void whenClicked() { println("clicked"); }
   public void whenReleased() { println("released"); }
   public void whenDropped() { println("dropped=" + Math.round(this.getX()) + "," + Math.round(this.getY()) + " draggable=" + this.isDraggable()); }
+}
+
+/** Overrides the button overloads of whenClicked and whenReleased (7.4). */
+class Lamp extends Sprite {
+  Lamp() {
+    super("lamp", "slimeBlue");
+    this.setPosition(-150, -80);
+  }
+
+  public void whenClicked(MouseCode button) {
+    println("lampClicked=" + button);
+    this.setBrightnessEffect(-100); // a black silhouette, the outline kept
+  }
+
+  public void whenReleased(MouseCode button) {
+    println("lampReleased=" + button + " dark=" + InputProbe.at(240 - 150, 180 + 95) + " beside=" + InputProbe.at(240 - 150 + 60, 180 + 95));
+  }
 }
 
 class InputStage extends Stage {

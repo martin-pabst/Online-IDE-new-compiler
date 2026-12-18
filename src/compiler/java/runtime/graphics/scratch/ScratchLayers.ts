@@ -154,3 +154,55 @@ export function textLayerOf(context: any, isUI: boolean): PIXI.Container | undef
 export function textLayerOfLayer(context: any, layer: Layer): PIXI.Container | undefined {
     return scratchLayerOf(context, layer === Layer.UI ? "uiTexts" : "texts");
 }
+
+/** A pen canvas with a name (Pen.setCanvas): its layer, fixed when it is first used, and its container. */
+export type ScratchNamedCanvas = { name: string, layer: Layer, container: PIXI.Container };
+
+type NamedCanvasStage = { scratchLayers?: ScratchLayers, scratchNamedCanvases?: Map<string, ScratchNamedCanvas>, scratchPenWorldRect?: PIXI.Rectangle };
+
+/** Where a layer's named canvases go: after this container, and after the layer's named canvases already there. */
+const NAMED_CANVAS_ANCHOR: Record<Layer, ScratchLayerName> = {
+    [Layer.BACKGROUND]: "backgroundStamps",
+    [Layer.MAIN]: "backgroundSprites",
+    [Layer.FOREGROUND]: "foregroundStamps",
+    [Layer.UI]: "uiStamps",
+};
+
+/**
+ * The canvas called `name` of the stage `context` draws on, made in `layer` when it is
+ * first used, as upstream's Stage.claimCanvas: its own container right above the layer's
+ * shared pen and stamps, in the order the names were first used. Undefined before the
+ * stage has layers.
+ */
+export function scratchNamedCanvasOf(context: any, name: string, layer: Layer): ScratchNamedCanvas | undefined {
+    const stage = stageOf(context) as NamedCanvasStage | undefined;
+    const layers = stage?.scratchLayers;
+    if (!stage || !layers) return undefined;
+    const canvases = stage.scratchNamedCanvases ??= new Map();
+    const known = canvases.get(name);
+    if (known && !known.container.destroyed) return known;
+    const container = new PIXI.Container();
+    const anchor = layers[NAMED_CANVAS_ANCHOR[layer]];
+    const parent = anchor.parent!;
+    let after: PIXI.Container = anchor;
+    for (const other of canvases.values()) {
+        if (other.layer === layer && other.container.parent === parent
+            && parent.getChildIndex(other.container) > parent.getChildIndex(after)) after = other.container;
+    }
+    parent.addChildAt(container, parent.getChildIndex(after) + 1);
+    if (stage.scratchPenWorldRect && layer !== Layer.UI) {
+        // Stage.usePensInWorld keeps every world canvas inside its area
+        const r = stage.scratchPenWorldRect;
+        const mask = new PIXI.Graphics().rect(r.x, r.y, r.width, r.height).fill(0xffffff);
+        parent.addChild(mask);
+        container.mask = mask;
+    }
+    const canvas = { name, layer, container };
+    canvases.set(name, canvas);
+    return canvas;
+}
+
+/** The named canvases of a stage, in the order they were first used. */
+export function scratchNamedCanvases(stage: any): ScratchNamedCanvas[] {
+    return [...((stage as NamedCanvasStage)?.scratchNamedCanvases?.values() ?? [])].filter(c => !c.container.destroyed);
+}
