@@ -25,8 +25,8 @@ type Entry = {
 }
 
 /**
- * Modal window "Libraries for workspace ...": libraries used by the workspace (left), available libraries with
- * filters (middle) and details of the selected library (right). Java workspaces also choose their system libraries
+ * Modal window "Libraries for workspace ...": available libraries with filters (left), libraries used by the
+ * workspace (middle) and details of the selected library (right). Java workspaces also choose their system libraries
  * here.
  */
 export class UserLibrariesDialog extends FullPageView {
@@ -75,12 +75,12 @@ export class UserLibrariesDialog extends FullPageView {
             this.#messageDiv,
             h("div", { class: "jo_ul_columns" },
                 h("div", { class: "jo_ul_column jo_repo_card" },
-                    h("div", { class: "jo_repo_cardTitle", text: M.usedLibraries() }),
-                    this.#usedList),
-                h("div", { class: "jo_ul_column jo_repo_card" },
                     h("div", { class: "jo_repo_cardTitle", text: M.availableLibraries() }),
                     filterBar, this.#filterInput,
                     this.#availableList),
+                h("div", { class: "jo_ul_column jo_repo_card" },
+                    h("div", { class: "jo_repo_cardTitle", text: M.usedLibraries() }),
+                    this.#usedList),
                 h("div", { class: "jo_ul_column jo_ul_detailsColumn jo_repo_card" },
                     h("div", { class: "jo_repo_cardTitle", text: M.details() }),
                     this.#detailsDiv)
@@ -165,7 +165,7 @@ export class UserLibrariesDialog extends FullPageView {
             if (entry.kind == "user" && entry.used?.isNewerVersionAvailable() && !this.#isReadOnly()) {
                 let latest = entry.used.info.latest_version!;
                 item.append(h("button", {
-                    type: "button", class: "jo_repo_button jo_repo_button_default jo_ul_smallButton", text: M.updateToVersion(latest),
+                    type: "button", class: "jo_repo_button jo_ul_smallButton jo_ul_updateButton", text: M.updateToVersion(latest),
                     onclick: (ev: MouseEvent) => { ev.stopPropagation(); this.#updateToLatest(entry.used!) }
                 }));
             }
@@ -193,7 +193,7 @@ export class UserLibrariesDialog extends FullPageView {
             let item = this.#listItem(entry);
             if (!this.#isReadOnly()) {
                 item.append(h("div", {
-                    class: "jo_ul_addButton", text: "+", title: M.addLibrary(),
+                    class: "jo_ul_addButton", title: M.addLibrary(),
                     onclick: (ev: MouseEvent) => { ev.stopPropagation(); this.#add(entry) }
                 }));
             }

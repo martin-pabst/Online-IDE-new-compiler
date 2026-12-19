@@ -4,6 +4,7 @@ import type { Main } from "../main/Main";
 import type { GUIFile } from "../workspace/File";
 import type { Workspace } from "../workspace/Workspace";
 import { UserLibrary } from "./UserLibrary";
+import type { UserLibraryInfo } from "./UserLibraryData";
 import { UserLibraryService } from "./UserLibraryService";
 
 type ChangeListener = (libraries: UserLibrary[]) => void;
@@ -121,6 +122,50 @@ export class ClientUserLibraryManager {
             this.activateForWorkspace(workspace);
             this.main.getCompiler()?.triggerCompile();
         }
+    }
+
+    // ----------------- own libraries (which workspace has been published as which library?) ---------------
+
+    #ownLibraries?: UserLibraryInfo[];
+
+    /**
+     * Loads the user's own libraries from the server and remembers them (see getOwnLibraryOfWorkspace). Call it after
+     * changes of the libraries (publish, update, delete).
+     */
+    async loadOwnLibraries(): Promise<UserLibraryInfo[]> {
+        let libraries = await UserLibraryService.getLibraries({ onlyOwn: true });
+        this.setOwnLibraries(libraries);
+        return libraries;
+    }
+
+    /** the list of own libraries is known already (e.g. after loading it for another purpose) */
+    setOwnLibraries(libraries: UserLibraryInfo[]) {
+        this.#ownLibraries = libraries;
+    }
+
+    /**
+     * The own library which has the workspace as source, if there is one. Synchronous, so that menus can use it: it
+     * only knows what has been loaded so far (the first call without loaded libraries starts loading them in the
+     * background).
+     */
+    getOwnLibraryOfWorkspace(workspace: Workspace): UserLibraryInfo | undefined {
+        if (!this.#ownLibraries) {
+            this.#ownLibraries = [];
+            this.loadOwnLibraries().catch(e => { this.#ownLibraries = undefined; console.error("Couldn't load own libraries: ", e); });
+            return undefined;
+        }
+        return this.#findLibraryOfWorkspace(this.#ownLibraries, workspace);
+    }
+
+    #findLibraryOfWorkspace(libraries: UserLibraryInfo[], workspace: Workspace): UserLibraryInfo | undefined {
+        return libraries.find(l => !l.deleted && l.based_on_workspace_id == workspace.id && l.owner_id == this.main.user.id);
+    }
+
+    /**
+     * Like getOwnLibraryOfWorkspace, but asks the server (the list is up to date afterwards)
+     */
+    async fetchOwnLibraryOfWorkspace(workspace: Workspace): Promise<UserLibraryInfo | undefined> {
+        return this.#findLibraryOfWorkspace(await this.loadOwnLibraries(), workspace);
     }
 
     /**

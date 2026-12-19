@@ -63,6 +63,36 @@ export abstract class FullPageView {
         return h("button", { type: "button", class: "jo_repo_button jo_repo_button_" + kind, text, onclick });
     }
 
+    /**
+     * Modal question in the style of the workspace settings dialog, shown over the view. Escape, a click next to the
+     * dialog and the cancel button close it without calling onConfirm.
+     */
+    protected confirm(title: string, text: string, confirmCaption: string, cancelCaption: string, onConfirm: () => void) {
+        let backdrop: HTMLDivElement;
+        let onKeydown = (ev: KeyboardEvent) => {
+            if (ev.key != "Escape") return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            closeModal();
+        };
+        let closeModal = () => {
+            document.removeEventListener("keydown", onKeydown, true);
+            backdrop.remove();
+        };
+        let confirmButton = this.button(confirmCaption, "primary", () => { closeModal(); onConfirm(); });
+        backdrop = h("div", { class: "jo_ul_modalBackdrop", role: "dialog", "aria-modal": "true" },
+            h("div", { class: "jo_ul_modal" },
+                h("div", { class: "jo_ul_modalHeader", text: title }),
+                h("div", { class: "jo_ul_modalText", text }),
+                h("div", { class: "jo_ul_modalActions" },
+                    this.button(cancelCaption, "default", closeModal),
+                    confirmButton)));
+        backdrop.addEventListener("click", ev => { if (ev.target === backdrop) closeModal(); });
+        document.addEventListener("keydown", onKeydown, true);
+        this.root.append(backdrop);
+        confirmButton.focus();
+    }
+
     protected static formatDate(epochMs: number | undefined): string {
         if (!epochMs) return "";
         return new Date(epochMs).toLocaleString();

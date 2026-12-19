@@ -54,11 +54,15 @@ export class LibraryTreeview {
             comparator: (a, b) => a.order - b.order
         });
 
-        let settingsButton = this.treeview.captionLineAddIconButton("img_gear", "right", () => {
+        let openLibrariesDialog = () => {
             let workspace = this.main.getCurrentWorkspace();
             if (workspace) new UserLibrariesDialog(this.main, workspace).open();
-        }, M.chooseLibrariesTooltip());
+        };
+        let settingsButton = this.treeview.captionLineAddIconButton("img_gear", "right", openLibrariesDialog, M.chooseLibrariesTooltip());
         settingsButton.setVisible(true);
+
+        // context menu of every entry
+        this.treeview.contextMenuProvider = () => [{ caption: M.chooseLibraries(), callback: openLibrariesDialog }];
 
         this.treeview.nodeClickedCallback = (node: LibraryNode) => {
             if (node?.kind == "file" && node.file) {
@@ -137,13 +141,16 @@ export class LibraryTreeview {
                 iconClass = FileTypeManager.filenameToFileType(node.file!.name, this.main.getCurrentProgrammingLanguage()).iconclass;
                 break;
             case "systemLibrary":
+            case "userLibrary":
                 iconClass = "img_library";
                 break;
             case "missing":
                 iconClass = "img_info-sign";
                 break;
         }
-        this.treeview.addNode(isFolder, node.caption, iconClass, node, node.parentKey);
+        let treeNode = this.treeview.addNode(isFolder, node.caption, iconClass, node, node.parentKey);
+        // the two top level folders "Systembibliotheken" and "Benutzerbibliotheken"
+        if (node.kind == "folder") treeNode.captionDiv.classList.add("jo_ul_treeSectionCaption");
     }
 
     /**

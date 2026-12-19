@@ -1,4 +1,5 @@
 import { openContextMenu } from "../../../tools/HtmlTools";
+import { Treeview } from "../../../tools/components/treeview/Treeview";
 import { h, clear } from "../../spritemanager/gui/Dom";
 import type { Main } from "../../main/Main";
 import type { Workspace } from "../../workspace/Workspace";
@@ -68,6 +69,7 @@ export class ManageLibrariesDialog extends FullPageView {
         this.#listDiv.textContent = M.loading();
         try {
             this.#libraries = await UserLibraryService.getLibraries(this.#allOfSchool ? { allOfSchool: true } : { onlyOwn: true });
+            if (!this.#allOfSchool) this.main.userLibraryManager.setOwnLibraries(this.#libraries);
         } catch (e) {
             this.#showMessage(M.error((<Error>e).message), true);
             this.#libraries = [];
@@ -170,36 +172,67 @@ export class ManageLibrariesDialog extends FullPageView {
         this.#rightDiv.append(updateCard);
 
         // ------------------------------------------------ choose other workspace as source
-        let workspaceList = h("div", { class: "jo_ul_workspaceList" });
-        let candidates = this.main.workspaceList
-            .filter(w => !w.isFolder && LibraryPublisher.languageOf(w) == library.language && w.owner_id == this.main.user.id)
-            .sort((a, b) => this.#workspacePath(a).localeCompare(this.#workspacePath(b)));
-        for (let w of candidates) {
-            let item = h("div", { class: "jo_ul_listItem" + (w === sourceWorkspace ? " active" : "") },
-                h("div", { class: "jo_ul_listInfo" }, h("div", { class: "jo_ul_listTitle", text: this.#workspacePath(w) })));
-            item.onclick = (ev: MouseEvent) => {
-                if (w === sourceWorkspace) return;
-                openContextMenu([
-                    { caption: M.confirmOtherWorkspace(w.name, library.name), callback: () => { } },
-                    { caption: M.yes(), color: "#60c060", callback: () => this.#publishVersion(library, w) },
-                    { caption: M.cancel(), callback: () => { } }
-                ], ev.pageX + 2, ev.pageY + 2);
-            };
-            workspaceList.append(item);
-        }
         this.#rightDiv.append(h("div", { class: "jo_repo_card" },
             h("div", { class: "jo_repo_cardTitle", text: M.chooseOtherWorkspace() }),
-            workspaceList));
+            this.#createWorkspaceTreeview(library, sourceWorkspace)));
     }
 
-    #workspacePath(w: Workspace): string {
-        let path: string[] = [w.name];
-        let parent = this.main.workspaceList.find(p => p.id == w.parent_folder_id);
-        while (parent) {
-            path.unshift(parent.name);
-            parent = this.main.workspaceList.find(p => p.id == parent!.parent_folder_id);
+    /**
+     * The user's workspaces of the library's language as tree (with the folders they are in); the source workspace of
+     * the library is selected. Clicking another workspace asks for confirmation before it becomes the source.
+     */
+    #createWorkspaceTreeview(library: UserLibraryInfo, sourceWorkspace?: Workspace): HTMLDivElement {
+        let container = h("div", { class: "jo_ul_workspaceTree" });
+
+        let all = this.main.workspaceList;
+        let candidates = all.filter(w => !w.isFolder && LibraryPublisher.languageOf(w) == library.language && w.owner_id == this.main.user.id);
+
+        // the candidates and all folders above them
+        let shown = new Set<Workspace>(candidates);
+        for (let w of candidates) {
+            let parent = all.find(p => p.id == w.parent_folder_id);
+            while (parent && !shown.has(parent)) {
+                shown.add(parent);
+                parent = all.find(p => p.id == parent!.parent_folder_id);
+            }
         }
-        return path.join("/");
+
+        let treeview = new Treeview<Workspace, number>(container, {
+            captionLine: { enabled: false },
+            withSelection: true,
+            selectMultiple: false,
+            withFolders: true,
+            isDragAndDropSource: false,
+            buttonAddElements: false,
+            buttonAddFolders: false,
+            buttonCollapseAll: false,
+            buttonFilter: true,
+            withDeleteButtons: false,
+            minHeight: 100,
+            readOnlyExtractor: () => true,
+            keyExtractor: w => w.id,
+            parentKeyExtractor: w => w.parent_folder_id,
+            orderBy: "comparator",
+            comparator: (a, b) => a.name.localeCompare(b.name)
+        });
+
+        for (let w of all) {
+            if (shown.has(w)) treeview.addNode(w.isFolder, w.name, w.getIconClass(), w);
+        }
+
+        treeview.nodeClickedCallback = (w: Workspace) => {
+            if (!w || w.isFolder || w === sourceWorkspace) return;
+            // the selection stays at the current source until the user has confirmed
+            if (sourceWorkspace) treeview.selectElement(sourceWorkspace, false, false);
+            this.confirm(M.chooseOtherWorkspaceTitle(), M.confirmOtherWorkspace(w.name, library.name), M.yes(), M.cancel(),
+                () => this.#publishVersion(library, w));
+        };
+
+        // only the folders above the source workspace are open
+        treeview.collapseAllButRootnode();
+        // (scrolling to the node works only after the container has been inserted into the page)
+        if (sourceWorkspace && shown.has(sourceWorkspace)) setTimeout(() => treeview.selectElement(sourceWorkspace, false, true), 0);
+        return container;
     }
 
     async #run(action: () => Promise<void>) {

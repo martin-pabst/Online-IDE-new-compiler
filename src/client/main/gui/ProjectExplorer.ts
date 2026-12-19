@@ -641,7 +641,9 @@ export class ProjectExplorer {
                     if (this.main.workspacesOwnerId == this.main.user.id) {
                         cmiList.push({ caption: '-', callback: () => { } });
                         cmiList.push({
-                            caption: UserLibraryMessages.publishAsLibrary(),
+                            // (the dialog itself asks the server whether the workspace has been published already)
+                            caption: this.main.userLibraryManager.getOwnLibraryOfWorkspace(workspace)
+                                ? UserLibraryMessages.updateLibrary() : UserLibraryMessages.publishAsLibrary(),
                             callback: () => {
                                 new PublishLibraryDialog(this.main, workspace).open();
                             }
@@ -867,6 +869,9 @@ export class ProjectExplorer {
             this.renderFiles(w);
             return;
         }
+
+        // the files of the workspace are shown: the upper treeview has to be the file treeview, not the library treeview
+        this.showLibraries(false);
 
         this.main.switchProgrammingLanguage(w.settings.language);
         this.main.debugger?.visualDebugger?.onWorkspaceChanged();
@@ -1120,6 +1125,11 @@ export class ProjectExplorer {
 
             this.main.workspacesOwnerId = ae.id;
             this.main.restoreWorkspaces(response.workspaces, false);
+
+            // the context menu of workspaces needs to know which workspaces have been published as libraries
+            if (ae.id == this.main.user.id) {
+                this.main.userLibraryManager.loadOwnLibraries().catch(e => console.error("Couldn't load own libraries: ", e));
+            }
 
             if (ae.id != this.main.user.id) {
                 this.main.projectExplorer.setExplorerColor("rgba(255, 0, 0, 0.2", ae.familienname + ", " + ae.rufname);

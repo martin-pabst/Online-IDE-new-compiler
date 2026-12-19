@@ -8,6 +8,7 @@ export class UserLibraryMessages {
     static systemLibraries = () => lm({ "de": "Systembibliotheken", "en": "System libraries" });
     static userLibraries = () => lm({ "de": "Benutzerbibliotheken", "en": "User libraries" });
     static standardLibrary = () => lm({ "de": "Standardbibliothek", "en": "Standard library" });
+    static chooseLibraries = () => lm({ "de": "Bibliotheken dieses Workspaces auswählen...", "en": "Choose the libraries of this workspace..." });
     static chooseLibrariesTooltip = () => lm({ "de": "Bibliotheken dieses Workspaces auswählen", "en": "Choose the libraries of this workspace" });
     static versionCaption = (name: string, version: number) => lm({ "de": `${name} (Version ${version})`, "en": `${name} (version ${version})` });
     static newerVersionAvailable = (version: number) => lm({ "de": `Version ${version} verfügbar`, "en": `version ${version} available` });
@@ -77,7 +78,19 @@ export class UserLibraryMessages {
 
     // ---------------------------------------------------------------- publish
     static publishAsLibrary = () => lm({ "de": "Als Bibliothek veröffentlichen...", "en": "Publish as library..." });
-    static publishTitle = (workspace: string) => lm({ "de": `Workspace ${workspace} als Bibliothek veröffentlichen`, "en": `Publish workspace ${workspace} as library` });
+    static updateLibrary = () => lm({ "de": "Bibliothek updaten...", "en": "Update library..." });
+    static updateTitle = (workspace: string, library: string) => lm({ "de": `Bibliothek ${library} aus Workspace ${workspace} updaten`, "en": `Update library ${library} from workspace ${workspace}` });
+    static updateSubtitle = () => lm({
+        "de": "Der Workspace wurde bereits als Bibliothek veröffentlicht. Die Dateien der Bibliothek werden durch die aktuellen Dateien des Workspaces ersetzt (neue Version). Workspaces, die die Bibliothek verwenden, behalten ihre Version, bis ihre Benutzer/innen aktualisieren.",
+        "en": "The workspace has already been published as library. The library's files will be replaced by the workspace's current files (new version). Workspaces which use the library keep their version until their users update."
+    });
+    static updateInfo = (library: string, version: number) => lm({
+        "de": `Bibliothek ${library}, aktuelle Version: ${version}. Name, Beschreibung und Sichtbarkeit ändern Sie unter "Eigene Bibliotheken verwalten...".`,
+        "en": `Library ${library}, current version: ${version}. Change name, description and visibility under "Manage own libraries...".`
+    });
+    static publishUpdateButton = (version: number) => lm({ "de": `Als Version ${version} veröffentlichen`, "en": `Publish as version ${version}` });
+    static publishAsNewLibrary = () => lm({ "de": "Stattdessen als neue Bibliothek veröffentlichen", "en": "Publish as new library instead" });
+    static publishTitle =(workspace: string) => lm({ "de": `Workspace ${workspace} als Bibliothek veröffentlichen`, "en": `Publish workspace ${workspace} as library` });
     static publishSubtitle = () => lm({
         "de": "Die Quelltextdateien des Workspaces werden in die Bibliothek kopiert. Workspaces, die sie verwenden, können ihre public-Klassen nutzen.",
         "en": "The source files of the workspace are copied into the library. Workspaces which use it can use its public classes."
@@ -149,6 +162,7 @@ export class UserLibraryMessages {
         "en": `Version ${version}: ${count} workspace${count == 1 ? "" : "s"}`
     });
     static chooseOtherWorkspace = () => lm({ "de": "Anderen Workspace als Quelle für die Bibliothek wählen", "en": "Choose other workspace as source for library" });
+    static chooseOtherWorkspaceTitle = () => lm({ "de": "Quelle der Bibliothek ändern", "en": "Change the library's source" });
     static confirmOtherWorkspace = (workspace: string, library: string) => lm({
         "de": `Wollen Sie wirklich den Workspace ${workspace} als Quelle für die Bibliothek ${library} wählen? Die Dateien der Bibliothek werden durch die Dateien des Workspaces ersetzt (als neue Version).`,
         "en": `Do you really want to choose workspace ${workspace} as source for library ${library}? The library's files will be replaced by the workspace's files (as new version).`
