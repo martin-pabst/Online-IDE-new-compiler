@@ -42,7 +42,8 @@ export class LibraryTreeview {
             isDragAndDropSource: false,
             buttonAddElements: false,
             buttonAddFolders: false,
-            buttonFilter: false,
+            buttonFilter: true,
+            buttonCollapseAll: true,
             withDeleteButtons: false,
             minHeight: 150,
             flexWeight: "1",
@@ -136,7 +137,7 @@ export class LibraryTreeview {
                 iconClass = FileTypeManager.filenameToFileType(node.file!.name, this.main.getCurrentProgrammingLanguage()).iconclass;
                 break;
             case "systemLibrary":
-                iconClass = "img_classdeclaration";
+                iconClass = "img_library";
                 break;
             case "missing":
                 iconClass = "img_info-sign";

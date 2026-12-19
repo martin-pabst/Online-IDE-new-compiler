@@ -176,7 +176,7 @@
     }
 
     #leftpanel {
-        width: 250px;
+        width: 280px;
         background-color: var(--backgroundDark);
         color: var(--fontColorNormal);
         position: relative;

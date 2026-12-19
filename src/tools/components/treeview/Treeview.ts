@@ -202,6 +202,8 @@ export class Treeview<E, K> extends AccordionElement {
     }
 
 
+    #collapseAllRequested: boolean = false;
+
     constructor(parent: HTMLDivElement | TreeviewAccordion, config?: TreeviewConfig<E, K>) {
 
         super(parent, config);
@@ -265,6 +267,7 @@ export class Treeview<E, K> extends AccordionElement {
         }
 
         this._lastExpandedHeight = config?.minHeight ?? 100;
+        this.#collapseAllRequested = config?.buttonCollapseAll === true;
 
         if (config) {
             if (config.contextMenu) {
@@ -354,7 +357,9 @@ export class Treeview<E, K> extends AccordionElement {
                 }, this.config.buttonAddElementsCaption);
         }
 
-        if (this.config.buttonAddFolders && this.config.buttonCollapseAll) {
+        // The default of buttonCollapseAll is true, but the button is only shown by default together with the
+        // add-folder button; treeviews without folder button have to ask for it explicitly.
+        if (this.config.buttonCollapseAll && (this.config.buttonAddFolders || this.#collapseAllRequested)) {
             this.captionLineAddIconButton("img_collapse-all", "left", () => {
                 this.collapseAllButRootnode();
             }, TreeviewMessages.collapseAll())

@@ -453,6 +453,13 @@
       background-image: url('../icons/dark/knob.svg');
    }
 
+   .img_library {
+      width: 16px;
+      height: 16px;
+      background-repeat: no-repeat;
+      background-image: url('../icons/dark/library.svg');
+   }
+
    .img_lightbulb {
       width: 16px;
       height: 16px;
@@ -960,6 +967,7 @@
    .img_junit-passed { background-image: url('../icons/light/junit-passed.svg'); }
    .img_junit-todo { background-image: url('../icons/light/junit-todo.svg'); }
    .img_knob { background-image: url('../icons/light/knob.svg'); }
+   .img_library { background-image: url('../icons/light/library.svg'); }
    .img_lightbulb { background-image: url('../icons/light/lightbulb.svg'); }
    .img_lightbulb-uni-yellow { background-image: url('../icons/light/lightbulb-uni-yellow.svg'); }
    .img_lightbulb_yellow { background-image: url('../icons/light/lightbulb_yellow.svg'); }
