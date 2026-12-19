@@ -510,6 +510,23 @@ export var AllSettingsMetadata: GroupOfSettingMetadata[] = [
                         optionTexts: [SettingsMessages.yes, SettingsMessages.no]
                     }
                 ]
+            },
+            {
+                settingType: 'group',
+                name: SettingsMessages.DebuggerSettingsName,
+                description: SettingsMessages.DebuggerSettingsDescription,
+                settings: [
+                    // the interpreter reads it whenever a program starts or continues
+                    {
+                        key: "debugger.stepIntoLibraries",
+                        settingType: 'setting',
+                        name: SettingsMessages.DebuggerStepIntoLibrariesName,
+                        description: SettingsMessages.DebuggerStepIntoLibrariesDescription,
+                        type: 'enumeration',
+                        optionValues: ["yes", "no"],
+                        optionTexts: [SettingsMessages.yes, SettingsMessages.no]
+                    }
+                ]
             }
         ]
     },

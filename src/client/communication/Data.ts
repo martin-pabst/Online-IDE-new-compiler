@@ -91,6 +91,8 @@ export type WorkspaceData = {
     readonly: boolean,
 
     spritesheet_id: number,
+    /** user library versions the workspace uses (sent by the server, ignored when sent back: see setWorkspaceUserLibraries) */
+    user_library_version_ids?: number[],
     grade?: string,
     points?: string,
     comment?: string

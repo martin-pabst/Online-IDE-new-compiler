@@ -9,6 +9,7 @@ export class ClassClass extends ObjectClass {
 
         // from IterableInterface
         { type: "method", signature: "string getName()", native: ClassClass.prototype._getName, comment: JRC.classGetNameComment },
+        { type: "method", signature: "string getSimpleName()", native: ClassClass.prototype._getSimpleName, comment: JRC.classGetSimpleNameComment },
     ];
 
     static type: NonPrimitiveType;
@@ -18,7 +19,14 @@ export class ClassClass extends ObjectClass {
         super();
     }
 
+    /**
+     * Qualified name as in Java, e.g. java.util.ArrayList; nested classes: p.Outer$Inner
+     */
     _getName(): string {
+        return this.type.getBinaryName();
+    }
+
+    _getSimpleName(): string {
         return this.type.identifier;
     }
 

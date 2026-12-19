@@ -65,8 +65,13 @@ export class JRC {
     })
 
     static classGetNameComment = () => lm({
-        "de": "Gibt den Bezeichner der Klasse zurück.",
-        "en": "Returns the name of the class/enum.",
+        "de": "Gibt den Namen der Klasse mit Package zurück, z.B. java.util.ArrayList.",
+        "en": "Returns the name of the class/enum including its package, e.g. java.util.ArrayList.",
+    })
+
+    static classGetSimpleNameComment = () => lm({
+        "de": "Gibt den Bezeichner der Klasse ohne Package zurück, z.B. ArrayList.",
+        "en": "Returns the name of the class/enum without package, e.g. ArrayList.",
     })
 
 

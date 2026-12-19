@@ -24,6 +24,7 @@ import { ASTNodeFactory } from "./ASTNodeFactory.ts";
 import { StatementParser } from "./StatementParser.ts";
 import { JavaCompilerStringConstants } from "../JavaCompilerStringConstants.ts";
 import type { Visibility } from "../types/Visibility.ts";
+import { libraryKeyPrefix } from "../types/RuntimeNames.ts";
 
 export class Parser extends StatementParser {
 
@@ -94,6 +95,12 @@ export class Parser extends StatementParser {
 
     parse() {
 
+        // types of user libraries get a prefix per library version (see RuntimeNames.ts)
+        let userLibrary = this.javaCompiledModule.userLibrary;
+        if (userLibrary) this.javaCompiledModule.ast!.path = libraryKeyPrefix(userLibrary.versionId);
+
+        this.parsePackageDeclaration();
+
         this.parseImportStatements();
 
         while (!this.isEnd()) {
@@ -128,6 +135,44 @@ export class Parser extends StatementParser {
         //     console.log(lastStatement);
         // }
 
+    }
+
+    /**
+     * package a.b; as first statement. "package" is no keyword (programs may use it as identifier), it's only
+     * recognized here: followed by an identifier.
+     */
+    parsePackageDeclaration() {
+        if (this.isEnd() || this.tt != TokenType.identifier || this.cct.value != "package") return;
+        if (this.lookahead(1).tt != TokenType.identifier) return;
+
+        let startRange = this.cct.range;
+        this.nextToken(); // skip "package"
+
+        let parts: string[] = [];
+        let error = false;
+        do {
+            if (this.tt as TokenType != TokenType.identifier) {
+                this.pushError(JCM.packageDeclarationExpected(), "error");
+                this.skipTokensTillEndOfLineOr([TokenType.semicolon]);
+                error = true;
+                break;
+            }
+            parts.push(<string>this.cct.value);
+            this.nextToken();
+        } while (this.comesToken(TokenType.dot, true));
+
+        if (!error) this.expectSemicolon(true, true);
+        if (parts.length == 0) return;
+
+        let packageName = parts.join(".");
+        if (parts[0] == "java") {
+            this.pushError(JCM.reservedPackageName(packageName), "error", Range.fromPositions(Range.getStartPosition(startRange), Range.getEndPosition(this.lastToken.range)));
+            return;
+        }
+
+        this.javaCompiledModule.packageName = packageName;
+        let ast = this.javaCompiledModule.ast!;
+        ast.path = (ast.path != "" ? ast.path + "." : "") + packageName;
     }
 
     parseImportStatements() {

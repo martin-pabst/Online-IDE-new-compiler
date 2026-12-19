@@ -167,7 +167,8 @@ export class JavaExecutable extends Executable {
     getTestMethods(): Map<JavaClass, JavaMethod[]> {
         if (this.#testClassToTestMethodMap) return this.#testClassToTestMethodMap;
         this.#testClassToTestMethodMap = new Map();
-        for (const module of this.moduleManager.getModules()) {
+        // test methods of user libraries are ignored in workspaces which use them
+        for (const module of this.moduleManager.getWorkspaceModules()) {
             for (const type of module.types) {
                 if (type instanceof JavaClass) {
                     const testMethods2 = type.getOwnMethods()

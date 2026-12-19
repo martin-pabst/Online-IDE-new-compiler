@@ -7,6 +7,7 @@ import { Main } from "../main/Main";
 import { Patcher } from "./Patcher";
 import { Workspace } from "./Workspace";
 import * as monaco from 'monaco-editor'
+import type { UserLibrary } from "../userlibraries/UserLibrary";
 
 
 export class GUIFile extends CompilerFile {
@@ -29,6 +30,9 @@ export class GUIFile extends CompilerFile {
     sorting_order: number;
 
     readOnly: boolean = false;
+
+    /** set for the files of user libraries: they are read-only and not part of the workspace (see UserLibrary) */
+    userLibrary?: UserLibrary;
 
 
     // GUI references:

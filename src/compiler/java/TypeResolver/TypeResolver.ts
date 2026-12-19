@@ -17,8 +17,9 @@ import { WellFormednessChecker } from "./WellFormednessChecker.ts";
  * Step between parser and code generator: builds the types declared in the new or changed modules and resolves all
  * type nodes of their ASTs. Each phase is a class of its own; after phase n everything listed for phase n is known.
  *
- *   0  ImportResolver         every module knows its imported types
- *   1  DeclarationCollector   every class/interface/enum exists (empty) with its type parameters (also those of methods)
+ *   1  DeclarationCollector   every class/interface/enum exists (empty) with its type parameters (also those of methods);
+ *                             then the TypeNameResolver of the module manager rebuilds its indices
+ *      ImportResolver         every module knows its imported types
  *   2  HeaderResolver         every type parameter has its bounds, every class/interface its supertypes
  *      CycleFinder            cyclic inheritance aborts the compilation
  *   3  TypeNodeResolver       every remaining type node (fields, signatures, method bodies) is resolved
@@ -41,8 +42,9 @@ export class TypeResolver {
         let ctx = new ResolverContext(this.moduleManager, this.libraryModuleManager, this.moduleManager.getNewOrDirtyModules());
         let types = new TypeNodeResolver(ctx);
 
-        new ImportResolver(ctx).run();
         let declarations = new DeclarationCollector(ctx).run();
+        this.moduleManager.typeNameResolver.rebuild(this.libraryModuleManager);
+        new ImportResolver(ctx).run();
         new HeaderResolver(ctx, types).run(declarations);
 
         if (CycleFinder.findCycle(this.moduleManager)) return false;
@@ -68,6 +70,7 @@ export class TypeResolver {
     static resolveReplModule(replModule: JavaReplCompiledModule, moduleManager: JavaModuleManager,
         libraryModuleManager: JavaLibraryModuleManager) {
         let ctx = new ResolverContext(moduleManager, libraryModuleManager, [replModule]);
+        moduleManager.typeNameResolver.setLibraryModuleManager(libraryModuleManager);
         new ImportResolver(ctx).run();
         new TypeNodeResolver(ctx).resolveAll(ctx.modules);
         new WellFormednessChecker(ctx).run();

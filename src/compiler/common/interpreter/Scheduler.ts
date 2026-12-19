@@ -93,11 +93,18 @@ export class Scheduler {
             if (!thread || idleThreads >= this.#ready.length) return { stepsExecuted: stepsExecuted, moreToDo: false };
             this.#currentThread = thread;
 
-            const hasSpeedLimit = !!thread.maxStepsPerSecond && thread.fullspeedCounter == 0;
+            // code of user libraries runs at full speed; the thread stops when it enters or leaves library code, so
+            // that callbacks into the program's own code (e.g. act() called by a library) run with the speed limit
+            const libraryCodeAtFullSpeed = !this.interpreter.stepIntoLibraries && !!thread.maxStepsPerSecond && thread.fullspeedCounter == 0;
+            const runsLibraryCode = libraryCodeAtFullSpeed && !!thread.currentFrame?.program.isLibraryCode;
+            thread.stopAtLibraryBoundary = libraryCodeAtFullSpeed;
+
+            const hasSpeedLimit = !!thread.maxStepsPerSecond && thread.fullspeedCounter == 0 && !runsLibraryCode;
             const dueSteps = hasSpeedLimit ? this.#dueSteps(thread, stepsPerThread) : stepsPerThread;
             let result = RunResult.budgetExhausted;
             if (dueSteps > 0) {
-                result = thread.run(dueSteps, !hasSpeedLimit && this.#mayFuseSteps(thread));
+                // no fused steps in library code with speed limit: they could run small callbacks without frames
+                result = thread.run(dueSteps, !hasSpeedLimit && !runsLibraryCode && this.#mayFuseSteps(thread));
                 idleThreads = 0;
                 stepsExecuted += thread.numberOfSteps;
                 this.stepCountSinceStartOfProgram += thread.numberOfSteps;

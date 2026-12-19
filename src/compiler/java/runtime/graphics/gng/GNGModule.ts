@@ -21,6 +21,11 @@ export class GNGModule extends JavaLibraryModule {
             GNGBaseFigur, GNGKreis, GNGRechteck, GNGDreieck, GNGText, GNGFigur,
             GNGAktionsempfaenger, GNGZeichenfensterClass, GNGTurtle, GNGEreignisbehandlung
         )
+        this.setPackage("gng", ...this.classesInterfacesEnums);
+    }
+
+    getStandardImports(): string[][] {
+        return [["gng", "*"]];
     }
 
 

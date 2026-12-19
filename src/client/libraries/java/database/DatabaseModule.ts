@@ -14,6 +14,12 @@ export class DatabaseModule extends JavaLibraryModule {
         this.classesInterfacesEnums.push(
             DatabaseManagerClass, ConnectionClass, StatementClass, PreparedStatementClass, ResultSetClass
         )
+        this.setPackage("java.sql", ConnectionClass, StatementClass, PreparedStatementClass, ResultSetClass);
+        this.setPackage("system", DatabaseManagerClass);
+    }
+
+    getStandardImports(): string[][] {
+        return this.importAllPackages();
     }
 
 

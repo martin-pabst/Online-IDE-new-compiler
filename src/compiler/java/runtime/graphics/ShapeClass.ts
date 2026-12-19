@@ -16,6 +16,7 @@ import { GroupClass } from './GroupClass';
 import { updateWorldTransformRecursively } from './PixiHelper';
 import { IWorld } from './IWorld';
 import { ArrayListClass } from '../system/collections/ArrayListClass';
+import { SystemClassKeys } from "../../types/RuntimeNames.ts";
 
 export type MouseEventMethod = (t: Thread, callback: CallbackParameter, x: number, y: number, button: number) => void;
 
@@ -246,7 +247,7 @@ export class ShapeClass extends ActorClass {
         t.s.push(this);
 
         if (!this.world) {
-            new t.classes["World"]()._cj$_constructor_$World$(t, () => {
+            new t.classes[SystemClassKeys.World]()._cj$_constructor_$World$(t, () => {
                 this.world = t.s.pop();
                 if (!this.world.defaultGroup) {
                     this.world.shapesWhichBelongToNoGroup.push(this);

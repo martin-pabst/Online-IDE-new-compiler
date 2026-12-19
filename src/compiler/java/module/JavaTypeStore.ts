@@ -19,7 +19,17 @@ export class JavaTypeStore {
     private typeMap: Map<string, JavaType> = new Map();
     private mainClasses: JavaClass[] = [];
 
-    constructor() {
+    /**
+     * Top level types by simple name (the first type added wins), see getTypeBySimpleName
+     */
+    private simpleNameIndex: Map<string, JavaType> = new Map();
+
+    /**
+     * @param simpleNameFallback if true, getType("X") also finds types in packages by their simple name X (e.g.
+     * getType("ArrayList") finds java.util.ArrayList). The type store of the system library uses this: TypeScript
+     * code and the declarations of library classes refer to system types by their simple names.
+     */
+    constructor(private simpleNameFallback: boolean = false) {
 
     }
 
@@ -36,14 +46,18 @@ export class JavaTypeStore {
     empty() {
         this.typeMap = new Map();
         this.mainClasses = [];
+        this.simpleNameIndex = new Map();
     }
 
-    addType(type: JavaType) {
+    /**
+     * @param pathParts path under which the type is stored, default: its runtime key
+     */
+    addType(type: JavaType, pathParts?: string[]) {
         if (type instanceof NonPrimitiveType) {
             let typeMap = this.typeMap;
             let currentPackage: JavaPackage | undefined = undefined;
 
-            let pathParts = type.pathAndIdentifierAsArray;
+            pathParts ??= type.pathAndIdentifierAsArray;
             for (let i = 0; i < pathParts.length; i++) {
                 let part = pathParts[i];
 
@@ -64,13 +78,49 @@ export class JavaTypeStore {
 
             }
             if (type.isMainClass) this.mainClasses.push(<JavaClass>type);
+            if (!type.outerType && !this.simpleNameIndex.has(type.identifier)) this.simpleNameIndex.set(type.identifier, type);
         } else {
             this.typeMap.set(type.identifier, type);
         }
     }
 
+    /**
+     * Top level type with the given simple name, regardless of its package. If there are several, the first one
+     * added.
+     */
+    getTypeBySimpleName(identifier: string): JavaType | undefined {
+        let type = this.typeMap.get(identifier);
+        if (type && !(type instanceof JavaPackage)) return type;
+        return this.simpleNameIndex.get(identifier);
+    }
+
     getMainClasses(): JavaClass[] {
         return this.mainClasses;
+    }
+
+    /**
+     * Type (no package) at the top level of the store, i.e. without package
+     */
+    getTopLevelType(identifier: string): JavaType | undefined {
+        let type = this.typeMap.get(identifier);
+        return type instanceof JavaPackage ? undefined : type;
+    }
+
+    getTopLevelPackages(): JavaPackage[] {
+        let packages: JavaPackage[] = [];
+        this.typeMap.forEach(value => { if (value instanceof JavaPackage) packages.push(value) });
+        return packages;
+    }
+
+    /**
+     * Type below the given top level package (e.g. "#lib12") with the given identifier, directly or in the
+     * simple name index
+     */
+    getTypeBelowPackage(packageName: string, identifier: string): JavaType | undefined {
+        let start = this.typeMap.get(packageName);
+        if (!(start instanceof JavaPackage)) return undefined;
+        let type = start.childrenMap.get(identifier);
+        return type instanceof JavaPackage ? undefined : type;
     }
 
     getType(pathWithIdentifier: string | string[]): JavaType | undefined {
@@ -81,6 +131,10 @@ export class JavaTypeStore {
         if (pathWithIdentifier.length == 0) return undefined;
 
         let type: JavaType | undefined = this.typeMap.get(pathWithIdentifier[0]);
+        if (this.simpleNameFallback && (!type || (type instanceof JavaPackage && pathWithIdentifier.length == 1))) {
+            // e.g. "ArrayList" or "Thread.State"
+            type = this.simpleNameIndex.get(pathWithIdentifier[0]) ?? type;
+        }
         if (!type) return undefined;
 
         for (let i = 1; i < pathWithIdentifier.length; i++) {
@@ -92,15 +146,24 @@ export class JavaTypeStore {
 
     }
 
-    getFirstTypeWhichisNoPackage(pathWithIdentifier: ASTNodeWithIdentifier[], module: JavaBaseModule): { type: JavaType, nextIndex: number } | undefined {
+    /**
+     * @param startPackage if given, the path is searched below this top level package (used for the types of user
+     * libraries, which are stored below the prefix of their runtime keys)
+     */
+    getFirstTypeWhichisNoPackage(pathWithIdentifier: ASTNodeWithIdentifier[], module: JavaBaseModule, startPackage?: string): { type: JavaType, nextIndex: number } | undefined {
         let typeMap = this.typeMap;
+        if (startPackage) {
+            let start = typeMap.get(startPackage);
+            if (!(start instanceof JavaPackage)) return undefined;
+            typeMap = start.childrenMap;
+        }
         for (let i = 0; i < pathWithIdentifier.length; i++) {
             let part = pathWithIdentifier[i];
             let packageOrType = typeMap.get(part.identifier);
             if (!packageOrType) return undefined;
             if (packageOrType instanceof JavaPackage) {
                 typeMap = packageOrType.childrenMap;
-                module.registerTypeUsage(packageOrType, part.identifierRange);
+                if (part.identifierRange) module.registerTypeUsage(packageOrType, part.identifierRange);
             } else {
                 return { type: packageOrType, nextIndex: i + 1 };
             }
@@ -108,8 +171,13 @@ export class JavaTypeStore {
         return undefined;
     }
 
-    getTypesMatchingImportPath(importedPath: string[], module: JavaCompiledModule = undefined, pathRanges: IRange[] = undefined): JavaType[] {
+    getTypesMatchingImportPath(importedPath: string[], module: JavaCompiledModule = undefined, pathRanges: IRange[] = undefined, startPackage?: string): JavaType[] {
         let typeMap = this.typeMap;
+        if (startPackage) {
+            let start = typeMap.get(startPackage);
+            if (!(start instanceof JavaPackage)) return [];
+            typeMap = start.childrenMap;
+        }
         let packageOrType: JavaType | undefined = undefined;
         for (let i = 0; i < importedPath.length - 1; i++) {
             let part = importedPath[i];

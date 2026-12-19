@@ -247,10 +247,21 @@ export class TypeNodeResolver {
         let identifiers = (<ASTBaseTypeNode>baseNode).identifiers;
         let identifier = identifiers[0].identifier;
         if (baseNode.parentTypeScope && this.findTypeInEnclosingScopes(identifier, baseNode.parentTypeScope, false)) return true;
-        if (module instanceof JavaCompiledModule && module.importedTypes.get(identifier)) return true;
-        if (this.ctx.globallyImportedTypes.get(identifier)) return true;
-        return !!(this.ctx.moduleManager.typestore.getFirstTypeWhichisNoPackage(identifiers, module)
-            ?? this.ctx.libraryModuleManager.typestore.getFirstTypeWhichisNoPackage(identifiers, module));
+        let resolver = this.ctx.moduleManager.typeNameResolver;
+        let lookup = resolver.findBySimpleName(identifier, module);
+        if (lookup.type || lookup.ambiguous) return true;
+        return !!resolver.findFirstTypeWhichIsNoPackage(identifiers, module);
+    }
+
+    /**
+     * For error messages: qualified names of the given types of user libraries (or the names of their libraries if
+     * they have no package)
+     */
+    static describeAmbiguousTypes(types: NonPrimitiveType[]): string {
+        return types.map(t => {
+            let library = (<JavaCompiledModule>t.module).userLibrary?.name ?? "";
+            return t.javaName.indexOf(".") >= 0 ? t.javaName + " (" + library + ")" : t.javaName + " (" + library + ", " + JCM.withoutPackage() + ")";
+        }).join(", ");
     }
 
     private findPrimaryTypeByIdentifier(typeNode: ASTBaseTypeNode, module: JavaBaseModule): JavaType | undefined {
@@ -270,12 +281,14 @@ export class TypeNodeResolver {
 
         }
 
-        if (!type && module instanceof JavaCompiledModule) {
-            type = module.importedTypes.get(identifier);
-        }
-
+        let resolver = this.ctx.moduleManager.typeNameResolver;
         if (!type) {
-            type = this.ctx.globallyImportedTypes.get(identifier);
+            let lookup = resolver.findBySimpleName(identifier, module);
+            if (lookup.ambiguous) {
+                this.ctx.pushError(JCM.typeNameAmbiguous(identifier, TypeNodeResolver.describeAmbiguousTypes(lookup.ambiguous)), typeNode.range, module);
+                return undefined;
+            }
+            type = lookup.type;
         }
 
         // index of the first identifier after the type found so far: e.g. Inner.Deep inside the class enclosing Inner
@@ -286,10 +299,7 @@ export class TypeNodeResolver {
         } else {
             let typeWithNextIdentifierIndex: { type: JavaType, nextIndex: number } | undefined;
 
-            typeWithNextIdentifierIndex = this.ctx.moduleManager.typestore.getFirstTypeWhichisNoPackage(typeNode.identifiers, module);
-            if (!typeWithNextIdentifierIndex) {
-                typeWithNextIdentifierIndex = this.ctx.libraryModuleManager.typestore.getFirstTypeWhichisNoPackage(typeNode.identifiers, module);
-            }
+            typeWithNextIdentifierIndex = resolver.findFirstTypeWhichIsNoPackage(typeNode.identifiers, module);
             if (typeWithNextIdentifierIndex) {
                 type = typeWithNextIdentifierIndex.type;
                 i = typeWithNextIdentifierIndex.nextIndex;

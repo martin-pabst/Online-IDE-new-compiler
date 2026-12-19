@@ -21,6 +21,7 @@ import { Thread } from "../compiler/common/interpreter/Thread";
 import { SchedulerState } from "../compiler/common/interpreter/SchedulerState";
 import { StepFuser } from "../compiler/common/interpreter/StepFuser";
 import type { Executable } from "../compiler/common/Executable";
+import type { CompilerUserLibrary } from "../compiler/common/module/CompilerUserLibrary";
 
 /**
  * Operand stack check: when a method returns, its part of the thread's stack has to consist of exactly
@@ -182,14 +183,64 @@ function test1(sourcecode: string, file: string) {
 
 }
 
+/**
+ * A test block may consist of several files: a line
+ *     //:: file Other.java
+ * starts a further file of the workspace, a line
+ *     //:: library mylib/Graph.java
+ * starts a file of user library mylib (see CompilerUserLibrary). Lines before the first such line belong to the
+ * first file of the workspace. Every file gets all lines of the block, the lines of other files replaced by empty
+ * lines, so line numbers stay relative to the block.
+ */
+export function splitIntoFiles(program: string): { workspaceFiles: CompilerFile[], userLibraries: CompilerUserLibrary[] } {
+    let lines = program.split("\n");
+    let sections: { kind: "file" | "library", path: string }[] = [{ kind: "file", path: "" }];
+    let owner: number[] = [];
+    let current = 0;
+    for (let line of lines) {
+        let match = /^\s*\/\/::\s*(file|library)\s+(\S+)/.exec(line);
+        if (match) {
+            sections.push({ kind: <"file" | "library">match[1], path: match[2] });
+            current = sections.length - 1;
+            owner.push(-1);
+        } else {
+            owner.push(current);
+        }
+    }
+
+    let workspaceFiles: CompilerFile[] = [];
+    let libraryByName: Map<string, CompilerUserLibrary> = new Map();
+    sections.forEach((section, index) => {
+        let text = lines.map((line, i) => owner[i] == index ? line : "").join("\n");
+        if (section.kind == "file") {
+            if (index > 0 || text.trim() != "" || sections.length == 1) {
+                let file = new CompilerFile(section.path);
+                file.setText(text);
+                workspaceFiles.push(file);
+            }
+            return;
+        }
+        let slash = section.path.indexOf("/");
+        let libraryName = slash > 0 ? section.path.substring(0, slash) : section.path;
+        let library = libraryByName.get(libraryName);
+        if (!library) {
+            library = { versionId: libraryByName.size + 1, name: libraryName, version: 1, files: [], systemLibraries: [] };
+            libraryByName.set(libraryName, library);
+        }
+        let file = new CompilerFile(section.path);
+        file.setText(text);
+        library.files.push(file);
+    });
+
+    return { workspaceFiles, userLibraries: Array.from(libraryByName.values()) };
+}
+
 function compileAndTest(name: string, program: string, lineOffset: number,
     expectedOutput: string | undefined, expectedCompiliationErrors: ExpectedMessage[],
     expectedWarnings: ExpectedMessage[] | undefined, libraries: string[]) {
 
     test(name, async (context) => {
-        let file = new CompilerFile();
-
-        file.setText(program);
+        let { workspaceFiles, userLibraries } = splitIntoFiles(program);
 
         let compiler = new JavaCompiler();
 
@@ -197,7 +248,8 @@ function compileAndTest(name: string, program: string, lineOffset: number,
         libManager.addLibraries(...libraries);
         libManager.addLibrariesToCompiler(compiler);
 
-        compiler.setFiles([<any>file]);
+        compiler.setUserLibraries(userLibraries);
+        compiler.setFiles(workspaceFiles);
         let executable = await compiler.compileIfDirty();
         if (!executable) {
             return;

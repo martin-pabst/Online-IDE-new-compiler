@@ -271,9 +271,25 @@ export interface ProjectFile {
     alias?: string;
 }
 
+/**
+ * Files of a user library version (see documentation/claude-tasks/user-libraries): the engine writes them into the
+ * folder of their package below USER_LIBRARIES (outside of the project folder: the debugger treats them as library
+ * code, pytest doesn't collect them).
+ */
+export interface UserLibraryFiles {
+    /** package name, e.g. "mylib" (programs write from mylib import ...) */
+    pythonPackage: string;
+    /** id of the library version: the engine writes the files anew only if the versions change */
+    versionId: number;
+    /** paths relative to the package folder */
+    files: ProjectFile[];
+}
+
 export interface RunRequest {
     runId: number;
     files: ProjectFile[];
+    /** user libraries the workspace uses */
+    userLibraries?: UserLibraryFiles[];
     /** index of file to start (ignored for console statements) */
     entry: number;
     /**

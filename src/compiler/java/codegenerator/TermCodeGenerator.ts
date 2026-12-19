@@ -18,6 +18,9 @@ import { ParameterizedInterfaceType, IJavaInterface, JavaInterface } from "../ty
 import { JavaMethod } from "../types/JavaMethod.ts";
 import { JavaParameter } from "../types/JavaParameter";
 import { JavaType } from "../types/JavaType";
+import { TypeNameResolver } from "../module/TypeNameResolver.ts";
+import { SystemClassKeys } from "../types/RuntimeNames.ts";
+import { TypeNodeResolver } from "../TypeResolver/TypeNodeResolver.ts";
 import { NonPrimitiveType } from "../types/NonPrimitiveType.ts";
 import { StaticNonPrimitiveType } from "../types/StaticNonPrimitiveType.ts";
 import { Visibility } from "../types/Visibility.ts";
@@ -763,7 +766,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
              * must not be called before constructor is FULLY finished. We achieve this by setting the callback-function
              * of the constructor:
              */
-            let callRegisterListeners: string = (!klassType.isLibraryType && klassType.fastExtendsImplements("Actor")) ?
+            let callRegisterListeners: string = (!klassType.isLibraryType && klassType.fastExtendsImplements(SystemClassKeys.Actor)) ?
                 `() => {${StepParams.stack}[${StepParams.stack}.length - 1]._registerListeners(${StepParams.thread}); }` : "undefined";
 
             template += `${StepParams.thread}, ${callRegisterListeners}` + (parameterValues.length > 0 ? ", " : "");
@@ -1041,6 +1044,11 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             } else if (symbol instanceof JavaField) {
                 let field = <JavaField>symbol;
 
+                if (!this.isAccessibleLibraryMember(field)) {
+                    this.pushError(JCM.libraryInternalMember(node.identifier), "error", node);
+                    return undefined;
+                }
+
                 if (this.classOfCurrentlyCompiledStaticInitialization && !field._isStatic) {
                     this.pushError(JCM.cantUseNonstaticFieldsToInitializeStaticOne(), "error", node);
                 }
@@ -1051,15 +1059,20 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             return undefined; // should be unreachable
         }
 
-        // second try: class identifier?
-        let type = this.libraryTypestore.getType(node.identifier);
-        if (!type) type = this.compiledTypesTypestore.getType(node.identifier);
-
-        if (!type && this.currentSymbolTable.classContext) {
-            let classContextDotIdentifier = this.currentSymbolTable.classContext.identifier + "." + node.identifier;
-            type = this.libraryTypestore.getType(classContextDotIdentifier);
-            if (!type) type = this.compiledTypesTypestore.getType(classContextDotIdentifier);
+        // second try: class identifier? (inner types of the current class and its outer classes, then see TypeNameResolver)
+        let type: JavaType | undefined = this.findInnerTypeOfClassContext(node.identifier);
+        let resolver = this.module.moduleManager?.typeNameResolver;
+        if (!type && resolver) {
+            let lookup = resolver.findBySimpleName(node.identifier, this.module);
+            if (lookup.ambiguous) {
+                this.pushError(JCM.typeNameAmbiguous(node.identifier, TypeNodeResolver.describeAmbiguousTypes(lookup.ambiguous)), "error", node);
+                return undefined;
+            }
+            type = lookup.type;
         }
+        // packages (error below) and types without package
+        if (!type) type = this.libraryTypestore.getType(node.identifier);
+        if (!type) type = this.compiledTypesTypestore.getTopLevelType(node.identifier);
 
 
         if(type != null){
@@ -1341,7 +1354,78 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         this.constantTypeToTypeMap[TokenType.keywordNull] = this.libraryTypestore.getType("null")!;
     }
 
+    #ignoreLibraryVisibility: boolean = false;
+
+    /**
+     * Members of user libraries declared without visibility modifier are only accessible from inside the library
+     */
+    isAccessibleLibraryMember(member: JavaMethod | JavaField): boolean {
+        return !member.isLibraryInternal || TypeNameResolver.scopeOf(member.module) == TypeNameResolver.scopeOf(this.module);
+    }
+
+    /**
+     * Inner type with the given identifier of the current class or one of its outer classes
+     */
+    findInnerTypeOfClassContext(identifier: string): NonPrimitiveType | undefined {
+        let context: any = this.currentSymbolTable.classContext;
+        if (context instanceof StaticNonPrimitiveType) context = context.nonPrimitiveType;
+        while (context instanceof NonPrimitiveType) {
+            let inner = context.innerTypes.find(t => t.identifier == identifier);
+            if (inner instanceof NonPrimitiveType) return inner;
+            context = context.outerType instanceof StaticNonPrimitiveType ? context.outerType.nonPrimitiveType : context.outerType;
+        }
+        return undefined;
+    }
+
+    /**
+     * If node is a chain of identifiers (a.b.c) which denotes a package, then this package. Used for qualified
+     * type names in expressions, e.g. java.util.Collections.sort(list).
+     */
+    resolvePackagePath(node: ASTTermNode | undefined): JavaPackage | undefined {
+        if (!node) return undefined;
+        let resolver = this.module.moduleManager?.typeNameResolver;
+        if (!resolver) return undefined;
+        if (node.kind == TokenType.symbol) {
+            let identifier = (<ASTSymbolNode>node).identifier;
+            if (this.currentSymbolTable.findSymbol(identifier)) return undefined;
+            if (this.findInnerTypeOfClassContext(identifier)) return undefined;
+            let lookup = resolver.findBySimpleName(identifier, this.module);
+            if (lookup.type || lookup.ambiguous) return undefined;
+            let p = resolver.getTopLevelPackages(this.module).find(p => p.identifier == identifier);
+            if (p) this.module.addTypePosition(Range.getEndPosition(node.range), p);
+            return p;
+        }
+        if (node.kind == TokenType.dereferenceAttribute) {
+            let derefNode = <ASTAttributeDereferencingNode>node;
+            let p = this.resolvePackagePath(derefNode.nodeToGetObject);
+            let child = p?.getChildTypeByIdentifier(derefNode.attributeIdentifier);
+            if (child instanceof JavaPackage) {
+                this.module.addTypePosition(Range.getEndPosition(node.range), child);
+                return child;
+            }
+        }
+        return undefined;
+    }
+
     compileDereferenceAttribute(node: ASTAttributeDereferencingNode): Expr | undefined {
+
+        // qualified type name, e.g. java.util.Collections or mylib.Graph
+        let packageOfType = this.resolvePackagePath(node.nodeToGetObject);
+        if (packageOfType) {
+            let child = packageOfType.getChildTypeByIdentifier(node.attributeIdentifier);
+            if (child instanceof NonPrimitiveType && !(child.module instanceof JavaCompiledModule && child.module.userLibrary
+                && TypeNameResolver.scopeOf(this.module) != child.module.userLibrary.versionId && !TypeNameResolver.isExported(child))) {
+                this.registerUsagePosition(child, node.range);
+                this.module.addTypePosition(Range.getEndPosition(node.range), child);
+                return { ...term(classObject(child), child.staticType, node.range), stable: true };
+            }
+            if (child instanceof JavaPackage) {
+                this.pushError(JCM.packageCannotBeUsedAsType(child.toString()), "error", node);
+            } else {
+                this.pushError(JCM.typeNotDefined(packageOfType.toString() + "." + node.attributeIdentifier), "error", node);
+            }
+            return undefined;
+        }
 
         let objectSnippet = this.compileTerm(node.nodeToGetObject);
         if (!objectSnippet || !objectSnippet.type) return undefined;
@@ -1377,6 +1461,11 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         let field = objectType.getField(node.attributeIdentifier, visibility);
 
+        if (field && !this.isAccessibleLibraryMember(field)) {
+            this.pushError(JCM.libraryInternalMember(node.attributeIdentifier), "error", node);
+            return undefined;
+        }
+
         if (!field && objectType instanceof StaticNonPrimitiveType) {
             let innerType = objectType.nonPrimitiveType.innerTypes.find(type => type.identifier == node.attributeIdentifier) as NonPrimitiveType;
             if (innerType) return { ...term(classObject(innerType), innerType.staticType, node.range), stable: true };
@@ -1408,7 +1497,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
             let value = enumType.runtimeClass!.getSpriteLibrary(id, node.attributeIdentifier);
             if (value) {
-                return { ...term(`${Helpers.classes}["SpriteLibrary"].getSpriteLibrary(${id}, "${node.attributeIdentifier}")`, enumType, node.range), isFinalField: field.isFinal() };
+                return { ...term(`${classObject(enumType)}.getSpriteLibrary(${id}, "${node.attributeIdentifier}")`, enumType, node.range), isFinalField: field.isFinal() };
             }
         }
 
@@ -1683,6 +1772,11 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         let invisibleMethod = this.searchMethod(node.identifier, objectType, parameterTypes, false, objectType instanceof StaticNonPrimitiveType, false, node.identifierRange, typeArguments).best;
 
+        // method of a user library declared without visibility modifier
+        this.#ignoreLibraryVisibility = true;
+        let libraryInternalMethod = invisibleMethod ? undefined : this.searchMethod(node.identifier, objectType, parameterTypes, false, objectType instanceof StaticNonPrimitiveType, false, node.identifierRange, typeArguments).best;
+        this.#ignoreLibraryVisibility = false;
+
         // e.g. add(E e) of Collection<? extends Number>: parameter accepts only null (see Substitution)
         let methodWithParameterForNullOnly = methods.possible.find(m => m.parameters.some(p => p.type === TypeFactory.nullType));
 
@@ -1692,6 +1786,8 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         if (methodWithOtherNumberOfTypeParameters) {
             this.pushError(JCM.wrongNumberOfTypeArgumentsOfMethod(node.identifier, methodWithOtherNumberOfTypeParameters.genericTypeParameters.length, typeArguments.length), "error", node.range);
+        } else if (libraryInternalMethod) {
+            this.pushError(JCM.libraryInternalMember(node.identifier), "error", node);
         } else if (invisibleMethod) {
             this.pushError(JCM.methodHasWrongVisibility(node.identifier, TokenTypeReadable[invisibleMethod.visibility]), "error", node);
         } else if (methodWithParameterForNullOnly) {
@@ -1874,7 +1970,10 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
      */
     searchGlobalMethod(identifier: string, parameterTypes: (JavaType | undefined)[], methodCallRange: IRange,
         typeArguments?: NonPrimitiveType[], argumentSnippets?: (Expr | undefined)[]): { method: JavaMethod, inference?: InferenceContext, mainClass: JavaClass } | undefined {
+        // main programs of other files: only of the same scope (workspace or user library, see TypeNameResolver)
+        let scope = TypeNameResolver.scopeOf(this.module);
         for (let mainClass of this.compiledTypesTypestore.getMainClasses()) {
+            if (TypeNameResolver.scopeOf(mainClass.module) != scope) continue;
             let methods = this.searchMethod(identifier, mainClass,
                 parameterTypes, false, false, false, methodCallRange, typeArguments, argumentSnippets
             )
@@ -1952,6 +2051,9 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         }
 
         possibleMethods = possibleMethods.filter(m => m.parameters.length >= parameterTypes.length || m.parameters.length > 0 && m.parameters[m.parameters.length - 1]?.isEllipsis);
+
+        // members of user libraries without visibility modifier are only visible inside of the library
+        if (!this.#ignoreLibraryVisibility) possibleMethods = possibleMethods.filter(m => this.isAccessibleLibraryMember(m));
 
         if (takingVisibilityIntoAccount) {
             possibleMethods = possibleMethods.filter(m => {

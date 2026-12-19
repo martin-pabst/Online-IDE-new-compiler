@@ -37,19 +37,27 @@ export type TypeItemOptions = {
 export class TypeCompletions {
 
     static items(compiler: JavaCompiler, module: JavaCompiledModule, options: TypeItemOptions): monaco.languages.CompletionItem[] {
-        let imports = compiler.libraryModuleManager.getImports(module);
         let items: monaco.languages.CompletionItem[] = [];
         let expectedDeclaration = TypeCompletions.declarationOf(options.afterNew?.expectedType);
 
+        // types visible by simple name (see TypeNameResolver), packages which may start a qualified name, primitive types
+        let resolver = compiler.moduleManager.typeNameResolver;
+        resolver.setLibraryModuleManager(compiler.libraryModuleManager);
+        let types: JavaType[] = Array.from(resolver.getVisibleTypesBySimpleName(module).values());
+        types.push(...resolver.getTopLevelPackages(module));
+        for (let type of compiler.libraryModuleManager.typestore.getAllTypes()) {
+            if (type.kind == "primitive" || (type.kind != "package" && type.getPath().length == 1)) types.push(type);
+        }
+
         let expectedDeclarationHasItem = false;
-        for (let typestore of [compiler.libraryModuleManager.typestore, compiler.moduleManager.typestore]) {
-            for (let type of typestore.getAllTypes()) {
-                if (!TypeCompletions.isImported(type, imports)) continue;
-                let item = TypeCompletions.itemFor(type, options, expectedDeclaration);
-                if (!item) continue;
-                items.push(item);
-                if (type === expectedDeclaration) expectedDeclarationHasItem = true;
-            }
+        let done: Set<JavaType> = new Set();
+        for (let type of types) {
+            if (done.has(type)) continue;
+            done.add(type);
+            let item = TypeCompletions.itemFor(type, options, expectedDeclaration);
+            if (!item) continue;
+            items.push(item);
+            if (type === expectedDeclaration) expectedDeclarationHasItem = true;
         }
 
         // e.g. an inner interface, which isn't in the type stores
@@ -58,22 +66,6 @@ export class TypeCompletions {
         }
 
         return items;
-    }
-
-    /**
-     * Is type visible without qualification, i.e. is it imported (or in default package)?
-     */
-    private static isImported(type: JavaType, imports: string[][]): boolean {
-        let path = type.getPath();
-        if (path.length == 1) return true;
-        return imports.some(importPath => {
-            if (importPath.length != path.length) return false;
-            for (let i = 0; i < path.length; i++) {
-                if (importPath[i] == '*') return true;
-                if (importPath[i] != path[i]) return false;
-            }
-            return true;
-        });
     }
 
     private static itemFor(type: JavaType, options: TypeItemOptions, expectedDeclaration: NonPrimitiveType | undefined): monaco.languages.CompletionItem | undefined {

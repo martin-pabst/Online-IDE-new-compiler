@@ -189,7 +189,7 @@ describe("java console in paused program", () => {
         t.interpreter.executeOneStep(false);
         const result = await t.execute("applyTo(n -> n / 0, 1)");
         expect(result?.value).toBeUndefined();
-        expect(t.interpreter.exception?.getIdentifier()).toBe("ArithmeticException");
+        expect(t.interpreter.exception?.getIdentifier()).toBe("java.lang.ArithmeticException");
         expect(t.interpreter.state).toBe(SchedulerState.paused);
         expect(await t.text("local")).toBe("3");
         t.continueProgram();

@@ -699,6 +699,11 @@ export class WorkspaceSettingsDialogMessages {
         'en': 'Used libraries'
     });
 
+    static librariesMovedHint = () => lm({
+        'de': 'Die Bibliotheken eines Workspaces (Systembibliotheken und Benutzerbibliotheken) wählen Sie im Projekt-Explorer: Schalter "Bibliotheken" über der Dateiliste, dann Zahnrad-Symbol.',
+        'en': 'You choose the libraries of a workspace (system libraries and user libraries) in the project explorer: toggle "Libraries" above the file list, then the gear icon.'
+    });
+
     static cancel = () => lm({
         'de': 'Abbrechen',
         'en': 'Cancel'

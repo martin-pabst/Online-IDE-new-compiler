@@ -28,6 +28,7 @@ import { StaticNonPrimitiveType } from "../types/StaticNonPrimitiveType.ts";
 import { JavaBaseModule } from "./JavaBaseModule";
 import { JavaModuleManager } from "./JavaModuleManager";
 import { TypePosition } from "./TypePosition.ts";
+import type { CompilerUserLibrary } from "../../common/module/CompilerUserLibrary";
 import * as monaco from 'monaco-editor'
 
 
@@ -63,7 +64,17 @@ export class JavaCompiledModule extends JavaBaseModule {
 
     hasDependencyInjectionAnnotations: boolean = false;
 
+    /** types imported by single type imports (import a.b.X;), see TypeNameResolver */
     importedTypes: Map<string, NonPrimitiveType> = new Map<string, NonPrimitiveType>();
+
+    /** types imported on demand (import a.b.*;) */
+    importedTypesOnDemand: Map<string, NonPrimitiveType> = new Map<string, NonPrimitiveType>();
+
+    /** set if this module is a file of a user library (hidden module, see TypeNameResolver) */
+    userLibrary?: CompilerUserLibrary;
+
+    /** package declared in the file (package a.b;) */
+    packageName?: string;
 
     imports: string[][] = [];
 
@@ -204,7 +215,9 @@ export class JavaCompiledModule extends JavaBaseModule {
         this.quickfixes = [];
         this.inlayHints = [];
         this.importedTypes.clear();
+        this.importedTypesOnDemand.clear();
         this.imports = [];
+        this.packageName = undefined;
     }
 
     hasMainProgram(): boolean {
@@ -213,6 +226,9 @@ export class JavaCompiledModule extends JavaBaseModule {
     }
 
     getClassWithStartableMainMethod(): JavaClass | undefined {
+        // main programs of user libraries are ignored in workspaces which use them
+        if (this.userLibrary) return undefined;
+
         if (this.mainClass) {
             let mainMethod = this.mainClass.methods.find(m => m.identifier == JavaCompilerStringConstants.mainMethodIdentifier)
 

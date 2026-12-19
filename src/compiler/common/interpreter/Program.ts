@@ -41,6 +41,12 @@ export class Program {
     isReplProgram?: boolean;
 
     /**
+     * Code of a user library (see documentation/claude-tasks/user-libraries): runs at full speed and is stepped over
+     * unless Interpreter.stepIntoLibraries is set
+     */
+    isLibraryCode: boolean;
+
+    /**
      * True as soon as all steps have run functions (see compileToJavascriptFunctions). Programs of modules which
      * haven't changed since the last compilation run keep them, so ModuleManager.compileModuleToJavascript skips them.
      */
@@ -52,6 +58,7 @@ export class Program {
         public methodIdentifierWithClass: string
     ) {
         module.programsToCompileToFunctions.push(this);
+        this.isLibraryCode = !!(<any>module)?.userLibrary;
 
         const stackFrame = symbolTable?.stackframe;
         if (stackFrame) {

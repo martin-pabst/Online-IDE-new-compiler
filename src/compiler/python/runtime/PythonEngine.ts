@@ -33,6 +33,8 @@ const gngModules: Record<string, string> = import.meta.glob<string>("./gng/**/*.
 
 const IDE_MODULES = "/home/pyodide/.ide";
 const PROJECT = "/home/pyodide/project";
+/** files of user libraries, one folder per package (see ide_base.USERLIBS) */
+const USER_LIBRARIES = "/home/pyodide/.userlibs";
 
 /** value of a promise in mode "jspi" if the program has been stopped meanwhile (see ide_base.py) */
 const STOP = "__ide_stop__";
@@ -618,7 +620,9 @@ export class PythonEngine {
     async run(request: RunRequest): Promise<void> {
         this.#prepare(request);
         try {
-            await this.#loadPackages(this.#importedPackages(request.files, request.entry, request.libraryModules, request.statement,
+            // the imports of user libraries count as well
+            const libraryFiles = (request.userLibraries ?? []).flatMap(l => l.files);
+            await this.#loadPackages(this.#importedPackages([...request.files, ...libraryFiles], request.entry, request.libraryModules, request.statement,
                 PythonEngine.#implicitImports(request)));
         } catch (err) {
             this.#done(this.#errorToResult(err));
@@ -728,7 +732,8 @@ export class PythonEngine {
             files: this.#files, entry: request.entry, pauseAtStart: request.pauseAtStart,
             libraryModules: request.libraryModules,
             aliases: Object.fromEntries(request.files.filter(f => f.alias).map(f => [f.path, f.alias])),
-            statement: request.statement, newSession: request.newSession, tests: request.tests
+            statement: request.statement, newSession: request.newSession, tests: request.tests,
+            languageId: this.#languageId
         });
     }
 
@@ -835,6 +840,7 @@ export class PythonEngine {
      * in the IDE meanwhile are written.
      */
     #writeProject(request: RunRequest) {
+        this.#writeUserLibraries(request);
         if (request.statement === undefined || request.newSession) {
             this.pyodide.runPython("import ide_runner\nide_runner.clear_project()");
             this.#projectFiles.clear();
@@ -858,6 +864,34 @@ export class PythonEngine {
                 // path taken (e.g. by a folder of the same name): the file is still reachable as "<name>.py"
             }
         }
+    }
+
+    #userLibrariesKey: string = "";
+
+    /**
+     * Writes the files of the user libraries into their package folders (only if the set of library versions changed)
+     */
+    #writeUserLibraries(request: RunRequest) {
+        const libraries = request.userLibraries ?? [];
+        const key = libraries.map(l => l.pythonPackage + ":" + l.versionId).join(",");
+        if (key === this.#userLibrariesKey) return;
+        this.#userLibrariesKey = key;
+        this.pyodide.runPython("import ide_runner\nide_runner.clear_user_libraries()");
+        const FS = this.pyodide.FS;
+        for (const library of libraries) {
+            const base = `${USER_LIBRARIES}/${library.pythonPackage}`;
+            FS.mkdirTree(base);
+            let hasInit = false;
+            for (const file of library.files) {
+                const path = `${base}/${file.path}`;
+                FS.mkdirTree(path.slice(0, path.lastIndexOf("/")));
+                FS.writeFile(path, file.text);
+                if (file.path == "__init__.py") hasInit = true;
+            }
+            // a regular package (namespace packages would work as well, but are easily shadowed)
+            if (!hasInit) FS.writeFile(`${base}/__init__.py`, "");
+        }
+        this.pyodide.runPython("import importlib\nimportlib.invalidate_caches()");
     }
 
     async #loadPackages(packages: string[]) {

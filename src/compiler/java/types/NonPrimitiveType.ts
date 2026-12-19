@@ -17,6 +17,7 @@ import { TypeFactory } from "./generics/TypeFactory.ts";
 import { TypeRelations } from "./generics/TypeRelations.ts";
 import { JavaCompilerStringConstants } from "../JavaCompilerStringConstants.ts";
 import { JavaAnnotations } from "./JavaAnnotations.ts";
+import { stripLibraryKeyPrefix, SystemClassKeys } from "./RuntimeNames.ts";
 
 /**
  * A NonPrimitiveType
@@ -101,9 +102,21 @@ export abstract class NonPrimitiveType extends JavaType implements BaseObjectTyp
 
     staticConstructorsDependOn: Map<NonPrimitiveType, boolean> = new Map();
 
-    public pathAndIdentifierAsDotSeparatedString: string;   // If B is inner Class of A which resides in package p, then this is "p.A.B"
+    /**
+     * Runtime key (see RuntimeNames.ts): if B is inner Class of A which resides in package p, then this is "p.A.B".
+     * Types of user libraries have a prefix per library version, e.g. "#lib12.p.A.B".
+     */
+    public pathAndIdentifierAsDotSeparatedString: string;
 
     public pathAndIdentifierAsArray: string[]; // If B is inner Class of A which resides in package p, then this is ["p", "A", "B"]
+
+    /**
+     * Qualified name as in Java (without the prefix of user library types), e.g. "java.util.ArrayList", "p.A.B"
+     */
+    public javaName: string;
+
+    /** declared with modifier public (the compiler treats a missing visibility modifier as public as well) */
+    public hasPublicModifier: boolean = false;
 
     public staticType: StaticNonPrimitiveType;
 
@@ -114,9 +127,19 @@ export abstract class NonPrimitiveType extends JavaType implements BaseObjectTyp
         this.isPrimitive = false;
         this.pathAndIdentifierAsDotSeparatedString = pathAndIdentifier || identifier;
         this.pathAndIdentifierAsArray = this.pathAndIdentifierAsDotSeparatedString.split(".");
+        this.javaName = stripLibraryKeyPrefix(this.pathAndIdentifierAsDotSeparatedString);
         this.extendsImplements[this.pathAndIdentifierAsDotSeparatedString] = true;
-        this.extendsImplements["Object"] = true;
+        this.extendsImplements[SystemClassKeys.Object] = true;
         this.staticType = new StaticNonPrimitiveType(this);
+    }
+
+    /**
+     * Name as returned by Class.getName() in Java: nested types are separated by $, e.g. "p.A$B"
+     */
+    getBinaryName(): string {
+        let outer = this.outerType;
+        if (outer && outer.kind != "static" && outer !== this) return (<NonPrimitiveType>outer).getBinaryName() + "$" + this.identifier;
+        return this.javaName;
     }
 
 

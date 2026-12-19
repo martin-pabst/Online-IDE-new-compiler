@@ -193,7 +193,7 @@ int f(int n) {
         await t.runUntilNotRunning(10000);
         expect([t.state, t.output]).toEqual(["error", "a\n"]);
         const exception = t.interpreter.exception!;
-        expect(exception.getIdentifier()).toBe("StackOverflowError");
+        expect(exception.getIdentifier()).toBe("java.lang.StackOverflowError");
         expect(exception.range?.startLineNumber).toBe(4);
         const stacktrace = exception.stacktrace;
         expect(stacktrace.length).toBe(50);
@@ -835,4 +835,80 @@ describe("control buttons", () => {
         expect(isStartButtonVisible(info(SchedulerState.paused, { hasStartableModule: false }))).toBe(true);
     });
 
+});
+
+describe("code of user libraries", () => {
+
+    /** library "lib" with a method that loops and a method that calls back */
+    async function compileWithLibrary(program: string, interpreterSetup?: (t: ProgramTest) => void): Promise<ProgramTest> {
+        const t = new ProgramTest();
+        interpreterSetup?.(t);
+        const libraryFile = new CompilerFile("lib/Lib.java");
+        libraryFile.setText(`public class Lib {
+   public static int sum(int n) {
+      int s = 0;
+      for (int i = 0; i < n; i++) s += i;
+      return s;
+   }
+   public static void callBack(Runnable r) {
+      r.run();
+   }
+}`);
+        t.compiler.setUserLibraries([{ versionId: 1, name: "lib", version: 1, files: [libraryFile], systemLibraries: [] }]);
+        await t.compile(program);
+        return t;
+    }
+
+    test("library code runs at full speed in a slow program", async () => {
+        const t = await compileWithLibrary(`println(Lib.sum(5000));\nprintln("end");`);
+        t.interpreter.setStepsPerSecond(50, false);
+        t.interpreter.start();
+        const t0 = performance.now();
+        await t.runUntilNotRunning();
+        expect(t.output).toBe("12497500\nend\n");
+        // a few steps of the program at 50 steps/s, not the ~20000 steps of the library
+        expect(performance.now() - t0).toBeLessThan(1500);
+        expect(t.interpreter.scheduler.stepCountSinceStartOfProgram).toBeGreaterThan(10000);
+    });
+
+    test("callbacks from library code into the program run with the program's speed", async () => {
+        const t = await compileWithLibrary(`Lib.callBack(() -> {\n   int s = 0;\n   for (int i = 0; i < 20; i++) s += i;\n   println(s);\n});`);
+        t.interpreter.setStepsPerSecond(100, false);
+        t.interpreter.start();
+        const t0 = performance.now();
+        await t.runUntilNotRunning();
+        expect(t.output).toBe("190\n");
+        // the loop of the lambda (~60 steps) runs with the speed limit
+        expect(performance.now() - t0).toBeGreaterThan(300);
+    });
+
+    test("step into doesn't stop in library code", async () => {
+        const t = await compileWithLibrary(`int a = Lib.sum(3);\nLib.callBack(() -> {\n   println("callback");\n});\nprintln(a);`);
+        t.interpreter.executeOneStep(true);
+        t.tick();
+        expect([t.state, t.line]).toEqual(["paused", 1]);
+        // step into never stops in library code: Lib.sum is stepped over (the rest of line 1 is the step after the
+        // call), from line 2 the next stop is the lambda, which the library calls
+        let lines: number[] = [];
+        while (t.state == "paused" && lines.indexOf(3) < 0) {
+            t.interpreter.executeOneStep(true);
+            expect(t.interpreter.scheduler.getCurrentThread()?.currentFrame?.program.isLibraryCode).toBe(false);
+            lines.push(t.line!);
+        }
+        expect(lines.filter(l => l != 1)).toEqual([2, 3]);
+        t.interpreter.start();
+        t.interpreter.runSynchronously();
+        expect(t.output).toBe("callback\n3\n");
+    });
+
+    test("with setting stepIntoLibraries, step into stops in library code", async () => {
+        const t = await compileWithLibrary(`int a = Lib.sum(3);\nprintln(a);`);
+        t.interpreter.stepIntoLibraries = true;
+        t.interpreter.executeOneStep(true);
+        t.tick();
+        t.interpreter.executeOneStep(true);
+        expect(t.state).toBe("paused");
+        expect(t.interpreter.scheduler.getCurrentThread()?.currentFrame?.program.isLibraryCode).toBe(true);
+        t.interpreter.stop(false);
+    });
 });

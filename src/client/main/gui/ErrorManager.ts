@@ -10,6 +10,7 @@ import type * as monaco from 'monaco-editor'
 import { Range } from "../../../compiler/common/range/Range.js";
 import { Tab, TabManager } from "../../../tools/TabManager.js";
 import { ErrorManagerMessages } from "./language/GUILanguage.js";
+import { UserLibraryMessages } from "../../userlibraries/language/UserLibraryMessages.js";
 
 export class ErrorManager {
 
@@ -83,6 +84,21 @@ export class ErrorManager {
                 this.$errorDiv.append($group);
             }
 
+        }
+
+        // user libraries: one error per library (publishing requires error-free code, so errors are caused by later
+        // changes of the compiler); a click shows the file
+        let userLibraryManager = (<Main>this.main).userLibraryManager;
+        if (userLibraryManager && this.$errorDiv.length > 0) {
+            for (let { library, file, error } of userLibraryManager.getLibrariesWithErrors()) {
+                hasErrors = true;
+                let $group = jQuery('<section class="jo_error-file"></section>');
+                let $message = jQuery('<div class="jo_error-line jo_error"></div>')
+                    .text(UserLibraryMessages.libraryCantBeCompiled(library.name, library.version, error.message));
+                $message.on("click", () => (<Main>this.main).showProgramPosition(file, error.range));
+                $group.append($message);
+                this.$errorDiv.append($group);
+            }
         }
 
         if (!hasErrors && this.$errorDiv.length > 0) {

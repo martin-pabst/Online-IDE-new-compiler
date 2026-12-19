@@ -4,12 +4,17 @@ ide_ctl is a javascript module registered by PythonEngine.ts. Its blocking funct
 waitForCommand, waitForPermit) block the python thread in mode "sab" (Atomics.wait) and return a promise in
 mode "jspi" which is awaited by block() (stack switching). In mode "basic" they don't block.
 """
+import re
 import sys
 import traceback
 
 import ide_ctl
 
 PROJECT = "/home/pyodide/project"
+
+# files of user libraries, one folder per package (written by PythonEngine.#writeUserLibraries). Outside of the project
+# folder: the debugger never stops there and runs them at full speed, pytest doesn't collect them.
+USERLIBS = "/home/pyodide/.userlibs"
 
 MODE = str(ide_ctl.mode)
 
@@ -19,6 +24,9 @@ STOP = "__ide_stop__"
 # files of the current run: (path in the IDE, path relative to PROJECT), in the order of the run request (the paths
 # differ for python files without suffix, see PythonCompiler.#collectRunFiles)
 RUN_FILES = []
+
+# language of the IDE ("de", "en"), set by ide_runner for each run
+LANGUAGE = ["de"]
 
 # function(seconds) which replaces waiting in sleep() (graphics2d runs its game loop meanwhile)
 SLEEP_HOOK = None
@@ -91,6 +99,11 @@ def is_user_file(filename: str) -> bool:
     return filename.startswith(PROJECT + "/")
 
 
+def is_library_file(filename: str) -> bool:
+    """File of a user library"""
+    return filename.startswith(USERLIBS + "/")
+
+
 def relative(filename: str) -> str:
     return filename[len(PROJECT) + 1:] if is_user_file(filename) else filename
 
@@ -105,12 +118,15 @@ def describe_error(error: BaseException) -> dict:
     file_index = {f"{PROJECT}/{path}": index for index, (_, path) in enumerate(RUN_FILES)}
     details = traceback.TracebackException.from_exception(error)
     user_frames = [f for f in details.stack if is_user_file(f.filename)]
-    details.stack = traceback.StackSummary.from_list(user_frames)
+    # frames of user libraries are shown in the traceback, too (e.g. "mylib/graph.py (library)")
+    details.stack = traceback.StackSummary.from_list([f for f in details.stack if is_user_file(f.filename) or is_library_file(f.filename)])
     text = "".join(details.format())
     for shown, path in RUN_FILES:
         if shown != path:
             text = text.replace(f'File "{PROJECT}/{path}"', f'File "{PROJECT}/{shown}"')
     text = text.replace(PROJECT + "/", "")
+    library_caption = " (Bibliothek)" if LANGUAGE[0] != "en" else " (library)"
+    text = re.sub(r'File "' + re.escape(USERLIBS) + r'/([^"]*)"', lambda m: 'File "' + m.group(1) + '"' + library_caption, text)
     file = line = column = None
     if user_frames:
         file, line = file_index.get(user_frames[-1].filename), user_frames[-1].lineno

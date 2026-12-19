@@ -1,0 +1,324 @@
+.joeCssFence {
+
+    /* toggle "Dateien"/"Bibliotheken" in the caption of the file treeview (like the teacher explorer's buttons) */
+    .joe_explorerViewToggle {
+        display: flex;
+        flex-direction: row;
+        flex: 1;
+        line-height: 14px;
+        align-items: center;
+        position: relative;
+        top: 1px;
+    }
+
+    .joe_explorerViewToggle>.joe_toggleButton {
+        margin-right: 6px;
+        cursor: pointer;
+    }
+
+    .joe_explorerViewToggle>.joe_toggleButton.checked {
+        background-color: var(--treeview-selected-background, #114c74c0);
+        border-color: var(--treeview-focus-border, #66b6ecab);
+    }
+
+    /* caption over the editor while a (read-only) file of a user library is shown */
+    .jo_ul_editorBanner {
+        position: absolute;
+        top: 2px;
+        right: 20px;
+        z-index: 10;
+        padding: 2px 8px;
+        border-radius: 4px;
+        background-color: #7a5b1e;
+        color: white;
+        font-size: 9pt;
+        pointer-events: none;
+        opacity: 0.9;
+    }
+
+    /* ------------------------------------------------------------------ full page views */
+    .jo_ul_view {
+        display: flex;
+        flex-direction: column;
+        z-index: 1000;
+        background-color: var(--backgroundDark);
+        top: 0;
+        left: 0;
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        color: var(--fontColorNormal);
+        font-size: 10pt;
+        user-select: text;
+    }
+
+    .jo_ul_headingButtons {
+        display: flex;
+        gap: 8px;
+    }
+
+    .jo_ul_body {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+        padding: 10px;
+        box-sizing: border-box;
+        gap: 10px;
+    }
+
+    .jo_ul_message {
+        padding: 6px 10px;
+        border-radius: 6px;
+        background-color: var(--backgroundLight);
+    }
+
+    .jo_ul_error {
+        color: #ff8080;
+    }
+
+    .jo_ul_hint {
+        padding: 6px;
+        opacity: 0.7;
+    }
+
+    .jo_ul_columns {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+        gap: 10px;
+    }
+
+    .jo_ul_column {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
+    }
+
+    .jo_ul_detailsColumn {
+        flex: 1.4;
+    }
+
+    .jo_ul_list {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        gap: 3px;
+    }
+
+    .jo_ul_listItem {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 7px;
+        border: 1px solid transparent;
+        border-radius: 5px;
+        cursor: pointer;
+    }
+
+    .jo_ul_listItem:hover {
+        background-color: var(--backgroundSelected);
+    }
+
+    .jo_ul_listItem.active {
+        background-color: var(--treeview-selected-background, rgba(0, 127, 212, 0.25));
+        border-color: var(--treeview-focus-border, #66b6ecab);
+    }
+
+    .jo_ul_listInfo {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .jo_ul_listTitle {
+        color: var(--fontColorLight);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .jo_ul_listMeta {
+        font-size: 8.5pt;
+        opacity: 0.7;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .jo_ul_itemButton {
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+        cursor: pointer;
+        opacity: 0.8;
+    }
+
+    .jo_ul_itemButton:hover {
+        opacity: 1;
+    }
+
+    .jo_ul_addButton {
+        width: 18px;
+        height: 18px;
+        flex-shrink: 0;
+        border-radius: 9px;
+        background-color: #3c9a3c;
+        color: white;
+        font-weight: bold;
+        line-height: 18px;
+        text-align: center;
+        cursor: pointer;
+    }
+
+    .jo_ul_addButton:hover {
+        background-color: #4cba4c;
+    }
+
+    .jo_ul_smallButton {
+        min-height: 22px;
+        padding: 2px 6px;
+        font-size: 8.5pt;
+    }
+
+    .jo_ul_filterBar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 5px;
+        margin-bottom: 6px;
+    }
+
+    .jo_ul_filterLabel {
+        margin-right: 3px;
+        opacity: 0.8;
+    }
+
+    .jo_ul_filterButton {
+        padding: 1px 7px;
+        border: 1px solid #808080;
+        border-radius: 3px;
+        background-color: #404040;
+        color: #b0b0b0;
+        font: inherit;
+        cursor: pointer;
+    }
+
+    .jo_ul_filterButton.checked {
+        background-color: var(--treeview-selected-background, #114c74c0);
+        border-color: var(--treeview-focus-border, #66b6ecab);
+        color: white;
+    }
+
+    .jo_ul_filterInput {
+        margin-bottom: 6px;
+        padding: 3px 6px;
+        border: 1px solid var(--slider);
+        border-radius: 4px;
+        background-color: var(--backgroundDark);
+        color: var(--fontColorNormal);
+    }
+
+    .jo_ul_details {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+    }
+
+    .jo_ul_detailsLabel {
+        margin-top: 8px;
+        font-size: 8.5pt;
+        font-weight: bold;
+        opacity: 0.75;
+    }
+
+    .jo_ul_detailsValue {
+        margin-top: 2px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    .jo_ul_apiContainer {
+        margin-top: 4px;
+    }
+
+    .jo_ul_api {
+        margin: 0;
+        padding: 8px;
+        border-radius: 5px;
+        background-color: var(--backgroundDark);
+        font-family: Consolas, "Courier New", monospace;
+        font-size: 9.5pt;
+        white-space: pre;
+        overflow-x: auto;
+        user-select: text;
+    }
+
+    .jo_ul_status {
+        margin-bottom: 6px;
+    }
+
+    .jo_ul_errorList {
+        margin: 4px 0;
+        padding-left: 20px;
+    }
+
+    .jo_ul_publishContent {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+        gap: 10px;
+        overflow-y: auto;
+    }
+
+    .jo_ul_publishCard {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .jo_ul_cardButtons {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: 10px;
+    }
+
+    .jo_ul_manageBody {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+        gap: 10px;
+    }
+
+    .jo_ul_manageLeft {
+        display: flex;
+        flex-direction: column;
+        width: 290px;
+        flex-shrink: 0;
+        padding: 8px;
+        box-sizing: border-box;
+        background-color: var(--backgroundLight);
+        border-radius: 6px;
+    }
+
+    .jo_ul_manageRight {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-width: 0;
+        gap: 10px;
+        overflow-y: auto;
+    }
+
+    .jo_ul_workspaceList {
+        display: flex;
+        flex-direction: column;
+        max-height: 300px;
+        overflow-y: auto;
+        gap: 2px;
+    }
+}

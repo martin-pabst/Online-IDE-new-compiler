@@ -28,6 +28,7 @@ import { RuntimeExceptionClass } from '../../system/javalang/RuntimeException';
 import { BaseWorldClass } from '../BaseWorldClass';
 import { VectorClass } from '../../system/collections/VectorClass';
 import { Vector3Class } from './Vector3Class';
+import { SystemClassKeys } from "../../../types/RuntimeNames.ts";
 // import { DirectionalLight3dClass } from './lights/DirectionalLight3dClass';
 // import { AmbientLight3dClass } from './lights/AmbientLight3dClass';
 
@@ -130,7 +131,7 @@ export class World3dClass extends BaseWorldClass implements IWorld3d, GraphicSys
 
         this.scene = new THREE.Scene();
         let cameraThree = new THREE.PerspectiveCamera(75, this.width / this.height, 0.1, 1000);
-        this.currentCamera = new t.classes["PerspectiveCamera3d"]();
+        this.currentCamera = new t.classes[SystemClassKeys.PerspectiveCamera3d]();
         this.currentCamera.camera3d = cameraThree;
 
         this.changeResolution(interpreter, this.width, this.height);
@@ -156,14 +157,14 @@ export class World3dClass extends BaseWorldClass implements IWorld3d, GraphicSys
 
         this.orbitControls = new OrbitControls(this.currentCamera.camera3d, this.renderer.domElement);
 
-        const light1 = new t.classes["DirectionalLight3d"]();
+        const light1 = new t.classes[SystemClassKeys.DirectionalLight3d]();
         light1.world3d = this;
         light1.light.position.set(10, 5, 3);
         light1.light.intensity = 1.5;
         this.scene.add(light1.light);
         this.lights.push(light1);
 
-        const light2 = new t.classes["AmbientLight3d"]();
+        const light2 = new t.classes[SystemClassKeys.AmbientLight3d]();
         light2.world3d = this;
         light2.light.intensity = 0.5;
         this.scene.add(light2.light);

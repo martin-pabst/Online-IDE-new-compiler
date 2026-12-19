@@ -908,10 +908,46 @@ class Outer {
 }
 
 /**::
- * Error: top level class with identifier of a class of the API (here: class Robot of package robot)
+ * Own class shadows class of the API with same identifier (here: class Robot of package robot)
+ */
+Robot r = new Robot();
+assertEquals("mine", r.name(), "own class Robot");
+robot.Robot other = null;
+assertTrue(other == null, "qualified name finds API class");
+
+class Robot {
+   String name() { return "mine"; }
+}
+
+/**::
+ * Own class shadows class of the java library; qualified name still finds the library class
+ */
+Stack s = new Stack();
+s.push(1);
+assertEquals(1, s.size(), "own Stack");
+java.util.Stack<String> js = new java.util.Stack<>();
+js.push("a");
+js.push("b");
+assertEquals("b", js.peek(), "java.util.Stack");
+assertEquals("java.util.Stack", js.getClass().getName(), "getName of library class");
+assertEquals("Stack", s.getClass().getName(), "getName of own class");
+assertEquals("Stack", js.getClass().getSimpleName(), "getSimpleName");
+java.util.ArrayList<Integer> list = new java.util.ArrayList<>();
+list.add(7); list.add(3);
+java.util.Collections.sort(list);
+assertEquals(3, list.get(0), "static method via qualified name");
+
+class Stack {
+   int n = 0;
+   void push(int i) { n++; }
+   int size() { return n; }
+}
+
+/**::
+ * Error: own class with identifier of a type the compiler uses implicitly (here: String)
  * { "expectedCompilationError": {"id": "typenameUsedInLibrary", "line": 5}}
  */
-class Robot {
+class String {
 }
 
 /**::

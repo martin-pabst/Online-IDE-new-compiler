@@ -25,6 +25,7 @@ import { GenerateGetterAndSetterQuickfixHelper } from "./monacoproviders/quickfi
 import { SemicolonInserter } from "./monacoproviders/quickfix/SemicolonInserter.ts";
 import { JavaLibraryManager } from "./runtime/JavaLibraryManager.ts";
 import { JavaExecutable } from "./JavaExecutable.ts";
+import type { CompilerUserLibrary } from "../common/module/CompilerUserLibrary";
 
 
 
@@ -48,6 +49,10 @@ export class JavaCompiler implements Compiler {
 
     #files: CompilerFile[] = [];
 
+    #userLibraries: CompilerUserLibrary[] = [];
+    #userLibraryFiles: CompilerFile[] = [];
+    #userLibrariesKey: string = "";
+
     eventManager: EventManager<CompilerEvents> = new EventManager();
 
     #progressManager = new CompilingProgressManager();
@@ -62,10 +67,12 @@ export class JavaCompiler implements Compiler {
     constructor(public main?: IMain, private errorMarker?: ErrorMarker) {
         this.libraryModuleManager = new JavaLibraryModuleManager();
         this.moduleManager = new JavaModuleManager();
+        this.moduleManager.typeNameResolver.setLibraryModuleManager(this.libraryModuleManager);
     }
 
     setAdditionalModules(...modules: JavaLibraryModule[]) {
         this.libraryModuleManager = new JavaLibraryModuleManager(...modules);
+        this.moduleManager.typeNameResolver.setLibraryModuleManager(this.libraryModuleManager);
     }
 
     getType(identifier: string): BaseType | undefined {
@@ -74,7 +81,24 @@ export class JavaCompiler implements Compiler {
 
     setFiles(files: CompilerFile[]) {
         this.#files = files;
-        this.moduleManager.setupModulesBeforeCompiliation(this.#files);
+        this.moduleManager.setupModulesBeforeCompiliation([...this.#files, ...this.#userLibraryFiles]);
+    }
+
+    /**
+     * Files of these user library versions are compiled as hidden modules together with the workspace's files (see
+     * TypeNameResolver). Changing the set of libraries recompiles everything.
+     */
+    setUserLibraries(libraries: CompilerUserLibrary[]) {
+        let key = libraries.map(l => l.versionId).sort((a, b) => a - b).join(",");
+        if (key == this.#userLibrariesKey) return;
+        this.#userLibrariesKey = key;
+        this.#userLibraries = libraries.slice();
+        this.#userLibraryFiles = this.moduleManager.setUserLibraries(libraries);
+        this.moduleManager.getModules().forEach(m => m.setDirty(true));
+    }
+
+    getUserLibraries(): CompilerUserLibrary[] {
+        return this.#userLibraries;
     }
 
     async compileIfDirty(onlyForCodeCompletion: boolean = false): Promise<Executable | undefined> {
@@ -93,7 +117,7 @@ export class JavaCompiler implements Compiler {
                     && !file.isFolder);
         }
 
-        this.moduleManager.setupModulesBeforeCompiliation(this.#files);
+        this.moduleManager.setupModulesBeforeCompiliation([...this.#files, ...this.#userLibraryFiles]);
 
         // we call moduleManager.getNewOrDirtyModules before iterativelySetDirtyFlags
         // to check if ANY file has changed/is new since last compilation run:
@@ -201,6 +225,7 @@ export class JavaCompiler implements Compiler {
             // this doesn't hurry, so give browser's main thread time to do its chores            
             for (const module of this.#lastCompiledExecutable.getModuleManager().getModules()) {
                 this.errorMarker?.markErrorsOfModule(module);
+                if (module.userLibrary) continue;
                 if (this.main?.getSettings().getValue("editor.quickFix.getterAndSetter") == "offer") {
                     GenerateGetterAndSetterQuickfixHelper.start(module);
                 }
@@ -376,7 +401,15 @@ export class JavaCompiler implements Compiler {
         })
     }
 
+    #librariesKey?: string;
+
     setLibraries(libraryIds: string[]): void {
+        // building the library types takes a while, so don't do it again for the same libraries
+        let key = (libraryIds ?? []).slice().sort().join(",");
+        if (key === this.#librariesKey) return;
+        this.#librariesKey = key;
+        this.moduleManager.getModules().forEach(m => m.setDirty(true));
+
         let libManager = new JavaLibraryManager();
         libManager.addLibraries(...libraryIds);
         libManager.addLibrariesToCompiler(this);

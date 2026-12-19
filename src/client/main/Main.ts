@@ -58,6 +58,8 @@ import { Repl } from '../../compiler/common/repl/Repl.js';
 import { Debugger } from '../../compiler/common/debugger/Debugger.js';
 import { createDebugger } from './gui/DebuggerFactory.js';
 import type { DebuggerTabs } from '../../compiler/common/debugger/visual/DebuggerTabs.js';
+import { ClientUserLibraryManager } from "../userlibraries/ClientUserLibraryManager.js";
+import { WorkspaceExporter } from "../workspace/WorkspaceImporterExporter.js";
 
 
 export class Main implements MainBase {
@@ -70,6 +72,7 @@ export class Main implements MainBase {
     editor: Editor;
     currentWorkspace: Workspace;
     projectExplorer: ProjectExplorer;
+    userLibraryManager: ClientUserLibraryManager;
     teacherExplorer: TeacherExplorer;
     networkManager: NetworkManager;
     actionManager: ActionManager;
@@ -220,6 +223,8 @@ export class Main implements MainBase {
         this.actionManager.init();
 
         this.mainMenu = new MainMenu(this);
+        this.userLibraryManager = new ClientUserLibraryManager(this);
+        WorkspaceExporter.userLibraryManager = this.userLibraryManager;
         this.projectExplorer = new ProjectExplorer(this, jQuery('#leftpanel>.jo_projectexplorer'));
         this.projectExplorer.initGUI();
 

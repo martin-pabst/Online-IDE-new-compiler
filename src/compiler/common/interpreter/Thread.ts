@@ -410,6 +410,9 @@ export class Thread {
     #isSingleStepComplete(maxNumberOfFrames: number, lastStep: Step): boolean {
         if (this.frames.length > maxNumberOfFrames) return false;
 
+        // step filter: single steps don't stop in code of user libraries (unless the user wants it)
+        if (this.currentFrame?.program.isLibraryCode && !this.scheduler?.interpreter?.stepIntoLibraries) return false;
+
         const nextRange = this.currentFrame?.nextStep?.getValidRangeOrUndefined();
         if (!nextRange) return false;       // position can't be shown to the user
 
@@ -518,6 +521,7 @@ export class Thread {
     }
 
     #pushFrame(frame: Frame) {
+        if (this.stopAtLibraryBoundary && frame.program.isLibraryCode != !!this.currentFrame?.program.isLibraryCode) this.#onLibraryBoundary();
         this.frames.push(frame);
         this.currentFrame = frame;
     }
@@ -525,7 +529,19 @@ export class Thread {
     #popFrame(): Frame | undefined {
         const frame = this.frames.pop();
         this.currentFrame = this.frames[this.frames.length - 1];
+        if (this.stopAtLibraryBoundary && frame && this.currentFrame && frame.program.isLibraryCode != this.currentFrame.program.isLibraryCode) this.#onLibraryBoundary();
         return frame;
+    }
+
+    /**
+     * Set by the scheduler while code of user libraries runs at full speed and the program's own code with speed limit
+     * (see Scheduler.run): then the thread stops whenever it enters or leaves library code.
+     */
+    stopAtLibraryBoundary: boolean = false;
+
+    #onLibraryBoundary() {
+        this.lastTimeThreadWasRun = performance.now();
+        this.#stopWith(RunResult.speedChanged);
     }
 
     /**

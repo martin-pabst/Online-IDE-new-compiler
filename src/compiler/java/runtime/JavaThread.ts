@@ -15,6 +15,7 @@ import { RuntimeExceptionClass } from "./system/javalang/RuntimeException.ts";
 import { StackOverflowErrorClass } from "./system/javalang/StackOverflowErrorClass.ts";
 import type { ThrowableClass } from "./system/javalang/ThrowableClass.ts";
 import { doubleToString, floatToString } from "./system/primitiveTypes/JavaNumberToString.ts";
+import { stripLibraryKeyPrefix } from "../types/RuntimeNames.ts";
 
 /**
  * Thread which executes a java program. The methods are called by generated code (see Helpers in
@@ -62,7 +63,7 @@ export class JavaThread extends Thread {
         const type = object.getType() as NonPrimitiveType;
         if (type.fastExtendsImplements(destType)) return object;
 
-        this.#throwAt(new ClassCastExceptionClass(InterpreterMessages.ClassCastException(type.identifier, destType)),
+        this.#throwAt(new ClassCastExceptionClass(InterpreterMessages.ClassCastException(type.javaName, stripLibraryKeyPrefix(destType))),
             startLineNumber, startColumn, endLineNumber, endColumn);
     }
 

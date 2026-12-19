@@ -19,6 +19,13 @@ export class JavaLibraryModuleManager {
     typestore: JavaTypeStore;
     systemModule: SystemModule;
 
+    /**
+     * Types of the packages which are imported by default (getStandardImports of the modules), by simple name: the
+     * global namespace of system types. If two modules export the same simple name, the later module wins (e.g.
+     * nrw.List hides java.util.List if library nrw is active).
+     */
+    globalTypes: Map<string, NonPrimitiveType> = new Map();
+
     constructor(...additionalModules: JavaLibraryModule[]){
         this.systemModule = new SystemModule();
         this.libraryModules.push(this.systemModule)
@@ -30,7 +37,7 @@ export class JavaLibraryModuleManager {
             additionalModule.prepareSystemModule(this.systemModule);
         }
 
-        this.typestore = new JavaTypeStore();
+        this.typestore = new JavaTypeStore(true);
         this.compileClassesToTypes();
         TypeFactory.objectType ??= <NonPrimitiveType>this.typestore.getType("Object");
 
@@ -41,6 +48,19 @@ export class JavaLibraryModuleManager {
 
         this.typestore.initFastExtendsImplementsLookup();
 
+        this.initGlobalTypes();
+    }
+
+    private initGlobalTypes() {
+        for (let module of this.libraryModules) {
+            for (let standardImport of module.getStandardImports()) {
+                for (let type of this.typestore.getTypesMatchingImportPath(standardImport)) {
+                    if (type.kind != "package" && type.kind != "primitive" && !(<NonPrimitiveType>type).outerType) {
+                        this.globalTypes.set(type.identifier, <NonPrimitiveType>type);
+                    }
+                }
+            }
+        }
     }
 
     compileClassesToTypes(){
@@ -103,7 +123,7 @@ export class JavaLibraryModuleManager {
     }
 
     getLibraryModulesAndSystemModule(): (JavaLibraryModule | SystemModule)[] {
-        return [...this.libraryModules, this.systemModule];
+        return this.libraryModules;
     }
 
 }

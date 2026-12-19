@@ -11,6 +11,7 @@ import { JavaTypeWithInstanceInitializer } from "../../../types/JavaTypeWithInst
 import { compareTo, compareToIgnoreCase } from "../../../../../tools/StringTools.ts";
 import { doubleToString, floatToString } from "../primitiveTypes/JavaNumberToString.ts";
 import { Monitor } from "./Monitor.ts";
+import { SystemClassKeys } from "../../../types/RuntimeNames.ts";
 
 export type ObjectClassOrNull = ObjectClass | null;
 
@@ -60,7 +61,7 @@ export class ObjectClass {
 
     #getOwnMonitor(t: Thread, errorMessage: () => string): Monitor {
         const monitor = Monitor.of(this);
-        if (!monitor.isOwnedBy(t)) throw new t.classes["IllegalMonitorStateException"](errorMessage());
+        if (!monitor.isOwnedBy(t)) throw new t.classes[SystemClassKeys.IllegalMonitorStateException](errorMessage());
         return monitor;
     }
 
@@ -77,8 +78,12 @@ export class ObjectClass {
         return this.getType().getClassObject();
     }
 
+    /**
+     * Name of the class as Class.getName() returns it, e.g. java.lang.ArithmeticException
+     */
     getClassName(): string {
-        return this.getType().identifier;
+        let type: any = this.getType();
+        return type?.getBinaryName ? type.getBinaryName() : type?.identifier;
     }
 
 
@@ -308,7 +313,7 @@ export class StringClass extends ObjectClass implements IPrimitiveTypeWrapper {
 
     _mj$compareTo$int$T(t: Thread, callback: CallbackFunction, otherString: StringClass) {
         if (otherString === null) {
-            throw new t.classes["NullPointerException"](JRC.stringCompareToNullpointerException());
+            throw new t.classes[SystemClassKeys.NullPointerException](JRC.stringCompareToNullpointerException());
         }
         t.s.push(compareTo(this.value, otherString.value));
         if (callback) callback();
@@ -320,14 +325,14 @@ export class StringClass extends ObjectClass implements IPrimitiveTypeWrapper {
      */
     static compareStrings(t: Thread, s1: string, s2: string): number {
         if (s2 == null) {
-            throw new t.classes["NullPointerException"](JRC.stringCompareToNullpointerException());
+            throw new t.classes[SystemClassKeys.NullPointerException](JRC.stringCompareToNullpointerException());
         }
         return compareTo(s1, s2);
     }
 
     _mj$compareToIgnoreCase$int$T(t: Thread, callback: CallbackFunction, otherString: StringClass) {
         if (otherString === null) {
-            throw new t.classes["NullPointerException"](JRC.stringCompareToNullpointerException());
+            throw new t.classes[SystemClassKeys.NullPointerException](JRC.stringCompareToNullpointerException());
         }
         t.s.push(compareToIgnoreCase(this.value, otherString.value));
         if (callback) callback();
@@ -339,7 +344,7 @@ export class StringClass extends ObjectClass implements IPrimitiveTypeWrapper {
      */
     static compareStringsIgnoreCase(t: Thread, s1: string, s2: string): number {
         if (s2 == null) {
-            throw new t.classes["NullPointerException"](JRC.stringCompareToNullpointerException());
+            throw new t.classes[SystemClassKeys.NullPointerException](JRC.stringCompareToNullpointerException());
         }
         return compareToIgnoreCase(s1, s2);
     }

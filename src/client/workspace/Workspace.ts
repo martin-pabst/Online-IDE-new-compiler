@@ -47,6 +47,9 @@ export class Workspace extends CompilerWorkspace {
 
     pruefung_id: number;
 
+    /** user library versions the workspace uses (table userlibrary_workspace on the server) */
+    userLibraryVersionIds: number[] = [];
+
     userSpritesheet: PIXI.Spritesheet; // TODO!
 
     settings: WorkspaceSettings = {
@@ -59,8 +62,19 @@ export class Workspace extends CompilerWorkspace {
         this.owner_id = owner_id;
     }
 
-    setLibraries(compiler: Compiler) {
-        compiler?.setLibraries(this.settings.libraries);
+    /**
+     * @param additionalSystemLibraries system libraries the user libraries of the workspace need
+     */
+    setLibraries(compiler: Compiler, additionalSystemLibraries: string[] = []) {
+        compiler?.setLibraries(this.getSystemLibraries(additionalSystemLibraries));
+    }
+
+    getSystemLibraries(additionalSystemLibraries: string[] = []): string[] {
+        let libraries = (this.settings.libraries ?? []).slice();
+        for (let library of additionalSystemLibraries) {
+            if (libraries.indexOf(library) < 0) libraries.push(library);
+        }
+        return libraries;
     }
 
 
@@ -195,6 +209,7 @@ export class Workspace extends CompilerWorkspace {
         w.has_write_permission_to_repository = wd.has_write_permission_to_repository;
         w.settings = settings;
         w.pruefung_id = wd.pruefung_id;
+        w.userLibraryVersionIds = wd.user_library_version_ids ?? [];
 
         w.spritesheetId = wd.spritesheet_id;
         w.readonly = wd.readonly;
@@ -244,6 +259,14 @@ export class Workspace extends CompilerWorkspace {
         for (let file of this.getFiles()) {
             if (file.getMonacoModel() == model) {
                 return this.main.getCompiler().findModuleByFile(file);
+            }
+        }
+
+        // read-only files of user libraries (hover, go to definition, ... inside library code)
+        let libraryFiles: GUIFile[] = (<any>this.main).userLibraryManager?.getCurrentLibraryFiles() ?? [];
+        for (let file of libraryFiles) {
+            if (file.hasMonacoModel() && file.getMonacoModel() == model) {
+                return compiler.findModuleByFile(file);
             }
         }
 

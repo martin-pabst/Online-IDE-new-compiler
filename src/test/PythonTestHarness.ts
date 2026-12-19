@@ -33,10 +33,13 @@ import { SoundTools } from "../tools/SoundTools";
 import { StoreOutputPrintManager } from "./StoreOutputPrintManager";
 import fs from "fs";
 import path from "path";
+import type { CompilerUserLibrary } from "../compiler/common/module/CompilerUserLibrary";
 
 type TestInfo = {
     expectedOutput?: string,
     expectedError?: { type: string, line?: number },
+    /** text which the traceback of the error has to contain */
+    expectedTraceback?: string,
     input?: string[]
 }
 
@@ -107,19 +110,58 @@ export function runPythonTestFile(sourcecode: string, file: string) {
     }
 }
 
+/**
+ * A line "#:: library mylib/graph.py" starts a file of user library mylib (package mylib, path graph.py in it). The
+ * main file keeps all lines of the block, the lines of library files replaced by empty lines.
+ */
+function splitUserLibraries(program: string): { main: string, libraries: CompilerUserLibrary[] } {
+    const lines = program.split("\n");
+    const owner: (string | undefined)[] = [];
+    let current: string | undefined = undefined;
+    const paths: string[] = [];
+    for (const line of lines) {
+        const match = /^#::\s*library\s+(\S+)/.exec(line);
+        if (match) {
+            current = match[1];
+            paths.push(current);
+            owner.push("#");
+        } else {
+            owner.push(current);
+        }
+    }
+    const main = lines.map((line, i) => owner[i] === undefined ? line : "").join("\n");
+    const libraries: Map<string, CompilerUserLibrary> = new Map();
+    for (const path of paths) {
+        const slash = path.indexOf("/");
+        const pkg = path.substring(0, slash);
+        let library = libraries.get(pkg);
+        if (!library) {
+            library = { versionId: libraries.size + 1, name: pkg, version: 1, files: [], systemLibraries: [], pythonPackage: pkg };
+            libraries.set(pkg, library);
+        }
+        const file = new CompilerFile(path.substring(slash + 1));
+        file.setText(lines.filter((_, i) => owner[i] === path).join("\n"));
+        library.files.push(file);
+    }
+    return { main, libraries: Array.from(libraries.values()) };
+}
+
 function runTest(name: string, program: string, lineOffset: number, testInfo: TestInfo) {
 
     test(name, async () => {
         const host = await getHost();
         const engine = host.engine!;
 
+        const { main, libraries } = splitUserLibraries(program);
         const file = new CompilerFile("main.py");
-        file.setText(program);
+        file.setText(main);
 
         const compiler = new PythonCompiler();
         compiler.setFiles([file]);
+        compiler.setUserLibraries(libraries);
         // runSynchronously can't load libraries
-        await engine.loadImportedPackages([{ path: "main.py", text: program }], PythonLibraryManager.getLibraryModules());
+        const libraryFiles = libraries.flatMap(l => l.files.map(f => ({ path: l.pythonPackage + "/" + f.name, text: f.getText() })));
+        await engine.loadImportedPackages([{ path: "main.py", text: main }, ...libraryFiles], PythonLibraryManager.getLibraryModules());
 
         const executable = compiler.compileIfDirty();
         if (!executable) throw new Error("No executable");
@@ -164,6 +206,10 @@ function runTest(name: string, program: string, lineOffset: number, testInfo: Te
             if (done.error?.line) printCode(program, done.error.line, lineOffset);
         } else if (done.status == "stopped") {
             failures.push("Program has been stopped.");
+        }
+
+        if (testInfo.expectedTraceback !== undefined && !(done?.error?.traceback ?? "").includes(testInfo.expectedTraceback)) {
+            failures.push("Traceback doesn't contain " + JSON.stringify(testInfo.expectedTraceback) + ":\n" + (done?.error?.traceback ?? ""));
         }
 
         if (testInfo.expectedOutput !== undefined && stdout != testInfo.expectedOutput) {

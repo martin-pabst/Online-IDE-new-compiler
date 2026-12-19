@@ -7,6 +7,9 @@ import { JavaClass } from "../types/JavaClass";
 import { JavaEnum } from "../types/JavaEnum";
 import { JavaInterface } from "../types/JavaInterface";
 import { Declarations, ResolverContext } from "./ResolverContext";
+import { NonPrimitiveType } from "../types/NonPrimitiveType";
+import { NotShadowableTypeNames } from "../types/RuntimeNames";
+import { TypeNameResolver } from "../module/TypeNameResolver";
 
 type TypeDeclarationNode = ASTClassDefinitionNode | ASTInterfaceDefinitionNode | ASTEnumDefinitionNode;
 
@@ -22,11 +25,20 @@ export class DeclarationCollector {
     constructor(private ctx: ResolverContext) { }
 
     run(): Declarations {
-        // top level types of all modules share one namespace
-        let topLevelTypeNames: Map<string, TypeDeclarationNode> = new Map();
+        // Top level types of all modules of a scope (the workspace or one user library, see TypeNameResolver) share
+        // one namespace, regardless of their packages. Types of unchanged modules are already in the type store.
+        let topLevelTypeNames: Map<string, TypeDeclarationNode | NonPrimitiveType> = new Map();
+        for (let module of this.ctx.moduleManager.getUnChangedModules()) {
+            for (let type of module.types) {
+                if (type instanceof NonPrimitiveType && !type.outerType && !type.isMainClass) {
+                    topLevelTypeNames.set(DeclarationCollector.key(module, type.identifier), type);
+                }
+            }
+        }
+
         for (let module of this.ctx.modules) {
             if (module.ast) {
-                this.gatherTypeDefinitionNodesRecursively(module.ast, topLevelTypeNames);
+                this.gatherTypeDefinitionNodesRecursively(module.ast, topLevelTypeNames, true);
             }
         }
 
@@ -35,31 +47,30 @@ export class DeclarationCollector {
         return this.declarations;
     }
 
-    private gatherTypeDefinitionNodesRecursively(typeScope: TypeScope, typeNames: Map<string, TypeDeclarationNode>) {
-        let moduleManager = this.ctx.moduleManager;
+    private static key(module: JavaCompiledModule, identifier: string) {
+        return TypeNameResolver.scopeOf(module) + ":" + identifier;
+    }
 
+    private gatherTypeDefinitionNodesRecursively(typeScope: TypeScope, typeNames: Map<string, TypeDeclarationNode | NonPrimitiveType>, topLevel: boolean) {
         for (let tdn of typeScope.innerTypes) {
 
-            let otherTypeDef = typeNames.get(tdn.identifier);
-            if (!otherTypeDef) {
-                let otherType = moduleManager.typestore.getType(tdn.identifier);
-                if (otherType) {
-                    this.ctx.pushError(JCM.typenameAlreadyInUse(tdn.identifier, otherType.identifierRange, otherType.module.file.name), tdn.range, tdn.module, "error");
-                    continue;
-                }
-                otherType = this.ctx.libraryModuleManager.typestore.getType(tdn.identifier);
-                // types of packages which are imported by default (e.g. class Robot of package robot) would hide user defined top level types with same identifier
-                if (!otherType && tdn.parent?.kind == TokenType.global) otherType = this.ctx.globallyImportedTypes.get(tdn.identifier);
-                if (otherType) {
-                    this.ctx.pushError(JCM.typenameUsedInLibrary(tdn.identifier), tdn.range, tdn.module, "error");
-                    continue;
-                }
-            } else {
-                this.ctx.pushError(JCM.typenameAlreadyInUse(tdn.identifier, otherTypeDef.range, otherTypeDef.module.file.name), tdn.range, tdn.module, "error");
+            let key = topLevel ? DeclarationCollector.key(tdn.module, tdn.identifier) : tdn.identifier;
+            let other = typeNames.get(key);
+            if (other) {
+                let otherRange = other instanceof NonPrimitiveType ? other.identifierRange : other.range;
+                this.ctx.pushError(JCM.typenameAlreadyInUse(tdn.identifier, otherRange, other.module.file.name), tdn.range, tdn.module, "error");
                 continue;
             }
 
-            typeNames.set(tdn.identifier, tdn);
+            // Classes of the workspace and of user libraries shadow system classes with the same name, except the
+            // types the compiler uses implicitly (and primitive types)
+            let libraryType = this.ctx.libraryModuleManager.typestore.getTopLevelType(tdn.identifier);
+            if (NotShadowableTypeNames.has(tdn.identifier) || libraryType?.kind == "primitive") {
+                this.ctx.pushError(JCM.typenameUsedInLibrary(tdn.identifier), tdn.range, tdn.module, "error");
+                continue;
+            }
+
+            typeNames.set(key, tdn);
 
             switch (tdn.kind) {
                 case TokenType.keywordClass:
@@ -74,7 +85,7 @@ export class DeclarationCollector {
             }
 
             if (tdn.innerTypes.length > 0) {
-                this.gatherTypeDefinitionNodesRecursively(tdn, new Map());
+                this.gatherTypeDefinitionNodesRecursively(tdn, new Map(), false);
             }
         }
     }
@@ -90,6 +101,7 @@ export class DeclarationCollector {
             this.createTypeParameters(klassNode, resolvedType, module);
             klassNode.resolvedType = resolvedType;
             resolvedType.visibility = klassNode.visibility;
+            resolvedType.hasPublicModifier = DeclarationCollector.hasPublicModifier(klassNode);
             resolvedType.isStatic = klassNode.isStatic;
             resolvedType._isAbstract = klassNode.isAbstract;
             resolvedType.isFinal = klassNode.isFinal;
@@ -117,6 +129,7 @@ export class DeclarationCollector {
             this.createTypeParameters(interfaceNode, resolvedType, module);
             interfaceNode.resolvedType = resolvedType;
             resolvedType.visibility = interfaceNode.visibility;
+            resolvedType.hasPublicModifier = DeclarationCollector.hasPublicModifier(interfaceNode);
             resolvedType.documentation = interfaceNode.documentation;
             typestore.addType(resolvedType);
             module.types.push(resolvedType);
@@ -135,6 +148,7 @@ export class DeclarationCollector {
             let resolvedType = new JavaEnum(enumNode.identifier, enumNode.identifierRange, enumNode.path, enumNode.module, baseEnumClass);
             enumNode.resolvedType = resolvedType;
             resolvedType.visibility = enumNode.visibility;
+            resolvedType.hasPublicModifier = DeclarationCollector.hasPublicModifier(enumNode);
             resolvedType.documentation = enumNode.documentation;
             resolvedType.isStatic = true;                       // "Nested enum types are implicitly static. It is permissible to explicitly declare a nested enum type to be static.", see https://docs.oracle.com/javase/specs/jls/se7/html/jls-8.html#jls-8.9
             typestore.addType(resolvedType);
@@ -151,6 +165,10 @@ export class DeclarationCollector {
             //@ts-ignore
             node.resolvedType!.outerType = node.parent.resolvedType;
         }
+    }
+
+    private static hasPublicModifier(node: TypeDeclarationNode): boolean {
+        return node.visibility == TokenType.keywordPublic && !!node.hasVisibilityModifier;
     }
 
     private createMethodTypeParameters(methods: ASTMethodDeclarationNode[], module: JavaCompiledModule) {

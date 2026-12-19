@@ -26,6 +26,7 @@ import { apply, Build, combine, compoundAssignment, ConstantValue, Expr, frame, 
 import { Helpers } from "./Helpers.ts";
 import { JavaLocalVariable } from "./JavaLocalVariable.ts";
 import { JavaSymbolTable } from "./JavaSymbolTable.ts";
+import { classObject } from "./GeneratedCode.ts";
 
 /**
  * Applies a conversion (JLS chapter 5) to a term, see BinopCastCodeGenerator.conversion
@@ -849,7 +850,7 @@ export abstract class BinopCastCodeGenerator {
         if (to == this.stringNonPrimitiveType) {
             if (!explicit && from != this.charType) return undefined;
             return snippet => {
-                let stringObject = frame(snippet, `new ${Helpers.classes}["String"](${from == this.charType ? '§1' : '"" + (§1)'})`, this.stringNonPrimitiveType);
+                let stringObject = frame(snippet, `new ${classObject(this.stringNonPrimitiveType)}(${from == this.charType ? '§1' : '"" + (§1)'})`, this.stringNonPrimitiveType);
                 if (isConstant(snippet) && isPure(stringObject)) stringObject.constant = "" + snippet.constant;
                 return stringObject;
             };
@@ -881,7 +882,7 @@ export abstract class BinopCastCodeGenerator {
      * a NullPointerException if it is null
      */
     private checkedUnboxing(snippet: Expr, to: JavaType): Expr {
-        let checkedObject = `${Helpers.checkCast}(§1, "${this.boxedTypes.get(to)!.identifier}", ${Helpers.rangeArgs(snippet.range!)})`;
+        let checkedObject = `${Helpers.checkCast}(§1, "${(<NonPrimitiveType>this.boxedTypes.get(to)!).pathAndIdentifierAsDotSeparatedString}", ${Helpers.rangeArgs(snippet.range!)})`;
         return frame(snippet, `${Helpers.checkNPE(checkedObject, snippet.range!)}.value`, to);
     }
 
@@ -983,7 +984,7 @@ export abstract class BinopCastCodeGenerator {
         let unboxedType = this.unboxedTypes.get(snippet.type);
         if (!unboxedType) return snippet;
 
-        if (unboxedType == this.stringType) return frame(snippet, `(§1 || ${Helpers.classes}["String"].null).value`, unboxedType);
+        if (unboxedType == this.stringType) return frame(snippet, `(§1 || ${classObject(this.stringNonPrimitiveType)}.null).value`, unboxedType);
         return frame(snippet, `${Helpers.checkNPE('§1', snippet.range!)}.value`, unboxedType);
     }
 
@@ -996,7 +997,7 @@ export abstract class BinopCastCodeGenerator {
         if (!boxedType) return snippet;
 
         if (snippet.type == this.stringType) return frame(snippet, `${Helpers.primitiveStringToStringObject}(§1)`, boxedType);
-        return frame(snippet, `new ${Helpers.classes}["${boxedType.identifier}"](§1)`, boxedType);
+        return frame(snippet, `new ${classObject(<NonPrimitiveType>boxedType)}(§1)`, boxedType);
     }
 
     getUnboxedType(type: JavaType): JavaType | undefined {
@@ -1040,7 +1041,7 @@ export abstract class BinopCastCodeGenerator {
         if (isConstant(snippet)) return this.constantTerm("" + snippet.constant, this.stringType, snippet.range);
 
         let toStringCall = javaCall(frame(snippet, `${Helpers.toString}(undefined, §1)`, this.stringNonPrimitiveType), true);
-        return frame(toStringCall, `(§1 || ${Helpers.classes}["String"].null).value`, this.stringType);
+        return frame(toStringCall, `(§1 || ${classObject(this.stringNonPrimitiveType)}.null).value`, this.stringType);
     }
 
     /*
@@ -1131,7 +1132,7 @@ export abstract class BinopCastCodeGenerator {
 
         let build: (location: string) => string;
         if (unboxedType) {
-            let newObject = (oldObject: string) => `new ${Helpers.classes}["${operand.type!.identifier}"](${next(oldObject + ".value", op)})`;
+            let newObject = (oldObject: string) => `new ${classObject(<NonPrimitiveType>operand.type!)}(${next(oldObject + ".value", op)})`;
             build = isPrefix
                 ? location => `(${location} = ${newObject(Helpers.checkNPE(location, range))}).value`
                 : location => `((__boxed) => (${location} = ${newObject('__boxed')}, __boxed.value))(${Helpers.checkNPE(location, range)})`;

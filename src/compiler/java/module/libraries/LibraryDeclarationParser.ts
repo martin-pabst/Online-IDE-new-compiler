@@ -83,7 +83,8 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
         let hasParent: boolean = path.length > 1;
 
         
-        let packageAsDotSeparatedString: string | undefined = javaClassDeclaration?.package; // e.g. "java.lang" 
+        let packageAsDotSeparatedString: string | undefined = (<LibraryClassDeclaration>javaClassDeclaration)?.package
+            ?? (module instanceof JavaLibraryModule ? module.getPackage(klass) : undefined); // e.g. "java.lang"
         if(packageAsDotSeparatedString){
             path = packageAsDotSeparatedString.split(".").concat(path);
         }

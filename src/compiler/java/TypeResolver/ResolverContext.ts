@@ -23,12 +23,6 @@ export type Declarations = {
  */
 export class ResolverContext {
 
-    /**
-     * Types of library packages which are imported by default, e.g. class Robot of package robot.
-     * Filled by ImportResolver.
-     */
-    globallyImportedTypes: Map<string, NonPrimitiveType> = new Map();
-
     readonly objectType: JavaClass;
 
     /**

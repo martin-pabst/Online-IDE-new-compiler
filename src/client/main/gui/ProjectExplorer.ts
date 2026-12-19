@@ -30,6 +30,11 @@ import { ProgrammingLanguage } from '../../../compiler/common/programminglanguag
 import { ProgrammingLanguageData } from '../../../compiler/common/programminglanguage/ProgrammingLanguageData.js';
 import { ByArchitecture } from '../../../compiler/assembly/byassembly/ByArchitecture.js';
 import { AccordionMessages } from '../../../tools/components/treeview/AccordionMessages.js';
+import { LibraryTreeview } from "../../userlibraries/gui/LibraryTreeview.js";
+import { PublishLibraryDialog } from "../../userlibraries/gui/PublishLibraryDialog.js";
+import { UserLibraryMessages } from "../../userlibraries/language/UserLibraryMessages.js";
+import { UserLibrary } from "../../userlibraries/UserLibrary.js";
+import { GUIToggleButton } from "../../../tools/components/GUIToggleButton.js";
 
 
 export class ProjectExplorer {
@@ -39,6 +44,12 @@ export class ProjectExplorer {
     workspaceTreeview: Treeview<Workspace, number>;
 
     synchronizedButton: IconButtonComponent;
+
+    /** shown instead of the file treeview when toggle "Bibliotheken" is checked */
+    libraryTreeview: LibraryTreeview;
+    #showingLibraries: boolean = false;
+    #viewToggles: { files: GUIToggleButton, libraries: GUIToggleButton }[] = [];
+    #libraryFileBanner?: HTMLDivElement;
 
     constructor(private main: Main, private $projectexplorerDiv: JQuery<HTMLElement>) {
 
@@ -51,6 +62,8 @@ export class ProjectExplorer {
         this.initFilelistPanel();
 
         this.initWorkspacelistPanel();
+
+        this.libraryTreeview = new LibraryTreeview(this.main, this.#createViewToggle());
 
         if (!this.main.user.is_teacher) {
             this.accordion.onResize(true);
@@ -66,7 +79,9 @@ export class ProjectExplorer {
 
         this.fileTreeview = new Treeview(this.accordion, {
             captionLine: {
-                enabled: true
+                enabled: true,
+                // toggle files/libraries instead of the workspace's name
+                element: this.#createViewToggle()
             },
             withSelection: true,
             selectMultiple: true,
@@ -515,7 +530,7 @@ export class ProjectExplorer {
                                 downloadFile(await WorkspaceExporter.exportFolder(workspace, this.workspaceTreeview), name + ".json")
                             }
                         }
-                    );
+                    ); WorkspaceExporter.reportMissingLibraries();
                 } else {
                     cmiList.push(
                         {
@@ -546,7 +561,7 @@ export class ProjectExplorer {
                                 downloadFile(await WorkspaceExporter.exportWorkspace(workspace), name + ".json")
                             }
                         }
-                    );
+                    ); WorkspaceExporter.reportMissingLibraries();
 
                     if (this.main.user.is_teacher && this.main.teacherExplorer.classPanel.size(true) > 0) {
                         cmiList.push({ caption: '-', callback: () => { } });
@@ -621,6 +636,16 @@ export class ProjectExplorer {
                                     }
                                 });
                         }
+                    }
+
+                    if (this.main.workspacesOwnerId == this.main.user.id) {
+                        cmiList.push({ caption: '-', callback: () => { } });
+                        cmiList.push({
+                            caption: UserLibraryMessages.publishAsLibrary(),
+                            callback: () => {
+                                new PublishLibraryDialog(this.main, workspace).open();
+                            }
+                        });
                     }
 
                     cmiList.push({ caption: '-', callback: () => { } });
@@ -851,7 +876,8 @@ export class ProjectExplorer {
 
         w.createMonacoModels();
 
-        w.setLibraries(this.main.getCompiler());
+        // system libraries and user libraries of the workspace (user libraries may have to be loaded first)
+        let librariesLoaded = this.main.userLibraryManager.activateForWorkspace(w);
 
         let files = w.getFiles();
 
@@ -872,7 +898,9 @@ export class ProjectExplorer {
         this.showRepositoryButtonIfNeeded(w);
 
         let spritesheet = new SpritesheetData();
-        spritesheet.initializeSpritesheetForWorkspace(w, this.main).then(() => {
+        // compile after the user libraries are loaded: otherwise their classes would be reported as missing for a moment
+        Promise.all([spritesheet.initializeSpritesheetForWorkspace(w, this.main), librariesLoaded]).then(() => {
+            if (this.main.getCurrentWorkspace() !== w) return;
             for (let file of files) {
                 this.main.getCompiler().setFileDirty(file);
             }
@@ -890,9 +918,77 @@ export class ProjectExplorer {
 
     lastOpenFile: GUIFile = null;
     dontScrollIntoViewOnNextSetActive: boolean = false;
+    /**
+     * Toggle buttons "Dateien"/"Bibliotheken" in the caption of the file treeview and of the library treeview
+     */
+    #createViewToggle(): HTMLElement {
+        let $container = jQuery('<div class="joe_explorerViewToggle"></div>');
+        let files = new GUIToggleButton(UserLibraryMessages.files(), $container, !this.#showingLibraries);
+        let libraries = new GUIToggleButton(UserLibraryMessages.libraries(), $container, this.#showingLibraries);
+        files.linkTo(libraries);
+        files.onChange(checked => { if (checked) this.showLibraries(false) });
+        libraries.onChange(checked => { if (checked) this.showLibraries(true) });
+        this.#viewToggles.push({ files, libraries });
+        return $container[0];
+    }
+
+    /**
+     * Shows the library treeview (true) or the file treeview (false) at the place of the file treeview
+     */
+    showLibraries(showLibraries: boolean) {
+        if (showLibraries == this.#showingLibraries) return;
+        this.#showingLibraries = showLibraries;
+        for (let toggle of this.#viewToggles) {
+            if (toggle.libraries.checked != showLibraries) toggle.libraries.checked = showLibraries;
+            if (toggle.files.checked == showLibraries) toggle.files.checked = !showLibraries;
+        }
+        if (showLibraries) {
+            this.libraryTreeview.render();
+            this.accordion.replaceElement(this.fileTreeview, this.libraryTreeview.treeview);
+        } else {
+            this.accordion.replaceElement(this.libraryTreeview.treeview, this.fileTreeview);
+        }
+    }
+
+    /**
+     * Files of user libraries are shown read-only and aren't selected in the file treeview
+     */
+    #showLibraryFile(file: GUIFile) {
+        let editor = this.main.getMainEditor();
+        this.lastOpenFile?.saveViewState(editor);
+        editor.updateOptions({ readOnly: true });
+        this.dontScrollIntoViewOnNextSetActive = true;
+        editor.setModel(file.getMonacoModel());
+        file.restoreViewState(editor);
+        this.lastOpenFile = file;
+        this.libraryTreeview?.selectFile(file);
+        let library = file.userLibrary!;
+        this.#setLibraryFileBanner(UserLibraryMessages.readOnlyFileCaption(UserLibrary.displayName(file), library.name, library.version));
+    }
+
+    #setLibraryFileBanner(text: string | undefined) {
+        if (!text) {
+            this.#libraryFileBanner?.remove();
+            return;
+        }
+        if (!this.#libraryFileBanner) {
+            this.#libraryFileBanner = document.createElement("div");
+            this.#libraryFileBanner.className = "jo_ul_editorBanner";
+        }
+        this.#libraryFileBanner.textContent = text;
+        let container = this.main.getMainEditor().getContainerDomNode();
+        if (this.#libraryFileBanner.parentElement !== container) container.appendChild(this.#libraryFileBanner);
+    }
+
     setFileActive(file: GUIFile, scrollIntoView: boolean = true) {
 
         if (file?.isFolder) return;
+
+        if (file?.userLibrary) {
+            this.#showLibraryFile(file);
+            return;
+        }
+        this.#setLibraryFileBanner(undefined);
 
         this.main.bottomDiv.homeworkManager.hideRevision();
 

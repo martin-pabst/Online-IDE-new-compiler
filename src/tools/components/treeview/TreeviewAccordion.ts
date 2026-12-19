@@ -80,6 +80,33 @@ export class TreeviewAccordion {
         }
     }
 
+    /**
+     * Shows newElement instead of oldElement at the same place and with the same size (e.g. to switch between the
+     * files and the libraries of a workspace). newElement has to be created outside of the accordion (with a
+     * detached div as parent); oldElement stays usable and can be swapped back in later.
+     */
+    replaceElement(oldElement: AccordionElementInterface, newElement: AccordionElementInterface & { attachToAccordion?: (a: TreeviewAccordion) => void }) {
+        let index = this.ElementList.indexOf(oldElement);
+        if (index < 0 || oldElement === newElement) return;
+
+        let oldDiv = oldElement.getOuterDiv();
+        let newDiv = newElement.getOuterDiv();
+        newDiv.style.height = oldDiv.style.height;
+        newDiv.style.flexGrow = oldDiv.style.flexGrow;
+        newDiv.style.flexBasis = oldDiv.style.flexBasis;
+        newDiv.style.flex = oldDiv.style.flex;
+        oldDiv.replaceWith(newDiv);
+
+        // the splitter above an element lies inside of the element's div
+        if (index > 0) {
+            let splitter = this.splitterList[index - 1];
+            if (splitter && splitter.div.parentElement === oldDiv) newDiv.appendChild(splitter.div);
+        }
+
+        this.ElementList[index] = newElement;
+        newElement.attachToAccordion?.(this);
+    }
+
     addTreeview(treeview: AccordionElementInterface) {
         this.ElementList.push(treeview);
         if (this.ElementList.length > 1) {

@@ -21,7 +21,7 @@ import ide_ctl
 import ide_debugger
 import ide_imports
 import ide_visual
-from ide_base import PROJECT, before_wait, block, describe_error, flush_output, is_user_file, relative, sleep
+from ide_base import PROJECT, USERLIBS, before_wait, block, describe_error, flush_output, is_library_file, is_user_file, relative, sleep
 from ide_inspect import Inspector, execute_statement
 
 # pygame shouldn't print an advertisement when it's imported.
@@ -97,9 +97,22 @@ def _after_main() -> None:
 
 
 def _forget_user_modules() -> None:
-    """Modules of the project are imported anew in each run (they may have changed)."""
+    """Modules of the project and of user libraries are imported anew in each run (they may have changed, and module
+    level state of a library mustn't survive the run)."""
     for name, module in list(sys.modules.items()):
-        if is_user_file(getattr(module, "__file__", None) or ""):
+        filename = getattr(module, "__file__", None) or ""
+        if is_user_file(filename) or is_library_file(filename):
+            del sys.modules[name]
+
+
+def clear_user_libraries() -> None:
+    """Removes the files of the user libraries before the engine writes those of the next run (see
+    PythonEngine.#writeUserLibraries) and forgets their modules."""
+    if os.path.isdir(USERLIBS):
+        shutil.rmtree(USERLIBS)
+    os.makedirs(USERLIBS, exist_ok=True)
+    for name, module in list(sys.modules.items()):
+        if is_library_file(getattr(module, "__file__", None) or ""):
             del sys.modules[name]
 
 
@@ -150,6 +163,10 @@ def run(request_json: str):
     os.chdir(PROJECT)
     if PROJECT not in sys.path:
         sys.path.insert(0, PROJECT)
+    # user libraries: after the project's own modules
+    if USERLIBS not in sys.path:
+        sys.path.insert(sys.path.index(PROJECT) + 1, USERLIBS)
+    ide_base.LANGUAGE[0] = str(request.get("languageId") or "de")
 
     if statement is not None:
         return _execute(str(statement), _new_console() if new_console else _console, file_paths)

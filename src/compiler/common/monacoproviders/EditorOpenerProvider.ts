@@ -17,6 +17,18 @@ export class EditorOpenerProvider implements monaco.editor.ICodeEditorOpener {
         let file = this.main.getCurrentWorkspace()?.getFiles().find(file => file.getMonacoModel()?.uri == resource);
         let model = file?.getMonacoModel();
 
+        // file of a user library (e.g. go to definition of a library class): shown read-only (ProjectExplorer)
+        if (!model) {
+            let libraryFiles: any[] = (<any>this.main).userLibraryManager?.getCurrentLibraryFiles() ?? [];
+            let libraryFile = libraryFiles.find(f => f.hasMonacoModel() && f.getMonacoModel()?.uri == resource);
+            if (libraryFile) {
+                //@ts-ignore
+                let position = selectionOrPosition?.startLineNumber ? Range.getStartPosition(<monaco.IRange>selectionOrPosition) : <IPosition>selectionOrPosition;
+                this.main.showProgramPosition(libraryFile, position);
+                return true;
+            }
+        }
+
         if (model) {
             editor.setModel(model);
             if(!selectionOrPosition) return false;

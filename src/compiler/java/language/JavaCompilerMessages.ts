@@ -495,6 +495,40 @@ export class JCM {
      * Error messages in class TermCodeGenerator
      */
 
+    static libraryInternalMember = (identifier: string) => le({
+        "id": "libraryInternalMember",
+        "de": `${identifier} ist ohne Sichtbarkeitsmodifizierer (public/protected) deklariert und daher nur innerhalb der Bibliothek sichtbar.`,
+        "en": `${identifier} is declared without visibility modifier (public/protected), so it's only visible inside of its library.`,
+        "fr": `${identifier} est déclaré sans modificateur de visibilité (public/protected) et n'est donc visible qu'à l'intérieur de sa bibliothèque.`,
+    })
+
+    static typeNameAmbiguous = (identifier: string, candidates: string) => le({
+        "id": "typeNameAmbiguous",
+        "de": `Der Name ${identifier} ist mehrdeutig: Mehrere Bibliotheken enthalten eine Klasse mit diesem Namen: ${candidates}. Verwende den qualifizierten Namen (mit Package). Haben die Klassen kein Package, so kann nur eine der Bibliotheken verwendet werden.`,
+        "en": `Name ${identifier} is ambiguous: several libraries contain a class with this name: ${candidates}. Use the qualified name (with package). If the classes have no package, only one of the libraries can be used.`,
+        "fr": `Le nom ${identifier} est ambigu : plusieurs bibliothèques contiennent une classe portant ce nom : ${candidates}. Utilisez le nom qualifié (avec le package). Si les classes n'ont pas de package, une seule des bibliothèques peut être utilisée.`,
+    })
+
+    static withoutPackage = () => lm({
+        "de": "ohne Package",
+        "en": "without package",
+        "fr": "sans package",
+    })
+
+    static reservedPackageName = (packageName: string) => le({
+        "id": "reservedPackageName",
+        "de": `Der Package-Name ${packageName} ist reserviert (Packages, die mit java beginnen, gehören zur Java-Klassenbibliothek).`,
+        "en": `Package name ${packageName} is reserved (packages starting with java belong to the Java class library).`,
+        "fr": `Le nom de package ${packageName} est réservé (les packages commençant par java appartiennent à la bibliothèque de classes Java).`,
+    })
+
+    static packageDeclarationExpected = () => le({
+        "id": "packageDeclarationExpected",
+        "de": `Nach package wird ein Package-Name erwartet, z.B. package graphen.util;`,
+        "en": `Package name expected after package, e.g. package graphs.util;`,
+        "fr": `Nom de package attendu après package, par ex. package graphes.util;`,
+    })
+
     static packageCannotBeUsedAsType = (packageName: string) => le({
         "id": "packageCannotBeUsedAsType",
         "de": `Der Name ${packageName} ist ein Package-Name und kann daher nicht als Datentyp verwendet werden. Wahrscheinlich sollte nach dem Package-Namen noch ein Punkt und danach der Name einer Klasse stehen.`,

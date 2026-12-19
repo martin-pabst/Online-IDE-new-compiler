@@ -81,9 +81,16 @@ export class JavaClassDiagramProvider implements ClassDiagramProvider {
         return types.map(type => diagramClasses.get(type));
     }
 
+    /**
+     * Classes of user libraries are shown like system classes
+     */
+    static isSystemOrLibraryType(type: DiagramType): boolean {
+        return type.module instanceof SystemModule || !!(<JavaCompiledModule>type.module)?.userLibrary;
+    }
+
     private toDiagramClass(klass: DiagramType): ClassDiagramClass {
 
-        let isSystemClass = klass.module instanceof SystemModule;
+        let isSystemClass = JavaClassDiagramProvider.isSystemOrLibraryType(klass);
         let isInterface = klass instanceof IJavaInterface;
         let isAbstract = isInterface || (<IJavaClass>klass).isAbstract();
 
@@ -173,7 +180,7 @@ export class JavaClassDiagramProvider implements ClassDiagramProvider {
      */
     private registerUsedSystemClasses(klass: DiagramType, usedSystemClasses: Set<DiagramType>) {
         let add = (type: DiagramType) => {
-            if (type.module instanceof SystemModule) usedSystemClasses.add(this.getTypeWithoutGenerics(type));
+            if (JavaClassDiagramProvider.isSystemOrLibraryType(type)) usedSystemClasses.add(this.getTypeWithoutGenerics(type));
         }
 
         if (klass instanceof JavaClass) {

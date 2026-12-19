@@ -12,6 +12,11 @@ import { NetworkManager } from "../communication/NetworkManager";
 import { uploadSpritesheet } from "../spritemanager/gui/SpritesheetUploader";
 import { ProgressIndicator } from "../main/gui/ProgressIndicator";
 import JSZip from "jszip";
+import type { ExportedUserLibrary } from "../userlibraries/UserLibraryData.js";
+import type { ClientUserLibraryManager } from "../userlibraries/ClientUserLibraryManager.js";
+import type { UserLibrary } from "../userlibraries/UserLibrary.js";
+import { UserLibraryService } from "../userlibraries/UserLibraryService.js";
+import { UserLibraryMessages } from "../userlibraries/language/UserLibraryMessages.js";
 
 export type ExportedWorkspace = {
     name: string;
@@ -22,6 +27,8 @@ export type ExportedWorkspace = {
     parent_folder_id?: number;
     isFolder?: boolean;
     isSelected?: boolean;
+    /** user library versions the workspace uses (only Online-IDE; optional, older export files don't have it) */
+    userLibraries?: ExportedUserLibrary[];
 }
 
 export type ExportedFile = {
@@ -39,6 +46,15 @@ export type ExportedFile = {
 
 
 export class WorkspaceExporter {
+
+    /**
+     * Set by the Online-IDE (the embedded IDE has no user libraries): exported workspaces contain the library
+     * versions they use
+     */
+    static userLibraryManager?: ClientUserLibraryManager;
+
+    /** number of library versions which couldn't be loaded during the last exports (see exportWorkspace) */
+    static missingLibraryVersions: number = 0;
 
     static async exportAllWorkspaces(main: Main): Promise<ExportedWorkspace[]> {
         let exportedWorkspaces: ExportedWorkspace[] = [];
@@ -146,8 +162,57 @@ export class WorkspaceExporter {
             settings: workspace.settings,
             spritesheetBase64: spritesheetBase64,
             parent_folder_id: workspace.parent_folder_id,
-            isFolder: workspace.isFolder
+            isFolder: workspace.isFolder,
+            userLibraries: await WorkspaceExporter.exportUserLibraries(workspace)
         }
+    }
+
+    /**
+     * Each exported workspace contains the library versions it uses (with their files), so that it can be imported
+     * into other schools and servers. Versions which can't be loaded are left out (missingLibraryVersions).
+     */
+    /**
+     * Tells the user if library versions couldn't be exported (call after an export)
+     */
+    static reportMissingLibraries() {
+        if (WorkspaceExporter.missingLibraryVersions > 0) {
+            alert(UserLibraryMessages.librariesNotExported(WorkspaceExporter.missingLibraryVersions));
+        }
+        WorkspaceExporter.missingLibraryVersions = 0;
+    }
+
+    static async exportUserLibraries(workspace: Workspace): Promise<ExportedUserLibrary[] | undefined> {
+        let manager = WorkspaceExporter.userLibraryManager;
+        let ids = workspace.userLibraryVersionIds ?? [];
+        if (!manager || ids.length == 0 || workspace.isFolder) return undefined;
+        let libraries: UserLibrary[] = [];
+        try {
+            libraries = await manager.loadVersions(ids);
+        } catch (e) {
+            console.warn("Couldn't load user libraries for export: ", e);
+        }
+        WorkspaceExporter.missingLibraryVersions += ids.length - libraries.length;
+        let result: ExportedUserLibrary[] = [];
+        for (let library of libraries) {
+            let api: string | undefined;
+            try {
+                api = await UserLibraryService.getApi(library.versionId);
+            } catch (e) { }
+            result.push({
+                originUuid: library.info.origin_uuid,
+                name: library.name,
+                description: library.info.description ?? "",
+                language: library.language,
+                pythonPackage: library.pythonPackage,
+                authorName: library.info.author_name,
+                version: library.version,
+                publishedAt: library.publishedAt,
+                systemLibraries: library.systemLibraries,
+                files: library.filesData,
+                api
+            });
+        }
+        return result;
     }
 
     static async exportWorkspaceIntoZipfile(workspace: Workspace, zipFile: JSZip, uniqueWorkspaceNames: Map<number, string>): Promise<void> {
@@ -262,6 +327,7 @@ export class WorkspaceImporter {
 
             let workspace = await this.importWorkspaceWithoutSpritesheet(wse, parent_folder_id);
             await this.importSpritesheet(wse, workspace);
+            await this.importUserLibraries(wse, workspace);
 
             if (workspace) {
                 let newNode = parentNode.treeview.addNode(workspace.isFolder, workspace.name, workspace.getIconClass(), workspace);
@@ -275,6 +341,19 @@ export class WorkspaceImporter {
 
         newNodes.forEach(nn => nn.setCaptionColor('#00b000'));
 
+    }
+
+    /**
+     * The server links the workspace to library versions: existing ones with the same origin and content, or copies
+     * (see servlet importUserLibraries)
+     */
+    private async importUserLibraries(wse: ExportedWorkspace, ws: Workspace) {
+        if (!this.networkManager || wse.isFolder || !ws || !wse.userLibraries || wse.userLibraries.length == 0) return;
+        try {
+            ws.userLibraryVersionIds = await UserLibraryService.importLibraries(ws.id, wse.userLibraries);
+        } catch (e) {
+            alert(UserLibraryMessages.librariesNotImported((<Error>e).message));
+        }
     }
 
     private async importSpritesheet(wse: ExportedWorkspace, ws: Workspace) {

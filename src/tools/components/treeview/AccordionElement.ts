@@ -160,8 +160,20 @@ export class AccordionElement implements AccordionElementInterface {
         }
     }
 
+    /**
+     * Sets the text of the caption line. Does nothing if the caption line shows an element instead of a text
+     * (captionLine.element of the configuration).
+     */
     setCaption(text: string) {
+        if (this.accordionElementConfig.captionLine.element) return;
         this.captionLineTextDiv.textContent = text;
+    }
+
+    /**
+     * For elements created outside of an accordion which are later put into one (TreeviewAccordion.replaceElement)
+     */
+    attachToAccordion(accordion: TreeviewAccordion) {
+        this.treeviewAccordion = accordion;
     }
 
 

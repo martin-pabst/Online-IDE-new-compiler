@@ -19,6 +19,7 @@ import { pythonErrorHtml, pythonErrorRange } from "./PythonErrorHtml";
 import { PygameEventQueue } from "./pygame/PygameEventQueue";
 import { PygameScreen } from "./pygame/PygameScreen";
 import { SystemLibrarySupport } from "./system/SystemLibrarySupport";
+import type { UserLibraryFiles } from "./PythonProtocol";
 
 export type RunFile = {
     file: CompilerFile,
@@ -131,6 +132,9 @@ export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
      * @param consoleStatement executed instead of the program starting with files[entry]
      * @param testRun tests executed instead of the program
      */
+    /** user libraries the workspace uses (set by PythonCompiler) */
+    userLibraries: UserLibraryFiles[] = [];
+
     constructor(private host: PythonHost, private interpreter: Interpreter, private files: RunFile[],
         private entry: number, private libraryModules: Record<string, string[]>, private main?: IMain,
         private consoleStatement?: ConsoleStatement, private testRun?: PythonTestRun) {
@@ -438,6 +442,7 @@ export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
                     alias: f.displayPath != f.path ? f.displayPath : undefined
                 })),
                 entry: this.entry,
+                userLibraries: this.userLibraries,
                 libraryModules: this.libraryModules,
                 pauseAtStart: this.#pauseAtStart,
                 statement: this.consoleStatement?.statement,

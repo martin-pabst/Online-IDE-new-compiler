@@ -18,6 +18,8 @@ import { PythonModule } from "./PythonModule";
 import { PythonModuleManager } from "./PythonModuleManager";
 import { PythonHosts } from "./runtime/PythonHosts";
 import { ConsoleStatement, PythonRuntime, PythonTestRun, RunFile } from "./runtime/PythonRuntime";
+import type { CompilerUserLibrary } from "../common/module/CompilerUserLibrary";
+import type { UserLibraryFiles } from "./runtime/PythonProtocol";
 
 const compileTimeout = 300;
 
@@ -84,6 +86,25 @@ export class PythonCompiler implements Compiler {
      * (see ide_imports.py). Libraries stored in older workspace settings are ignored.
      */
     setLibraries(libraryIds: string[]): void {
+    }
+
+    #userLibraries: CompilerUserLibrary[] = [];
+
+    /**
+     * User libraries: their files are written into the package folders of the engine (see PythonEngine) and opened
+     * in the language server below the IDE's folder (<package>/<path>), so that imports of them resolve
+     */
+    setUserLibraries(libraries: CompilerUserLibrary[]): void {
+        this.#userLibraries = libraries.filter(l => l.pythonPackage);
+        this.#documents?.setFiles(this.#collectPythonFiles());
+    }
+
+    #userLibraryFiles(): UserLibraryFiles[] {
+        return this.#userLibraries.map(l => ({
+            pythonPackage: l.pythonPackage!,
+            versionId: l.versionId,
+            files: l.files.map(f => ({ path: f.name, text: f.getText() }))
+        }));
     }
 
     findModuleByFile(file: CompilerFile): PythonModule | undefined {
@@ -226,7 +247,12 @@ export class PythonCompiler implements Compiler {
     }
 
     #collectPythonFiles(): { file: CompilerFile, path: string }[] {
-        return this.#collectRunFiles().filter(f => f.module).map(f => ({ file: f.file, path: f.path }));
+        let files = this.#collectRunFiles().filter(f => f.module).map(f => ({ file: f.file, path: f.path }));
+        // files of user libraries: their diagnostics are ignored (they have no module, see #onDiagnostics)
+        for (let library of this.#userLibraries) {
+            for (let file of library.files) files.push({ file, path: library.pythonPackage + "/" + file.name });
+        }
+        return files;
     }
 
     /**
@@ -251,6 +277,7 @@ export class PythonCompiler implements Compiler {
 
         const runtime = new PythonRuntime(host, thread.scheduler.interpreter, files, entry,
             PythonLibraryManager.getLibraryModules(), this.main);
+        runtime.userLibraries = this.#userLibraryFiles();
         runtime.attach(thread);
         return runtime;
     }
@@ -266,6 +293,7 @@ export class PythonCompiler implements Compiler {
         }
         const runtime = new PythonRuntime(host, thread.scheduler.interpreter, this.#collectRunFiles(), -1,
             PythonLibraryManager.getLibraryModules(), this.main, consoleStatement);
+        runtime.userLibraries = this.#userLibraryFiles();
         runtime.attach(thread);
         return runtime;
     }
@@ -281,6 +309,7 @@ export class PythonCompiler implements Compiler {
         }
         const runtime = new PythonRuntime(host, thread.scheduler.interpreter, this.#collectRunFiles(), -1,
             PythonLibraryManager.getLibraryModules(), this.main, undefined, testRun);
+        runtime.userLibraries = this.#userLibraryFiles();
         runtime.attach(thread);
         return runtime;
     }

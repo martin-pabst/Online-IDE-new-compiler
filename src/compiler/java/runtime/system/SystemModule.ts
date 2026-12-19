@@ -315,17 +315,85 @@ export class SystemModule extends JavaLibraryModule {
 
             // MQTT
             MqttHandlerInterface,
-            MqttClientClass, 
+            MqttClientClass,
 
         );
 
+        this.setPackages();
 
     }
 
+    /**
+     * Packages of the system classes (robot and mqtt classes declare theirs in their declarations). Classes of the
+     * real Java library get their real package.
+     */
+    private setPackages() {
+        this.setPackage("java.lang",
+            ObjectClass, StringClass, ClassClass, EnumClass, MathClass, SystemClass, ThreadClass, ThreadStateEnum,
+            RunnableInterface, IterableInterface, ComparableInterface, CloneableInterface,
+            NumberClass, IntegerClass, LongClass, FloatClass, DoubleClass, ShortClass, ByteClass, BooleanClass, CharacterClass,
+            ThrowableClass, ExceptionClass, RuntimeExceptionClass, StackOverflowErrorClass, ArithmeticExceptionClass,
+            ClassCastExceptionClass, CloneNotSupportedExceptionClass, IllegalArgumentExceptionClass,
+            IllegalMonitorStateExceptionClass, IllegalStateExceptionClass, IndexOutOfBoundsExceptionClass,
+            NullPointerExceptionClass, NumberFormatExceptionClass, UnsupportedOperationExceptionClass
+        );
+        this.setPackage("java.io", PrintStreamClass);
+        this.setPackage("java.util",
+            CollectionInterface, ListInterface, ArrayListClass, LinkedListClass, VectorClass, StackClass, QueueInterface,
+            DequeInterface, PriorityQueueClass, SetInterface, HashSetClass, MapInterface, HashMapClass, IteratorInterface,
+            CollectionsClass, ArraysClass, ComparatorInterface, OptionalClass, RandomClass, NoSuchElementExceptionClass,
+            ConcurrentModificationExceptionClass, EmptyStackExceptionClass, IllegalFormatExceptionClass
+        );
+        this.setPackage("java.util.concurrent", CopyOnWriteArrayListClass, SemaphoreClass);
+        this.setPackage("java.util.function", ConsumerInterface, BiConsumerInterface, FunctionInterface, PredicateInterface);
+        this.setPackage("java.util.stream", StreamInterface, SystemStreamClass);
+        this.setPackage("java.math", BigIntegerClass);
+        this.setPackage("java.text", DecimalFormatClass);
+        this.setPackage("java.time", LocalDateTimeClass, DayOfWeekEnum);
+        this.setPackage("java.time.format", DateTimeFormatterClass);
+        this.setPackage("java.net", URLEncoderClass);
+        this.setPackage("java.net.http", HttpClientClass, HttpRequestClass, HttpResponseClass, HttpHeaderClass);
+        this.setPackage("org.junit.jupiter.api", AssertionsClass);
+        this.setPackage("org.junit.jupiter.api.function", ExecutableInterface);
+        this.setPackage("system",
+            ConsoleClass, FilesClass, GamepadClass, InputClass, KeyClass, KeyListenerInterface, MathToolsClass,
+            SoundClass, SystemToolsClass, TimerClass, Vector2Class, VisualDebuggerClass
+        );
+        this.setPackage("network", WebSocketClass, WebSocketClientClass, JsonParserClass, JsonElementClass);
+        this.setPackage("graphics2d",
+            ColorClass, DirectionEnum, AlignmentEnum, MouseListenerInterface, PositionClass,
+            BaseWorldClass, WorldClass, ActorClass, ShapeClass, FilledShapeClass, RectangleClass,
+            CollisionPairClass, GroupClass,
+            ScaleModeEnum, RepeatTypeEnum, SpriteLibraryEnum, TileImageClass, SpriteClass,
+            CircleClass, EllipseClass, ArcClass, SectorClass,
+            PolygonClass, TriangleClass, LineClass, BitmapClass, TextClass, RoundedRectangleClass,
+            TurtleClass, MethodOfDestroyedGOExceptionClass
+        );
+        this.setPackage("graphics3d",
+            Vector3Class, Line3Class,
+            Material3dClass, BasicMaterial3dClass, LambertMaterial3dClass, PhongMaterial3dClass, PhysicallyBasedMaterial3dClass,
+            World3dClass, Object3dClass, Group3dClass, Mesh3dClass, Box3dClass, Sphere3dClass, Icosahedron3dClass,
+            Light3dClass, PointLight3dClass, DirectionalLight3dClass, AmbientLight3dClass,
+            Matrix4Class, TextureEnum, Cone3dClass, Cylinder3dClass,
+            Circle3dClass, Plane3dClass, Ring3dClass, Torus3dClass,
+            Camera3dClass, PerspectiveCamera3dClass, OrthographicCamera3dClass, ArrayCamera3dClass,
+            Sprite3dClass, Object3dBatchClass, BatchedObject3dClass
+        );
+        this.setPackage("processing.core", PAppletClass);
+        this.setPackage("kara", JavaKaraWorldClass, JavaKaraClass);
+        this.setPackage("hamster", JavaHamsterWorldClass, JavaHamsterClass);
+        this.setPackage("gui",
+            ChangeListenerInterface, GuiComponentClass, GuiTextComponentClass, ButtonClass, CheckboxClass,
+            RadioButtonClass, TextFieldClass
+        );
+    }
+
+    /**
+     * All system packages are in the global namespace (backward compatibility: before packages were introduced,
+     * all system classes were usable by their simple names).
+     */
     getStandardImports(): string[][] {
-        return [
-            ["robot", "*"]
-        ];
+        return this.importAllPackages();
     }
 
     getMainProgram(): Program | undefined {

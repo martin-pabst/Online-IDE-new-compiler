@@ -4,6 +4,7 @@ import { Error } from "./Error";
 import { EventManager } from "./interpreter/EventManager";
 import { CompilerFile } from "./module/CompilerFile";
 import { Module } from "./module/Module";
+import type { CompilerUserLibrary } from "./module/CompilerUserLibrary";
 
 export type CompilerEvents = "typesReadyForCodeCompletion" | "compilationFinishedWithNewExecutable" | "compilationFinished";
 
@@ -11,6 +12,11 @@ export interface Compiler {
     setFiles(files: CompilerFile[]): void;
 
     setLibraries(libraryIds: string[]): void;
+
+    /**
+     * User libraries the workspace uses (only languages which support them)
+     */
+    setUserLibraries?(libraries: CompilerUserLibrary[]): void;
 
     // updateSingleModuleForCodeCompletion(module: Module): Promise<"success" | "completeCompilingNecessary">;
     findModuleByFile(file: CompilerFile): Module | undefined;

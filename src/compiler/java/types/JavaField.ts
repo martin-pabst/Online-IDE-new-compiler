@@ -16,6 +16,12 @@ export class JavaField extends BaseField {
     _isFinal: boolean = false;
     _isTransient: boolean = false;
 
+    /** declared without visibility modifier in a user library: not visible outside of the library */
+    isLibraryInternal?: boolean;
+
+    /** compiled methods: visibility modifier written in the source code (API summary of libraries) */
+    hasVisibilityModifier?: boolean;
+
     /**
      * The class/enum this field belongs to
      */

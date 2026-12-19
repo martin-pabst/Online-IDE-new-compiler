@@ -67,8 +67,11 @@ export class ThrowableClass extends ObjectClass implements IThrowable, Exception
     }
 
 
+    /**
+     * As in Java: the class name if there is no message, otherwise class name + ": " + message
+     */
     _toString() {
-        return new StringClass(this.getClassName() + ": " + this.message ? this.message : "");
+        return new StringClass(this.message ? this.getClassName() + ": " + this.message : this.getClassName());
     }
 
     _getMessage() {

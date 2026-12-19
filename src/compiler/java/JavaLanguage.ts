@@ -346,43 +346,15 @@ export class JavaLanguage extends ProgrammingLanguage {
     }
 
     public setupWorkspaceSettings(dialog: Dialog, main: IMain, languageSpecificDiv: HTMLDivElement, workspace: Workspace) {
-        let libraryManager = this.getLibraryManager();
-        
-        let currentLibraries = workspace.settings.libraries;
-        
-        if (libraryManager.getLibrariesData().length > 0) {
-            DOM.makeDiv(languageSpecificDiv, "dialog-subheading", "languagesettings").textContent = WorkspaceSettingsDialogMessages.usedLibraries();
-            for (let library of libraryManager.getLibrariesData()) {
-                let cbs = dialog.addCheckbox(library.identifier + " (" + library.description + ")", currentLibraries.indexOf(library.id) >= 0, library.id, languageSpecificDiv);
-                library.checkboxState = cbs;
-            }
-            
-        }
+        // system libraries are chosen together with user libraries in the project explorer (UserLibrariesDialog)
+        DOM.makeDiv(languageSpecificDiv, "dialog-subheading", "languagesettings").textContent = WorkspaceSettingsDialogMessages.usedLibraries();
+        DOM.makeDiv(languageSpecificDiv, "dialog-text").textContent = WorkspaceSettingsDialogMessages.librariesMovedHint();
 
     }
     
     public retrieveWorkspaceSettings(main: IMain, $languageSpecificDiv: HTMLDivElement, workspace: Workspace): boolean {
-        let currentLibraries = workspace.settings.libraries;
-        let libraryManager = this.getLibraryManager();
-
-        let librariesChanged: boolean = false;
-        let newLibs: string[] = [];
-        for (let lib of libraryManager.getLibrariesData()) {
-            let used = lib.checkboxState();
-            librariesChanged = librariesChanged || (used != (currentLibraries.indexOf(lib.id) >= 0));
-            if (used) newLibs.push(lib.id);
-        }
-
-        if (librariesChanged) {
-            workspace.settings.libraries = newLibs;
-            workspace.saved = false;
-            workspace.getFiles().forEach(f => main.getCompiler().setFileDirty(f));
-            main.getCompiler().triggerCompile();
-
-            workspace.setLibraries(main.getCompiler());
-        }
-
-        return librariesChanged;
+        // the libraries are no longer part of this dialog (see setupWorkspaceSettings)
+        return false;
     }
 
 }

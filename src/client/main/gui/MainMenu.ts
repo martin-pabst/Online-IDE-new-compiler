@@ -13,6 +13,8 @@ import * as monaco from 'monaco-editor'
 import { GuiMessages } from "./language/GuiMessages.js";
 import { SettingsGUI } from "../../settings/SettingsGUI.js";
 import { UserMenuMessages } from "./language/GUILanguage.js";
+import { ManageLibrariesDialog } from "../../userlibraries/gui/ManageLibrariesDialog.js";
+import { UserLibraryMessages } from "../../userlibraries/language/UserLibraryMessages.js";
 
 
 declare var BUILD_DATE: string;
@@ -75,7 +77,7 @@ export class MainMenu {
                                     if (pruefung != null) {
                                         name = pruefung.name.replace(/\//g, "_") + " (" + user.familienname + " " + user.rufname + "; " + user.username + ")";
                                     }
-                                    downloadFile(await WorkspaceExporter.exportWorkspace(ws), name + ".json");
+                                    downloadFile(await WorkspaceExporter.exportWorkspace(ws), name + ".json"); WorkspaceExporter.reportMissingLibraries();
                                 }
                             },
                             {
@@ -84,7 +86,7 @@ export class MainMenu {
                                     let name: string = "all_workspaces";
                                     let user = this.main.user;
                                     let workspaces = await WorkspaceExporter.exportAllWorkspaces(this.main);
-                                    downloadFile(workspaces, name + ".json");
+                                    downloadFile(workspaces, name + ".json"); WorkspaceExporter.reportMissingLibraries();
                                     alert(GuiMessages.ExportAllWorkspacesDone());
                                 }
                             },
@@ -94,7 +96,7 @@ export class MainMenu {
                                     let name: string = "all_workspaces.zip";
                                     let workspaces = await WorkspaceExporter.exportAllWorkspacesToZipfile(this.main);
                                     let blob = <Uint8Array<ArrayBuffer>>await workspaces.generateAsync({ type: "uint8array" })
-                                    downloadFile(new Blob([blob]), name, true);
+                                    downloadFile(new Blob([blob]), name, true); WorkspaceExporter.reportMissingLibraries();
                                     alert(GuiMessages.ExportAllWorkspacesDone());
                                 }
                             }
@@ -203,6 +205,10 @@ export class MainMenu {
                             {
                                 identifier: GuiMessages.ConfigureOwnRepositories(),
                                 action: () => { this.main.repositoryManager.show() }
+                            },
+                            {
+                                identifier: UserLibraryMessages.manageLibraries(),
+                                action: () => { new ManageLibrariesDialog(this.main).open() }
                             },
                             { identifier: "-" },
                             {

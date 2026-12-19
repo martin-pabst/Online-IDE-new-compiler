@@ -3,35 +3,29 @@ import { NonPrimitiveType } from "../types/NonPrimitiveType";
 import { ResolverContext } from "./ResolverContext";
 
 /**
- * Phase 0 of the TypeResolver: afterwards every module knows the types it imports, and the context knows the
- * types of library packages which are imported by default.
+ * Runs after the DeclarationCollector (imports may refer to types of the workspace and of user libraries):
+ * afterwards every module knows the types it imports. Types of packages which are imported by default are in the
+ * global namespace (JavaLibraryModuleManager.globalTypes), see TypeNameResolver.
  */
 export class ImportResolver {
 
     constructor(private ctx: ResolverContext) { }
 
     run() {
-        let libraryModuleManager = this.ctx.libraryModuleManager;
-
-        libraryModuleManager.getLibraryModulesAndSystemModule().forEach(module => {
-            for (let si of module.getStandardImports()) {
-                let types = libraryModuleManager.typestore.getTypesMatchingImportPath(si);
-                for (let type of types) {
-                    this.ctx.globallyImportedTypes.set(type.identifier, type as NonPrimitiveType);
-                }
-            }
-        });
+        let resolver = this.ctx.moduleManager.typeNameResolver;
 
         for (let module of this.ctx.modules) {
             if (!module.ast) continue;
             for (let importStatement of module.ast.importStatements) {
                 module.imports.push(importStatement.importedPath);
-                let types = libraryModuleManager.typestore.getTypesMatchingImportPath(importStatement.importedPath, module, importStatement.pathRanges);
+                let types = resolver.findTypesMatchingImportPath(importStatement.importedPath, module, importStatement.pathRanges);
                 if (types.length == 0) {
                     this.ctx.pushError(JCM.importedTypesNotFound(importStatement.importedPath.join(".")), importStatement.range, module, "error");
                 } else {
+                    let onDemand = importStatement.importedPath[importStatement.importedPath.length - 1] == "*";
+                    let map = onDemand ? module.importedTypesOnDemand : module.importedTypes;
                     for (let type of types) {
-                        module.importedTypes.set(type.identifier, type as NonPrimitiveType);
+                        map.set(type.identifier, type as NonPrimitiveType);
                     }
                 }
             }

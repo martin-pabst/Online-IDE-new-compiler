@@ -6,6 +6,7 @@ import { ObjectClass } from "../../system/javalang/ObjectClassStringClass";
 import { IWorld } from "../IWorld";
 import { GNGAktionsempfaenger } from "./GNGAktionsempfaengerInterface";
 import { GNGEventListenerType, GNGEventListenerTypes } from "./IGNGEventListener";
+import { SystemClassKeys } from "../../../types/RuntimeNames.ts";
 
 
 export class GNGZeichenfensterClass extends ObjectClass {
@@ -27,7 +28,7 @@ export class GNGZeichenfensterClass extends ObjectClass {
     static getWorld(t: Thread, callback: (world: IWorld) => void){
         let world = t.scheduler.interpreter.retrieveObject("WorldClass") as IWorld;
         if(!world){
-            new t.classes["World"]()._cj$_constructor_$World$(t, () => {
+            new t.classes[SystemClassKeys.World]()._cj$_constructor_$World$(t, () => {
                 world = t.s.pop();
                 if(callback) callback(world);
             });

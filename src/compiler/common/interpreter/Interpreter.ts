@@ -98,6 +98,13 @@ export class Interpreter {
     /** taken from the settings whenever the program starts or continues */
     stepFusionOptions: StepFusionOptions = { enabled: true, onlyWithSingleReadyThread: true };
 
+    /**
+     * false (default): code of user libraries runs at full speed and single steps don't stop in it (like the step
+     * filters of Java debuggers); true: library code behaves like the program's own code. Setting
+     * debugger.stepIntoLibraries.
+     */
+    stepIntoLibraries: boolean = false;
+
     constructor(components: InterpreterComponents = {}) {
         this.printManager = components.printManager ?? new DummyPrintManager();
         this.actionManager = components.actionManager;
@@ -224,6 +231,7 @@ export class Interpreter {
             enabled: settings.getValue("compiler.optimize.fuseSteps") != "no",
             onlyWithSingleReadyThread: settings.getValue("compiler.optimize.fuseStepsOnlyWithSingleThread") != "no"
         };
+        this.stepIntoLibraries = settings.getValue("debugger.stepIntoLibraries") == "yes";
     }
 
     #printExecutionTime() {

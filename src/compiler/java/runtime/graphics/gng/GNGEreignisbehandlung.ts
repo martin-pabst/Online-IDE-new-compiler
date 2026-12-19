@@ -5,6 +5,7 @@ import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
 import { ObjectClass, StringClass } from "../../system/javalang/ObjectClassStringClass.ts";
 import { IWorld } from "../IWorld.ts";
 import { IGNGEventListener } from "./IGNGEventListener.ts";
+import { SystemClassKeys } from "../../../types/RuntimeNames.ts";
 
 export class GNGEreignisbehandlung extends ObjectClass implements IGNGEventListener {
 
@@ -33,7 +34,7 @@ export class GNGEreignisbehandlung extends ObjectClass implements IGNGEventListe
 
         this.world = t.scheduler.interpreter.retrieveObject("WorldClass");
         if(!this.world){
-            new t.classes["World"]()._cj$_constructor_$World$(t, () => {
+            new t.classes[SystemClassKeys.World]()._cj$_constructor_$World$(t, () => {
                 this.world = t.s.pop();
                 this.constructorHelper(t);
                 if(callback) callback();

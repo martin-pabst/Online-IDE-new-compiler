@@ -209,6 +209,30 @@ export class SettingsMessages {
         'fr': 'Si le curseur se trouve sur un attribut d\'une classe, une ampoule apparaît à côté, offrant de créer automatiquement une méthode getter et setter pour cet attribut.'
     });
 
+    static DebuggerSettingsName = () => lm({
+        'de': 'Debugger',
+        'en': 'Debugger',
+        'fr': 'Débogueur'
+    });
+
+    static DebuggerSettingsDescription = () => lm({
+        'de': 'Verhalten des Debuggers bei Bibliotheken',
+        'en': 'Behaviour of the debugger with libraries',
+        'fr': 'Comportement du débogueur avec les bibliothèques'
+    });
+
+    static DebuggerStepIntoLibrariesName = () => lm({
+        'de': 'Einzelschritte in Benutzerbibliotheken',
+        'en': 'Single steps into user libraries',
+        'fr': 'Pas à pas dans les bibliothèques utilisateur'
+    });
+
+    static DebuggerStepIntoLibrariesDescription = () => lm({
+        'de': 'Nein (Standard): Der Code von Benutzerbibliotheken läuft mit voller Geschwindigkeit, und Einzelschritte halten nicht in ihm an. Ja: Bibliothekscode wird wie der eigene Code ausgeführt.',
+        'en': 'No (default): the code of user libraries runs at full speed, and single steps don\'t stop in it. Yes: library code is executed like the program\'s own code.',
+        'fr': 'Non (par défaut) : le code des bibliothèques utilisateur s\'exécute à pleine vitesse et le pas à pas ne s\'y arrête pas. Oui : le code des bibliothèques est exécuté comme le code du programme.'
+    });
+
     static EditorMiscellaneousName = () => lm({
         'de': 'Sonstige Einstellungen',
         'en': 'Miscellaneous Settings',

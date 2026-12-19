@@ -18,6 +18,7 @@ import { JavaMethod } from "../types/JavaMethod";
 import { JavaParameter } from "../types/JavaParameter";
 import { NonPrimitiveType } from "../types/NonPrimitiveType";
 import { Declarations, ResolverContext } from "./ResolverContext";
+import type { JavaCompiledModule } from "../module/JavaCompiledModule";
 
 /**
  * Phase 4 of the TypeResolver: afterwards all methods, fields and runtime classes of the declared types exist, also
@@ -64,6 +65,7 @@ export class MemberBuilder {
             method.genericTypeParameters = methodNode.genericParameterDeclarations.map(gp => gp.resolvedType!);
 
             methodNode.method = method;
+            method.hasVisibilityModifier = !!methodNode.hasVisibilityModifier;
             method.isAbstract = methodNode.isAbstract;
             method.isFinal = methodNode.isFinal;
             method.isStatic = methodNode.isStatic;
@@ -98,6 +100,9 @@ export class MemberBuilder {
             // enum constructors without visibility modifier are implicitly private (JLS §8.9.2)
             if (method.isConstructor && type instanceof JavaEnum && !methodNode.hasVisibilityModifier) {
                 method.visibility = TokenType.keywordPrivate;
+            } else if ((<JavaCompiledModule>module).userLibrary && !methodNode.hasVisibilityModifier && !(type instanceof JavaInterface)) {
+                // as in Java (package private): members of user libraries without visibility modifier are internal
+                method.isLibraryInternal = true;
             }
 
             this.checkMethodDeclaration(methodNode, method, type);
@@ -148,6 +153,8 @@ export class MemberBuilder {
             for (let field of enumNode.fieldsOrInstanceInitializers) {
                 if (field.kind == TokenType.fieldDeclaration) {
                     let f: JavaField = new JavaField(field.identifier, field.range, javaEnum.module, field.type.resolvedType!, field.visibility);
+                    f.isLibraryInternal = !!(<JavaCompiledModule>javaEnum.module).userLibrary && !field.hasVisibilityModifier;
+                    f.hasVisibilityModifier = !!field.hasVisibilityModifier;
                     f._isStatic = field.isStatic;
                     f._isFinal = field.isFinal;
                     f.classEnum = javaEnum;
@@ -225,6 +232,8 @@ export class MemberBuilder {
                                 }
 
                                 let f: JavaField = new JavaField(field.identifier, field.range, javaClass.module, field.type.resolvedType!, field.visibility);
+                                f.isLibraryInternal = !!(<JavaCompiledModule>javaClass.module).userLibrary && !field.hasVisibilityModifier;
+                                f.hasVisibilityModifier = !!field.hasVisibilityModifier;
                                 f._isStatic = field.isStatic;
                                 f._isFinal = field.isFinal;
                                 f.classEnum = javaClass;

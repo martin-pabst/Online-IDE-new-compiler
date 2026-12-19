@@ -14,6 +14,7 @@ export class JavaReplCompiler {
     compile(code: string, symbolTable: JavaSymbolTable, executable: JavaExecutable, withToStringCall: boolean, isStandalone: boolean)
         : ProgramAndModule {
         let replCompiledModule: JavaReplCompiledModule = new JavaReplCompiledModule(code);
+        replCompiledModule.moduleManager = executable.getModuleManager();
 
         let lexerOutput = new Lexer().lex(code);
         replCompiledModule.storeLexerOutput(lexerOutput);
