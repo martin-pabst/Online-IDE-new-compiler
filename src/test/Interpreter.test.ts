@@ -901,6 +901,22 @@ describe("code of user libraries", () => {
         expect(t.output).toBe("callback\n3\n");
     });
 
+    test("program pointer doesn't enter library code in a slow program", async () => {
+        const t = await compileWithLibrary(`int a = Lib.sum(500);\nprintln(a);`);
+        const shown: boolean[] = [];
+        const original = t.interpreter.showProgramPointer.bind(t.interpreter);
+        t.interpreter.showProgramPointer = (position?: any, tag?: string) => {
+            shown.push(!!position?.programOrmoduleOrFile?.isLibraryCode);
+            original(position, tag);
+        };
+        t.interpreter.setStepsPerSecond(10, false);       // slow enough to show the program pointer
+        t.interpreter.start();
+        await t.runUntilNotRunning();
+        expect(t.output).toBe("124750\n");
+        expect(shown.length).toBeGreaterThan(0);
+        expect(shown.every(isLibrary => !isLibrary)).toBe(true);
+    });
+
     test("with setting stepIntoLibraries, step into stops in library code", async () => {
         const t = await compileWithLibrary(`int a = Lib.sum(3);\nprintln(a);`);
         t.interpreter.stepIntoLibraries = true;

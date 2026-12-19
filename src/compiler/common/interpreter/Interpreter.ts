@@ -704,6 +704,10 @@ export class Interpreter {
      * Called by the scheduler when a thread with speed limit has executed steps
      */
     showProgressOfSlowThread(thread: Thread) {
+        // The thread has just entered code of a user library, which runs at full speed: the program pointer stays at the
+        // call (step over), neither the editor nor the debugger show the library.
+        if (!this.stepIntoLibraries && thread.currentFrame?.program.isLibraryCode) return;
+
         if (thread.maxStepsPerSecond! < MAX_STEPS_PER_SECOND_WITH_PROGRAM_POINTER) {
             this.showProgramPointer(thread.getCurrentPosition());
             this.updateDebugger();
