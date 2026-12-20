@@ -4,8 +4,9 @@ import type { Main } from "../../main/Main";
 import type { Workspace } from "../../workspace/Workspace";
 import { UserLibraryMessages as M } from "../language/UserLibraryMessages";
 import type { UserLibrary } from "../UserLibrary";
-import { PublishedTo, type UserLibraryInfo } from "../UserLibraryData";
+import { PublishedTo, type LibraryApiSummary, type UserLibraryInfo } from "../UserLibraryData";
 import { UserLibraryService } from "../UserLibraryService";
+import { SystemLibraryApi } from "../SystemLibraryApi";
 import { FullPageView } from "./FullPageView";
 import { LibraryApiRenderer } from "./LibraryApiRenderer";
 
@@ -34,6 +35,8 @@ export class UserLibrariesDialog extends FullPageView {
     #usedList: HTMLDivElement;
     #availableList: HTMLDivElement;
     #detailsDiv: HTMLDivElement;
+    /** outline and declaration of the selected library (lower two thirds of the right panel) */
+    #apiDiv: HTMLDivElement;
     #filterInput: HTMLInputElement;
     #filterButtons: Map<Filter, HTMLButtonElement> = new Map();
     #activeFilters: Set<Filter> = new Set(["system", "school", "class", "private"]);
@@ -52,6 +55,7 @@ export class UserLibrariesDialog extends FullPageView {
         this.#usedList = h("div", { class: "jo_ul_list jo_repo_scrollable" });
         this.#availableList = h("div", { class: "jo_ul_list jo_repo_scrollable" });
         this.#detailsDiv = h("div", { class: "jo_ul_details jo_repo_scrollable" });
+        this.#apiDiv = h("div", { class: "jo_ul_apiPanel jo_repo_card" });
         this.#filterInput = h("input", { type: "text", class: "jo_ul_filterInput", placeholder: M.filterPlaceholder(), oninput: () => this.#renderAvailable() });
         this.#messageDiv = h("div", { class: "jo_ul_message", style: { display: "none" } });
 
@@ -78,12 +82,16 @@ export class UserLibrariesDialog extends FullPageView {
                     h("div", { class: "jo_repo_cardTitle", text: M.availableLibraries() }),
                     filterBar, this.#filterInput,
                     this.#availableList),
-                h("div", { class: "jo_ul_column jo_repo_card" },
-                    h("div", { class: "jo_repo_cardTitle", text: M.usedLibraries() }),
-                    this.#usedList),
-                h("div", { class: "jo_ul_column jo_ul_detailsColumn jo_repo_card" },
-                    h("div", { class: "jo_repo_cardTitle", text: M.details() }),
-                    this.#detailsDiv)
+                // right panel: upper third (used libraries | details), lower two thirds (outline | declaration)
+                h("div", { class: "jo_ul_rightPanel" },
+                    h("div", { class: "jo_ul_upperRow" },
+                        h("div", { class: "jo_ul_column jo_repo_card" },
+                            h("div", { class: "jo_repo_cardTitle", text: M.usedLibraries() }),
+                            this.#usedList),
+                        h("div", { class: "jo_ul_column jo_repo_card" },
+                            h("div", { class: "jo_repo_cardTitle", text: M.details() }),
+                            this.#detailsDiv)),
+                    this.#apiDiv)
             )
         );
     }
@@ -102,15 +110,30 @@ export class UserLibrariesDialog extends FullPageView {
     protected async onOpen() {
         if (this.#isReadOnly()) this.#showMessage(M.noChangesDuringExam(), false);
         this.#renderUsed();
+        this.#selectFirstUsed();
         this.#availableList.textContent = M.loading();
         try {
             await this.main.userLibraryManager.loadVersions(this.workspace.userLibraryVersionIds);
             this.#renderUsed();
+            this.#selectFirstUsed();
             this.#available = await UserLibraryService.getLibraries({ language: this.workspace.settings?.language ?? "Java" });
         } catch (e) {
             this.#showMessage(M.error((<Error>e).message), true);
         }
         this.#renderAvailable();
+    }
+
+    /**
+     * Selects the first used library (java: the standard library) if nothing is selected yet, so that the details
+     * and the outline aren't empty
+     */
+    #selectFirstUsed() {
+        if (this.#selected) return;
+        let first = this.#usedEntries()[0];
+        if (!first) return;
+        this.#selected = first;
+        this.#renderUsed();
+        this.#renderDetails(first);
     }
 
     #showMessage(text: string, isError: boolean) {
@@ -232,51 +255,67 @@ export class UserLibrariesDialog extends FullPageView {
 
     async #renderDetails(entry: Entry) {
         clear(this.#detailsDiv);
-        let row = (label: string, value: string | HTMLElement) => {
-            this.#detailsDiv.append(h("div", { class: "jo_ul_detailsLabel", text: label }),
-                typeof value == "string" ? h("div", { class: "jo_ul_detailsValue", text: value }) : value);
+        clear(this.#apiDiv);
+
+        // One grid for the whole panel, so that the divider between the two columns is the same in the attributes
+        // (upper part) and in outline | declaration (lower part, see userlibraries.css .jo_ul_detailsGrid).
+        this.#detailsDiv.classList.add("jo_ul_detailsGrid");
+        let cell = (label: string, value: string | HTMLElement, column: 1 | 2 | "both", gridRow: number) => {
+            this.#detailsDiv.append(h("div", {
+                class: "jo_ul_detailsCell",
+                style: { gridColumn: column == "both" ? "1 / -1" : String(column), gridRow: String(gridRow) }
+            }, h("div", { class: "jo_ul_detailsLabel", text: label }),
+                typeof value == "string" ? h("div", { class: "jo_ul_detailsValue", text: value }) : value));
         };
 
-        if (entry.kind == "standard") {
-            row(M.name(), M.standardLibrary());
-            row(M.description(), M.systemLibraryDescription("standard"));
-            return;
-        }
-        if (entry.kind == "system") {
-            let data = JavaLibraryManager.libraries.find(l => l.id == entry.systemId);
-            row(M.name(), data?.identifier ?? entry.systemId!);
-            row(M.description(), data?.description ?? "");
-            return;
-        }
+        /** where the api comes from: the server (user libraries) or the declarations of the runtime classes */
+        let loadApi: (() => Promise<string | LibraryApiSummary | undefined>) | undefined;
 
-        let info = entry.info!;
-        row(M.name(), info.name);
-        if (entry.used) {
-            let version = String(entry.used.version);
-            if (entry.used.isNewerVersionAvailable()) version += " (" + M.newerVersionAvailable(info.latest_version!) + ")";
-            row(M.version(), version);
-            row(M.lastPublished(), FullPageView.formatDate(entry.used.publishedAt));
+        if (entry.kind == "standard" || entry.kind == "system") {
+            let id = entry.kind == "standard" ? "standard" : entry.systemId!;
+            let data = JavaLibraryManager.libraries.find(l => l.id == id);
+            cell(M.name(), entry.kind == "standard" ? M.standardLibrary() : data?.identifier ?? id, 1, 1);
+            cell(M.description(), entry.kind == "standard" ? M.systemLibraryDescription("standard") : data?.description ?? "", "both", 4);
+            loadApi = async () => {
+                await new Promise(resolve => setTimeout(resolve, 0));   // show "loading" first, the standard library is big
+                return SystemLibraryApi.get(id);
+            };
         } else {
-            row(M.version(), String(info.latest_version ?? ""));
-            row(M.lastPublished(), FullPageView.formatDate(info.latest_published_at));
-        }
-        let author = info.author_name;
-        if (info.owner_name && info.owner_name != info.author_name) author += " (" + M.importedBy(info.owner_name) + ")";
-        row(M.author(), author);
-        row(M.publishedTo(), M.publishedToCaption(info.published_to));
-        row(M.description(), info.description || "–");
+            let info = entry.info!;
+            let version: string, published: string;
+            if (entry.used) {
+                version = String(entry.used.version);
+                if (entry.used.isNewerVersionAvailable()) version += " (" + M.newerVersionAvailable(info.latest_version!) + ")";
+                published = FullPageView.formatDate(entry.used.publishedAt);
+            } else {
+                version = String(info.latest_version ?? "");
+                published = FullPageView.formatDate(info.latest_published_at);
+            }
+            let author = info.author_name;
+            if (info.owner_name && info.owner_name != info.author_name) author += " (" + M.importedBy(info.owner_name) + ")";
 
-        let apiDiv = h("div", { class: "jo_ul_apiContainer", text: M.loading() });
-        row(M.api(), apiDiv);
-        let versionId = entry.used?.versionId ?? info.latest_version_id;
-        if (versionId == null) {
+            cell(M.name(), info.name, 1, 1);
+            cell(M.version(), version, 1, 2);
+            cell(M.lastPublished(), published, 1, 3);
+            cell(M.author(), author, 2, 1);
+            cell(M.publishedTo(), M.publishedToCaption(info.published_to), 2, 2);
+            cell(M.description(), info.description || "–", "both", 4);
+
+            let versionId = entry.used?.versionId ?? info.latest_version_id;
+            if (versionId != null) loadApi = () => UserLibraryService.getApi(versionId!);
+        }
+
+        let apiDiv = this.#apiDiv;
+        apiDiv.textContent = M.loading();
+
+        if (!loadApi) {
             apiDiv.textContent = M.noApi();
             return;
         }
         try {
-            let api = await UserLibraryService.getApi(versionId);
+            let api = await loadApi();
             if (this.#selected !== entry) return;
-            await LibraryApiRenderer.render(api, apiDiv);
+            await LibraryApiRenderer.renderOutline(api, apiDiv);
         } catch (e) {
             apiDiv.textContent = M.error((<Error>e).message);
         }
@@ -334,6 +373,7 @@ export class UserLibrariesDialog extends FullPageView {
             if (this.#selected && this.#isSelected(entry)) {
                 this.#selected = undefined;
                 clear(this.#detailsDiv);
+                clear(this.#apiDiv);
             }
         });
     }

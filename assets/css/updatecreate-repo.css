@@ -111,18 +111,6 @@
         filter: none;
     }
 
-    .jo_repo_button_exit {
-        color: #21170b;
-        background-color: #d08a2a;
-        border-color: #b9741d;
-        border-radius: var(--jo-repo-radius, 6px);
-    }
-
-    .jo_repo_button_exit:hover {
-        color: #21170b;
-        background-color: #df9a3b;
-    }
-
     .jo_repo_badge {
         flex-shrink: 0;
         padding: 1px 7px;

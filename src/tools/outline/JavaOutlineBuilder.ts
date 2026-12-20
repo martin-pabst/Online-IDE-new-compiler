@@ -1,0 +1,110 @@
+import type {
+    ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTFieldDeclarationNode, ASTGlobalNode, ASTInterfaceDefinitionNode,
+    ASTMethodDeclarationNode, ASTNodeWithModifiers
+} from "../../compiler/java/parser/AST";
+import { Lexer } from "../../compiler/java/lexer/Lexer";
+import { JavaCompiledModule } from "../../compiler/java/module/JavaCompiledModule";
+import { Parser } from "../../compiler/java/parser/Parser";
+import { TokenType } from "../../compiler/java/TokenType";
+import { CompilerFile } from "../../compiler/common/module/CompilerFile";
+import type { OutlineNode, OutlineOptions, OutlineRange } from "./OutlineNode";
+
+type TypeNode = ASTClassDefinitionNode | ASTEnumDefinitionNode | ASTInterfaceDefinitionNode;
+
+/**
+ * Outline of java source code: public classes, enums and interfaces with their methods, fields, enum values and
+ * inner types. It is built from the AST of the compiler's parser:
+ *  - buildJavaOutline lexes and parses the text itself (e.g. the API of a library, no compiler needed),
+ *  - buildJavaOutlineFromAst uses the AST which the compiler already made (e.g. for the editor's outline panel).
+ */
+export function buildJavaOutline(sourceCode: string, options: OutlineOptions = {}): OutlineNode[] {
+    let module = new JavaCompiledModule(new CompilerFile("outline.java"));
+    module.storeLexerOutput(new Lexer().lex(sourceCode));
+    new Parser(module).parse();
+    return buildJavaOutlineFromAst(module.ast!, sourceCode, options);
+}
+
+/**
+ * @param sourceCode the text the AST was made from; optional, only needed for the details of methods
+ * (parameters), see JavaOutlineBuilder.detailOf
+ */
+export function buildJavaOutlineFromAst(ast: ASTGlobalNode, sourceCode?: string, options: OutlineOptions = {}): OutlineNode[] {
+    return new JavaOutlineBuilder(sourceCode?.split("\n"), options).build(ast.innerTypes);
+}
+
+class JavaOutlineBuilder {
+
+    constructor(private lines: string[] | undefined, private options: OutlineOptions) {
+    }
+
+    build(types: TypeNode[]): OutlineNode[] {
+        return types.filter(t => !t.isAnonymousInnerType && !(t.kind == TokenType.keywordClass && t.isMainClass))
+            .filter(t => this.isShown(t, undefined)).map(t => this.#typeNode(t));
+    }
+
+    /**
+     * @param container type declaring the member; undefined for top level types. Members of interfaces are public.
+     */
+    isShown(member: ASTNodeWithModifiers, container: TypeNode | undefined): boolean {
+        if (!this.options.onlyPublic) return true;
+        if (container?.kind == TokenType.keywordInterface) return true;
+        return !!member.hasVisibilityModifier
+            && (member.visibility == TokenType.keywordPublic || member.visibility == TokenType.keywordProtected);
+    }
+
+    #typeNode(type: TypeNode): OutlineNode {
+        let kind: OutlineNode["kind"] = type.kind == TokenType.keywordEnum ? "enum" : type.kind == TokenType.keywordInterface ? "interface" : "class";
+        let children: OutlineNode[] = [];
+
+        if (type.kind == TokenType.keywordEnum) {
+            for (let value of type.valueNodes) {
+                children.push({
+                    kind: "enumMember", name: value.identifier, range: value.range, selectionRange: value.identifierRange, children: []
+                });
+            }
+        }
+
+        for (let field of type.fieldsOrInstanceInitializers) {
+            if (field.kind != TokenType.fieldDeclaration || !this.isShown(field, type)) continue;
+            children.push(this.#fieldNode(field, type));
+        }
+
+        for (let method of type.methods) {
+            if (!this.isShown(method, type)) continue;
+            children.push(this.#methodNode(method));
+        }
+
+        for (let inner of type.innerTypes) {
+            if (inner.isAnonymousInnerType || !this.isShown(inner, type)) continue;
+            children.push(this.#typeNode(inner));
+        }
+
+        return { kind, name: type.identifier, range: type.range, selectionRange: type.identifierRange, children };
+    }
+
+    #fieldNode(field: ASTFieldDeclarationNode, container: TypeNode): OutlineNode {
+        // fields of interfaces are constants implicitly
+        let isConstant = field.isFinal || container.kind == TokenType.keywordInterface;
+        return {
+            kind: isConstant ? "constant" : "property", name: field.identifier,
+            range: field.range, selectionRange: field.identifierRange, children: []
+        };
+    }
+
+    #methodNode(method: ASTMethodDeclarationNode): OutlineNode {
+        return {
+            kind: "method", name: method.identifier, detail: this.#detailOf(method),
+            range: method.range, selectionRange: method.identifierRange, children: []
+        };
+    }
+
+    /** "(String name)": the source text from the method's identifier to the opening parenthesis's closing partner */
+    #detailOf(method: ASTMethodDeclarationNode): string | undefined {
+        let range: OutlineRange = method.identifierRange;
+        let line = this.lines?.[range.startLineNumber - 1];
+        if (line == null) return undefined;
+        let rest = line.substring(range.endColumn - 1);
+        let end = rest.indexOf(")");
+        return end >= 0 ? rest.substring(0, end + 1).trim() : undefined;
+    }
+}

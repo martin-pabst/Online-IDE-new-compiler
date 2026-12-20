@@ -58,7 +58,14 @@ export type TreeviewConfig<E, K> = {
     withSelection: boolean,
     selectMultiple?: boolean,
     selectWholeFolders?: boolean,
-    scrollToSelectedElement?: boolean
+    scrollToSelectedElement?: boolean,
+
+    /**
+     * true: the node area can get the keyboard focus and is navigated with the keys arrow up/down (previous/next
+     * visible node, selecting it as if clicked), arrow right (expand folder, or select its first child), Enter (expand folder), arrow left
+     * (collapse folder, or select the parent), Home and End. Default: false
+     */
+    keyboardNavigation?: boolean
 }
 
 
@@ -281,6 +288,99 @@ export class Treeview<E, K> extends AccordionElement {
         this.rootNode = new TreeviewNode<E, K>(this, true, 'Root', undefined, undefined, null, null, true);
 
         this.buildCaption();
+
+        if (this.config.keyboardNavigation) {
+            this._innerDiv.tabIndex = 0;
+            this._innerDiv.classList.add("jo_treeview_keyboard");
+            this._innerDiv.addEventListener("keydown", (ev) => this.onKeyDown(ev));
+        }
+    }
+
+    /**
+     * Nodes the user sees (not hidden by the filter, all ancestors expanded) in the order they are shown.
+     */
+    getVisibleNodes(): TreeviewNode<E, K>[] {
+        let list: TreeviewNode<E, K>[] = [];
+        let collect = (folder: TreeviewNode<E, K>) => {
+            for (let child of folder.getChildren()) {
+                if (this.filterHiddenNodes.has(child)) continue;
+                list.push(child);
+                if (child.isFolder && child.expandCollapseComponent.state == "expanded") collect(child);
+            }
+        }
+        collect(this.rootNode);
+        return list;
+    }
+
+    /**
+     * Keyboard navigation, see TreeviewConfig.keyboardNavigation
+     */
+    private onKeyDown(ev: KeyboardEvent) {
+        if (ev.ctrlKey || ev.altKey || ev.metaKey || ev.shiftKey) return;
+        if (!["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End", "Enter"].includes(ev.key)) return;
+
+        let visible = this.getVisibleNodes();
+        if (visible.length == 0) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+
+        let current = this.currentSelection.find(n => visible.includes(n));
+        let index = current ? visible.indexOf(current) : -1;
+        let target: TreeviewNode<E, K> | undefined;
+
+        switch (ev.key) {
+            case "ArrowDown":
+                target = visible[Math.min(visible.length - 1, index + 1)];
+                break;
+            case "ArrowUp":
+                target = visible[Math.max(0, index - 1)];
+                break;
+            case "Home":
+                target = visible[0];
+                break;
+            case "End":
+                target = visible[visible.length - 1];
+                break;
+            case "Enter":
+                if (current?.isFolder && current.getChildren().length > 0 && current.expandCollapseComponent.state != "expanded") current.expand();
+                break;
+            case "ArrowRight":
+                if (!current) {
+                    target = visible[0];
+                } else if (current.isFolder && current.getChildren().length > 0) {
+                    if (current.expandCollapseComponent.state != "expanded") {
+                        current.expand();
+                    } else {
+                        target = current.getChildren().find(c => visible.includes(c));
+                    }
+                }
+                break;
+            case "ArrowLeft":
+                if (!current) {
+                    target = visible[0];
+                } else if (current.isFolder && current.expandCollapseComponent.state == "expanded" && current.getChildren().length > 0) {
+                    current.collapse();
+                } else {
+                    let parent = current.getParent();
+                    if (parent && !parent.isRootNode()) target = parent;
+                }
+                break;
+        }
+
+        if (target && target != current) this.selectNodeByKeyboard(target);
+    }
+
+    /**
+     * Selects the node as if the user had clicked it, but doesn't toggle it, and scrolls its line into view.
+     */
+    private selectNodeByKeyboard(node: TreeviewNode<E, K>) {
+        this.closeFilterAndReveal(node);
+        node.select(true);
+        node.setFocus(true);
+        this.lastSelectedElement = node;
+        this.lastClickedNode = node;
+        this.setNewNodesIntoRootFolder(false);
+        node.scrollNodeLineIntoView();
     }
 
     configureCaptionAsDropDestination() {
@@ -567,26 +667,9 @@ export class Treeview<E, K> extends AccordionElement {
             }
         }
 
-        if (filterTextChanged || !this.getNodesVisibleUnderFilter().includes(this.filterMarkedNode)) {
+        if (filterTextChanged || !this.getVisibleNodes().includes(this.filterMarkedNode)) {
             this.setFilterMarker(orderedNodes.find(node => !node.isFolder && matchingNodes.has(node)), filterTextChanged);
         }
-    }
-
-    /**
-     * Nodes the user sees while the filter is open (not hidden by the filter, all ancestors expanded),
-     * in the order they are shown.
-     */
-    private getNodesVisibleUnderFilter(): TreeviewNode<E, K>[] {
-        let list: TreeviewNode<E, K>[] = [];
-        let collect = (folder: TreeviewNode<E, K>) => {
-            for (let child of folder.getChildren()) {
-                if (this.filterHiddenNodes.has(child)) continue;
-                list.push(child);
-                if (child.isFolder && child.expandCollapseComponent.state == "expanded") collect(child);
-            }
-        }
-        collect(this.rootNode);
-        return list;
     }
 
     private setFilterMarker(node: TreeviewNode<E, K> | undefined, scrollIntoView: boolean) {
@@ -604,7 +687,7 @@ export class Treeview<E, K> extends AccordionElement {
      */
     private moveFilterMarker(direction: 1 | -1) {
         if (!this.filterActive) return;
-        let visibleNodes = this.getNodesVisibleUnderFilter();
+        let visibleNodes = this.getVisibleNodes();
         if (visibleNodes.length == 0) return;
 
         let index = visibleNodes.indexOf(this.filterMarkedNode);

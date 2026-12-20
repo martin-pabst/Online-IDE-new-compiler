@@ -206,6 +206,7 @@ export class MainMenu {
                                 identifier: GuiMessages.ConfigureOwnRepositories(),
                                 action: () => { this.main.repositoryManager.show() }
                             },
+                            { identifier: "-" },
                             {
                                 identifier: UserLibraryMessages.manageLibraries(),
                                 action: () => { new ManageLibrariesDialog(this.main).open() }

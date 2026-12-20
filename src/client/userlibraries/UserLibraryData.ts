@@ -68,7 +68,16 @@ export type LibraryApiClass = {
     /** e.g. "public class Graph<T> extends Base" */
     declaration: string,
     documentation?: string,
-    members: { declaration: string, documentation?: string }[]
+    /**
+     * java, top level types: package ("" if there is none). Summaries published before this field existed have the
+     * package only as part of the qualified name.
+     */
+    package?: string,
+    /** java enums: names of the enum values (older summaries list them as first member "A, B") */
+    enumValues?: string[],
+    members: { declaration: string, documentation?: string }[],
+    /** java: public inner types (not in summaries published before the outline was introduced) */
+    classes?: LibraryApiClass[]
 }
 
 /**

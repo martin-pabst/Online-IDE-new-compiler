@@ -180,6 +180,55 @@
       background-image: url('../icons/dark/collapse-all.svg');
    }
 
+   .img_symbol-class {
+      width: 16px;
+      height: 16px;
+      background-repeat: no-repeat;
+      background-image: url('../icons/dark/symbol-class.svg');
+   }
+
+   .img_symbol-enum {
+      width: 16px;
+      height: 16px;
+      background-repeat: no-repeat;
+      background-image: url('../icons/dark/symbol-enum.svg');
+   }
+
+   .img_symbol-interface {
+      width: 16px;
+      height: 16px;
+      background-repeat: no-repeat;
+      background-image: url('../icons/dark/symbol-interface.svg');
+   }
+
+   .img_symbol-enum-member {
+      width: 16px;
+      height: 16px;
+      background-repeat: no-repeat;
+      background-image: url('../icons/dark/symbol-enum-member.svg');
+   }
+
+   .img_symbol-method {
+      width: 16px;
+      height: 16px;
+      background-repeat: no-repeat;
+      background-image: url('../icons/dark/symbol-method.svg');
+   }
+
+   .img_symbol-property {
+      width: 16px;
+      height: 16px;
+      background-repeat: no-repeat;
+      background-image: url('../icons/dark/symbol-property.svg');
+   }
+
+   .img_symbol-constant {
+      width: 16px;
+      height: 16px;
+      background-repeat: no-repeat;
+      background-image: url('../icons/dark/symbol-constant.svg');
+   }
+
    .img_constructordeclaration {
       width: 16px;
       height: 16px;
@@ -928,6 +977,13 @@
    .img_classdeclaration { background-image: url('../icons/light/classdeclaration.svg'); }
    .img_clear { background-image: url('../icons/light/clear.svg'); }
    .img_collapse-all { background-image: url('../icons/light/collapse-all.svg'); }
+   .img_symbol-class { background-image: url('../icons/light/symbol-class.svg'); }
+   .img_symbol-enum { background-image: url('../icons/light/symbol-enum.svg'); }
+   .img_symbol-interface { background-image: url('../icons/light/symbol-interface.svg'); }
+   .img_symbol-enum-member { background-image: url('../icons/light/symbol-enum-member.svg'); }
+   .img_symbol-method { background-image: url('../icons/light/symbol-method.svg'); }
+   .img_symbol-property { background-image: url('../icons/light/symbol-property.svg'); }
+   .img_symbol-constant { background-image: url('../icons/light/symbol-constant.svg'); }
    .img_constructordeclaration { background-image: url('../icons/light/constructordeclaration.svg'); }
    .img_copy { background-image: url('../icons/light/copy.svg'); }
    .img_delete { background-image: url('../icons/light/delete.svg'); }

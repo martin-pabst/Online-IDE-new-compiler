@@ -48,11 +48,11 @@ export class JavaApiSummary {
 
     static #classOf(type: NonPrimitiveType): LibraryApiClass {
         let members: { declaration: string, documentation?: string }[] = [];
+        let enumValues: string[] | undefined;
 
         if (type instanceof JavaEnum) {
             // enum constants are static fields of the enum's type without visibility modifier in the source code
-            let values = type.getFields().filter(f => f.type === type && f._isStatic && f.hasVisibilityModifier === undefined).map(f => f.identifier);
-            if (values.length > 0) members.push({ declaration: values.join(", ") });
+            enumValues = type.getFields().filter(f => f.type === type && f._isStatic && f.hasVisibilityModifier === undefined).map(f => f.identifier);
         }
 
         for (let field of type.getFields()) {
@@ -66,11 +66,19 @@ export class JavaApiSummary {
             members.push({ declaration: method.getDeclaration(), documentation: JavaApiSummary.#doc(method) });
         }
 
-        return {
+        let classes: LibraryApiClass[] = [];
+        for (let inner of type.innerTypes) {
+            if (inner instanceof NonPrimitiveType && inner.hasPublicModifier) classes.push(JavaApiSummary.#classOf(inner));
+        }
+
+        let result: LibraryApiClass = {
             name: type.javaName,
             declaration: type.getDeclaration(),
             documentation: JavaApiSummary.#doc(type),
             members
         };
+        if (enumValues && enumValues.length > 0) result.enumValues = enumValues;
+        if (classes.length > 0) result.classes = classes;
+        return result;
     }
 }

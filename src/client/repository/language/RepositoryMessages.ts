@@ -55,8 +55,9 @@ export class RepositoryManagerMessages {
     });
 
     static back = () => lm({
-        'de': 'Zurück zum Programmieren',
-        'en': 'Back to coding'
+        'de': 'Schließen',
+        'en': 'Close',
+        'fr': 'Fermer'
     });
 }
 

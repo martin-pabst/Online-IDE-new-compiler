@@ -45,7 +45,7 @@ export class UserLibraryMessages {
     static author = () => lm({ "de": "Autor/in", "en": "Author" });
     static importedBy = (owner: string) => lm({ "de": `importiert von ${owner}`, "en": `imported by ${owner}` });
     static description = () => lm({ "de": "Beschreibung", "en": "Description" });
-    static api = () => lm({ "de": "Öffentliche Klassen und Methoden", "en": "Public classes and methods" });
+    static api = () => lm({ "de": "Öffentliche Klassen/Methoden", "en": "Public classes/methods" });
     static noApi = () => lm({ "de": "Keine API-Beschreibung vorhanden.", "en": "No API description available." });
     static addLibrary = () => lm({ "de": "Zum Workspace hinzufügen", "en": "Add to workspace" });
     static removeLibrary = () => lm({ "de": "Aus dem Workspace entfernen", "en": "Remove from workspace" });

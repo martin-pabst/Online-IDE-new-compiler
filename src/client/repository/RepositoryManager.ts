@@ -35,7 +35,7 @@ export class RepositoryManager {
                 h("div", { class: "jo_repo_subtitle", text: M.subtitle() })
             ),
             h("button", {
-                class: "jo_repo_button jo_repo_button_exit",
+                class: "jo_repo_button jo_repo_button_default",
                 text: M.back(),
                 onclick: () => this.#exit()
             })
