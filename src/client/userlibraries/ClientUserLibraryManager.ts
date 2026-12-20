@@ -141,6 +141,7 @@ export class ClientUserLibraryManager {
     /** the list of own libraries is known already (e.g. after loading it for another purpose) */
     setOwnLibraries(libraries: UserLibraryInfo[]) {
         this.#ownLibraries = libraries;
+        (<any>this.main).projectExplorer?.updateLibraryIcons();
     }
 
     /**

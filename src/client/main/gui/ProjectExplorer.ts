@@ -793,6 +793,21 @@ export class ProjectExplorer {
         }
     }
 
+    /** shows the library icon in front of workspaces which are the source of an own library */
+    updateLibraryIcons() {
+        for (let node of this.workspaceTreeview.nodes) {
+            if (!node.isRootNode()) this.#updateLibraryIcon(node);
+        }
+    }
+
+    #updateLibraryIcon(node: TreeviewNode<Workspace, number>) {
+        let ws = node.externalObject;
+        let library = ws && !ws.isFolder && this.main.workspacesOwnerId == this.main.user?.id
+            ? this.main.userLibraryManager?.getOwnLibraryOfWorkspace(ws) : undefined;
+        node.secondIconClass = library ? "img_library" : undefined;
+        if (library) node.secondIconTooltip = library.name;
+    }
+
     renderWorkspaces(workspaceList: Workspace[]) {
 
         this.fileTreeview.clear();
@@ -812,6 +827,7 @@ export class ProjectExplorer {
             }
 
             ws.renderSynchronizeButton(node);
+            this.#updateLibraryIcon(node);
         }
 
         this.workspaceTreeview.sort();
