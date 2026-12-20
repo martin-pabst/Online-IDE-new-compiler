@@ -52,6 +52,19 @@
         color: #b0b0b0;
     }
 
+    /* light theme: inactive buttons are light grey, so that they don't look selected */
+    &.jo_theme-light .joe_toggleButton:not(.checked) {
+        background-color: #e8e8e8;
+        color: #505050;
+        border-color: #b8b8b8;
+    }
+
+    &.jo_theme-light .joe_toggleButton:not(.checked):hover {
+        background-color: #dcdcdc;
+        border-color: #808080;
+        color: #000;
+    }
+
     .joe_toggleButton:hover{
         border-color: #ccc;
         color: #fff;

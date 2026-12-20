@@ -21,6 +21,10 @@
         border-color: var(--treeview-focus-border, #66b6ecab);
     }
 
+    &.jo_theme-light .joe_explorerViewToggle>.joe_toggleButton.checked {
+        color: #000;
+    }
+
     /* headings of the library treeview: same grey-blue as the labels in the details panel */
     .jo_ul_treeSectionCaption {
         color: #7f9cc4;
