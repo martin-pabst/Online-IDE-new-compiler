@@ -6,6 +6,7 @@ export class UserLibraryMessages {
     static files = () => lm({ "de": "Dateien", "en": "Files" });
     static libraries = () => lm({ "de": "Bibliotheken", "en": "Libraries" });
     static systemLibraries = () => lm({ "de": "Systembibliotheken", "en": "System libraries" });
+    static systemLibrary = () => lm({ "de": "Systembibliothek", "en": "System library" });
     static userLibraries = () => lm({ "de": "Benutzerbibliotheken", "en": "User libraries" });
     static standardLibrary = () => lm({ "de": "Standardbibliothek", "en": "Standard library" });
     static chooseLibraries = () => lm({ "de": "Bibliotheken dieses Workspaces auswählen...", "en": "Choose the libraries of this workspace..." });
@@ -38,14 +39,15 @@ export class UserLibraryMessages {
     static filterClass = () => lm({ "de": "Klasse", "en": "Class" });
     static filterPrivate = () => lm({ "de": "Privat", "en": "Private" });
     static filterPlaceholder = () => lm({ "de": "Filtern...", "en": "Filter..." });
-    static details = () => lm({ "de": "Details", "en": "Details" });
+    static details = () => lm({ "de": "Infos", "en": "Info" });
+    static detailsOf = (library: string) => lm({ "de": "Infos zu " + library, "en": "About " + library });
     static name = () => lm({ "de": "Name", "en": "Name" });
     static version = () => lm({ "de": "Version", "en": "Version" });
     static lastPublished = () => lm({ "de": "Zuletzt veröffentlicht", "en": "Last published" });
     static author = () => lm({ "de": "Autor/in", "en": "Author" });
     static importedBy = (owner: string) => lm({ "de": `importiert von ${owner}`, "en": `imported by ${owner}` });
     static description = () => lm({ "de": "Beschreibung", "en": "Description" });
-    static api = () => lm({ "de": "Öffentliche Klassen/Methoden", "en": "Public classes/methods" });
+    static api = () => lm({ "de": "Öffentliche Klassen/Methoden der selektierten Bibliothek", "en": "Public classes/methods of the selected library" });
     static noApi = () => lm({ "de": "Keine API-Beschreibung vorhanden.", "en": "No API description available." });
     static addLibrary = () => lm({ "de": "Zum Workspace hinzufügen", "en": "Add to workspace" });
     static removeLibrary = () => lm({ "de": "Aus dem Workspace entfernen", "en": "Remove from workspace" });

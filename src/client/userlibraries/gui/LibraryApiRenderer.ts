@@ -52,11 +52,15 @@ export class LibraryApiRenderer {
             // top level types: the package declaration comes first, followed by an empty line
             let packageName = indent == "" ? LibraryApiRenderer.#packageOf(c) : undefined;
             let packageLines = packageName ? ["package " + packageName + ";", ""] : [];
+            let values = c.enumValues ?? [];
+            // the code panel shows the enum values comma separated, followed by an ellipsis for the rest
+            let snippetBody = values.length > 0
+                ? [" {", "    " + values.join(", ") + ";", "    ...", "}"]
+                : [" { ... }"];
             addDeclaration(c.declaration + " {", c.documentation, indent,
-                [...packageLines, ...commentLines(c.documentation, ""), c.declaration + " { ... }"]);
+                [...packageLines, ...commentLines(c.documentation, ""), c.declaration + snippetBody[0], ...snippetBody.slice(1)]);
 
             let inner = indent + "    ";
-            let values = c.enumValues ?? [];
             values.forEach((v, i) => lines.push(inner + v + (i == values.length - 1 ? ";" : ",")));
 
             for (let m of c.members) {

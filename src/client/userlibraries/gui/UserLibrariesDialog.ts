@@ -35,6 +35,8 @@ export class UserLibrariesDialog extends FullPageView {
     #usedList: HTMLDivElement;
     #availableList: HTMLDivElement;
     #detailsDiv: HTMLDivElement;
+    /** caption of the details panel, contains the name of the selected library */
+    #detailsTitle: HTMLDivElement;
     /** outline and declaration of the selected library (lower two thirds of the right panel) */
     #apiDiv: HTMLDivElement;
     #filterInput: HTMLInputElement;
@@ -55,6 +57,7 @@ export class UserLibrariesDialog extends FullPageView {
         this.#usedList = h("div", { class: "jo_ul_list jo_repo_scrollable" });
         this.#availableList = h("div", { class: "jo_ul_list jo_repo_scrollable" });
         this.#detailsDiv = h("div", { class: "jo_ul_details jo_repo_scrollable" });
+        this.#detailsTitle = h("div", { class: "jo_repo_cardTitle", text: M.details() });
         this.#apiDiv = h("div", { class: "jo_ul_apiPanel jo_repo_card" });
         this.#filterInput = h("input", { type: "text", class: "jo_ul_filterInput", placeholder: M.filterPlaceholder(), oninput: () => this.#renderAvailable() });
         this.#messageDiv = h("div", { class: "jo_ul_message", style: { display: "none" } });
@@ -89,7 +92,7 @@ export class UserLibrariesDialog extends FullPageView {
                             h("div", { class: "jo_repo_cardTitle", text: M.usedLibraries() }),
                             this.#usedList),
                         h("div", { class: "jo_ul_column jo_repo_card" },
-                            h("div", { class: "jo_repo_cardTitle", text: M.details() }),
+                            this.#detailsTitle,
                             this.#detailsDiv)),
                     this.#apiDiv)
             )
@@ -228,7 +231,7 @@ export class UserLibrariesDialog extends FullPageView {
     #listItem(entry: Entry): HTMLDivElement {
         let meta = entry.kind == "user" && entry.info
             ? entry.info.author_name + " · " + M.publishedToCaption(entry.info.published_to)
-            : M.systemLibraries();
+            : M.systemLibrary();
         let item = h("div", { class: "jo_ul_listItem" + (this.#isSelected(entry) ? " active" : "") },
             h("div", { class: "jo_ul_listInfo" },
                 h("div", { class: "jo_ul_listTitle", text: entry.caption }),
@@ -274,7 +277,9 @@ export class UserLibrariesDialog extends FullPageView {
         if (entry.kind == "standard" || entry.kind == "system") {
             let id = entry.kind == "standard" ? "standard" : entry.systemId!;
             let data = JavaLibraryManager.libraries.find(l => l.id == id);
-            cell(M.name(), entry.kind == "standard" ? M.standardLibrary() : data?.identifier ?? id, 1, 1);
+            let name = entry.kind == "standard" ? M.standardLibrary() : data?.identifier ?? id;
+            this.#detailsTitle.textContent = M.detailsOf(name);
+            cell(M.name(), name, 1, 1);
             cell(M.description(), entry.kind == "standard" ? M.systemLibraryDescription("standard") : data?.description ?? "", "both", 4);
             loadApi = async () => {
                 await new Promise(resolve => setTimeout(resolve, 0));   // show "loading" first, the standard library is big
@@ -294,6 +299,7 @@ export class UserLibrariesDialog extends FullPageView {
             let author = info.author_name;
             if (info.owner_name && info.owner_name != info.author_name) author += " (" + M.importedBy(info.owner_name) + ")";
 
+            this.#detailsTitle.textContent = M.detailsOf(info.name);
             cell(M.name(), info.name, 1, 1);
             cell(M.version(), version, 1, 2);
             cell(M.lastPublished(), published, 1, 3);
