@@ -21,7 +21,8 @@ export class OutlineTab extends Tab {
 
     constructor(private main: IMain) {
         super('Outline', OutlineMessages.caption(), ['jo_outlinetab']);
-        this.#view = new OutlineView(this.bodyDiv);
+        // the tab heading already says "Gliederung"; the caption line stays for its filter and collapse buttons
+        this.#view = new OutlineView(this.bodyDiv, "");
         this.#view.onSelect = (node) => {
             let file = this.#fileOfNode.get(node);
             if (!file) return;

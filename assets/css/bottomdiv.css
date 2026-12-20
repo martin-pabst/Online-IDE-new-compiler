@@ -1,6 +1,13 @@
 .joeCssFence {
     --bottomdiv-tabheading-hover: white;
     --bottomdiv-tabheading-active: rgb(97,97,255);
+    --tab-bar-background: #2d2d2d;
+    --tab-inactive-background: #2d2d2d;
+    --tab-inactive-color: #969696;
+    --tab-active-background: #1e1e1e;
+    --tab-active-color: #ffffff;
+    --tab-border: #2d2d2d;
+    --tab-separator: #6b6b6b;
     --noErrorMessage: rgb(37, 211, 37);
     --console-top-borderbottom: #c4c4c4;
     --console-top-background: #1e1e1e;

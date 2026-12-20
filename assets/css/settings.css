@@ -116,6 +116,7 @@
         min-height: 0;
         width: auto;
         font-size: 9.5pt;
+        background-color: transparent;
     }
 
     .jo_settingsScopeTabs .jo_tabheading {
@@ -131,6 +132,12 @@
         background-color: var(--backgroundDark);
         border: 1px solid var(--slider);
         border-radius: 6px;
+    }
+
+    /* no separators and concave corners (tabs.css) for the pills */
+    .jo_settingsScopeTabs .jo_tabheading::before,
+    .jo_settingsScopeTabs .jo_tabheading::after {
+        display: none !important;
     }
 
     .jo_settingsScopeTabs .jo_tabheading:hover {

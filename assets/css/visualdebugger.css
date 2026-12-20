@@ -23,7 +23,6 @@
 
     .jo_debuggerTabs>.jo_tabheadings {
         flex: 0 0 auto;
-        margin-bottom: 2px;
     }
 
     .jo_debuggerTabs>.jo_tabs {

@@ -4,20 +4,82 @@
 
     .jo_tabheadings {
         width: 100%;
-        min-height: 25px;
+        min-height: 26px;
         font-size: 10pt;
         display: flex;
         flex-direction: row;
-        margin-bottom: 4px;
+        align-items: stretch;
+        margin-bottom: 0;
         user-select: none;
+        background-color: var(--tab-bar-background, transparent);
+        /* .jo_tabheading-right is positioned relative to the headings */
+        position: relative;
     }
 
+    /* like vsc: the active heading has the color of the panel below it, so both seem to be one area */
     .jo_tabheading {
+        flex: 0 0 auto;
+        white-space: nowrap;
         line-height: 24px;
-        padding: 0 5px;
-        margin: 0 2px;
+        padding: 0 12px;
+        margin: 0;
         user-select: none;
         -webkit-user-select: none;
+        color: var(--tab-inactive-color, inherit);
+        background-color: var(--tab-inactive-background, transparent);
+        border-top: 1px solid transparent;
+        border-bottom: 1px solid var(--tab-border, transparent);
+        position: relative;
+    }
+
+    /* thin separator between two headings: 4px away from top and bottom */
+    .jo_tabheading::after {
+        content: "";
+        position: absolute;
+        right: 0;
+        top: 4px;
+        bottom: 4px;
+        width: 1px;
+        background-color: var(--tab-separator, #bdbdbd);
+    }
+
+    /* no separator beside the active heading and behind the last heading (classes set by TabManager) */
+    .jo_tabheading.jo_tabheading-beforeActive::after,
+    .jo_tabheading.jo_tabheading-last::after,
+    .jo_tabheading.jo_tabheading-overflow::after {
+        display: none;
+    }
+
+    /* the active heading has no separator: its ::before and ::after are the concave corners at its bottom,
+       which join it to the panel below (like vsc) */
+    .jo_tabheading.jo_active::before,
+    .jo_tabheading.jo_active::after {
+        content: "";
+        display: block;
+        position: absolute;
+        top: auto;
+        bottom: -1px;
+        width: 6px;
+        height: 6px;
+        z-index: 1;
+        pointer-events: none;
+    }
+
+    .jo_tabheading.jo_active::before {
+        left: -6px;
+        right: auto;
+        background: radial-gradient(circle at 0 0, transparent 6px, var(--tab-active-background, transparent) 6.5px);
+    }
+
+    /* the first heading's left corner would lie on the panel's left border */
+    .jo_tabheading.jo_active.jo_tabheading-first::before {
+        display: none;
+    }
+
+    .jo_tabheading.jo_active::after {
+        right: -6px;
+        left: auto;
+        background: radial-gradient(circle at 100% 0, transparent 6px, var(--tab-active-background, transparent) 6.5px);
     }
 
     .jo_tabheading:hover {
@@ -26,7 +88,42 @@
     }
 
     .jo_tabheading.jo_active {
-        border-bottom: 1px solid var(--bottomdiv-tabheading-active);
+        border-radius: 6px 6px 0 0;
+        color: var(--tab-active-color, inherit);
+        background-color: var(--tab-active-background, transparent);
+        border-bottom-color: var(--tab-active-background, transparent);
+    }
+
+    .jo_tabheading.jo_tabheading-overflowed {
+        display: none !important;
+    }
+
+    .jo_tabheading.jo_tabheading-overflow {
+        padding: 0 8px;
+        background-color: transparent;
+    }
+
+    .jo_tab-overflow-menu {
+        position: fixed;
+        z-index: 10000;
+        min-width: 120px;
+        padding: 3px 0;
+        font-size: 10pt;
+        color: var(--tab-active-color, inherit);
+        background-color: var(--contextmenu-background, #3c3c3c);
+        border: 1px solid var(--tab-border, #454545);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    }
+
+    .jo_tab-overflow-item {
+        padding: 3px 14px;
+        line-height: 20px;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+
+    .jo_tab-overflow-item:hover {
+        background-color: var(--contextmenu-hover-background, #094771);
     }
 
     .jo_tabheading-right {
@@ -35,12 +132,12 @@
         position: absolute;
         right: 8px;
         height: 16px;
-        top: 6px;
+        top: 5px;
     }
 
     .jo_tabs {
         overflow: visible;
-        height: calc(100% - 30px);
+        height: calc(100% - 26px);
     }
 
     .jo_tabs>div {
