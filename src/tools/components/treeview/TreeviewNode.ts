@@ -100,6 +100,8 @@ export class TreeviewNode<E, K> {
 
     private tooltip: string;
     private _iconClass: string | undefined;
+    private _secondIconClass: string | undefined;
+    private secondIconDiv!: HTMLDivElement;
 
     // true if captionDiv contains spans that highlight the treeview's filter text
     private captionHighlightsFilterText: boolean = false;
@@ -227,6 +229,27 @@ export class TreeviewNode<E, K> {
         this._iconClass = value;
     }
 
+    /**
+     * Optional second icon, displayed before the (first) icon. undefined removes it.
+     */
+    public get secondIconClass(): string | undefined {
+        return this._secondIconClass;
+    }
+
+    public set secondIconClass(value: string | undefined) {
+        if (this._secondIconClass == value) return;
+        if (this.secondIconDiv) {
+            if (this._secondIconClass) this.secondIconDiv.classList.remove(this._secondIconClass);
+            if (value) this.secondIconDiv.classList.add(value);
+            this.secondIconDiv.style.display = value ? "" : "none";
+        }
+        this._secondIconClass = value;
+    }
+
+    public set secondIconTooltip(tooltip: string) {
+        if (this.secondIconDiv) this.secondIconDiv.title = tooltip;
+    }
+
     public set iconTooltip(tooltip: string) {
         this.iconDiv.title = tooltip;
     }
@@ -346,6 +369,8 @@ export class TreeviewNode<E, K> {
             this.nodeLineDiv = DOM.makeDiv(this.nodeWithChildrenDiv, 'jo_treeviewNode');
             this.marginLeftDiv = DOM.makeDiv(this.nodeLineDiv, 'jo_treeviewNode_marginLeft');
             this.expandCollapseDiv = DOM.makeDiv(this.nodeLineDiv, 'jo_treeviewNode_expandCollapse');
+            this.secondIconDiv = DOM.makeDiv(this.nodeLineDiv, 'jo_treeviewNode_icon', 'jo_treeviewNode_secondIcon');
+            this.secondIconDiv.style.display = "none";
             this.iconDiv = DOM.makeDiv(this.nodeLineDiv, 'jo_treeviewNode_icon');
 
             this.iconDiv.onclick = (event) => {
