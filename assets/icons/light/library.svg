@@ -1,5 +1,65 @@
-<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path fill-rule="evenodd" clip-rule="evenodd" d="M5.00024 2.5L5.50024 2H7.50024L8.00024 2.5V13.5L7.50024 14H5.50024L5.00024 13.5V2.5ZM6.00024 3V13H7.00024V3H6.00024Z" fill="#424242"/>
-<path fill-rule="evenodd" clip-rule="evenodd" d="M9.17125 3.34472L9.47009 2.70387L11.3495 2.01983L11.9903 2.31866L15.7526 12.6553L15.4537 13.2961L13.5743 13.9802L12.9335 13.6813L9.17125 3.34472ZM10.282 3.47255L13.7022 12.8695L14.6419 12.5275L11.2216 3.13053L10.282 3.47255Z" fill="#424242"/>
-<path fill-rule="evenodd" clip-rule="evenodd" d="M1.00024 2.5L1.50024 2H3.50024L4.00024 2.5V13.5L3.50024 14H1.50024L1.00024 13.5V2.5ZM2.00024 3V13H3.00024V3H2.00024Z" fill="#424242"/>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   width="16"
+   height="16"
+   viewBox="0 0 16 16"
+   fill="none"
+   version="1.1"
+   id="svg3"
+   sodipodi:docname="library.svg"
+   inkscape:version="1.4.2 (f4327f4, 2025-05-13)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs3" />
+  <sodipodi:namedview
+     id="namedview3"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:zoom="113.4375"
+     inkscape:cx="8"
+     inkscape:cy="8"
+     inkscape:window-width="3840"
+     inkscape:window-height="2054"
+     inkscape:window-x="-11"
+     inkscape:window-y="-11"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="svg3" />
+  <path
+     fill-rule="evenodd"
+     clip-rule="evenodd"
+     d="M5.00024 2.5L5.50024 2H7.50024L8.00024 2.5V13.5L7.50024 14H5.50024L5.00024 13.5V2.5ZM6.00024 3V13H7.00024V3H6.00024Z"
+     fill="#424242"
+     id="path1" />
+  <path
+     fill-rule="evenodd"
+     clip-rule="evenodd"
+     d="M9.17125 3.34472L9.47009 2.70387L11.3495 2.01983L11.9903 2.31866L15.7526 12.6553L15.4537 13.2961L13.5743 13.9802L12.9335 13.6813L9.17125 3.34472ZM10.282 3.47255L13.7022 12.8695L14.6419 12.5275L11.2216 3.13053L10.282 3.47255Z"
+     fill="#424242"
+     id="path2" />
+  <path
+     fill-rule="evenodd"
+     clip-rule="evenodd"
+     d="M1.00024 2.5L1.50024 2H3.50024L4.00024 2.5V13.5L3.50024 14H1.50024L1.00024 13.5V2.5ZM2.00024 3V13H3.00024V3H2.00024Z"
+     fill="#424242"
+     id="path3" />
+  <path
+     style="fill:#7abf42;fill-opacity:1;stroke:none;stroke-width:0.40441;stroke-linecap:round;stroke-linejoin:round"
+     d="M 1.614876,2.8682577 H 3.3730027 V 13.167982 H 1.614876 Z"
+     id="path4" />
+  <path
+     style="fill:#bf8742;fill-opacity:1;stroke:none;stroke-width:0.40441;stroke-linecap:round;stroke-linejoin:round"
+     d="M 5.6082644,2.8682577 H 7.366391 V 13.167982 H 5.6082644 Z"
+     id="path5" />
+  <path
+     style="fill:#7e9cd3;fill-opacity:1;stroke:none;stroke-width:0.40441;stroke-linecap:round;stroke-linejoin:round"
+     d="m 9.861528,3.425243 1.652413,-0.6004496 3.517645,9.6804176 -1.652414,0.60045 z"
+     id="path6" />
 </svg>
