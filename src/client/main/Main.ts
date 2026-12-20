@@ -232,7 +232,7 @@ export class Main implements MainBase {
 
         this.networkManager = new NetworkManager(this, this.bottomDiv.$updateTimer);
 
-        this.rightDiv = new RightDiv(this, document.body, true);
+        this.rightDiv = new RightDiv(this, document.body, true, true);
         this.rightDiv.initGUI();
 
         //@ts-ignore
@@ -369,6 +369,7 @@ export class Main implements MainBase {
         setTimeout(() => {
             this.refreshErrorDisplay();
             this.drawClassDiagrams(!this.rightDiv.isClassDiagramActive());
+        this.rightDiv?.outlineTab?.scheduleUpdate();
         }, 20);
 
     }

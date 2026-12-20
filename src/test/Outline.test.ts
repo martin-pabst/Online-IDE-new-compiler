@@ -222,3 +222,10 @@ public class B {
         expect(view.getSelected()!.name).toBe("A");
     });
 });
+
+describe("java outline of main program functions", () => {
+    test("functions outside of classes are listed between the classes in source order", () => {
+        const code = `int f1(int a) {\n  return a;\n}\nclass A {\n  void m() {}\n}\nvoid f2() {}\nprintln(f1(1));\n`;
+        expect(dump(buildJavaOutline(code))).toEqual(["method f1", "class A", "  method m", "method f2"]);
+    });
+});

@@ -195,6 +195,7 @@ export class Interpreter {
             this.#readStepFusionOptions();
             this.#runningSince = performance.now();
             this.exceptionMarker?.removeExceptionMarker();
+            this.#showOutputIfOutlineIsOpen();
             this.#focusOutputPanel();
         }
 
@@ -251,6 +252,12 @@ export class Interpreter {
         this.printManager.stopLogging();
         this.printManager.print("", true, undefined);
         this.printManager.print(message, true, undefined);
+    }
+
+    /** a started program shows its output: switch from the outline tab to the output tab */
+    #showOutputIfOutlineIsOpen() {
+        const rightDiv = this.main?.getRightDiv();
+        if (rightDiv?.outlineTab?.isActive()) rightDiv.outputTab?.show();
     }
 
     /**

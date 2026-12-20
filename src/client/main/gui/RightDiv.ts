@@ -12,6 +12,7 @@ import '/assets/css/wholewindow.css';
 import { transferElements } from '../../../tools/HtmlTools.js';
 import { MainEmbedded } from '../../embedded/MainEmbedded.js';
 import { MemoryTab } from '../../../compiler/assembly/debugger/MemoryTab.js';
+import { OutlineTab } from './OutlineTab.js';
 import type { ProgrammingLanguage } from '../../../compiler/common/programminglanguage/ProgrammingLanguage.js';
 
 
@@ -28,6 +29,7 @@ export class RightDiv {
     outputTab: Tab;
     classDiagramTab: Tab;
     memoryTab: Tab;
+    outlineTab: OutlineTab;
 
     rightDivElement: HTMLElement;
     originalControlsContainer: HTMLElement;
@@ -40,7 +42,7 @@ export class RightDiv {
     rightdiv_width: string = "100%";
 
     constructor(private main: MainBase, private mainElement: HTMLElement, 
-        private withClassDiagram: boolean) {
+        private withClassDiagram: boolean, private withOutline: boolean = false) {
         if (main.isEmbedded()) {
             this.findElementsEmbedded();
         } else {
@@ -172,6 +174,10 @@ export class RightDiv {
             setTimeout(() => {
                 this.classDiagram = new ClassDiagram(jQuery(this.classDiagramTab.bodyDiv), this.main);
             }, 100);
+        }
+
+        if (this.withOutline) {
+            this.tabManager.addTab(this.outlineTab = new OutlineTab(this.main));
         }
 
         this.outputTab.show();

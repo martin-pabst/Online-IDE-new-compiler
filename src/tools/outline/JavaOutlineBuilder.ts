@@ -6,6 +6,7 @@ import { Lexer } from "../../compiler/java/lexer/Lexer";
 import { JavaCompiledModule } from "../../compiler/java/module/JavaCompiledModule";
 import { Parser } from "../../compiler/java/parser/Parser";
 import { TokenType } from "../../compiler/java/TokenType";
+import { JavaCompilerStringConstants } from "../../compiler/java/JavaCompilerStringConstants";
 import { CompilerFile } from "../../compiler/common/module/CompilerFile";
 import type { OutlineNode, OutlineOptions, OutlineRange } from "./OutlineNode";
 
@@ -21,15 +22,15 @@ export function buildJavaOutline(sourceCode: string, options: OutlineOptions = {
     let module = new JavaCompiledModule(new CompilerFile("outline.java"));
     module.storeLexerOutput(new Lexer().lex(sourceCode));
     new Parser(module).parse();
-    return buildJavaOutlineFromAst(module.ast!, sourceCode, options);
+    return buildJavaOutlineFromAst(module.ast!, sourceCode, options, module.mainClass);
 }
 
 /**
  * @param sourceCode the text the AST was made from; optional, only needed for the details of methods
  * (parameters), see JavaOutlineBuilder.detailOf
  */
-export function buildJavaOutlineFromAst(ast: ASTGlobalNode, sourceCode?: string, options: OutlineOptions = {}): OutlineNode[] {
-    return new JavaOutlineBuilder(sourceCode?.split("\n"), options).build(ast.innerTypes);
+export function buildJavaOutlineFromAst(ast: ASTGlobalNode, sourceCode?: string, options: OutlineOptions = {}, mainClass?: ASTClassDefinitionNode): OutlineNode[] {
+    return new JavaOutlineBuilder(sourceCode?.split("\n"), options).build(ast.innerTypes, mainClass);
 }
 
 class JavaOutlineBuilder {
@@ -37,9 +38,21 @@ class JavaOutlineBuilder {
     constructor(private lines: string[] | undefined, private options: OutlineOptions) {
     }
 
-    build(types: TypeNode[]): OutlineNode[] {
-        return types.filter(t => !t.isAnonymousInnerType && !(t.kind == TokenType.keywordClass && t.isMainClass))
+    /**
+     * @param mainClass invisible class of the main program: its methods (functions outside of classes) are listed
+     * at top level, between the types in the order of the source code
+     */
+    build(types: TypeNode[], mainClass?: ASTClassDefinitionNode): OutlineNode[] {
+        let result = types.filter(t => !t.isAnonymousInnerType && !(t.kind == TokenType.keywordClass && t.isMainClass))
             .filter(t => this.isShown(t, undefined)).map(t => this.#typeNode(t));
+        if (mainClass) {
+            for (let method of mainClass.methods) {
+                if (method.identifier == JavaCompilerStringConstants.mainMethodIdentifier || !this.isShown(method, undefined)) continue;
+                result.push(this.#methodNode(method));
+            }
+            result.sort((a, b) => a.range.startLineNumber - b.range.startLineNumber || a.range.startColumn - b.range.startColumn);
+        }
+        return result;
     }
 
     /**

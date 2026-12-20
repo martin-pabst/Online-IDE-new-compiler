@@ -67,6 +67,8 @@ type JavaOnlineConfig = {
     withErrorList?: boolean,
     withBottomPanel?: boolean,
     withClassDiagram?: boolean,
+    /** shows the tab with the outline (classes, methods, ...) of the workspace's files in the right panel. Default: false */
+    withOutline?: boolean,
     speed?: number | "max",
     id?: string,
     hideStartPanel?: boolean,
@@ -322,6 +324,7 @@ export class MainEmbedded implements MainBase {
         if (this.config.hideEditor) {
             this.config.withBottomPanel = false;
             this.config.withClassDiagram = false;
+            this.config.withOutline = false;
             this.config.withFileList = false;
             this.config.withConsole = false;
             this.config.withPCode = false;
@@ -948,7 +951,7 @@ export class MainEmbedded implements MainBase {
         $rightDiv.append(this.$rightDivInner);
         this.$outerDiv.append($rightDiv);
 
-        this.rightDiv = new RightDiv(this, this.$outerDiv[0], this.config.withClassDiagram);
+        this.rightDiv = new RightDiv(this, this.$outerDiv[0], this.config.withClassDiagram, !!this.config.withOutline);
         this.rightDiv.initGUI();
 
         this.$debuggerDiv = jQuery(`<div class="joe_debuggerDiv"></div>`);
@@ -1132,6 +1135,7 @@ export class MainEmbedded implements MainBase {
         this.refreshErrorDisplay();
 
         this.drawClassDiagrams(!this.rightDiv.isClassDiagramActive());
+        this.rightDiv?.outlineTab?.scheduleUpdate();
 
     }
 
