@@ -42,4 +42,34 @@ describe("AssemblyFormatter", () => {
         ].join("\n"));
         model.dispose();
     });
+
+    test("keeps line numbers after # comments", () => {
+        const source = [
+            "#Algorithmus",
+            "Start:\t",
+            "   LOAD \tf1",
+            "\tJMPNP\tEnde",
+            "\tJMP\tStart",
+            "Ende:\tHOLD",
+            "",
+            "#Datenteil",
+            "f1:\tWORD 5",
+        ].join("\n");
+        const model = monaco.editor.createModel(source);
+
+        model.applyEdits(formatter.getFormattingEdits(model, 8));
+
+        expect(model.getValue()).toBe([
+            "#Algorithmus",
+            "Start:\t",
+            "       LOAD \tf1",
+            "       JMPNP\tEnde",
+            "       JMP\tStart",
+            "Ende:  HOLD",
+            "",
+            "#Datenteil",
+            "f1:    WORD 5",
+        ].join("\n"));
+        model.dispose();
+    });
 });
