@@ -769,9 +769,12 @@ export class Interpreter {
         this.programPointerManager?.hideAll();
     }
 
-    updateDebugger() {
+    /**
+     * @param terminatedThread thread which has just ended (see Debugger.updateView)
+     */
+    updateDebugger(terminatedThread?: Thread) {
         const debugger_ = this.main?.getDebugger();
-        debugger_?.updateView();
+        debugger_?.updateView(terminatedThread);
         debugger_?.visualDebugger?.onDebuggerViewUpdated();
     }
 

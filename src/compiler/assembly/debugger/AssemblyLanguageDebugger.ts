@@ -1,4 +1,5 @@
 import { Debugger } from "../../common/debugger/Debugger";
+import type { Thread } from "../../common/interpreter/Thread";
 import { IMain } from "../../common/IMain";
 import { CurrentInstructionView } from "./CurrentInstructionView";
 import { MemoryTab } from "./MemoryTab";
@@ -21,8 +22,8 @@ export class AssemblyLanguageDebugger extends Debugger {
 
     }
 
-    public updateView(): void {
-        let currentThread = this.main.getInterpreter().scheduler.getCurrentThread();
+    public updateView(terminatedThread?: Thread): void {
+        let currentThread = terminatedThread ?? this.main.getInterpreter().scheduler.getCurrentThread();
         if (!currentThread) return;
         let cpu = currentThread.__cpu;
         if(!cpu) return;
