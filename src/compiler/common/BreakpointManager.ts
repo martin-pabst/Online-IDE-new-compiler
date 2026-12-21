@@ -43,6 +43,13 @@ export class BreakpointManager {
             this.#renderBreakpointDecorators();
         })
 
+        // model.setValue (e.g. GUIFile.setText after a server update) removes all decorations of the model, but the
+        // breakpoints stay active: draw them again, otherwise they are invisible. (Models which aren't shown get
+        // their decorations when the editor switches to them, see onDidChangeModel.)
+        editor.onDidChangeModelContent((e) => {
+            if (e.isFlush) this.#renderBreakpointDecorators();
+        })
+
     }
 
     attachToInterpreter(interpreter: Interpreter){

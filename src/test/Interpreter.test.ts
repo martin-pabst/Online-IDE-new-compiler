@@ -2,7 +2,9 @@
  * Interpreter, Scheduler, Thread, RunLoop: starting, pausing, single steps, breakpoints, waiting threads, speed, end of
  * programs. (What programs do is tested in src/test/java, e.g. ExceptionTest.java and ThreadTest.java.)
  */
-import { Interpreter } from "../compiler/common/interpreter/Interpreter";
+import { Interpreter, type InterpreterComponents } from "../compiler/common/interpreter/Interpreter";
+import { ActionManager } from "../compiler/common/interpreter/ActionManager";
+import type { IInputManager } from "../compiler/common/interpreter/IInputManager";
 import { describe, expect, test, vi } from "vitest";
 import { getActiveControls, isStartButtonVisible, type ControlButtonsInfo } from "../compiler/common/interpreter/ControlButtons";
 import { Program } from "../compiler/common/interpreter/Program";
@@ -25,12 +27,13 @@ class EditableFile extends CompilerFile {
 class ProgramTest {
 
     printManager = new StoreOutputPrintManager();
-    interpreter = new Interpreter({ printManager: this.printManager });
+    interpreter: Interpreter;
     compiler = new JavaCompiler();
     file = new EditableFile("Main.java");
     events: string[] = [];
 
-    constructor() {
+    constructor(components: InterpreterComponents = {}) {
+        this.interpreter = new Interpreter({ printManager: this.printManager, ...components });
         for (const event of ["start", "stop", "done"] as const) {
             this.interpreter.eventManager.on(event, () => this.events.push(event));
         }
@@ -425,6 +428,39 @@ describe("waiting threads", () => {
         expect([t.state, t.output]).toEqual(["running", "a\n"]);
         await t.runUntilNotRunning();
         expect([t.state, t.line, t.output]).toEqual(["paused", 4, "a\nb\n"]);
+    });
+
+    test("pause button while the program waits for input: ignored (second click of a double click on start)", async () => {
+        let enter: ((value: any) => void) | undefined;
+        const inputManager: IInputManager = {
+            readInput: (_question, _defaultValue, validator, callback) => {
+                enter = (text: string) => { enter = undefined; callback(validator(text).convertedValue); };
+            },
+            waitForKey: () => { },
+            hide: () => { enter = undefined; },
+            isWaitingForInput: () => !!enter
+        };
+        const actionManager = new ActionManager();
+        const t = new ProgramTest({ actionManager, inputManager });
+        await t.compile(`int a = Input.readInt("a?");\nint b = Input.readInt("b?");\nprintln(a + b);`);
+
+        actionManager.trigger("interpreter.start");
+        t.tick();
+        expect([t.state, !!enter]).toEqual(["running", true]);
+
+        actionManager.trigger("interpreter.pause");
+        expect(t.state).toBe("running");
+        enter!("3");
+        t.tick();
+        expect([t.state, t.line, !!enter]).toEqual(["running", 2, true]);
+        enter!("4");
+        await t.runUntilNotRunning();
+        expect([t.state, t.output]).toEqual(["stopped", "7\n"]);
+
+        // without input field the pause button works
+        actionManager.trigger("interpreter.start");
+        actionManager.trigger("interpreter.pause");
+        expect([t.state, t.line]).toEqual(["paused", 1]);
     });
 
     test("step over a statement which waits", async () => {

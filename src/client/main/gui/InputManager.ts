@@ -117,6 +117,10 @@ export class InputManager implements IInputManager {
 
      }
 
+    isWaitingForInput(): boolean {
+        return this.$input != null;
+    }
+
      hide(){
 
         if(this.$input != null){

@@ -785,7 +785,10 @@ export class Interpreter {
         const startOrPause = (showProgramPointerBeforeFirstStep: boolean) => {
             if (this.actionManager!.isActive("interpreter.start")) {
                 this.startWhenCompiled(undefined, showProgramPointerBeforeFirstStep);
-            } else {
+            } else if (!this.inputManager?.isWaitingForInput()) {
+                // While the program waits for input, a click on the pause button is most likely the second click of
+                // a double click on the start button (both are at the same place). Pausing then would leave the input
+                // field open, and after the input the program wouldn't go on.
                 this.pause();
             }
         }
