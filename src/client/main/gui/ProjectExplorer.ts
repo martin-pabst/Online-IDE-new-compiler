@@ -117,7 +117,7 @@ export class ProjectExplorer {
                 file.parent_folder_id = parentNode.externalObject.id;
             }
 
-            if (!node.isFolder) node.iconClass = FileTypeManager.filenameToFileType(name, this.main.getCurrentProgrammingLanguage()).iconclass;
+            if (!node.isFolder) FileTypeManager.applyToNode(node, name, this.main.getCurrentProgrammingLanguage());
 
             this.main.getCurrentWorkspace().addFile(file);
 
@@ -145,8 +145,9 @@ export class ProjectExplorer {
             file.setSaved(false);
             if (!file.isFolder) {
                 let fileType = file.isFolder ? undefined : FileTypeManager.filenameToFileType(newName, this.main.getCurrentProgrammingLanguage());
-                node.iconClass = fileType.iconclass;
+                FileTypeManager.applyToNode(node, newName, this.main.getCurrentProgrammingLanguage());
                 monaco.editor.setModelLanguage(file.getMonacoModel(), fileType.language);
+                this.main.editor?.updateInactiveFileNotice();
             }
 
             if (this.main.user.is_testuser) return { correctedName: newName, success: true };
@@ -210,8 +211,9 @@ export class ProjectExplorer {
                         let success = await this.main.networkManager.sendCreateFile(newFile, workspace, this.main.workspacesOwnerId);
 
                         if (success) {
-                            let newNode = this.fileTreeview.addNode(false, newFile.name, FileTypeManager.filenameToFileType(newFile.name, this.main.getCurrentProgrammingLanguage()).iconclass,
+                            let newNode = this.fileTreeview.addNode(false, newFile.name, undefined,
                                 newFile, treeviewNode.parentKey);
+                            FileTypeManager.applyToNode(newNode, newFile.name, this.main.getCurrentProgrammingLanguage());
                             this.setFileActive(newFile);
                             newNode.renameNode();
                         }
@@ -756,8 +758,8 @@ export class ProjectExplorer {
 
             for (let file of files) {
 
-                this.fileTreeview.addNode(file.isFolder, file.name,
-                    file.isFolder ? undefined : FileTypeManager.filenameToFileType(file.name, this.main.getCurrentProgrammingLanguage()).iconclass, file);
+                let fileNode = this.fileTreeview.addNode(file.isFolder, file.name, undefined, file);
+                if (!file.isFolder) FileTypeManager.applyToNode(fileNode, file.name, this.main.getCurrentProgrammingLanguage());
 
                 this.renderHomeworkButton(file);
             }

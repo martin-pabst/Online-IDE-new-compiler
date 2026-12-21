@@ -40,7 +40,7 @@ export class EmbeddedFileExplorer {
             let file = this.main.addFile({ text: "", title: name });
 
             let fileType = FileTypeManager.filenameToFileType(file.name, this.main.getCurrentProgrammingLanguage());
-            node.iconClass = fileType.iconclass;
+            FileTypeManager.applyToNode(node, file.name, this.main.getCurrentProgrammingLanguage());
             node.readOnly = fileType.suffix == ".md";
             node.externalObject = file;
 
@@ -59,6 +59,8 @@ export class EmbeddedFileExplorer {
             main.saveScripts();
             let fileType = FileTypeManager.filenameToFileType(newName, this.main.getCurrentProgrammingLanguage());
             monaco.editor.setModelLanguage(file.getMonacoModel(), fileType.language);
+            FileTypeManager.applyToNode(node, newName, this.main.getCurrentProgrammingLanguage());
+            this.main.editor?.updateInactiveFileNotice();
 
             return { correctedName: newName, success: true };
         }
@@ -123,8 +125,8 @@ export class EmbeddedFileExplorer {
     addFile(file: GUIFile) {
 
         let fileType = FileTypeManager.filenameToFileType(file.name, this.main.getCurrentProgrammingLanguage());
-        let iconclass = fileType.iconclass;
-        let node = this.treeview.addNode(false, file.name, iconclass, file);
+        let node = this.treeview.addNode(false, file.name, undefined, file);
+        FileTypeManager.applyToNode(node, file.name, this.main.getCurrentProgrammingLanguage());
         node.readOnly = fileType.suffix == ".md";
 
     }

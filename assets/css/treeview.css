@@ -265,6 +265,23 @@
         white-space: nowrap;
     }
 
+    .jo_treeviewNode_icon_inactive {
+        position: relative;
+        opacity: 0.45;
+        filter: grayscale(1);
+    }
+
+    .jo_treeviewNode_icon_inactive::after {
+        content: "";
+        position: absolute;
+        left: -1px;
+        top: 7px;
+        width: 18px;
+        height: 1.5px;
+        background: #c33;
+        transform: rotate(-45deg);
+    }
+
     .jo_treeviewNode_icon {
         margin-top: 1px;
         margin-right: 2px;
