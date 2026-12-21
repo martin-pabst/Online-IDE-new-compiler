@@ -377,3 +377,17 @@
     }
 
 }
+.jo_inactiveFileNotice {
+    box-sizing: border-box;
+    height: 24px;
+    line-height: 24px;
+    padding-left: 12px;
+    font-family: sans-serif;
+    font-size: 12px;
+    background-color: rgba(255, 200, 0, 0.22);
+    color: var(--vscode-editor-foreground, inherit);
+    border-bottom: 1px solid rgba(255, 200, 0, 0.5);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}

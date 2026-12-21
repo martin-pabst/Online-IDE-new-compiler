@@ -250,6 +250,15 @@ export class TreeviewNode<E, K> {
         if (this.secondIconDiv) this.secondIconDiv.title = tooltip;
     }
 
+    /** Dims the icon and marks it with a slash, e.g. for files which are not executed. */
+    public set iconInactive(inactive: boolean) {
+        this.iconDiv.classList.toggle('jo_treeviewNode_icon_inactive', inactive);
+    }
+
+    public get iconInactive(): boolean {
+        return this.iconDiv.classList.contains('jo_treeviewNode_icon_inactive');
+    }
+
     public set iconTooltip(tooltip: string) {
         this.iconDiv.title = tooltip;
     }
