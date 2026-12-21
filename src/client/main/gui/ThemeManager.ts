@@ -219,6 +219,26 @@ export class ThemeManager {
                 "--arrowBox-after": "rgba(136, 183, 213, 0)",
                 "--arrowBox-before": "rgba(194, 225, 245, 0)",
 
+                // class diagram
+                "--classdiagram-background": "var(--tab-active-background)",
+                "--classdiagram-foreground": "#ffffff",
+                "--classdiagram-systemclass-background": "#444444",
+                "--classdiagram-dragging-background": "#5c5a1e",
+                "--classdiagram-link-hover": "#8a9cff",
+                "--classdiagram-triangle": "#ffffff",
+                "--classdiagram-triangle-hover": "#b0b8d8",
+                "--classdiagram-arrow-0": "#4da6ff",
+                "--classdiagram-arrow-1": "#e08a4a",
+                "--classdiagram-arrow-2": "#2fbf7a",
+                "--classdiagram-arrow-3": "#ff7a45",
+                "--classdiagram-arrow-4": "#6ef08a",
+                "--classdiagram-arrow-5": "#8c8cff",
+                "--classdiagram-arrow-6": "#ffc24d",
+                "--classdiagram-arrow-7": "#ffa8bb",
+                "--classdiagram-arrow-8": "#b57aff",
+                "--classdiagram-arrow-9": "#e8739f",
+                "--classdiagram-arrow-10": "#ff5c5c",
+
                 //run
                 "--defaultOutputColor": "#ffffff",
                 "--runInputColor": "#ffffff",
@@ -348,6 +368,26 @@ export class ThemeManager {
                 "--arrowBoxButtonOuter-button-hover": "#63a867",
                 "--arrowBox-after": "rgba(136, 183, 213, 0)",
                 "--arrowBox-before": "rgba(194, 225, 245, 0)",
+
+                // class diagram
+                "--classdiagram-background": "#ffffff",
+                "--classdiagram-foreground": "#000000",
+                "--classdiagram-systemclass-background": "#aaaaaa",
+                "--classdiagram-dragging-background": "#eceba1",
+                "--classdiagram-link-hover": "#4020ff",
+                "--classdiagram-triangle": "#0040ff",
+                "--classdiagram-triangle-hover": "#8297dd",
+                "--classdiagram-arrow-0": "#0075dc",
+                "--classdiagram-arrow-1": "#993f00",
+                "--classdiagram-arrow-2": "#005c31",
+                "--classdiagram-arrow-3": "#ff5005",
+                "--classdiagram-arrow-4": "#2bce48",
+                "--classdiagram-arrow-5": "#0000ff",
+                "--classdiagram-arrow-6": "#ffa405",
+                "--classdiagram-arrow-7": "#ffa8bb",
+                "--classdiagram-arrow-8": "#740aff",
+                "--classdiagram-arrow-9": "#990000",
+                "--classdiagram-arrow-10": "#ff0000",
 
                 //run
                 "--defaultOutputColor": "#303030",

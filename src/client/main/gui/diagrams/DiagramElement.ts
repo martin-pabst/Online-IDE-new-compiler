@@ -233,7 +233,7 @@ export abstract class DiagramElement {
             width: this.widthCm + "cm",
             height: this.heightCm + "cm",
             fill: this.backgroundColor,
-            stroke: "#000",
+            stroke: "var(--classdiagram-foreground, #000)",
             "stroke-width": "0.05cm"
         });
 
@@ -277,7 +277,7 @@ export abstract class DiagramElement {
                 });
 
                 line.$element.css({
-                    stroke: "#000",
+                    stroke: "var(--classdiagram-foreground, #000)",
                     "stroke-width": line.thicknessCm + "cm"
                 });
 

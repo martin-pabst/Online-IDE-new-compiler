@@ -71,10 +71,16 @@ export class ClassDiagram extends Diagram {
      */
     drawDiagramCounter: number = 0;
 
-    basecolors: string[] = ["#0075dc", "#993f00", "#005c31", "#ff5005", "#2bce48",
-        "#0000ff", "#ffa405", '#ffa8bb', '#740aff', '#990000', '#ff0000'];
+    /**
+     * Colors of the arrows. The theme's variables (ThemeManager) give lighter colors in dark theme; the fallbacks
+     * are the colors of the light theme, which are also used in the downloaded png.
+     */
+    basecolors: string[] = ["#0075dc", "#993f00", "#005c31", "#ff5005", "#2bce48", "#0000ff",
+        "#ffa405", "#ffa8bb", "#740aff", "#990000", "#ff0000"]
+        .map((color, index) => `var(--classdiagram-arrow-${index}, ${color})`);
 
-    blackcolors: string[] = ["#000000"];
+    /** black in light theme, white in dark theme */
+    blackcolors: string[] = ["var(--classdiagram-foreground, #000000)"];
 
     colors: string[] = this.basecolors;
 

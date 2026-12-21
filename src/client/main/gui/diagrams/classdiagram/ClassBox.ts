@@ -255,7 +255,7 @@ export class ClassBox extends DiagramElement {
             this.addTextLine(line);
         }
 
-        this.backgroundColor = this.isSystemClass ? "#aaaaaa" : "#ffffff";
+        this.backgroundColor = this.isSystemClass ? "var(--classdiagram-systemclass-background, #aaaaaa)" : "var(--classdiagram-background, #ffffff)";
         this.render();
 
         this.$dropdownTriangle = this.createElement("path", this.$element[0], {

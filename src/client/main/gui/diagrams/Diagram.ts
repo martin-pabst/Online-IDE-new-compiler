@@ -34,7 +34,7 @@ export class Diagram {
 
         let $scrollpane = jQuery('<div></div>');
         $htmlElement.append($scrollpane);
-        $scrollpane.addClass('jo_scrollable');
+        $scrollpane.addClass('jo_scrollable jo_diagram-scrollpane');
         $scrollpane.css({overflow: "auto", position: "relative", width: "100%", height: "100%"});
 
         this.$canvas = jQuery('<div class="jo_diagram-canvas"></div>');

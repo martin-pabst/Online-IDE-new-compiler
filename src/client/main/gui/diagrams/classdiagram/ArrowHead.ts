@@ -17,20 +17,20 @@ export class ArrowHead {
         "inheritance": {
             steps: [{r: 150, f: 0.4}, {r: 120, f: 0.4}, {r: 120, f: 0.4}],
             stroke: "#000000",
-            fill: "#ffffff",
+            fill: "var(--classdiagram-background, #ffffff)",
             "stroke-dasharray": undefined //"4"
         },
         "realization": {
             steps: [{r: 150, f: 0.4}, {r: 120, f: 0.4}, {r: 120, f: 0.4}],
             stroke: "#000000",
-            fill: "#ffffff",
+            fill: "var(--classdiagram-background, #ffffff)",
             "stroke-dasharray": "4"
         },
         "composition": {
             steps: [{r: 90 + ArrowHead.rauteAlpha, f: 0.28}, {r: 180 - 2*ArrowHead.rauteAlpha, f: 0.28},
                  {r: 2*ArrowHead.rauteAlpha, f: 0.28}, {r: 180 - 2*ArrowHead.rauteAlpha, f: 0.28}],
             stroke: "#000000",
-            fill: "#ffffff",
+            fill: "var(--classdiagram-background, #ffffff)",
             "stroke-dasharray": undefined
         },
     }
