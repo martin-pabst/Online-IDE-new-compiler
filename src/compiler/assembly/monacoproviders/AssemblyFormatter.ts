@@ -117,51 +117,33 @@ export class AssemblyFormatter extends BaseMonacoProvider
         let commonIndentLevel = this.getCommonIndentLevel(lineInfos, maximum);
 
         for (let lineInfo of lineInfos) {
+            // columnOffset: change of length of the line by the edits left of the current token
             let columnOffset = 0;
+            let lineNumber = lineInfo.lineNumber;
             if (lineInfo.labelIdentifierAtLineBegin) {
-                let labelStartColumn = lineInfo.labelIdentifierAtLineBegin.range.startColumn;
-                if(lineInfo.maxIdentifierLengthInsideDirective) {
-                    let expectedLabelStartColumn = commonIndentLevel + 3;
-                    let delta = expectedLabelStartColumn - labelStartColumn;
-                    if (delta != 0) {
-                        columnOffset += this.insertOrDeleteSpaces(model, edits, lineInfo.lineNumber, labelStartColumn, delta);
-                    }
-                } else {
-                    let delta = 1 - labelStartColumn;
-                    if (delta != 0) {
-                        columnOffset += this.insertOrDeleteSpaces(model, edits, lineInfo.lineNumber, labelStartColumn, delta);
-                    }
-                }
+                let expectedLabelStartColumn = lineInfo.maxIdentifierLengthInsideDirective ? commonIndentLevel + 3 : 1;
+                columnOffset += this.moveToken(model, edits, lineNumber,
+                    lineInfo.labelIdentifierAtLineBegin.range.startColumn, columnOffset, expectedLabelStartColumn, 0);
             }
 
-            if(lineInfo.maxIdentifierLengthInsideDirective && lineInfo.labelColon){
-                let expectedColonColumn = 
-                commonIndentLevel + 3 + lineInfo.maxIdentifierLengthInsideDirective;
-                let delta = expectedColonColumn - (lineInfo.labelColon.range.startColumn + columnOffset);
-                if(delta != 0) {
-                    columnOffset += this.insertOrDeleteSpaces(model, edits, lineInfo.lineNumber, lineInfo.labelColon.range.startColumn, delta);
-                }
+            if (lineInfo.maxIdentifierLengthInsideDirective && lineInfo.labelColon) {
+                let expectedColonColumn = commonIndentLevel + 3 + lineInfo.maxIdentifierLengthInsideDirective;
+                columnOffset += this.moveToken(model, edits, lineNumber,
+                    lineInfo.labelColon.range.startColumn, columnOffset, expectedColonColumn, 0);
             }
 
             if (lineInfo.tokenAfterColon) {
-                let instructionStartColumn = lineInfo.tokenAfterColon.range.startColumn;
-                if(lineInfo.maxIdentifierLengthInsideDirective) {
-                    let expectedInstructionStartColumn = commonIndentLevel + 3 + lineInfo.maxIdentifierLengthInsideDirective + 3;
-                    let delta = expectedInstructionStartColumn - (instructionStartColumn + columnOffset);
-                    if (delta != 0) {
-                        columnOffset += this.insertOrDeleteSpaces(model, edits, lineInfo.lineNumber, instructionStartColumn, delta);
-                    }
+                let expectedInstructionStartColumn: number;
+                if (lineInfo.maxIdentifierLengthInsideDirective) {
+                    expectedInstructionStartColumn = commonIndentLevel + 3 + lineInfo.maxIdentifierLengthInsideDirective + 3;
                 } else {
                     let minimumStartColumn = lineInfo.labelColon
                         ? lineInfo.labelColon.range.endColumn + columnOffset + 1
                         : 1;
-                    let indentLevel = Math.max(commonIndentLevel, minimumStartColumn);
-                    let delta = indentLevel - (instructionStartColumn + columnOffset);
-                    if (delta != 0) {
-                        columnOffset += this.insertOrDeleteSpaces(model, edits, lineInfo.lineNumber,
-                            instructionStartColumn, delta);
-                    }
-                } 
+                    expectedInstructionStartColumn = Math.max(commonIndentLevel, minimumStartColumn);
+                }
+                columnOffset += this.moveToken(model, edits, lineNumber,
+                    lineInfo.tokenAfterColon.range.startColumn, columnOffset, expectedInstructionStartColumn, 1);
             }
         }
 
@@ -195,35 +177,42 @@ export class AssemblyFormatter extends BaseMonacoProvider
         return this.getCommonIndentLevel(this.generateLineInfos(tokens), maximum);
     }
 
-    insertOrDeleteSpaces(model: monaco.editor.ITextModel, edits: monaco.languages.TextEdit[],
-        lineNumber: number, columnActual: number, delta: number) {
-        if (delta == 0) return 0;   // nothing to do
-        if (delta > 0) {
-            edits.push({
-                range: {
-                    startLineNumber: lineNumber,
-                    startColumn: columnActual,
-                    endLineNumber: lineNumber,
-                    endColumn: columnActual
-                },
-                text: ' '.repeat(delta)
-            });
-        } else {
-            edits.push({
-                range: {
-                    startLineNumber: lineNumber,
-                    startColumn: columnActual + delta,  // N.B.: delta is negative
-                    endLineNumber: lineNumber,
-                    endColumn: columnActual
-                },
-                text: ''
-            });
+    /**
+     * Replaces the whitespace (spaces, tabs) in front of the token by spaces, so that the token
+     * starts at expectedColumn in the formatted line. Tabs count as one column like all other
+     * characters, so they are always replaced: otherwise the line would look different with
+     * each tab width.
+     * @param tokenStartColumn column of the token in the unformatted line
+     * @param columnOffset change of length of the line by the edits left of the whitespace
+     * @param minimumSpaces spaces kept if there is something in front of the whitespace
+     * @returns change of length of the line by this edit
+     */
+    moveToken(model: monaco.editor.ITextModel, edits: monaco.languages.TextEdit[],
+        lineNumber: number, tokenStartColumn: number, columnOffset: number,
+        expectedColumn: number, minimumSpaces: number): number {
+        let lineContent = model.getLineContent(lineNumber);
+        let whitespaceStartColumn = tokenStartColumn;
+        while (whitespaceStartColumn > 1 && AssemblyLexer.spaceCharacters.includes(lineContent.charAt(whitespaceStartColumn - 2))) {
+            whitespaceStartColumn--;
         }
+        if (whitespaceStartColumn == 1) minimumSpaces = 0;
 
-        return delta;
+        let oldWhitespace = lineContent.substring(whitespaceStartColumn - 1, tokenStartColumn - 1);
+        let newWhitespace = ' '.repeat(Math.max(minimumSpaces, expectedColumn - (whitespaceStartColumn + columnOffset)));
+        if (oldWhitespace == newWhitespace) return 0;
+
+        edits.push({
+            range: {
+                startLineNumber: lineNumber,
+                startColumn: whitespaceStartColumn,
+                endLineNumber: lineNumber,
+                endColumn: tokenStartColumn
+            },
+            text: newWhitespace
+        });
+
+        return newWhitespace.length - oldWhitespace.length;
     }
-
-
 
     generateLineInfos(tokens: AssemblyToken[]): LineInfo[] {
         this.tokens = tokens;
@@ -300,6 +289,13 @@ export class AssemblyFormatter extends BaseMonacoProvider
                             currentLineInfo.labelColon = this.currentToken;
                             this.next();
                             this.skipWhitespaceWhileOnLine(lineNumber);
+                            if (this.currentToken.range.startLineNumber != lineNumber ||
+                                this.currentToken.type == AssemblyTokenType.lineBreak ||
+                                this.currentToken.type == AssemblyTokenType.endOfSourcecode) {
+                                // only a label in this line
+                                currentLineInfo.tokenAfterColon = undefined;
+                                continue;
+                            }
                             currentLineInfo.tokenAfterColon = this.currentToken;
                             if(this.currentToken.text?.toLocaleLowerCase() == 'word'){
                                 currentLineInfo.hasWordInstruction = true;

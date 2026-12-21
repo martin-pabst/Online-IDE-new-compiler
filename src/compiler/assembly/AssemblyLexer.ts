@@ -197,9 +197,9 @@ export class AssemblyLexer {
                             commentText += this.currentChar;
                             this.next();
                         }
+                        // the line break stays: main() lexes it and counts the line
                         this.saveComment(startLineNumber, startColumn, commentText);
                     }
-                    this.next();
                     break;
                 case '"':
                     let startLineNumber1 = this.line;
