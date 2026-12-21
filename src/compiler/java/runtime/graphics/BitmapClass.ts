@@ -252,7 +252,7 @@ export class BitmapClass extends ShapeClass {
 
     public _setColor(x: number, y: number, color: string | number, alpha?: number) {
 
-        if (x < 0 || x > this.anzahlX || y < 0 || y > this.anzahlY) {
+        if (x < 0 || x >= this.anzahlX || y < 0 || y >= this.anzahlY) {
             throw new RuntimeExceptionClass(JRC.BitmapCoordinatesOutOfBoundsException(x, y, this.anzahlX, this.anzahlY));
         }
 
@@ -269,7 +269,7 @@ export class BitmapClass extends ShapeClass {
         }
 
         if (c != null) {
-            this.data[i] = Math.round(alpha * 255) * 0x1000000 + ((c & 0xff) << 16) + (c & 0xff00) + ((c & 0xff0000) >> 16);
+            this.data[i] = this.toPixelValue(c, alpha);
 
             this.uploadData();
         }
@@ -290,11 +290,18 @@ export class BitmapClass extends ShapeClass {
             c = color;
         }
 
-        if (c && alpha) {
-            this.data.fill(Math.round(alpha * 255) * 0x1000000 + ((c & 0xff) << 16) + (c & 0xff00) + ((c & 0xff0000) >> 16));
+        if (c != null && alpha != null) {
+            this.data.fill(this.toPixelValue(c, alpha));
 
             this.uploadData();
         }
+    }
+
+    private toPixelValue(color: number, alpha: number): number {
+        let a = Math.round(alpha * 255);
+        // texture uses premultiplied alpha: a color with alpha 0 would still be visible
+        if (a == 0) return 0;
+        return a * 0x1000000 + ((color & 0xff) << 16) + (color & 0xff00) + ((color & 0xff0000) >> 16);
     }
 
     public _downloadAsPngFile(filename: string) {
