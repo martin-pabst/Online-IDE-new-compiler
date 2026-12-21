@@ -29,6 +29,7 @@ export class BitmapClass extends ShapeClass {
         { type: "method", signature: "final void setColor(int x, int y, string color, double alpha)", native: BitmapClass.prototype._setColor, comment: JRC.BitmapSetColorComment },
         { type: "method", signature: "final void setColor(int x, int y, int color)", native: BitmapClass.prototype._setColor, comment: JRC.BitmapSetColorComment },
         { type: "method", signature: "final void setColor(int x, int y, string color)", native: BitmapClass.prototype._setColor, comment: JRC.BitmapSetColorComment },
+        { type: "method", signature: "final void setColor(int x, int y, Color color)", native: BitmapClass.prototype._setColorColor, comment: JRC.BitmapSetColorComment },
         { type: "method", signature: "final Color getColor(int x, int y)", native: BitmapClass.prototype._getColor, comment: JRC.BitmapGetColorComment },
         { type: "method", signature: "final int getColorAsInt(int x, int y)", native: BitmapClass.prototype._getColorAsInt, comment: JRC.BitmapGetColorComment },
         { type: "method", signature: "double getAlpha(int x, int y)", native: BitmapClass.prototype._getAlpha, comment: JRC.BitmapGetPixelAlphaComment },
@@ -267,11 +268,15 @@ export class BitmapClass extends ShapeClass {
             if (alpha == null) alpha = 1.0;
         }
 
-        if (c) {
+        if (c != null) {
             this.data[i] = Math.round(alpha * 255) * 0x1000000 + ((c & 0xff) << 16) + (c & 0xff00) + ((c & 0xff0000) >> 16);
 
             this.uploadData();
         }
+    }
+
+    public _setColorColor(x: number, y: number, color: ColorClass) {
+        this._setColor(x, y, color.red * 0x10000 + color.green * 0x100 + color.blue, color.alpha);
     }
 
     public _fillAll(color: string | number, alpha?: number) {
