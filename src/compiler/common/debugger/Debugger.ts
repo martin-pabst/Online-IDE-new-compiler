@@ -6,6 +6,7 @@ import { IMain } from "../IMain";
 import { FileTypeManager } from "../module/FileTypeManager";
 import { DebM } from "./DebuggerMessages";
 import type { VisualDebugger } from "./visual/VisualDebugger";
+import type { Thread } from "../interpreter/Thread";
 
 export type DebuggerType = "java" | "assembly" | "python";
 
@@ -28,7 +29,11 @@ export abstract class Debugger {
 
     }
 
-    public abstract updateView(): void;
+    /**
+     * @param terminatedThread thread which has just ended: it isn't known to the scheduler any more, but its final state
+     * shall be shown (assembly: registers and memory)
+     */
+    public abstract updateView(terminatedThread?: Thread): void;
 
     /**
      * listener is called when the user selects another frame in the call stack

@@ -158,13 +158,13 @@ export class Scheduler {
     #handleResult(thread: Thread, result: RunResult) {
         switch (result) {
             case RunResult.terminated:
-                if (thread.hasCPU()) this.interpreter.updateDebugger();
+                if (thread.hasCPU()) this.interpreter.updateDebugger(thread);    // (thread has already been removed)
                 if (!this.#isAnyThreadAlive() && !this.interpreter.keepsRunningWithoutThreads()) {
                     this.interpreter.onProgramFinished(false);
                 }
                 break;
             case RunResult.terminatedWithException:
-                if (thread.hasCPU()) this.interpreter.updateDebugger();
+                if (thread.hasCPU()) this.interpreter.updateDebugger(thread);    // (thread has already been removed)
                 this.interpreter.onProgramFinished(true);
                 break;
             case RunResult.breakpoint:
