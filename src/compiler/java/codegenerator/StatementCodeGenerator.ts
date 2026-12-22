@@ -8,7 +8,7 @@ import { JCM } from "../language/JavaCompilerMessages.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { JavaTypeStore } from "../module/JavaTypeStore";
 import { ReplaceTokenQuickfix } from "../monacoproviders/quickfix/ReplaceTokenQuickfix.ts";
-import { ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBinaryNode, ASTBlockNode, ASTBreakNode, ASTCaseNode, ASTContinueNode, ASTDoWhileNode, ASTEnhancedForLoopNode, ASTForLoopNode, ASTIfNode, ASTInitialFieldAssignmentInMainProgramNodes, ASTLambdaFunctionDeclarationNode, ASTMethodReferenceNode, ASTLocalVariableDeclaration, ASTLocalVariableDeclarations, ASTMethodCallNode, ASTNode, ASTPrintStatementNode, ASTReturnNode, ASTStatementNode, ASTSwitchCaseNode, ASTSymbolNode, ASTSynchronizedBlockNode, ASTTermNode, ASTThrowNode, ASTTryCatchNode, ASTUnaryPrefixNode, ASTWhileNode } from "../parser/AST";
+import { ASTLiteralNode, ASTYieldNode, ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBinaryNode, ASTBlockNode, ASTBreakNode, ASTCaseNode, ASTContinueNode, ASTDoWhileNode, ASTEnhancedForLoopNode, ASTForLoopNode, ASTIfNode, ASTInitialFieldAssignmentInMainProgramNodes, ASTLambdaFunctionDeclarationNode, ASTMethodReferenceNode, ASTLocalVariableDeclaration, ASTLocalVariableDeclarations, ASTMethodCallNode, ASTNode, ASTPrintStatementNode, ASTReturnNode, ASTStatementNode, ASTSwitchCaseNode, ASTSymbolNode, ASTSynchronizedBlockNode, ASTTermNode, ASTThrowNode, ASTTryCatchNode, ASTUnaryPrefixNode, ASTWhileNode } from "../parser/AST";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType";
 import { JavaArrayType } from "../types/JavaArrayType.ts";
 import { IJavaClass, JavaClass } from "../types/JavaClass.ts";
@@ -25,9 +25,28 @@ import { Helpers } from "./Helpers.ts";
 import { JavaLocalVariable } from "./JavaLocalVariable";
 import { TermCodeGenerator } from "./TermCodeGenerator";
 import { TypeRelations } from "../types/generics/TypeRelations.ts";
+import type { BaseStackframe } from "../../common/BaseSymbolTable.ts";
 import { MemberTypes } from "../types/generics/MemberTypes.ts";
 
 export type CodeGenerationMode = "normal" | "repl" | "replStandalone";
+
+/**
+ * Switch expression whose values are being compiled: target of yield statements (see StatementCodeGenerator.compileSwitch)
+ */
+export type SwitchExpressionContext = {
+    endLabel: Label,
+    /** number of enclosing blocks (see StatementCodeGenerator.enclosingBlocks) around the switch expression */
+    enclosingBlockCount: number,
+    /** break and continue statements whose targets are outside of the switch expression are errors */
+    breakStackLength: number,
+    continueStackLength: number,
+    /** hidden local variable which holds the value */
+    resultSlot: string,
+    /** values are converted to this type, if given; otherwise see convertSwitchExpressionValues */
+    targetType: JavaType | undefined,
+    /** values of a switch expression without target type, each with the code which converts it to the expression's type */
+    values: { expression: Expr, conversion: { code: string } }[]
+}
 
 /**
  * Target of break or continue statements
@@ -66,6 +85,25 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
 
     breakStack: JumpTarget[] = [];
     continueStack: JumpTarget[] = [];
+
+    /** switch expressions around the current position (innermost last), see compileSwitch */
+    switchExpressionStack: SwitchExpressionContext[] = [];
+
+    /**
+     * Stack frame of a console statement in a paused program (see JavaReplCodeGenerator): it runs with the stack base
+     * of the paused method, but its positions start at 0, so it can't have local variables (hidden ones are put
+     * elsewhere, see hiddenLocalVariable).
+     */
+    replStackframeInPausedProgram?: BaseStackframe;
+    private replTemporaryCount: number = 0;
+
+    /**
+     * javascript expression for a local variable which isn't visible in the source code
+     */
+    protected hiddenLocalVariable(stackframe: BaseStackframe): string {
+        if (stackframe === this.replStackframeInPausedProgram) return `${Helpers.replTemporaries}[${this.replTemporaryCount++}]`;
+        return Helpers.elementRelativeToStackbase(stackframe.insertInvisibleLocalVariableAndGetItsIndex());
+    }
 
     codeGenerationMode: CodeGenerationMode = "normal";
 
@@ -129,6 +167,8 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
                 snippet = this.compileIfStatement(<ASTIfNode>ast); break;
             case TokenType.keywordSwitch:
                 snippet = this.compileSwitchCaseStatement(<ASTSwitchCaseNode>ast); break;
+            case TokenType.yieldStatement:
+                snippet = this.compileYieldStatement(<ASTYieldNode>ast); break;
             case TokenType.block:
                 snippet = this.compileBlockNode(<ASTBlockNode>ast, undefined, undefined); break;
             case TokenType.synchronizedBlock:
@@ -235,6 +275,7 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
             this.pushError(JCM.breakNotExpected(), "error", node);
             return undefined;
         }
+        if (this.isJumpOutOfSwitchExpression("break", node.range, "break")) return undefined;
         return this.jumpTo(target, node.range);
     }
 
@@ -244,6 +285,7 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
             this.pushError(JCM.continueNotExpected(), "error", node);
             return undefined;
         }
+        if (this.isJumpOutOfSwitchExpression("continue", node.range, "continue")) return undefined;
         return this.jumpTo(target, node.range);
     }
 
@@ -255,6 +297,11 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
         let method: JavaMethod | undefined = this.currentSymbolTable.methodContext;
         if (!method) {
             this.pushError(JCM.returnNotExpected(), "error", node.range);
+            return undefined;
+        }
+
+        if (this.isJumpOutOfSwitchExpression("return", node.range)) {
+            this.compileTerm(node.term);
             return undefined;
         }
 
@@ -759,34 +806,18 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
         return x != undefined;
     }
 
-    compileCaseStatement(node: ASTCaseNode, label: Label,
-        typeId: string | undefined, enumType: JavaEnum | undefined): [Code, Code] | undefined {
-
-        let caseCode: Code = [];
-
-        if (node.isDefaultNode) {
-            caseCode.push("default: \n", ...at(node.range));
-        } else if (!this.compileCaseLabels(node, caseCode, typeId, enumType)) {
-            return undefined;
-        }
-
-        caseCode.push(jump(label));
-
-        let statementCode = this.compileStatementSequence(node.statements);
-
-        return [caseCode, [label, ...statementCode, STEP]];
-    }
-
     /**
-     * Compiles the constants of a case node and adds a javascript case label for each of them to caseSnippet.
-     * @returns false if no constant could be compiled
+     * Constants of a case label as javascript literals which the selector's dispatch value (see compileSwitch) is
+     * compared with: ordinals for enum constants, JSON strings for strings and chars, numbers otherwise.
+     * @param typeId type of the constants (int for enum switches)
+     * @returns undefined if there were errors
      */
-    compileCaseLabels(node: ASTCaseNode, caseCode: Code,
-        typeId: string | undefined, enumType: JavaEnum | undefined): boolean {
+    compileCaseConstants(constantNodes: ASTTermNode[], typeId: string | undefined, enumType: JavaEnum | undefined): string[] | undefined {
 
         let constants: Expr[] = [];
+        let errors = false;
 
-        for (let constantNode of node.constants) {
+        for (let constantNode of constantNodes) {
             let constant: Expr | undefined;
 
             if (enumType) {
@@ -802,13 +833,15 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
                         enumIdentifierRange = constantNode.range;
                         break;
                 }
-                let enumIndex = enumType.fields.findIndex(field => field.identifier == enumIdentifier);
-                if (enumIndex < 0) {
+                // fields of an enum also hold its other fields, so the position in fields is no ordinal
+                let enumConstant = enumType.fields.find(field => field.identifier == enumIdentifier && field.enumOrdinal !== undefined);
+                if (!enumConstant) {
                     this.pushError(JCM.enumIdentifierUnknown(enumType.identifier, enumIdentifier), "error", constantNode.range);
-                    return false;
+                    errors = true;
+                    continue;
                 }
-                this.registerUsagePosition(enumType.fields[enumIndex], enumIdentifierRange);
-                constant = term(enumIndex + "", this.intType, enumIdentifierRange, enumIndex);
+                this.registerUsagePosition(enumConstant, enumIdentifierRange);
+                constant = term(enumConstant.enumOrdinal + "", this.intType, enumIdentifierRange, enumConstant.enumOrdinal);
             } else {
                 constant = this.compileTerm(constantNode);
             }
@@ -816,53 +849,70 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
             if (constant) {
                 if (!(isConstant(constant) || constant.isFinalField)) {
                     this.pushError(JCM.constantValueExpectedAfterCase(), "error", constantNode.range);
+                    errors = true;
                 } else if (!constant.type || constant.type.identifier.toLowerCase() != typeId?.toLowerCase()) {
-                    this.pushError(JCM.caseValueDoesntFitToSwitchValue(typeId || "---", constant.type!.identifier), "error", constantNode.range);
+                    this.pushError(JCM.caseValueDoesntFitToSwitchValue(typeId || "---", constant.type?.identifier ?? "---"), "error", constantNode.range);
+                    errors = true;
                 }
                 constants.push(constant);
             } else {
                 this.pushError(JCM.valueNotComputable(), "error", constantNode);
+                errors = true;
             }
         }
 
-        if (constants.length == 0) {
-            return false;
-        }
+        if (errors || constants.length == 0) return undefined;
 
-        for (let constant of constants) {
+        return constants.map(constant => {
             let constantValue = constant.constant;
-
-            if (typeof constantValue != 'undefined') {
-                switch (typeId) {
-                    case 'String':
-                    case 'string':
-                    case 'char':
-                        caseCode.push(`case ${JSON.stringify(constantValue)}: \n`, ...at(node.range)); break;
-                    default:
-                        caseCode.push(`case ${constantValue}: \n`, ...at(node.range));
-                }
-            } else {
-                caseCode.push(`case ${constant.value}: \n`, ...at(node.range));
-            }
-        }
-
-        return true;
+            if (typeof constantValue == 'undefined') return constant.value;      // final field
+            return (typeId == 'String' || typeId == 'string' || typeId == 'char') ? JSON.stringify(constantValue) : "" + constantValue;
+        });
     }
 
-    /*
-        Preliminary implementation
-        For TODOs -> switch-case.md
-    */
+    compileCaseStatement(node: ASTCaseNode, label: Label,
+        typeId: string | undefined, enumType: JavaEnum | undefined): [Code, Code] | undefined {
 
+        let caseCode: Code = [];
 
+        if (node.isDefaultNode) {
+            caseCode.push("default: \n", ...at(node.range));
+        } else {
+            let constants = this.compileCaseConstants(node.constants, typeId, enumType);
+            if (!constants) return undefined;
+            for (let constant of constants) caseCode.push(`case ${constant}: \n`, ...at(node.range));
+        }
+
+        caseCode.push(jump(label));
+
+        let statementCode = this.compileStatementSequence(node.statements);
+
+        return [caseCode, [label, ...statementCode, STEP]];
+    }
+
+    /**
+     * switch statement. Classic ones (case ...: with constants, selector of type char, byte, short, int, their wrapper
+     * types, String or an enum type) are compiled to a javascript switch statement (compileClassicSwitchStatement),
+     * the others (switch rules case ... ->, patterns, case null, other selector types) by compileSwitch.
+     */
     compileSwitchCaseStatement(node: ASTSwitchCaseNode): Code | undefined {
-        let term = this.compileTerm(node.term);
+        let selector = this.compileTerm(node.term);
+        if (!selector?.type) return undefined;
 
+        let isClassic = node.caseNodes.every(caseNode => !caseNode.isArrow && !caseNode.pattern && !caseNode.constants.some(c => this.isNullLiteral(c)))
+            && (selector.type instanceof JavaEnum || ["byte", "short", "int", "char", "String", "string", "Byte", "Short", "Integer", "Character"].includes(selector.type.identifier));
 
-        if (!this.isDefined(term)) return undefined;
-        if (!term.type) return undefined;
+        if (isClassic) return this.compileClassicSwitchStatement(node, selector);
+        return this.compileSwitch(node, selector, false, undefined)?.code;
+    }
 
-        let type = term.type;
+    private isNullLiteral(node: ASTTermNode): boolean {
+        return node.kind == TokenType.literal && (<ASTLiteralNode>node).constantType == TokenType.keywordNull;
+    }
+
+    compileClassicSwitchStatement(node: ASTSwitchCaseNode, term: Expr): Code | undefined {
+
+        let type = term.type!;
 
         let enumType = type instanceof JavaEnum ? type as JavaEnum : undefined;
 
@@ -875,10 +925,6 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
         if (type.identifier && ["Byte", "Short", "Integer", "Character"].includes(type.identifier)) {
             term = this.unbox(term);
             type = term.type!;
-        }
-
-        if (!(enumType || type.identifier && ["byte", "short", "int", "char", "String", "string"].includes(type.identifier))) {
-            this.pushError(JCM.switchOnlyFeasibleForTypes(), "error", node.term.range);
         }
 
         if (type == this.stringNonPrimitiveType) {
@@ -926,6 +972,408 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
             ...statementGroupSnippets.flat(),
             breakLabel
         ];
+    }
+
+    compileSwitchExpression(node: ASTSwitchCaseNode, context?: { targetType?: JavaType }): Expr | undefined {
+        let selector = this.compileTerm(node.term);
+        if (!selector?.type) return undefined;
+
+        let targetType = context?.targetType;
+        if (targetType == this.voidType || targetType == this.nullType) targetType = undefined;
+
+        let compiled = this.compileSwitch(node, selector, true, targetType);
+        if (!compiled) return undefined;
+
+        return { pre: compiled.code, value: compiled.resultSlot, type: compiled.type, range: node.range };
+    }
+
+    /**
+     * Switch statements with switch rules (case ... ->), patterns or case null and switch expressions
+     * (JLS 14.11, 15.28; "enhanced" switch statements have patterns, case null or a selector type which a classic
+     * switch doesn't allow).
+     *
+     * The selector is stored in a hidden local variable. If it is null, the code jumps to the case null label (or
+     * throws a NullPointerException), then the labels are tested: without patterns by a javascript switch statement
+     * over the dispatch value (ordinal, primitive value), otherwise one after the other in source code order (guards
+     * may contain method calls). The default label is taken if no other label fits. The bodies follow in source code
+     * order, so statement groups (case ...:) fall through into the next one.
+     *
+     * Switch expressions store the value of each yield (case ... -> value; is a yield) in a second hidden local
+     * variable, which is the value of the expression. With a target type (int x = switch...) each value is converted
+     * to it at once; otherwise the type of the expression depends on the types of all values (JLS 15.28.1), so each
+     * value is converted by lateCode after the whole switch has been compiled.
+     */
+    private compileSwitch(node: ASTSwitchCaseNode, selector: Expr, isExpression: boolean, targetType: JavaType | undefined):
+        { code: Code, type: JavaType | undefined, resultSlot: string } | undefined {
+
+        if (selector.type == this.stringType) selector = this.box(selector);
+        let selectorType = selector.type!;
+        let enumType = selectorType instanceof JavaEnum ? selectorType : undefined;
+
+        // type of the constants after case and the javascript value they are compared with
+        let constantTypeId: string | undefined;
+        let dispatchValue: (sel: string) => string = sel => sel;
+        let wrapperToPrimitive: Record<string, string> = { Byte: "byte", Short: "short", Integer: "int", Character: "char" };
+
+        if (enumType) {
+            constantTypeId = "int";
+            dispatchValue = sel => `${sel}.ordinal`;
+        } else if (selectorType.isPrimitive) {
+            if (!["byte", "short", "int", "char"].includes(selectorType.identifier)) {
+                this.pushError(JCM.switchOnlyFeasibleForTypes(), "error", node.term.range);
+                return undefined;
+            }
+            constantTypeId = selectorType.identifier;
+        } else if (selectorType instanceof NonPrimitiveType && selectorType.isPrimitiveTypeWrapper && wrapperToPrimitive[selectorType.identifier]) {
+            constantTypeId = wrapperToPrimitive[selectorType.identifier];
+            dispatchValue = sel => `${sel}.value`;
+        } else if (selectorType == this.stringNonPrimitiveType) {
+            constantTypeId = "String";
+            dispatchValue = sel => `${sel}.value`;
+        }
+        // selectors of other reference types: only patterns, case null and default
+
+        let switchSymbolTable = this.pushAndGetNewSymbolTable(node.range, false);
+        let stackframe = switchSymbolTable.getStackFrame()!;
+        let sel = this.hiddenLocalVariable(stackframe);
+        let resultSlot = isExpression ? this.hiddenLocalVariable(stackframe) : "";
+
+        let endLabel = new Label();
+        let code: Code = [...statement(selector, value => `${sel} = ${value};\n`, node.term.range)];
+
+        let stateBeforeSwitchBlock = this.flow.snapshot();
+
+        let caseNodes = node.caseNodes;
+        let bodyLabels = caseNodes.map(() => new Label());
+        let hasPatterns = caseNodes.some(caseNode => caseNode.pattern);
+        let defaultIndex = caseNodes.findIndex(caseNode => caseNode.isDefaultNode);
+        let noMatchLabel = defaultIndex >= 0 ? bodyLabels[defaultIndex] : endLabel;
+
+        // case null
+        let nullCaseIndex = caseNodes.findIndex(caseNode => caseNode.constants.some(c => this.isNullLiteral(c)));
+        if (nullCaseIndex >= 0) {
+            if (selectorType.isPrimitive) {
+                let nullNode = caseNodes[nullCaseIndex].constants.find(c => this.isNullLiteral(c))!;
+                this.pushError(JCM.caseValueDoesntFitToSwitchValue(selectorType.identifier, "null"), "error", nullNode.range);
+            }
+            code.push(`if(${sel} === null){\n`, jump(bodyLabels[nullCaseIndex]), "}\n");
+        } else if (!selectorType.isPrimitive) {
+            // as in java: NullPointerException if the value is null and there's no case null
+            code.push(`${Helpers.checkNPE(sel, node.term.range)};\n`);
+        }
+
+        /*
+         * the case labels
+         */
+        let exhaustive = defaultIndex >= 0;
+        let coveredEnumOrdinals = new Set<string>();
+        let dominatingPatterns: { type: JavaType, line: number }[] = [];
+        let defaultLine = defaultIndex >= 0 ? caseNodes[defaultIndex].range.startLineNumber : 0;
+        let patternVariables: (JavaLocalVariable | undefined)[] = [];
+        let javascriptSwitchCode: Code = [];
+
+        caseNodes.forEach((caseNode, index) => {
+            let constantNodes = caseNode.constants.filter(c => !this.isNullLiteral(c));
+
+            if (caseNode.pattern) {
+                let pattern = caseNode.pattern;
+                let patternType = pattern.type.resolvedType;
+                let patternVariable: JavaLocalVariable | undefined;
+                let isTotal = false;
+
+                if (pattern.type.kind == TokenType.varType) {
+                    this.pushError(JCM.varNotAllowedInPattern(), "error", pattern.type.range);
+                } else if (patternType) {
+                    if (!(patternType instanceof NonPrimitiveType) || selectorType.isPrimitive || !this.canCastTo(selectorType, patternType, "explicit")) {
+                        this.pushError(JCM.patternTypeNotCompatible(selectorType.toString(), patternType.toString()), "error", pattern.type.range);
+                    } else {
+                        isTotal = this.canCastTo(selectorType, patternType, "implicit");
+                        let dominating = dominatingPatterns.find(p => this.canCastTo(patternType, p.type, "implicit"));
+                        if (dominating) {
+                            this.pushError(JCM.caseLabelDominated(dominating.line), "error", caseNode.range);
+                        } else if (defaultIndex >= 0 && defaultIndex < index) {
+                            this.pushError(JCM.caseLabelDominated(defaultLine), "error", caseNode.range);
+                        }
+                    }
+
+                    if (stackframe === this.replStackframeInPausedProgram) {
+                        this.pushError(JCM.noVariableDeclarationWhileProgramIsRunning(), "error", pattern.identifierRange);
+                    }
+                    patternVariable = new JavaLocalVariable(pattern.identifier, pattern.identifierRange, patternType, switchSymbolTable);
+                    stackframe.addSymbol(patternVariable, "localVariable");
+                    this.registerUsagePosition(patternVariable, pattern.identifierRange);
+                }
+                patternVariables.push(patternVariable);
+
+                if (!caseNode.guard) {
+                    if (patternType) dominatingPatterns.push({ type: patternType, line: caseNode.range.startLineNumber });
+                    if (isTotal) exhaustive = true;
+                }
+
+                if (!patternVariable) return;
+
+                // test: pattern variable gets the selector if it is an instance of the pattern's type, then the guard
+                let nextTest = new Label();
+                let variable = Helpers.elementRelativeToStackbase(patternVariable.stackframePosition!);
+                if (isTotal) {
+                    javascriptSwitchCode.push(`${variable} = ${sel};\n`);
+                } else {
+                    let typeKey = (<NonPrimitiveType>patternType).pathAndIdentifierAsDotSeparatedString;
+                    javascriptSwitchCode.push(`if((${variable} = ${Helpers.objectIfInstanceof}(${sel}, "${typeKey}")) === null){\n`, jump(nextTest), "}\n");
+                }
+
+                if (caseNode.guard) {
+                    let guardSymbolTable = this.pushAndGetNewSymbolTable(caseNode.guard.range, false);
+                    guardSymbolTable.addSymbolWithoutAddingToStackframe(patternVariable);
+                    let guard = this.compileTerm(caseNode.guard);
+                    this.popSymbolTable();
+                    if (guard) {
+                        guard = this.convertToBooleanPrimitiveAndPrintErrorIfNotPossible(guard, caseNode.guard);
+                        javascriptSwitchCode.push(...statement(guard, value => `if(!(${value})){\n`, caseNode.guard.range), jump(nextTest), "}\n");
+                    }
+                }
+
+                javascriptSwitchCode.push(jump(bodyLabels[index]), STEP, nextTest);
+                return;
+            }
+
+            patternVariables.push(undefined);
+            if (constantNodes.length == 0) return;      // default, case null
+
+            if (!constantTypeId) {
+                this.pushError(JCM.caseValueDoesntFitToSwitchValue(selectorType.toString(), "---"), "error", constantNodes[0].range);
+                return;
+            }
+
+            let constants = this.compileCaseConstants(constantNodes, constantTypeId, enumType);
+            if (!constants) return;
+            if (enumType) constants.forEach(c => coveredEnumOrdinals.add(c));
+
+            let dominating = dominatingPatterns.find(p => this.canCastTo(selectorType, p.type, "implicit"));
+            if (dominating) this.pushError(JCM.caseLabelDominated(dominating.line), "error", caseNode.range);
+
+            if (hasPatterns) {
+                let condition = constants.map(c => `${dispatchValue(sel)} === ${c}`).join(" || ");
+                javascriptSwitchCode.push(`if(${condition}){\n`, jump(bodyLabels[index]), "}\n");
+            } else {
+                for (let c of constants) javascriptSwitchCode.push(`case ${c}:\n`);
+                javascriptSwitchCode.push(jump(bodyLabels[index]));
+            }
+        });
+
+        if (enumType && coveredEnumOrdinals.size >= enumType.fields.filter(f => f.enumOrdinal !== undefined).length) exhaustive = true;
+
+        let isEnhanced = hasPatterns || nullCaseIndex >= 0 || !constantTypeId;
+        if ((isExpression || isEnhanced) && !exhaustive) {
+            this.pushError(JCM.switchNotExhaustive(isExpression), "error", node.range);
+        }
+
+        if (hasPatterns) {
+            code.push(...javascriptSwitchCode, jump(noMatchLabel), STEP);
+        } else {
+            code.push(`switch(${dispatchValue(sel)}){\n`, ...javascriptSwitchCode, "}\n", jump(noMatchLabel), STEP);
+        }
+
+        /*
+         * the bodies
+         */
+        let expressionContext: SwitchExpressionContext | undefined;
+        if (isExpression) {
+            expressionContext = {
+                endLabel: endLabel, enclosingBlockCount: this.enclosingBlocks.length,
+                breakStackLength: this.breakStack.length, continueStackLength: this.continueStack.length,
+                resultSlot: resultSlot, targetType: targetType, values: []
+            };
+            this.switchExpressionStack.push(expressionContext);
+        } else {
+            this.breakStack.push(this.jumpTarget(endLabel));
+        }
+
+        // a body is reached by jumping to its label or (statement groups) by falling through from the previous one
+        this.flow.restore(stateBeforeSwitchBlock);
+        this.flow.markDead();
+
+        caseNodes.forEach((caseNode, index) => {
+            if (caseNode.isArrow) this.flow.markDead();
+            if (caseNode.pattern && !caseNode.isArrow && this.flow.state.alive) {
+                this.pushError(JCM.fallThroughIntoPattern(), "error", caseNode.range);
+            }
+            this.flow.joinWith(stateBeforeSwitchBlock);
+
+            // the pattern variable's scope is the body; other declarations in statement groups are visible in the
+            // following groups, too
+            let patternVariable = patternVariables[index];
+            if (patternVariable) this.pushAndGetNewSymbolTable(caseNode.range, false).addSymbolWithoutAddingToStackframe(patternVariable);
+
+            code.push(bodyLabels[index], STEP);
+
+            if (caseNode.arrowExpression) {
+                if (expressionContext) {
+                    code.push(...this.compileYieldValue(expressionContext, caseNode.arrowExpression, caseNode.arrowExpression.range));
+                } else {
+                    // compileStatementOrTerm: println(...) is a print statement, no term
+                    code.push(...this.compileStatementOrTerm(caseNode.arrowExpression) ?? []);
+                    code.push(...this.jumpTo({ label: endLabel, enclosingBlockCount: this.enclosingBlocks.length }, caseNode.range));
+                }
+            } else {
+                code.push(...this.compileStatementSequence(caseNode.statements));
+                if (this.flow.state.alive) {
+                    if (caseNode.isArrow) {
+                        if (isExpression) {
+                            this.pushError(JCM.switchExpressionBranchWithoutValue(), "error", caseNode.range);
+                            this.flow.markDead();
+                        } else {
+                            code.push(...this.jumpTo({ label: endLabel, enclosingBlockCount: this.enclosingBlocks.length }, caseNode.range));
+                        }
+                    } else if (isExpression && index == caseNodes.length - 1) {
+                        this.pushError(JCM.switchExpressionBranchWithoutValue(), "error", caseNode.range);
+                        this.flow.markDead();
+                    }
+                }
+            }
+
+            code.push(STEP);
+            if (patternVariable) this.popSymbolTable();
+        });
+
+        // no label fits: on to the end, unless the switch is exhaustive
+        if (defaultIndex < 0 && !(exhaustive && (isExpression || isEnhanced))) this.flow.joinWith(stateBeforeSwitchBlock);
+        if (isExpression && this.flow.state.alive) this.flow.markDead();
+        this.flow.joinJumpsTo(endLabel);
+
+        if (isExpression) {
+            this.switchExpressionStack.pop();
+        } else {
+            this.breakStack.pop();
+        }
+        this.popSymbolTable();
+
+        code.push(endLabel);
+
+        let type: JavaType | undefined = undefined;
+        if (expressionContext) {
+            type = targetType ?? this.convertSwitchExpressionValues(expressionContext);
+        }
+
+        return { code, type, resultSlot };
+    }
+
+    /**
+     * yield value (or case ... -> value) in a switch expression: stores the value in the expression's hidden local
+     * variable and jumps to the end of the switch expression
+     */
+    private compileYieldValue(context: SwitchExpressionContext, valueNode: ASTTermNode, range: IRange): Code {
+        let code: Code = [];
+        let value: Expr | undefined;
+        if (valueNode.kind == TokenType.print) {
+            // println(...) has no value
+            this.compileStatementOrTerm(valueNode);
+            this.pushError(JCM.switchExpressionValueExpected(), "error", valueNode.range);
+        } else {
+            value = context.targetType ? this.compileTermWithTargetType(valueNode, context.targetType) : this.compileTerm(valueNode);
+        }
+
+        if (value?.type) {
+            if (value.type == this.voidType) {
+                this.pushError(JCM.switchExpressionValueExpected(), "error", valueNode.range);
+            } else if (context.targetType) {
+                let lenient = this.isLenientConstantConversionPossible(value, context.targetType);
+                if (!lenient && !this.canCastTo(value.type, context.targetType, "implicit")) {
+                    this.pushError(JCM.localVariableDeclarationWrongInitializerType(value.type.toString(), context.targetType.toString()), "error", valueNode.range);
+                } else {
+                    value = this.compileCast(value, context.targetType, lenient ? "explicit" : "implicit");
+                    code.push(...statement(value, v => `${context.resultSlot} = ${v};\n`, range));
+                }
+            } else {
+                // converted to the type of the switch expression after all values are known (convertSwitchExpressionValues)
+                let conversion = { code: "" };
+                context.values.push({ expression: value, conversion: conversion });
+                code.push(...statement(value, v => `${context.resultSlot} = ${v};\n`, range), lateCode(() => conversion.code));
+            }
+        }
+
+        code.push(...this.jumpTo({ label: context.endLabel, enclosingBlockCount: context.enclosingBlockCount }, range));
+        return code;
+    }
+
+    /**
+     * Type of a standalone switch expression (JLS 15.28.1): the type of its values if they all have the same type,
+     * boolean, the promoted numeric type or the least upper bound of the boxed types. Sets the code which converts
+     * each value to it.
+     */
+    private convertSwitchExpressionValues(context: SwitchExpressionContext): JavaType {
+        let values = context.values.filter(v => v.expression.type);
+        let types = values.map(v => v.expression.type!);
+        if (types.length == 0) return this.objectType;
+
+        let destType: JavaType | undefined;
+        let unboxedTypes = types.map(t => this.getUnboxedType(t) ?? t);
+
+        if (types.every(t => t == types[0])) {
+            destType = types[0];
+        } else if (types.every(t => t == this.stringType || t == this.stringNonPrimitiveType)) {
+            destType = this.stringNonPrimitiveType;
+        } else if (unboxedTypes.every(t => t == this.booleanType)) {
+            destType = this.booleanType;
+        } else if (unboxedTypes.every(t => t.isPrimitive && t != this.booleanType && t != this.stringType)) {
+            destType = unboxedTypes.every(t => t == unboxedTypes[0]) ? unboxedTypes[0] :
+                [this.doubleType, this.floatType, this.longType].find(t => unboxedTypes.includes(t)) ?? this.intType;
+        } else {
+            let referenceTypes = types.filter(t => t != this.nullType)
+                .map(t => t == this.stringType ? this.stringNonPrimitiveType : (this.getBoxedType(t) ?? t));
+            if (referenceTypes.length > 0 && referenceTypes.every(t => t instanceof NonPrimitiveType)) {
+                destType = TypeRelations.lub(<NonPrimitiveType[]>referenceTypes, this.objectType);
+            } else {
+                destType = referenceTypes.length == 0 ? this.objectType : undefined;
+            }
+        }
+
+        if (!destType) {
+            this.pushError(JCM.ternaryOperatorTypesNotCompatible(), "error", values[0].expression.range);
+            return this.objectType;
+        }
+
+        for (let value of values) {
+            let type = value.expression.type!;
+            if (type == destType) continue;
+            let converted = term(context.resultSlot, type, value.expression.range);
+            if (type == this.stringType && !destType.isPrimitive) converted = this.box(converted);
+            if (!this.canCastTo(converted.type, destType, "implicit")) {
+                this.pushError(JCM.ternaryOperatorTypesNotCompatible(), "error", value.expression.range);
+                continue;
+            }
+            converted = this.compileCast(converted, destType, "implicit");
+            if (converted.pre.length == 0 && converted.value != context.resultSlot) {
+                value.conversion.code = `${context.resultSlot} = ${converted.value};\n`;
+            }
+        }
+
+        return destType;
+    }
+
+    compileYieldStatement(node: ASTYieldNode): Code | undefined {
+        let context = this.switchExpressionStack[this.switchExpressionStack.length - 1];
+        if (!context) {
+            this.pushError(JCM.yieldOutsideOfSwitchExpression(), "error", node.range);
+            this.compileTerm(node.term);
+            return undefined;
+        }
+        if (!node.term) return undefined;
+        return this.compileYieldValue(context, node.term, node.range);
+    }
+
+    /**
+     * break, continue and return must not leave a switch expression (JLS 15.28.1)
+     * @param jumpStack the statement's jump targets, undefined for return
+     */
+    private isJumpOutOfSwitchExpression(keyword: string, range: IRange, jumpStack?: "break" | "continue"): boolean {
+        let context = this.switchExpressionStack[this.switchExpressionStack.length - 1];
+        if (!context) return false;
+        if (jumpStack == "break" && this.breakStack.length > context.breakStackLength) return false;
+        if (jumpStack == "continue" && this.continueStack.length > context.continueStackLength) return false;
+        this.pushError(JCM.jumpOutOfSwitchExpression(keyword), "error", range);
+        this.flow.markDead();
+        return true;
     }
 
 

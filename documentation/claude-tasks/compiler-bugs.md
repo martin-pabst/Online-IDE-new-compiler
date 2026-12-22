@@ -578,21 +578,57 @@ Most of them are lenient on purpose or reported as warnings; listed so that the 
 ## 8. Not supported / missing API (no bugs, for reference)
 
 Language features that don't compile:
-`throws` clauses in method declarations; labeled statements and `break label`/`continue label`; `case ... ->`,
-switch expressions, `yield`, pattern matching in `switch`; static interface methods; `Interface.super.m()`;
-enum constants with class bodies; `enum ... implements`; local classes; several variables in the for-init
-(`for (int i = 0, j = 10; ...)`) and several update expressions (`i++, j--`); `int[]::new`;
-`instanceof ArrayList<?>`.
+
+- **8.1** `throws` clauses in method declarations
+- **8.2** labeled statements and `break label`/`continue label`
+- **8.3** `case ... ->`, switch expressions, `yield`
+  **Implemented 2026-12-22** (together with 8.4): switch rules (`case 1, 2 -> expression; | block | throw`), switch
+  expressions (also with statement groups and `yield`; standalone type as in JLS 15.28.1, with a target type the values
+  are converted to it), `yield` as contextual keyword. Errors: mixed `:`/`->` labels, `yield` outside of a switch
+  expression, `break`/`continue`/`return` leaving a switch expression, a branch of a switch expression completing
+  without value, switch expressions which aren't exhaustive (default, all enum constants or an unguarded total pattern).
+  Code: `StatementCodeGenerator.compileSwitch` (classic switch statements still go through
+  `compileClassicSwitchStatement`). Found on the way: case labels of enums with fields compared with wrong ordinals
+  (the position in `JavaEnum.fields` was used, now `JavaField.enumOrdinal`).
+- **8.4** pattern matching in `switch`
+  **Implemented 2026-12-22:** type patterns with optional guard (`case Circle c when c.r > 3 ->`), `case null`,
+  `case null, default`, selectors of any reference type, constants and patterns mixed (`Integer` selector). Errors:
+  dominated labels (also patterns after `default`), pattern types the selector can't have, falling through into a
+  pattern, switch statements with patterns or `case null` which aren't exhaustive. Without `case null` a `null`
+  selector throws a NullPointerException. Not supported: record patterns (no records), exhaustiveness by sealed types
+  (no sealed classes), unnamed patterns `_`, primitive types in patterns. In the console of a paused program pattern
+  variables are variable declarations, which aren't possible there.
+- **8.5** static interface methods
+- **8.6** `Interface.super.m()`
+- **8.7** enum constants with class bodies
+- **8.8** `enum ... implements`
+- **8.9** local classes
+- **8.10** several variables in the for-init (`for (int i = 0, j = 10; ...)`) and several update expressions
+  (`i++, j--`)
+- **8.11** `int[]::new`
+- **8.12** `instanceof ArrayList<?>`
 
 Frequently used API that is missing:
-`StringBuilder`; `Arrays.toString/sort/fill/equals` (only `asList`); `List.of`, `Map.of`; `Map.getOrDefault`,
-`entrySet`, `merge`, `computeIfAbsent`, `putIfAbsent`; `TreeMap`, `ArrayDeque`; `Supplier`, `BiFunction`,
-`UnaryOperator`, `BinaryOperator`; `Comparator.comparing/reversed`; `Collections.max/min/reverse`;
-`String.strip/isBlank/repeat/join/chars`; `Integer.toBinaryString/toHexString` (declared as `toBinary`/`toHex`/
-`toOctal`), `Integer.compare/max/sum/signum/bitCount`, `Double.NaN/isNaN/compare`, `Long.parseLong`;
-`Character.isWhitespace/getNumericValue/toString`; `Math.hypot/cbrt/floorMod/floorDiv/rint`;
-`getClass().getSimpleName()`; `Object.hashCode()`; `Throwable.getCause()`; `Error`,
-`ArrayIndexOutOfBoundsException`, `NegativeArraySizeException`.
+
+- **8.13** `StringBuilder`
+- **8.14** `Arrays.toString/sort/fill/equals` (only `asList`)
+- **8.15** `List.of`, `Map.of`
+- **8.16** `Map.getOrDefault`, `entrySet`, `merge`, `computeIfAbsent`, `putIfAbsent`
+- **8.17** `TreeMap`, `ArrayDeque`
+- **8.18** `Supplier`, `BiFunction`, `UnaryOperator`, `BinaryOperator`
+- **8.19** `Comparator.comparing/reversed`
+- **8.20** `Collections.max/min/reverse`
+- **8.21** `String.strip/isBlank/repeat/join/chars`
+- **8.22** `Integer.toBinaryString/toHexString` (declared as `toBinary`/`toHex`/`toOctal`)
+- **8.23** `Integer.compare/max/sum/signum/bitCount`
+- **8.24** `Double.NaN/isNaN/compare`
+- **8.25** `Long.parseLong`
+- **8.26** `Character.isWhitespace/getNumericValue/toString`
+- **8.27** `Math.hypot/cbrt/floorMod/floorDiv/rint`
+- **8.28** `getClass().getSimpleName()`
+- **8.29** `Object.hashCode()` (see 2.1)
+- **8.30** `Throwable.getCause()`
+- **8.31** `Error`, `ArrayIndexOutOfBoundsException`, `NegativeArraySizeException`
 
 The generics part of the type system held up well: all tested invalid generic programs (invariance, wildcards,
 bounds, inference conflicts, raw types) were rejected and all valid ones (bridge methods, generic subclasses,

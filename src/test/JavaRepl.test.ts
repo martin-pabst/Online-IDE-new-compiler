@@ -128,6 +128,18 @@ describe("java console without running program", () => {
         expect(await t.text("list.size()")).toBe("1");
     });
 
+    test("switch expressions and switch statements with patterns", async () => {
+        const t = new ConsoleTest();
+        await t.compile("int a = 1;");
+        await t.text("int v = switch (3) { case 3 -> 30; default -> 0; };");
+        expect(await t.text("v")).toBe("30");
+        expect(await t.text("\"x\" + switch (v) { case 30 -> { int q = 2; yield q * 2; } default -> 0; }")).toBe("x4");
+        await t.text("Object o = \"abc\";");
+        await t.text("switch (o) { case String s when s.length() > 2 -> println(\"long \" + s); default -> println(\"other\"); }");
+        await t.text("switch (v) { case 30 -> println(\"thirty\"); default -> println(\"other\"); }");
+        expect(t.printManager.output).toBe("long abc\nthirty\n");
+    });
+
     test("class of the program in a lambda function", async () => {
         const t = new ConsoleTest();
         await t.compile("class Counter { int n; void inc() { n++; } }");
@@ -168,6 +180,19 @@ describe("java console in paused program", () => {
         expect(await t.text("applyTo(n -> n + local + p + field, 100)")).toBe("117");
         expect(await t.text("local")).toBe("3");
         expect(await t.text("p")).toBe("4");
+        t.continueProgram();
+        expect(t.printManager.output).toContain("7");
+    });
+
+    test("switch expression in paused method", async () => {
+        const t = new ConsoleTest();
+        await t.compile(program);
+        t.runUntilBreakpoint(6);
+        expect(await t.text("local + switch (p) { case 4 -> { if (p > 1) yield 10; yield 20; } default -> 0; }")).toBe("13");
+        expect(await t.text("local")).toBe("3");
+        expect(await t.text("p")).toBe("4");
+        // pattern variables would be variables of the paused method
+        expect(await t.error("switch ((Object) local) { case Integer i -> println(i); default -> {} }")).toContain("Variable");
         t.continueProgram();
         expect(t.printManager.output).toContain("7");
     });

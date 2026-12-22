@@ -32,6 +32,7 @@ export class JavaReplCodeGenerator extends InnerClassCodeGenerator {
             this.currentSymbolTable = new JavaSymbolTable(this.module, this.module.ast!.range, true, baseSymbolTable);
             this.module.symbolTables.push(this.currentSymbolTable);
             this.codeGenerationMode = "repl";
+            this.replStackframeInPausedProgram = this.currentSymbolTable.getStackFrame();
         }
         this.symbolTableStack.push(this.currentSymbolTable)
 

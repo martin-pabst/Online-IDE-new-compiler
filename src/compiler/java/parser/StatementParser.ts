@@ -5,7 +5,7 @@ import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
 import { ReplaceTokenQuickfix } from "../monacoproviders/quickfix/ReplaceTokenQuickfix.ts";
 import { TokenType } from "../TokenType.ts";
 import { JavaType } from "../types/JavaType.ts";
-import { ASTDoWhileNode, ASTForLoopNode, ASTIfNode, ASTLocalVariableDeclarations, ASTReturnNode, ASTEnhancedForLoopNode, ASTStatementNode, ASTSwitchCaseNode, ASTTermNode, ASTThrowNode, ASTTryCatchNode, ASTTypeNode, ASTWhileNode, ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTInterfaceDefinitionNode, ASTNodeWithModifiers, ASTSynchronizedBlockNode, ASTFieldDeclarationNode, ASTBinaryNode, ASTInitialFieldAssignmentInMainProgramNodes } from "./AST.ts";
+import { ASTCaseNode, ASTYieldNode, ASTDoWhileNode, ASTForLoopNode, ASTIfNode, ASTLocalVariableDeclarations, ASTReturnNode, ASTEnhancedForLoopNode, ASTStatementNode, ASTSwitchCaseNode, ASTTermNode, ASTThrowNode, ASTTryCatchNode, ASTTypeNode, ASTWhileNode, ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTInterfaceDefinitionNode, ASTNodeWithModifiers, ASTSynchronizedBlockNode, ASTFieldDeclarationNode, ASTBinaryNode, ASTInitialFieldAssignmentInMainProgramNodes } from "./AST.ts";
 import { TermParser } from "./TermParser.ts";
 import * as monaco from 'monaco-editor'
 
@@ -67,6 +67,9 @@ export abstract class StatementParser extends TermParser {
                 return this.parseThrow();
             case TokenType.keywordReturn:
                 return this.parseReturn();
+            case TokenType.identifier:
+                if (this.isYieldStatementAhead()) return this.parseYield();
+                return this.parseStatementDefault(expectSemicolonAfterStatement);
             case TokenType.semicolon:
                 let node = this.nodeFactory.buildBlockNode(this.cct);
                 node.isEmpty = true;
@@ -78,13 +81,17 @@ export abstract class StatementParser extends TermParser {
                 this.nestingLevel--;
                 return ret8;
             default:
-                let statement = this.parseVariableDeclarationOrMethodDeclarationTerm(expectSemicolonAfterStatement);
-
-                this.firstStatementInsideMethodBodyNotYetCompiled = false;
-
-                return statement;
+                return this.parseStatementDefault(expectSemicolonAfterStatement);
         }
 
+    }
+
+    private parseStatementDefault(expectSemicolonAfterStatement: boolean): ASTStatementNode | undefined {
+        let statement = this.parseVariableDeclarationOrMethodDeclarationTerm(expectSemicolonAfterStatement);
+
+        this.firstStatementInsideMethodBodyNotYetCompiled = false;
+
+        return statement;
     }
 
     parseSynchronizedBlock(): ASTSynchronizedBlockNode | undefined {
@@ -474,7 +481,12 @@ export abstract class StatementParser extends TermParser {
         return undefined;
     }
 
-    parseSwitch(): ASTSwitchCaseNode | undefined {
+    /**
+     * switch statement or switch expression (JLS 14.11, 15.28): statement groups (case 1, 2: statements) or switch rules
+     * (case 1, 2 -> expression; | block | throw statement), case labels with constants, case null, type patterns
+     * with optional guard (case String s when s.isEmpty()).
+     */
+    parseSwitch(isExpression: boolean = false): ASTSwitchCaseNode | undefined {
 
         let switchTokenRange = this.getCurrentRangeCopy();
 
@@ -487,42 +499,175 @@ export abstract class StatementParser extends TermParser {
         this.expect(TokenType.rightBracket, true);
         if (!this.expect(TokenType.leftCurlyBracket, true) || !term) return undefined;
 
-        let switchNode = this.nodeFactory.buildSwitchCaseNode(switchToken, term);
+        let switchNode = this.nodeFactory.buildSwitchCaseNode(switchToken, term, isExpression);
+        let firstCaseIsArrow: boolean | undefined;
+        let mixedKindsReported = false;
+
+        // statements inside a switch expression are no top level statements of the main program
+        this.nestingLevel++;
+
         while (this.comesToken([TokenType.keywordCase, TokenType.keywordDefault], false)) {
-            let isCase = this.tt == TokenType.keywordCase;
-            let caseDefaultToken = this.cct;
-            this.nextToken(); // skip case or default
+            let caseNode = this.parseSwitchLabel(switchNode);
 
-            let constants: ASTTermNode[] = [];
-            let caseNode = this.nodeFactory.buildCaseNode(caseDefaultToken, !isCase, constants);
-
-            if (!isCase && switchNode.caseNodes.some(cn => cn.isDefaultNode)) {
-                this.pushError(JCM.duplicateDefaultLabel(), "error", caseDefaultToken.range);
+            if (firstCaseIsArrow === undefined) {
+                firstCaseIsArrow = caseNode.isArrow;
+            } else if (firstCaseIsArrow != caseNode.isArrow && !mixedKindsReported) {
+                this.pushError(JCM.mixedSwitchLabelKinds(), "error", caseNode.range);
+                mixedKindsReported = true;
             }
 
-            if(isCase){
-                do {
-                    let constant = this.parseTerm();     // stops at the colon after the constant
-                    if (constant) constants.push(constant);
-                } while (this.comesToken(TokenType.comma, true));
-                if(constants.length == 0){
-                    this.pushError(JCM.constantMissingInCaseStatement(), "error", caseDefaultToken.range)
+            if (caseNode.isArrow) {
+                this.parseSwitchRuleBody(caseNode);
+            } else {
+                while (!this.isEnd() && !this.comesToken([TokenType.keywordCase, TokenType.keywordDefault, TokenType.rightCurlyBracket], false)) {
+                    let statement = this.parseStatementOrExpression();
+                    if (statement) caseNode.statements.push(statement);
                 }
-            }
-        
-            this.expect(TokenType.colon, true);
-
-            while (!this.isEnd() && !this.comesToken([TokenType.keywordCase, TokenType.keywordDefault, TokenType.rightCurlyBracket], false)) {
-                let statement = this.parseStatementOrExpression();
-                if (statement) caseNode.statements.push(statement);
             }
             this.setEndOfRange(caseNode);
             switchNode.caseNodes.push(caseNode);
         }
 
+        this.nestingLevel--;
+
         this.expect(TokenType.rightCurlyBracket, true);
         this.setEndOfRange(switchNode);
         return switchNode;
+    }
+
+    /**
+     * case constant, constant, ... | case null[, default] | case Type identifier [when guard] | default
+     * followed by : or ->
+     */
+    private parseSwitchLabel(switchNode: ASTSwitchCaseNode): ASTCaseNode {
+        let isCase = this.tt == TokenType.keywordCase;
+        let caseDefaultToken = this.cct;
+        this.nextToken(); // skip case or default
+
+        let constants: ASTTermNode[] = [];
+        let caseNode = this.nodeFactory.buildCaseNode(caseDefaultToken, !isCase, constants);
+
+        let reportDuplicateDefault = (range: IRange) => {
+            if (switchNode.caseNodes.some(cn => cn.isDefaultNode)) this.pushError(JCM.duplicateDefaultLabel(), "error", range);
+        }
+
+        if (!isCase) reportDuplicateDefault(caseDefaultToken.range);
+
+        if (isCase) {
+            // case FOO -> ... is no lambda function
+            let oldInsideSwitchLabel = this.insideSwitchLabel;
+            this.insideSwitchLabel = true;
+
+            if (this.isCasePatternAhead()) {
+                this.comesToken(TokenType.keywordFinal, true);
+                let type = this.parseType(false);
+                let identifier = this.expectAndSkipIdentifierAsToken();
+                if (type && identifier.value != "") {
+                    caseNode.pattern = { type: type, identifier: <string>identifier.value, identifierRange: identifier.range };
+                }
+                if (this.tt == TokenType.identifier && this.cct.value == "when") {
+                    this.nextToken();
+                    caseNode.guard = this.parseTerm();
+                }
+            } else {
+                do {
+                    if (this.tt == TokenType.keywordDefault) {
+                        // case null, default
+                        reportDuplicateDefault(this.cct.range);
+                        caseNode.isDefaultNode = true;
+                        this.nextToken();
+                    } else {
+                        let constant = this.parseTerm();     // stops at the colon/arrow after the constant
+                        if (constant) constants.push(constant);
+                    }
+                } while (this.comesToken(TokenType.comma, true));
+                if (constants.length == 0) {
+                    this.pushError(JCM.constantMissingInCaseStatement(), "error", caseDefaultToken.range)
+                }
+            }
+
+            this.insideSwitchLabel = oldInsideSwitchLabel;
+        }
+
+        if (this.comesToken(TokenType.lambdaOperator, true)) {
+            caseNode.isArrow = true;
+        } else {
+            this.expect(TokenType.colon, true);
+        }
+
+        return caseNode;
+    }
+
+    /**
+     * Type pattern ahead (case Circle c, case final Circle c, case List<String> l, case int[] a)?
+     * Otherwise a case label has constants.
+     */
+    private isCasePatternAhead(): boolean {
+        if (this.tt == TokenType.keywordFinal) return true;
+        if (this.tt != TokenType.identifier) return false;
+        let i = 1;
+        while (this.lookahead(i).tt == TokenType.dot && this.lookahead(i + 1).tt == TokenType.identifier) i += 2;
+        if (this.lookahead(i).tt == TokenType.lower) {
+            let depth = 0;
+            do {
+                switch (this.lookahead(i).tt) {
+                    case TokenType.lower: depth++; break;
+                    case TokenType.greater: depth--; break;
+                    case TokenType.shiftRight: depth -= 2; break;
+                    case TokenType.shiftRightUnsigned: depth -= 3; break;
+                    case TokenType.identifier: case TokenType.dot: case TokenType.comma: case TokenType.ternaryOperator:
+                    case TokenType.keywordExtends: case TokenType.keywordSuper: case TokenType.leftRightSquareBracket: break;
+                    default: return false;
+                }
+                i++;
+            } while (depth > 0);
+        }
+        while (this.lookahead(i).tt == TokenType.leftRightSquareBracket) i++;
+        return this.lookahead(i).tt == TokenType.identifier;
+    }
+
+    /**
+     * After case ... -> : expression; or block or throw statement
+     */
+    private parseSwitchRuleBody(caseNode: ASTCaseNode) {
+        switch (this.tt) {
+            case TokenType.leftCurlyBracket:
+                this.nestingLevel++;
+                let block = this.parseBlock();
+                this.nestingLevel--;
+                if (block) caseNode.statements.push(block);
+                break;
+            case TokenType.keywordThrow:
+                let throwStatement = this.parseThrow();
+                if (throwStatement) caseNode.statements.push(throwStatement);
+                break;
+            default:
+                let errorCount = this.module.errors.length;
+                caseNode.arrowExpression = this.parseTerm();
+                this.expectSemicolon(true, errorCount == this.module.errors.length);
+        }
+    }
+
+    /**
+     * yield value; (yield is a contextual keyword: yield = 3; is an assignment to a variable named yield)
+     */
+    private isYieldStatementAhead(): boolean {
+        if (this.tt != TokenType.identifier || this.cct.value != "yield") return false;
+        let next = this.lookahead(1).tt;
+        return !(TermParser.assignmentOperators.includes(next) || [TokenType.dot, TokenType.leftSquareBracket,
+            TokenType.plusPlus, TokenType.minusMinus, TokenType.semicolon, TokenType.lambdaOperator].includes(next));
+    }
+
+    parseYield(): ASTYieldNode {
+        let yieldToken = this.getAndSkipToken();
+        let errorCount = this.module.errors.length;
+        let term = this.parseTerm();
+        this.expectSemicolon(true, errorCount == this.module.errors.length);
+        return { kind: TokenType.yieldStatement, term: term, range: yieldToken.range };
+    }
+
+    parseSwitchExpression(): ASTSwitchCaseNode | undefined {
+        return this.parseSwitch(true);
     }
 
     parseThrow(): ASTThrowNode | undefined {

@@ -531,17 +531,47 @@ export interface ASTEnhancedForLoopNode extends ASTStatementNode {
     statementToRepeat: ASTStatementNode;
 }
 
+/**
+ * Type pattern of a case label: case Circle c, case final Circle c
+ */
+export interface ASTCasePattern {
+    type: ASTTypeNode;
+    identifier: string;
+    identifierRange: IRange;
+}
+
+/**
+ * case label (case 1, 2:, case null, default ->, case String s when s.isEmpty() -> ...) with the statements it labels
+ */
 export interface ASTCaseNode extends ASTNode {
     kind: TokenType.keywordCase;
-    isDefaultNode: boolean;
-    constants: ASTTermNode[];  // empty in case of default:
+    isDefaultNode: boolean;     // default or case null, default
+    constants: ASTTermNode[];   // empty in case of default; case null: literal null
+    pattern?: ASTCasePattern;
+    guard?: ASTTermNode;        // case String s when s.isEmpty()
+    isArrow: boolean;           // case ... -> (no fall-through)
+    /**
+     * case ... -> expression; (in a switch expression the expression's value is the value of the switch expression)
+     */
+    arrowExpression?: ASTTermNode;
+    /**
+     * statements of the statement group (case ...:); case ... -> { block } and case ... -> throw ...; have one
+     */
     statements: ASTStatementNode[];
 }
 
-export interface ASTSwitchCaseNode extends ASTStatementNode {
-    kind: TokenType.keywordSwitch;
+/**
+ * switch statement (kind keywordSwitch) or switch expression (kind switchExpression)
+ */
+export interface ASTSwitchCaseNode extends ASTTermNode {
+    kind: TokenType.keywordSwitch | TokenType.switchExpression;
     term: ASTTermNode;
     caseNodes: ASTCaseNode[];   // case and default nodes in source code order
+}
+
+export interface ASTYieldNode extends ASTStatementNode {
+    kind: TokenType.yieldStatement;
+    term: ASTTermNode | undefined;
 }
 
 export interface ASTContinueNode extends ASTStatementNode {

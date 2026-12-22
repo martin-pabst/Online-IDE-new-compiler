@@ -155,6 +155,8 @@ export enum TokenType {
     methodCall,
     newObject,
     initialFieldAssignementInMainProgram,
+    switchExpression,   // switch used as expression: int x = switch(a) { case 1 -> 10; default -> 0; };
+    yieldStatement,     // yield value; inside a switch expression
 
     // additional AST node types
     global,

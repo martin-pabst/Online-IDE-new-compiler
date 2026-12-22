@@ -698,6 +698,7 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
             a._isStatic = true;
             a._isFinal = true;
             a.classEnum = enumType;
+            a.enumOrdinal = value.ordinal;
 
             enumType.fields.push(a);
             klass[a.getInternalName()] = value;

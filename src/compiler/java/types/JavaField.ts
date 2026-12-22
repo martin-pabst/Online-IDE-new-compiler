@@ -15,6 +15,8 @@ export class JavaField extends BaseField {
     _isStatic: boolean = false;
     _isFinal: boolean = false;
     _isTransient: boolean = false;
+    /** for constants of enum types: position in the enum's declaration (fields also holds other fields of the enum) */
+    enumOrdinal?: number;
 
     /** declared without visibility modifier in a user library: not visible outside of the library */
     isLibraryInternal?: boolean;

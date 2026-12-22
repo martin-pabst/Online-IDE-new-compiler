@@ -15,6 +15,7 @@ export class Helpers {
 
     static classes = threadMember("classes");
     static mainObject = threadMember("mainObject");
+    static replTemporaries = threadMember("replTemporaries");
     static threadStack = threadMember("s");
     static print = threadMember("print");
     static println = threadMember("println");

@@ -25,6 +25,12 @@ import { castToStringArray, stringArrayOf, stringArrayView } from "./StringArray
  */
 export class JavaThread extends Thread {
 
+    /**
+     * Hidden local variables (e.g. of switch statements) of a console statement in a paused program: it runs in the
+     * frame of the paused method, so they can't be put on the stack (see StatementCodeGenerator.hiddenLocalVariable)
+     */
+    replTemporaries: any[] = [];
+
     // ----------------- exceptions -----------------------------------------------------
 
     #throwAt(exception: ThrowableClass, startLineNumber: number, startColumn: number, endLineNumber: number, endColumn: number): never {

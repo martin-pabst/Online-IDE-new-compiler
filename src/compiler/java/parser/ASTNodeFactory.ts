@@ -693,9 +693,9 @@ export class ASTNodeFactory {
         }
     }
 
-    buildSwitchCaseNode(tokenSwitch: Token, term: ASTTermNode): ASTSwitchCaseNode {
+    buildSwitchCaseNode(tokenSwitch: Token, term: ASTTermNode, isExpression: boolean = false): ASTSwitchCaseNode {
         return {
-            kind: TokenType.keywordSwitch,
+            kind: isExpression ? TokenType.switchExpression : TokenType.keywordSwitch,
             range: tokenSwitch.range,
             term: term,
             caseNodes: []
@@ -708,6 +708,7 @@ export class ASTNodeFactory {
             range: caseToken.range,
             isDefaultNode: isDefaultNode,
             constants: constants,
+            isArrow: false,
             statements: []
         }
     }

@@ -166,14 +166,15 @@ export class MemberBuilder {
             }
 
             // each enum value gets compiled to a public static final field
-            for (let enumValue of enumNode.valueNodes) {
+            enumNode.valueNodes.forEach((enumValue, ordinal) => {
                 let f: JavaField = new JavaField(enumValue.identifier, enumValue.identifierRange, javaEnum.module, javaEnum, TokenType.keywordPublic);
                 f._isStatic = true;
                 f._isFinal = true;
+                f.enumOrdinal = ordinal;
                 f.classEnum = javaEnum;
                 f.documentation = enumValue.documentation;
                 javaEnum.fields.push(f);
-            }
+            });
 
             javaEnum.fields.push(javaEnum.createClassField(<any>typestore.getType("Class")));
 

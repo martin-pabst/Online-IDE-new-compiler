@@ -472,9 +472,9 @@ export class JCM {
 
     static switchOnlyFeasibleForTypes = () => le({
         "id": "switchOnlyFeasibleForTypes",
-        "de":"Die Anweisung switch(x) ist nur möglich, wenn x den Typ int, String, oder enum hat.",
-        "en": `Switch statement (switch) is only feasible for expression x of type int, String or enum.`,
-        "fr": `L'instruction switch(x) n'est possible que si x est de type int, String ou enum.`,
+        "de":"switch(x) ist nur möglich, wenn x den Typ char, byte, short, int (oder deren Wrapper-Typen), String, einen enum-Typ oder einen anderen Objekt-Typ hat (letzteres für case-Zweige mit Pattern).",
+        "en": `switch(x) is only feasible for expressions x of type char, byte, short, int (or their wrapper types), String, an enum type or another reference type (for case labels with patterns).`,
+        "fr": `switch(x) n'est possible que si x est de type char, byte, short, int (ou leurs types enveloppes), String, un type enum ou un autre type référence (pour les étiquettes case avec motif).`,
     })
 
     static cantAssignArrayLiteralToNonArrayVariable = () => le({
@@ -1014,6 +1014,76 @@ export class JCM {
         "de": "Eine switch-Anweisung darf höchstens einen default-Block enthalten.",
         "en": `A switch statement must not contain more than one default label.`,
         "fr": `Une instruction switch ne peut pas contenir plus d'une étiquette default.`,
+    })
+
+    static mixedSwitchLabelKinds = () => le({
+        "id": "mixedSwitchLabelKinds",
+        "de": "In einem switch dürfen nicht gleichzeitig Zweige der Form case ... : und case ... -> vorkommen.",
+        "en": `A switch must not contain both case ... : and case ... -> labels.`,
+        "fr": `Un switch ne peut pas contenir à la fois des étiquettes case ... : et case ... ->.`,
+    })
+
+    static yieldOutsideOfSwitchExpression = () => le({
+        "id": "yieldOutsideOfSwitchExpression",
+        "de": "yield darf nur innerhalb eines switch-Ausdrucks stehen (z.B. int x = switch(a) { case 1 -> { yield 10; } default -> 0; };).",
+        "en": `yield is only allowed inside a switch expression (e.g. int x = switch(a) { case 1 -> { yield 10; } default -> 0; };).`,
+        "fr": `yield n'est autorisé qu'à l'intérieur d'une expression switch (p. ex. int x = switch(a) { case 1 -> { yield 10; } default -> 0; };).`,
+    })
+
+    static jumpOutOfSwitchExpression = (keyword: string) => le({
+        "id": "jumpOutOfSwitchExpression",
+        "de": `${keyword} darf einen switch-Ausdruck nicht verlassen. Ein Zweig eines switch-Ausdrucks endet mit yield oder throw.`,
+        "en": `${keyword} must not leave a switch expression. A branch of a switch expression ends with yield or throw.`,
+        "fr": `${keyword} ne doit pas quitter une expression switch. Une branche d'une expression switch se termine par yield ou throw.`,
+    })
+
+    static switchExpressionBranchWithoutValue = () => le({
+        "id": "switchExpressionBranchWithoutValue",
+        "de": "Dieser Zweig des switch-Ausdrucks kann enden, ohne einen Wert zu liefern: Es fehlt yield (oder throw).",
+        "en": `This branch of the switch expression may complete without providing a value: yield (or throw) is missing.`,
+        "fr": `Cette branche de l'expression switch peut se terminer sans fournir de valeur : yield (ou throw) manque.`,
+    })
+
+    static switchExpressionValueExpected = () => le({
+        "id": "switchExpressionValueExpected",
+        "de": "Ein switch-Ausdruck muss hier einen Wert liefern, die Methode hat aber den Rückgabetyp void.",
+        "en": `A switch expression has to provide a value here, but the method's return type is void.`,
+        "fr": `Une expression switch doit fournir une valeur ici, mais le type de retour de la méthode est void.`,
+    })
+
+    static switchNotExhaustive = (isExpression: boolean) => le({
+        "id": "switchNotExhaustive",
+        "de": `${isExpression ? "Der switch-Ausdruck" : "Diese switch-Anweisung (mit Pattern oder case null)"} deckt nicht alle möglichen Werte ab. Ergänze einen default-Zweig${isExpression ? " (bei enums: oder Zweige für alle Konstanten)" : ""}.`,
+        "en": `${isExpression ? "The switch expression" : "This switch statement (with patterns or case null)"} does not cover all possible values. Add a default label${isExpression ? " (for enums: or labels for all constants)" : ""}.`,
+        "fr": `${isExpression ? "L'expression switch" : "Cette instruction switch (avec motifs ou case null)"} ne couvre pas toutes les valeurs possibles. Ajoutez une étiquette default${isExpression ? " (pour les enums : ou des étiquettes pour toutes les constantes)" : ""}.`,
+    })
+
+    static caseLabelDominated = (line: number) => le({
+        "id": "caseLabelDominated",
+        "de": `Dieser case-Zweig wird nie erreicht: Der Zweig in Zeile ${line} deckt schon alle seine Werte ab.`,
+        "en": `This case label is never reached: the label in line ${line} already covers all of its values.`,
+        "fr": `Cette étiquette case n'est jamais atteinte : l'étiquette de la ligne ${line} couvre déjà toutes ses valeurs.`,
+    })
+
+    static patternTypeNotCompatible = (selectorType: string, patternType: string) => le({
+        "id": "patternTypeNotCompatible",
+        "de": `Ein Wert vom Typ ${selectorType} kann nie vom Typ ${patternType} sein.` + (["int", "char", "byte", "short"].includes(selectorType) ? " Pattern (case Typ bezeichner) sind nur bei switch über Objekte möglich." : ""),
+        "en": `A value of type ${selectorType} can never be of type ${patternType}.` + (["int", "char", "byte", "short"].includes(selectorType) ? " Patterns (case Type identifier) are only possible in switches over objects." : ""),
+        "fr": `Une valeur de type ${selectorType} ne peut jamais être de type ${patternType}.` + (["int", "char", "byte", "short"].includes(selectorType) ? " Les motifs (case Type identifiant) ne sont possibles que dans un switch sur des objets." : ""),
+    })
+
+    static fallThroughIntoPattern = () => le({
+        "id": "fallThroughIntoPattern",
+        "de": "Der vorhergehende case-Zweig kann in diesen Zweig mit Pattern hineinlaufen (dann hätte die Pattern-Variable keinen Wert): Beende ihn mit break, return, yield oder throw.",
+        "en": `The preceding case label can fall through into this label with a pattern (the pattern variable would have no value then): end it with break, return, yield or throw.`,
+        "fr": `L'étiquette case précédente peut se poursuivre dans cette étiquette avec motif (la variable du motif n'aurait alors pas de valeur) : terminez-la par break, return, yield ou throw.`,
+    })
+
+    static varNotAllowedInPattern = () => le({
+        "id": "varNotAllowedInPattern",
+        "de": "In einem case-Pattern muss ein Datentyp stehen, var ist hier nicht erlaubt.",
+        "en": `A case pattern needs a type, var is not allowed here.`,
+        "fr": `Un motif case nécessite un type, var n'est pas autorisé ici.`,
     })
 
     static statementOrBlockExpected = () => le({

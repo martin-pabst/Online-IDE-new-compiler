@@ -8,7 +8,7 @@ import { isPrivateMemberAccessible } from "../types/VisibilityTools.ts";
 import { JCM } from "../language/JavaCompilerMessages.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { JavaTypeStore } from "../module/JavaTypeStore";
-import { ASTAnonymousClassNode, ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBaseTypeNode, ASTBinaryNode, ASTBracketNode, ASTCastNode, ASTEnumValueNode, ASTGenericTypeInstantiationNode, ASTLambdaFunctionDeclarationNode, ASTLiteralNode, ASTMethodCallNode, ASTMethodReferenceNode, ASTNode, ASTNewArrayNode, ASTNewObjectNode, ASTPlusPlusMinusMinusSuffixNode, ASTSelectArrayElementNode, ASTSuperNode, ASTSymbolNode, ASTTermNode, ASTTernaryNode, ASTThisNode, ASTTypeNode, ASTUnaryPrefixNode } from "../parser/AST";
+import { ASTAnonymousClassNode, ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBaseTypeNode, ASTBinaryNode, ASTBracketNode, ASTCastNode, ASTEnumValueNode, ASTGenericTypeInstantiationNode, ASTLambdaFunctionDeclarationNode, ASTLiteralNode, ASTMethodCallNode, ASTMethodReferenceNode, ASTNode, ASTNewArrayNode, ASTNewObjectNode, ASTPlusPlusMinusMinusSuffixNode, ASTSelectArrayElementNode, ASTSuperNode, ASTSwitchCaseNode, ASTSymbolNode, ASTTermNode, ASTTernaryNode, ASTThisNode, ASTTypeNode, ASTUnaryPrefixNode } from "../parser/AST";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType";
 import { CodeReachedAssertion } from "../runtime/unittests/CodeReachedAssertions.ts";
 import { JavaArrayType } from "../types/JavaArrayType";
@@ -153,6 +153,9 @@ type Receiver = {
 
 export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
+    /** switch expression: int x = switch(a) { case 1 -> 10; default -> 0; }; (see StatementCodeGenerator.compileSwitch) */
+    abstract compileSwitchExpression(node: ASTSwitchCaseNode, context?: { targetType?: JavaType }): Expr | undefined;
+
     constantTypeToTypeMap: { [key: number]: JavaType } = {}
 
 
@@ -212,6 +215,8 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                 snippet = this.compileBinaryOperator(<ASTBinaryNode>ast); break;
             case TokenType.ternaryOperator:
                 snippet = this.compileTernaryOperator(<ASTTernaryNode>ast); break;
+            case TokenType.switchExpression:
+                snippet = this.compileSwitchExpression(<ASTSwitchCaseNode>ast, context); break;
             case TokenType.unaryPrefixOp:
                 snippet = this.compileUnaryPrefixOperator(<ASTUnaryPrefixNode>ast); break;
             case TokenType.plusPlusMinusMinusSuffix:

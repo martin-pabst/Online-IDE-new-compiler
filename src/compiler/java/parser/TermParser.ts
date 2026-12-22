@@ -4,7 +4,7 @@ import { JCM } from "../language/JavaCompilerMessages.ts";
 import { Token } from "../lexer/Token.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
 import { ReplaceTokenQuickfix } from "../monacoproviders/quickfix/ReplaceTokenQuickfix.ts";
-import { ASTCastNode, ASTClassDefinitionNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTNewObjectNode, ASTSelectArrayElementNode, ASTStatementNode, ASTTermNode, ASTTypeNode, ASTSymbolNode, BinaryOperator, ASTAnonymousClassNode, ASTReturnNode, ASTMethodDeclarationNode, ASTGenericTypeInstantiationNode, ASTArrayTypeNode, ASTArrayLiteralNode, ASTMethodCallNode, ASTBaseTypeNode, ASTThisNode, ASTNodeWithIdentifier, ASTAttributeDereferencingNode, ASTMethodReferenceNode, ASTUnaryPrefixNode, ASTBinaryNode } from "./AST.ts";
+import { ASTCastNode, ASTClassDefinitionNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTNewObjectNode, ASTSelectArrayElementNode, ASTStatementNode, ASTTermNode, ASTTypeNode, ASTSymbolNode, BinaryOperator, ASTAnonymousClassNode, ASTReturnNode, ASTMethodDeclarationNode, ASTGenericTypeInstantiationNode, ASTArrayTypeNode, ASTArrayLiteralNode, ASTMethodCallNode, ASTBaseTypeNode, ASTThisNode, ASTNodeWithIdentifier, ASTAttributeDereferencingNode, ASTMethodReferenceNode, ASTUnaryPrefixNode, ASTBinaryNode, ASTSwitchCaseNode } from "./AST.ts";
 import { ASTNodeFactory } from "./ASTNodeFactory.ts";
 import { TokenIterator } from "./TokenIterator.ts";
 
@@ -98,6 +98,13 @@ export abstract class TermParser extends TokenIterator {
     }
 
     abstract parseStatementOrExpression(): ASTStatementNode | undefined;
+
+    abstract parseSwitchExpression(): ASTSwitchCaseNode | undefined;
+
+    /**
+     * true while parsing the constants or the guard of a case label: case FOO -> ... is no lambda function
+     */
+    protected insideSwitchLabel: boolean = false;
 
     /**
      * Grammar:
@@ -202,7 +209,8 @@ export abstract class TermParser extends TokenIterator {
             case TokenType.leftBracket:
                 let tokenTypeAfterRightBracket = this.findTokenTypeAfterCorrespondingRightBracket();
                 switch (tokenTypeAfterRightBracket) {
-                    case TokenType.lambdaOperator: node = this.parseLambdaFunctionDefinition();
+                    case TokenType.lambdaOperator:
+                        node = this.insideSwitchLabel ? this.parseBracketedTerm() : this.parseLambdaFunctionDefinition();
                         break;
                     case TokenType.leftBracket:
                     case TokenType.identifier:
@@ -246,7 +254,7 @@ export abstract class TermParser extends TokenIterator {
                         node = this.parseMethodCall(undefined);
                         break;
                     case TokenType.lambdaOperator:
-                        node = this.parseLambdaFunctionDefinition();
+                        node = this.insideSwitchLabel ? this.parseVariable() : this.parseLambdaFunctionDefinition();
                         break;
                     default:
                         node = this.parseVariable();
@@ -312,6 +320,13 @@ export abstract class TermParser extends TokenIterator {
                 break;
             case TokenType.leftCurlyBracket:
                 node = this.parseArrayLiteral();
+                break;
+            case TokenType.keywordSwitch:
+                // switch expression: int x = switch(a) { case 1 -> 10; default -> 0; };
+                let oldInsideSwitchLabel = this.insideSwitchLabel;
+                this.insideSwitchLabel = false;
+                node = this.parseSwitchExpression();
+                this.insideSwitchLabel = oldInsideSwitchLabel;
                 break;
             case TokenType.keywordElse:
                 this.pushError(JCM.unexpectedToken("" + this.cct.value));

@@ -46,12 +46,13 @@ export abstract class MemberCodeGenerator extends StatementCodeGenerator {
     protected compileBody<T>(parameters: JavaParameter[], method: JavaMethod | undefined, compile: () => T,
         staticInitializationOf?: NonPrimitiveType): T {
         const saved = [this.flow, this.breakStack, this.continueStack, this.enclosingBlocks,
-            this.classOfCurrentlyCompiledStaticInitialization] as const;
+            this.classOfCurrentlyCompiledStaticInitialization, this.switchExpressionStack] as const;
 
         this.flow = new FlowAnalyzer(parameters);
         this.breakStack = [];
         this.continueStack = [];
         this.enclosingBlocks = [];
+        this.switchExpressionStack = [];
         this.classOfCurrentlyCompiledStaticInitialization = staticInitializationOf;
 
         try {
@@ -60,7 +61,7 @@ export abstract class MemberCodeGenerator extends StatementCodeGenerator {
             return result;
         } finally {
             [this.flow, this.breakStack, this.continueStack, this.enclosingBlocks,
-                this.classOfCurrentlyCompiledStaticInitialization] = saved;
+                this.classOfCurrentlyCompiledStaticInitialization, this.switchExpressionStack] = saved;
         }
     }
 
