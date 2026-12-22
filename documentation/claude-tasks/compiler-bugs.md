@@ -546,6 +546,11 @@ String s = "\u00C4";   // IDE: error (only lowercase hex digits are accepted)
 - Inner classes can't call private methods of their outer class (`helper()` inside `Inner`; private fields work),
   the outer class can't read private fields of its inner classes (already listed in `todo.md` as "existing
   problem") (medium).
+  **Fixed 2026-12-22:** private members and constructors are accessible inside the whole top level class that
+  encloses their declaration (JLS 6.6.1, `VisibilityTools.isPrivateMemberAccessible`, used by `searchMethod`, field
+  access and code completion): inner/nested classes, lambdas and anonymous classes use private members of enclosing
+  classes, enclosing classes those of their nested classes, nested classes those of their siblings. Classes of a main
+  program are top level classes.
 
 ---
 

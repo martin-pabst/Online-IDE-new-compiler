@@ -25,5 +25,4 @@
 
 
 Existing problems I left alone
-Lambdas and anonymous classes can't call private methods of their enclosing class, although Java allows it. This also affects ordinary classes.
 Code completion offers nothing on an empty line inside a method.

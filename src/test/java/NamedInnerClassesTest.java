@@ -387,3 +387,100 @@ class Holder {
     interface Inner { int get(); }
     enum Kind { A, B }
 }
+
+/**::
+ * inner class calls private method of outer class
+ * { "expectedOutput": "helper 1\n" }
+ */
+class Outer {
+  private int x = 1;
+  private String helper() { return "helper " + x; }
+  class Inner { String call() { return helper(); } }
+  String run() { return new Inner().call(); }
+}
+System.out.println(new Outer().run());
+
+/**::
+ * static nested class calls private static method of outer class and private method via object
+ * { "expectedOutput": "s 1 o 2\n" }
+ */
+class Outer {
+  private int v = 2;
+  private static String s() { return "s 1"; }
+  private String o() { return "o " + v; }
+  static class Nested { String call(Outer out) { return s() + " " + out.o() + ""; } }
+}
+System.out.println(new Outer.Nested().call(new Outer()));
+
+/**::
+ * outer class reads private fields and calls private methods of inner classes
+ * { "expectedOutput": "3 4 5 n\n" }
+ */
+class Outer {
+  class Inner { private int a = 3; private int m() { return 4; } }
+  static class Nested { private static int b = 5; private String n() { return "n"; } }
+  String run() { Inner i = new Inner(); return i.a + " " + i.m() + " " + Nested.b + " " + new Nested().n(); }
+}
+System.out.println(new Outer().run());
+
+/**::
+ * sibling inner classes access each other's private members
+ * { "expectedOutput": "7 8\n" }
+ */
+class Outer {
+  static class A { private int a = 7; private int am() { return 8; } }
+  static class B { String f(A x) { return x.a + " " + x.am(); } }
+}
+System.out.println(new Outer.B().f(new Outer.A()));
+
+/**::
+ * lambda and anonymous class call private method of enclosing class
+ * { "expectedOutput": "p p\n" }
+ */
+class Outer {
+  private String p() { return "p"; }
+  String run() {
+    S s = () -> p();
+    Runnable r = new Runnable() { public void run() { System.out.print(p() + " "); } };
+    r.run();
+    return s.get();
+  }
+}
+interface S { String get(); }
+System.out.println(new Outer().run());
+
+/**::
+ * private method of outer class with same name as subclass method: no override
+ * { "expectedOutput": "A.priv\n" }
+ */
+class Outer {
+  private String priv() { return "A.priv"; }
+  class Inner { String c() { return priv(); } }
+}
+class Sub extends Outer { private String priv() { return "B.priv"; } }
+Sub s = new Sub();
+System.out.println(s.new Inner().c());
+
+/**::
+ * private constructor of nested class called by outer class; private inner class used by outer class
+ * { "expectedOutput": "9 10\n" }
+ */
+class Outer {
+  static class Single { private int v; private Single(int v) { this.v = v; } }
+  private class Hidden { private int w = 10; }
+  String run() { return new Single(9).v + " " + new Hidden().w; }
+}
+System.out.println(new Outer().run());
+
+/**::
+ * private members of other top level classes stay inaccessible
+ * { "expectedCompilationErrors": [{"id": "methodHasWrongVisibility", "line": 7}, {"id": "attributeHasWrongVisibility", "line": 8}, {"id": "methodHasWrongVisibility", "line": 11}] }
+ */
+class A { private int a; private void m() {} static class N { private void n() {} } }
+class B {
+  void f(A x) { x.m(); }
+  int g(A x) { return x.a; }
+}
+class C extends A {
+  void h(A.N n) { n.n(); }
+}

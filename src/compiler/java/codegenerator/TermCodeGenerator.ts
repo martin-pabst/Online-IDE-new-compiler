@@ -4,6 +4,7 @@ import { StepParams } from "../../common/interpreter/StepFunction";
 import type { Step } from "../../common/interpreter/Step";
 import { EmptyRange, IRange, Range } from "../../common/range/Range";
 import { TokenType, TokenTypeReadable } from "../TokenType";
+import { isPrivateMemberAccessible } from "../types/VisibilityTools.ts";
 import { JCM } from "../language/JavaCompilerMessages.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { JavaTypeStore } from "../module/JavaTypeStore";
@@ -1583,12 +1584,13 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         }
 
         let visibility: Visibility = TokenType.keywordPublic;
-        if (this.currentSymbolTable.classContext) {
-            if (this.isSubclassOf(this.currentSymbolTable.classContext, objectType)) {
+        let classContext = this.classOfCurrentlyCompiledStaticInitialization ?? this.currentSymbolTable.classContext;
+        if (classContext) {
+            if (isPrivateMemberAccessible(objectType, classContext)) {
+                // JLS 6.6.1: private members are accessible inside the whole top level class
+                visibility = TokenType.keywordPrivate;
+            } else if (this.isSubclassOf(classContext, objectType)) {
                 visibility = TokenType.keywordProtected;
-                if (this.isSubclassOf(objectType, this.currentSymbolTable.classContext)) {
-                    visibility = TokenType.keywordPrivate;
-                }
             }
         }
 
@@ -2222,10 +2224,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             possibleMethods = possibleMethods.filter(m => {
                 if (m.visibility == TokenType.keywordPublic) return true;
                 if (m.visibility == TokenType.keywordPrivate) {
-                    let mClassIdentifier = m.classEnumInterface.identifier;
-                    if (this.classOfCurrentlyCompiledStaticInitialization) return this.classOfCurrentlyCompiledStaticInitialization.identifier == mClassIdentifier;
-                    if (this.currentSymbolTable.classContext) return this.currentSymbolTable.classContext.identifier == mClassIdentifier;
-                    return false;
+                    return isPrivateMemberAccessible(m.classEnumInterface, this.classOfCurrentlyCompiledStaticInitialization ?? this.currentSymbolTable.classContext);
                 }
                 if (m.visibility == TokenType.keywordProtected) {
                     let mClassIdentifier = m.classEnumInterface.identifier;
