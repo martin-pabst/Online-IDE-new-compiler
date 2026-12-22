@@ -1765,3 +1765,10 @@ enum P {
    private int v = 1;
    int g() { return 0; }
 }
+
+/**::
+ * getClass().getSimpleName() and getName() for classes, nested classes and library classes
+ * { "expectedOutput": "P Q P$Q ArrayList java.util.ArrayList String\n" }
+ */
+println(new P().getClass().getSimpleName() + " " + new P.Q().getClass().getSimpleName() + " " + new P.Q().getClass().getName() + " " + new ArrayList<String>().getClass().getSimpleName() + " " + new ArrayList<String>().getClass().getName() + " " + "x".getClass().getSimpleName());
+class P { static class Q { } }

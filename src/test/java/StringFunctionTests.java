@@ -475,3 +475,28 @@ System.out.println(c + " " + (int) z + " " + (int) o + " " + s + " " + t.replace
  * { "expectedCompilationError": { "id": "unknownEscapeSequence", "line": 5 } }
  */
 String s = "\q";
+
+/**::
+ * String: strip, stripLeading, stripTrailing, isBlank, repeat, join, chars
+ * { "expectedOutput": "[hi][hi  ][  hi]\nfalse true true\nababab|\niae\na-b-null x+y\n2 [104, 105]\n" }
+ */
+String s = "  hi  ";
+println("[" + s.strip() + "][" + s.stripLeading() + "][" + s.stripTrailing() + "]");
+println(s.isBlank() + " " + " \t\n".isBlank() + " " + "".isBlank());
+println("ab".repeat(3) + "|" + "x".repeat(0));
+try { "a".repeat(-1); } catch (IllegalArgumentException e) { println("iae"); }
+String nothing = null;
+println(String.join("-", "a", "b", nothing) + " " + String.join("+", List.of("x", "y")));
+println("hello".chars().filter(c -> c == 'l').count() + " " + Arrays.toString("hi".chars().toArray()));
+
+/**::
+ * String methods on String objects (not literals)
+ * { "expectedOutput": "[ab] true xx a,b\n" }
+ */
+List<String> l = new ArrayList<>();
+l.add(" ab ");
+l.add("  ");
+String a = l.get(0);
+Object o = l.get(1);
+String b = (String) o;
+println("[" + a.strip() + "] " + b.isBlank() + " " + "x".repeat(2) + " " + String.join(",", new String[]{"a", "b"}));

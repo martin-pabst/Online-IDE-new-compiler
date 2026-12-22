@@ -10,10 +10,14 @@ import { ArrayListClass } from "./ArrayListClass.ts";
 import { HashSetClass } from "./HashSetClass.ts";
 import { lastIndexOfEqualElement } from "./EqualElementSearch.ts";
 import { UnsupportedOperationExceptionClass } from "../javalang/UnsupportedOperationException.ts";
+import { NullPointerExceptionClass } from "../javalang/NullPointerExceptionClass.ts";
+import { MapEntryInterface } from "./MapInterface.ts";
+import { asyncLoop, collectionElements } from "../AsyncTools.ts";
 
 type Value = {
     k: ObjectClass | null;
     v: ObjectClass | null;
+    entry?: MapEntryInterface;      // object returned by entrySet(), created when needed
 }
 
 export class HashMapClass extends ObjectClass {
@@ -21,6 +25,7 @@ export class HashMapClass extends ObjectClass {
         { type: "declaration", signature: "class HashMap<K, V> implements Map<K, V>", comment: JRC.hashMapClassComment },
 
         { type: "method", signature: "HashMap()", native: HashMapClass.prototype._constructor, comment: JRC.hashMapConstructorComment },
+        { type: "method", signature: "HashMap(Map<? extends K, ? extends V> m)", java: HashMapClass.prototype._constructorWithMap, comment: JRC.hashMapCopyConstructorComment },
 
         // from Map-interface
         { type: "method", signature: "int size()", native: HashMapClass.prototype._size, comment: JRC.mapSizeComment },
@@ -33,6 +38,7 @@ export class HashMapClass extends ObjectClass {
         { type: "method", signature: "void forEach(BiConsumer<? super K, ? super V> action)", java: HashMapClass.prototype._mj$forEach$void$BiConsumer, comment: JRC.mapForeachComment },
         { type: "method", signature: "Collection<V> values()", java: HashMapClass.prototype._mj$values$Collection$, comment: JRC.mapValuesComment },
         { type: "method", signature: "Set<K> keySet()", java: HashMapClass.prototype._mj$keySet$Set$, comment: JRC.mapKeySetComment },
+        { type: "method", signature: "Set<Map.Entry<K, V>> entrySet()", java: HashMapClass.prototype._mj$entrySet$Set$, comment: JRC.mapEntrySetComment },
 
         { type: "method", signature: "V remove(K key)", java: HashMapClass.prototype._mj$remove$V$K, comment: JRC.mapRemoveComment1 },
         { type: "method", signature: "boolean remove(K key, V value)", java: HashMapClass.prototype._mj$remove$boolean$K$V, comment: JRC.mapRemoveComment1 },
@@ -50,6 +56,16 @@ export class HashMapClass extends ObjectClass {
 
     _constructor() {
         return this;
+    }
+
+    /** new HashMap(m): the entries of m (any Map) */
+    _constructorWithMap(t: Thread, callback: CallbackFunction, m: any) {
+        if (m == null) throw new NullPointerExceptionClass();
+        mapEntries(t, m, (entries) => {
+            for (let [key, value] of entries) this._put(key, value);
+            t.s.push(this);
+            if (callback) callback();
+        });
     }
 
     _size() {
@@ -96,9 +112,14 @@ export class HashMapClass extends ObjectClass {
     _put(key: ObjectClass, value: ObjectClass) {
         let hashCode = key == null ? null : key.__internalHashCode();
         let oldEntry = this.map.get(hashCode);
-        // as in java, the key which is already in the map stays
-        this.map.set(hashCode, { k: oldEntry ? oldEntry.k : key, v: value });
-        return oldEntry ? oldEntry.v : null;
+        if (oldEntry) {
+            // as in java, the key which is already in the map stays (and the entry of entrySet() sees the new value)
+            let oldValue = oldEntry.v;
+            oldEntry.v = value;
+            return oldValue;
+        }
+        this.map.set(hashCode, { k: key, v: value });
+        return null;
     }
 
     _clear() {
@@ -134,6 +155,13 @@ export class HashMapClass extends ObjectClass {
     _mj$keySet$Set$(t: Thread, callback: CallbackFunction) {
         //@ts-ignore
         t.s.push(new HashSetClass(new KeySetView(this.map)));
+        if (callback) callback();
+    }
+
+    /** as in java, the set is a view of the entries: removing entries from it removes them from the map */
+    _mj$entrySet$Set$(t: Thread, callback: CallbackFunction) {
+        //@ts-ignore
+        t.s.push(new HashSetClass(new EntrySetView(this.map)));
         if (callback) callback();
     }
 
@@ -259,3 +287,91 @@ class KeySetView {
     }
 
 }
+
+/**
+ * Map of the HashSet which HashMap.entrySet() returns: a view of the entries of the HashMap (see KeySetView). The
+ * entries read and write the values in the map.
+ */
+class EntrySetView {
+
+    constructor(private map: Map<any, Value>) { }
+
+    get size(): number {
+        return this.map.size;
+    }
+
+    private entryOf(record: Value): MapEntryInterface {
+        return record.entry ??= MapEntryInterface.create(record.k, record.v, record);
+    }
+
+    /**
+     * HashSet looks up elements by their internal hash code, which is the entry object itself. Returns the key of the
+     * map's record which has this entry object.
+     */
+    private keyOf(entry: any): { found: boolean, key?: any } {
+        let record = entry?.record;
+        if (!record) return { found: false };
+        let key = record.k == null ? null : record.k.__internalHashCode();
+        return { found: this.map.get(key) === record, key };
+    }
+
+    get(hashCode: any): MapEntryInterface | undefined {
+        let { found, key } = this.keyOf(hashCode);
+        return found ? this.entryOf(this.map.get(key)!) : undefined;
+    }
+
+    set(hashCode: any, element: ObjectClassOrNull): this {
+        throw new UnsupportedOperationExceptionClass();
+    }
+
+    delete(hashCode: any): boolean {
+        let { found, key } = this.keyOf(hashCode);
+        return found && this.map.delete(key);
+    }
+
+    clear() {
+        this.map.clear();
+    }
+
+    *values(): IterableIterator<MapEntryInterface> {
+        for (let record of this.map.values()) yield this.entryOf(record);
+    }
+
+    forEach(action: (element: MapEntryInterface, hashCode: any) => void) {
+        this.map.forEach((record, hashCode) => action(this.entryOf(record), hashCode));
+    }
+
+}
+
+/**
+ * Keys and values of a map (any class implementing Map) as array of pairs, passed to callback
+ */
+export function mapEntries(t: Thread, m: any, callback: (entries: [ObjectClassOrNull, ObjectClassOrNull][]) => void) {
+    if (m instanceof HashMapClass) {
+        let entries: [ObjectClassOrNull, ObjectClassOrNull][] = [];
+        m.map.forEach(record => entries.push([record.k, record.v]));
+        callback(entries);
+        return;
+    }
+    if (typeof m.getEntries == "function") {
+        callback(m.getEntries());
+        return;
+    }
+    m._mj$entrySet$Set$(t, () => {
+        let entrySet = t.s.pop();
+        collectionElements(t, entrySet, (entryObjects) => {
+            let entries: [ObjectClassOrNull, ObjectClassOrNull][] = [];
+            asyncLoop(entryObjects.length, (i, next) => {
+                let entry = entryObjects[i];
+                entry._mj$getKey$K$(t, () => {
+                    let key = t.s.pop();
+                    entry._mj$getValue$V$(t, () => {
+                        entries.push([key, t.s.pop()]);
+                        next();
+                    });
+                });
+            }, () => callback(entries));
+        });
+    });
+}
+

@@ -188,6 +188,16 @@ import { ConcurrentModificationExceptionClass } from "./javalang/ConcurrentModif
 import { UnsupportedOperationExceptionClass } from "./javalang/UnsupportedOperationException.ts";
 import { ArrayStoreExceptionClass } from "./javalang/ArrayStoreException.ts";
 import { ExecutableInterface } from "./javalang/ExecutableInterface.ts";
+import { ErrorClass } from "./javalang/ErrorClass.ts";
+import { ArrayIndexOutOfBoundsExceptionClass } from "./javalang/ArrayIndexOutOfBoundsExceptionClass.ts";
+import { NegativeArraySizeExceptionClass } from "./javalang/NegativeArraySizeExceptionClass.ts";
+import { SupplierInterface, BiFunctionInterface, UnaryOperatorInterface, BinaryOperatorInterface, BiPredicateInterface, IntFunctionInterface, ToIntFunctionInterface, ToDoubleFunctionInterface, IntPredicateInterface, IntUnaryOperatorInterface, IntBinaryOperatorInterface, IntConsumerInterface } from "./functional/MoreFunctionalInterfaces.ts";
+import { IntStreamClass } from "./collections/IntStreamClass.ts";
+import { StringBuilderClass, StringBufferClass } from "./javalang/StringBuilderClass.ts";
+import { ImmutableListClass, ImmutableMapClass, ImmutableSetClass } from "./collections/ImmutableCollections.ts";
+import { MapEntryInterface } from "./collections/MapInterface.ts";
+import { TreeMapClass } from "./collections/TreeMapClass.ts";
+import { ArrayDequeClass } from "./collections/ArrayDequeClass.ts";
 
 export class SystemModule extends JavaLibraryModule {
 
@@ -215,6 +225,11 @@ export class SystemModule extends JavaLibraryModule {
         // ObjectClassStringClass -> Formatter -> exception classes -> ObjectClassStringClass
         StringClass.formatImplementation = StringFormatHelper.format;
         StringClass.methods = StringMethods;
+        StringMethods.createIntStream = (values: number[]) => new IntStreamClass(values);
+        ListInterface.ofImplementation = ImmutableListClass.of;
+        SetInterface.ofImplementation = ImmutableSetClass.of;
+        SetInterface.copyOfImplementation = ImmutableSetClass.copyOf;
+        MapInterface.ofImplementation = ImmutableMapClass.of;
 
         this.classesInterfacesEnums.push(
             ComparableInterface, ComparatorInterface,
@@ -231,25 +246,29 @@ export class SystemModule extends JavaLibraryModule {
 
             // Functional
             ConsumerInterface, BiConsumerInterface, FunctionInterface, PredicateInterface,
+            SupplierInterface, BiFunctionInterface, UnaryOperatorInterface, BinaryOperatorInterface, BiPredicateInterface,
+            IntFunctionInterface, ToIntFunctionInterface, ToDoubleFunctionInterface, IntPredicateInterface, IntUnaryOperatorInterface,
+            IntBinaryOperatorInterface, IntConsumerInterface,
 
             NumberClass, IntegerClass, LongClass, FloatClass, DoubleClass, ShortClass, ByteClass, BooleanClass, CharacterClass,  // boxed primitive types
 
-            OptionalClass,
+            OptionalClass, StringBuilderClass, StringBufferClass,
 
             MathClass, RandomClass, DecimalFormatClass,
-            ThrowableClass, StackOverflowErrorClass, ExceptionClass, RuntimeExceptionClass, IllegalArgumentExceptionClass, IllegalFormatExceptionClass, NumberFormatExceptionClass, ArithmeticExceptionClass, NullPointerExceptionClass,
+            ThrowableClass, ErrorClass, StackOverflowErrorClass, ExceptionClass, RuntimeExceptionClass, IllegalArgumentExceptionClass, IllegalFormatExceptionClass, NumberFormatExceptionClass, ArithmeticExceptionClass, NullPointerExceptionClass,
             ClassCastExceptionClass, IndexOutOfBoundsExceptionClass, StringIndexOutOfBoundsExceptionClass, IllegalMonitorStateExceptionClass,
             EmptyStackExceptionClass, IllegalStateExceptionClass,
             CloneNotSupportedExceptionClass, NoSuchElementExceptionClass, ConcurrentModificationExceptionClass, UnsupportedOperationExceptionClass, ArrayStoreExceptionClass,
+            ArrayIndexOutOfBoundsExceptionClass, NegativeArraySizeExceptionClass,
 
             // Collections
             IteratorInterface, IterableInterface, CollectionInterface, ListInterface, ArrayListClass, CopyOnWriteArrayListClass,
 
             CollectionsClass,
             QueueInterface, DequeInterface, LinkedListClass, PriorityQueueClass,
-            SetInterface, MapInterface, HashMapClass, HashSetClass,
+            SetInterface, MapInterface, MapEntryInterface, HashMapClass, HashSetClass, TreeMapClass, ArrayDequeClass,
             VectorClass, StackClass,
-            StreamInterface, SystemStreamClass,
+            StreamInterface, SystemStreamClass, IntStreamClass,
             ArraysClass,
 
             // Thread
@@ -340,18 +359,23 @@ export class SystemModule extends JavaLibraryModule {
             ClassCastExceptionClass, CloneNotSupportedExceptionClass, IllegalArgumentExceptionClass,
             IllegalMonitorStateExceptionClass, IllegalStateExceptionClass, IndexOutOfBoundsExceptionClass,
             StringIndexOutOfBoundsExceptionClass, NullPointerExceptionClass, NumberFormatExceptionClass, UnsupportedOperationExceptionClass,
-            ArrayStoreExceptionClass
+            ArrayStoreExceptionClass, ErrorClass, ArrayIndexOutOfBoundsExceptionClass, NegativeArraySizeExceptionClass,
+            StringBuilderClass, StringBufferClass
         );
         this.setPackage("java.io", PrintStreamClass);
         this.setPackage("java.util",
             CollectionInterface, ListInterface, ArrayListClass, LinkedListClass, VectorClass, StackClass, QueueInterface,
-            DequeInterface, PriorityQueueClass, SetInterface, HashSetClass, MapInterface, HashMapClass, IteratorInterface,
+            DequeInterface, PriorityQueueClass, SetInterface, HashSetClass, MapInterface, MapEntryInterface, HashMapClass, IteratorInterface,
+            TreeMapClass, ArrayDequeClass,
             CollectionsClass, ArraysClass, ComparatorInterface, OptionalClass, RandomClass, NoSuchElementExceptionClass,
             ConcurrentModificationExceptionClass, EmptyStackExceptionClass, IllegalFormatExceptionClass
         );
         this.setPackage("java.util.concurrent", CopyOnWriteArrayListClass, SemaphoreClass);
-        this.setPackage("java.util.function", ConsumerInterface, BiConsumerInterface, FunctionInterface, PredicateInterface);
-        this.setPackage("java.util.stream", StreamInterface, SystemStreamClass);
+        this.setPackage("java.util.function", ConsumerInterface, BiConsumerInterface, FunctionInterface, PredicateInterface,
+            SupplierInterface, BiFunctionInterface, UnaryOperatorInterface, BinaryOperatorInterface, BiPredicateInterface,
+            IntFunctionInterface, ToIntFunctionInterface, ToDoubleFunctionInterface, IntPredicateInterface, IntUnaryOperatorInterface,
+            IntBinaryOperatorInterface, IntConsumerInterface);
+        this.setPackage("java.util.stream", StreamInterface, SystemStreamClass, IntStreamClass);
         this.setPackage("java.math", BigIntegerClass);
         this.setPackage("java.text", DecimalFormatClass);
         this.setPackage("java.time", LocalDateTimeClass, DayOfWeekEnum);

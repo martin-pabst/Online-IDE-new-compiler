@@ -145,6 +145,14 @@ export class StringClass extends ObjectClass implements IPrimitiveTypeWrapper {
         { type: "method", signature: "public final string substring(int beginIndex)", native: StringClass.prototype._nSubstring1, template: `${stringMethods}.substring(§1.value, §2)`, comment: JRC.stringSubstringComment1 },
         { type: "method", signature: "public final string substring(int beginIndex, int endIndex)", native: StringClass.prototype._nSubstring2, template: `${stringMethods}.substring(§1.value, §2, §3)`, comment: JRC.stringSubstringComment2 },
         { type: "method", signature: "public final string trim()", native: StringClass.prototype._nTrim, template: "§1.value.trim()", comment: JRC.stringTrimComment },
+        { type: "method", signature: "public final string strip()", native: StringClass.prototype._nStrip, template: `${stringMethods}.strip(§1.value)`, comment: JRC.stringStripComment },
+        { type: "method", signature: "public final string stripLeading()", native: StringClass.prototype._nStripLeading, template: `${stringMethods}.stripLeading(§1.value)`, comment: JRC.stringStripLeadingComment },
+        { type: "method", signature: "public final string stripTrailing()", native: StringClass.prototype._nStripTrailing, template: `${stringMethods}.stripTrailing(§1.value)`, comment: JRC.stringStripTrailingComment },
+        { type: "method", signature: "public final boolean isBlank()", native: StringClass.prototype._nIsBlank, template: `${stringMethods}.isBlank(§1.value)`, comment: JRC.stringIsBlankComment },
+        { type: "method", signature: "public final string repeat(int count)", native: StringClass.prototype._nRepeat, template: `${stringMethods}.repeat(§1.value, §2)`, comment: JRC.stringRepeatComment },
+        { type: "method", signature: "public final IntStream chars()", native: StringClass.prototype._nChars, template: `${stringMethods}.chars(§1.value)`, comment: JRC.stringCharsComment },
+        { type: "method", signature: "public static string join(String delimiter, String... elements)", native: StringClass._join, comment: JRC.stringJoinComment },
+        { type: "method", signature: "public static String join(String delimiter, Iterable<? extends String> elements)", java: StringClass._mj$join$String$String$Iterable, comment: JRC.stringJoinComment },
         { type: "method", signature: "public final string replace(string target, string replacement)", native: StringClass.prototype._nReplace, template: `${stringMethods}.replace(§1.value, §2, §3)`, comment: JRC.stringReplaceComment },
         { type: "method", signature: "public final string replaceAll(string regex, string replacement)", native: StringClass.prototype._nReplaceAll, template: `${stringMethods}.replaceAll(§1.value, §2, §3)`, comment: JRC.stringReplaceAllComment },
         { type: "method", signature: "public final boolean matches(string regex)", native: StringClass.prototype._nMatches, comment: JRC.stringMatchesComment },
@@ -208,6 +216,30 @@ export class StringClass extends ObjectClass implements IPrimitiveTypeWrapper {
     _constructor3(original: string[]) {
         this.value = original.join("");
         return this;
+    }
+
+    _nStrip(): string { return StringClass.methods.strip(this.value); }
+    _nStripLeading(): string { return StringClass.methods.stripLeading(this.value); }
+    _nStripTrailing(): string { return StringClass.methods.stripTrailing(this.value); }
+    _nIsBlank(): boolean { return StringClass.methods.isBlank(this.value); }
+    _nRepeat(count: number): string { return StringClass.methods.repeat(this.value, count); }
+    _nChars(): any { return StringClass.methods.chars(this.value); }
+
+    /** value of a String object or javascript string, "null" for null */
+    static valueOrNull(s: StringClass | string | null): string {
+        return s == null ? "null" : (typeof s == "string" ? s : s.value);
+    }
+
+    static _join(delimiter: StringClass | string | null, elements: (StringClass | string | null)[]): string {
+        if (delimiter == null || elements == null) throw new (StringClass.methods.nullPointerException)();
+        return Array.from(elements).map(e => StringClass.valueOrNull(e)).join(StringClass.valueOrNull(delimiter));
+    }
+
+    static _mj$join$String$String$Iterable(t: Thread, delimiter: StringClass | string | null, elements: any) {
+        if (delimiter == null || elements == null) throw new (StringClass.methods.nullPointerException)();
+        StringClass.methods.iterableElements(t, elements, (array: any[]) => {
+            t.s.push(new StringClass(array.map(e => StringClass.valueOrNull(e)).join(StringClass.valueOrNull(delimiter))));
+        });
     }
 
     _nSplit(regEx: string): string[] {

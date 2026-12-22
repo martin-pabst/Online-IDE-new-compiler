@@ -5,6 +5,7 @@ import { NonPrimitiveType } from "../../../../types/NonPrimitiveType";
 import { ObjectClass, StringClass } from "../../javalang/ObjectClassStringClass";
 import { IPrimitiveTypeWrapper } from "./IPrimitiveTypeWrapper";
 import { NumberClass } from "./NumberClass";
+import { JRC } from "../../../../language/JavaRuntimeLibraryComments";
 
 /**
  * @link https://docs.oracle.com/en/java/javase/20/docs/api/java.base/java/lang/Boolean.html
@@ -12,10 +13,6 @@ import { NumberClass } from "./NumberClass";
 export class CharacterClass extends ObjectClass implements IPrimitiveTypeWrapper {
 
     static isPrimitiveTypeWrapper: boolean = true;
-    static letters: string = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZöÖäÄß";
-    static lowercase: string = "abcdefghijklmnopqrstuvwxyzäöß";
-    static uppercase: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZÖÄ";
-    static digits: string = "0123456789";
 
     static __javaDeclarations: LibraryDeclarations = [
         { type: "declaration", signature: "class Character extends Object implements Comparable<Character>" },
@@ -32,6 +29,17 @@ export class CharacterClass extends ObjectClass implements IPrimitiveTypeWrapper
         { type: "method", signature: "public static boolean isUpperCase(char c)", native: CharacterClass._isUpperCase },
         { type: "method", signature: "public static char toUpperCase(char c)", native: CharacterClass._toUpperCase },
         { type: "method", signature: "public static char toLowerCase(char c)", native: CharacterClass._toLowerCase },
+        { type: "method", signature: "public static boolean isWhitespace(char c)", native: CharacterClass._isWhitespace, constantFoldingFunction: (c) => CharacterClass._isWhitespace(c), comment: JRC.characterIsWhitespaceComment },
+        { type: "method", signature: "public static boolean isSpaceChar(char c)", native: CharacterClass._isSpaceChar, constantFoldingFunction: (c) => CharacterClass._isSpaceChar(c), comment: JRC.characterIsSpaceCharComment },
+        { type: "method", signature: "public static boolean isAlphabetic(int codePoint)", native: CharacterClass._isAlphabetic, comment: JRC.characterIsAlphabeticComment },
+        { type: "method", signature: "public static int getNumericValue(char c)", native: CharacterClass._getNumericValue, constantFoldingFunction: (c) => CharacterClass._getNumericValue(c), comment: JRC.characterGetNumericValueComment },
+        { type: "method", signature: "public static int digit(char c, int radix)", native: CharacterClass._digit, constantFoldingFunction: (c, radix) => CharacterClass._digit(c, radix), comment: JRC.characterDigitComment },
+        { type: "method", signature: "public static char forDigit(int digit, int radix)", native: CharacterClass._forDigit, constantFoldingFunction: (digit, radix) => CharacterClass._forDigit(digit, radix), comment: JRC.characterForDigitComment },
+        { type: "method", signature: "public static string toString(char c)", native: CharacterClass._charToString, constantFoldingFunction: (c) => c, comment: JRC.characterToStringComment },
+        { type: "method", signature: "public static int compare(char x, char y)", native: CharacterClass._compare, constantFoldingFunction: (x, y) => CharacterClass._compare(x, y), comment: JRC.integerCompareComment },
+        { type: "method", signature: "public int hashCode()", native: CharacterClass.prototype._hashCode, comment: JRC.hashCodeComment },
+        { type: "field", signature: "static final char MIN_VALUE", constantValue: "\u0000" },
+        { type: "field", signature: "static final char MAX_VALUE", constantValue: "\uffff" },
 
 
 
@@ -83,24 +91,79 @@ export class CharacterClass extends ObjectClass implements IPrimitiveTypeWrapper
         if (callback) callback();
     }
 
+    // as in java, the methods know all unicode letters and digits
+
     static _isLetter(c: string){
-        return this.letters.indexOf(c) >= 0;
+        return /^\p{L}$/u.test(c);
     }
 
     static _isDigit(c: string){
-        return this.digits.indexOf(c) >= 0;
+        return /^\p{Nd}$/u.test(c);
     }
 
     static _isLetterOrDigit(c: string){
-        return this.digits.indexOf(c) >= 0 || this.letters.indexOf(c) >= 0;
+        return /^[\p{L}\p{Nd}]$/u.test(c);
     }
 
     static _isLowerCase(c: string){
-        return this.lowercase.indexOf(c) >= 0;
+        return /^\p{Lowercase}$/u.test(c);
     }
 
     static _isUpperCase(c: string){
-        return this.uppercase.indexOf(c) >= 0;
+        return /^\p{Uppercase}$/u.test(c);
+    }
+
+    static _isAlphabetic(codePoint: number){
+        return /^\p{Alphabetic}$/u.test(String.fromCodePoint(codePoint));
+    }
+
+    /** as in java: space separators (except non-breaking spaces) and the control characters \t, \n, \u000B, \f, \r, \u001C-\u001F */
+    static _isWhitespace(c: string){
+        if (/^[\t\n\u000B\f\r\u001C-\u001F]$/.test(c)) return true;
+        return /^[\p{Zs}\p{Zl}\p{Zp}]$/u.test(c) && c != "\u00A0" && c != "\u2007" && c != "\u202F";
+    }
+
+    static _isSpaceChar(c: string){
+        return /^[\p{Zs}\p{Zl}\p{Zp}]$/u.test(c);
+    }
+
+    /** value of digits (0-9) and letters (a-z, A-Z: 10-35), -1 otherwise (java knows further numeric characters) */
+    static _getNumericValue(c: string): number {
+        let code = c.charCodeAt(0);
+        if (/^\p{Nd}$/u.test(c)) {
+            // digits of all scripts come in runs of ten, starting with zero
+            let k = 0;
+            while (/^\p{Nd}$/u.test(String.fromCharCode(code - k - 1))) k++;
+            return k % 10;
+        }
+        if (code >= 97 && code <= 122) return code - 97 + 10;
+        if (code >= 65 && code <= 90) return code - 65 + 10;
+        if (code >= 0xFF41 && code <= 0xFF5A) return code - 0xFF41 + 10;   // full width latin letters
+        if (code >= 0xFF21 && code <= 0xFF3A) return code - 0xFF21 + 10;
+        return -1;
+    }
+
+    static _digit(c: string, radix: number): number {
+        if (radix < 2 || radix > 36) return -1;
+        let value = CharacterClass._getNumericValue(c);
+        return value >= 0 && value < radix ? value : -1;
+    }
+
+    static _forDigit(digit: number, radix: number): string {
+        if (radix < 2 || radix > 36 || digit < 0 || digit >= radix) return "\u0000";
+        return digit.toString(radix);
+    }
+
+    static _charToString(c: string): string {
+        return c;
+    }
+
+    static _compare(x: string, y: string): number {
+        return x.charCodeAt(0) - y.charCodeAt(0);
+    }
+
+    _hashCode(): number {
+        return this.value.charCodeAt(0);
     }
 
     static _toUpperCase(c: string){

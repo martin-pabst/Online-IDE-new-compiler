@@ -4,6 +4,7 @@ import { NonPrimitiveType } from "../../../../types/NonPrimitiveType";
 import { NumberFormatExceptionClass } from "../../javalang/NumberFormatExceptionClass";
 import { StringClass } from "../../javalang/ObjectClassStringClass";
 import { NumberClass } from "./NumberClass";
+import { JRC } from "../../../../language/JavaRuntimeLibraryComments";
 
 /**
  * @link https://docs.oracle.com/en/java/javase/20/docs/api/java.base/java/lang/Integer.html
@@ -40,6 +41,22 @@ export class IntegerClass extends NumberClass {
         {type: "method", signature: "public static string toOctal(int number)", native: IntegerClass.toOctal},
         {type: "method", signature: "public static string toString(int number, int radix)", native: IntegerClass.toStringRadix},
         {type: "method", signature: "public static string toString(int number)", native: IntegerClass.toString},
+        {type: "method", signature: "public static string toBinaryString(int i)", native: IntegerClass.toBinaryString, comment: JRC.integerToBinaryStringComment},
+        {type: "method", signature: "public static string toHexString(int i)", native: IntegerClass.toHexString, comment: JRC.integerToHexStringComment},
+        {type: "method", signature: "public static string toOctalString(int i)", native: IntegerClass.toOctalString, comment: JRC.integerToOctalStringComment},
+        {type: "method", signature: "public static int compare(int x, int y)", native: NumberClass.compareIntegral, constantFoldingFunction: (x, y) => NumberClass.compareIntegral(x, y), comment: JRC.integerCompareComment},
+        {type: "method", signature: "public static int max(int a, int b)", native: IntegerClass.max, template: "Math.max(§1, §2)", constantFoldingFunction: (a, b) => Math.max(a, b), comment: JRC.mathMaxComment},
+        {type: "method", signature: "public static int min(int a, int b)", native: IntegerClass.min, template: "Math.min(§1, §2)", constantFoldingFunction: (a, b) => Math.min(a, b), comment: JRC.mathMinComment},
+        {type: "method", signature: "public static int sum(int a, int b)", native: IntegerClass.sum, template: "((§1 + §2) | 0)", constantFoldingFunction: (a, b) => (a + b) | 0, comment: JRC.integerSumComment},
+        {type: "method", signature: "public static int signum(int i)", native: IntegerClass.signum, template: "Math.sign(§1)", constantFoldingFunction: (i) => Math.sign(i), comment: JRC.integerSignumComment},
+        {type: "method", signature: "public static int abs(int a)", native: IntegerClass.abs, template: "(Math.abs(§1) | 0)", constantFoldingFunction: (a) => Math.abs(a) | 0, comment: JRC.mathAbsComment},
+        {type: "method", signature: "public static int bitCount(int i)", native: IntegerClass.bitCount, constantFoldingFunction: (i) => IntegerClass.bitCount(i), comment: JRC.integerBitCountComment},
+        {type: "method", signature: "public static int numberOfLeadingZeros(int i)", native: IntegerClass.numberOfLeadingZeros, template: "Math.clz32(§1)", constantFoldingFunction: (i) => Math.clz32(i), comment: JRC.integerNumberOfLeadingZerosComment},
+        {type: "method", signature: "public static int numberOfTrailingZeros(int i)", native: IntegerClass.numberOfTrailingZeros, constantFoldingFunction: (i) => IntegerClass.numberOfTrailingZeros(i), comment: JRC.integerNumberOfTrailingZerosComment},
+        {type: "method", signature: "public static int highestOneBit(int i)", native: IntegerClass.highestOneBit, constantFoldingFunction: (i) => IntegerClass.highestOneBit(i), comment: JRC.integerHighestOneBitComment},
+        {type: "method", signature: "public static int lowestOneBit(int i)", native: IntegerClass.lowestOneBit, constantFoldingFunction: (i) => i & -i, comment: JRC.integerLowestOneBitComment},
+        {type: "method", signature: "public static int reverse(int i)", native: IntegerClass.reverse, constantFoldingFunction: (i) => IntegerClass.reverse(i), comment: JRC.integerReverseComment},
+        {type: "method", signature: "public int hashCode()", native: IntegerClass.prototype._hashCode, comment: JRC.hashCodeComment},
     ]
 
     static type: NonPrimitiveType;
@@ -157,6 +174,74 @@ export class IntegerClass extends NumberClass {
 
     static valueOfString(s: string, radix: number = 10): IntegerClass {
         return new IntegerClass(IntegerClass.parseIntString(s, radix));
+    }
+
+    /** as in java: negative numbers as unsigned 32 bit values (two's complement) */
+    static toBinaryString(i: number): string {
+        return (i >>> 0).toString(2);
+    }
+
+    static toHexString(i: number): string {
+        return (i >>> 0).toString(16);
+    }
+
+    static toOctalString(i: number): string {
+        return (i >>> 0).toString(8);
+    }
+
+    static max(a: number, b: number): number {
+        return Math.max(a, b);
+    }
+
+    static min(a: number, b: number): number {
+        return Math.min(a, b);
+    }
+
+    static sum(a: number, b: number): number {
+        return (a + b) | 0;
+    }
+
+    static signum(i: number): number {
+        return Math.sign(i);
+    }
+
+    static abs(i: number): number {
+        return Math.abs(i) | 0;
+    }
+
+    static bitCount(i: number): number {
+        let count = 0;
+        for (let n = i >>> 0; n != 0; n >>>= 1) count += n & 1;
+        return count;
+    }
+
+    static numberOfLeadingZeros(i: number): number {
+        return Math.clz32(i);
+    }
+
+    static numberOfTrailingZeros(i: number): number {
+        if (i == 0) return 32;
+        return 31 - Math.clz32(i & -i);
+    }
+
+    static highestOneBit(i: number): number {
+        return i == 0 ? 0 : (0x80000000 >>> Math.clz32(i)) | 0;
+    }
+
+    static lowestOneBit(i: number): number {
+        return i & -i;
+    }
+
+    static reverse(i: number): number {
+        let result = 0;
+        for (let k = 0; k < 32; k++) {
+            result = (result << 1) | ((i >>> k) & 1);
+        }
+        return result | 0;
+    }
+
+    _hashCode(): number {
+        return this.value;
     }
 
     static toBinary(number: number): string {

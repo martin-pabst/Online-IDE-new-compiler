@@ -508,3 +508,15 @@ long o = 0x1_0000_0000_0000_0000L;
 long a = 9007199254740993L;
 long b = 9007199254740992L;
 long c = 0x7FFFFFFFFFFFFFFFL;
+
+/**::
+ * Math: hypot, cbrt, floorMod, floorDiv, rint, sinh, cosh, tanh
+ * { "expectedOutput": "5.0 3.0\n2 -2 -1 -1\n-3 -4 2 3\n2.0 4.0 -2.0 3.0\n0.0 1.0 0.0\nae ae\n" }
+ */
+println(Math.hypot(3, 4) + " " + Math.cbrt(27));
+println(Math.floorMod(-7, 3) + " " + Math.floorMod(7, -3) + " " + Math.floorMod(-7, -3) + " " + (-7 % 3));
+println(Math.floorDiv(-7, 3) + " " + Math.floorDiv(7, -2) + " " + Math.floorDiv(7, 3) + " " + Math.floorDiv(-7L, -2L));
+println(Math.rint(2.5) + " " + Math.rint(3.5) + " " + Math.rint(-2.5) + " " + Math.rint(2.6));
+println(Math.sinh(0) + " " + Math.cosh(0) + " " + Math.tanh(0));
+try { Math.floorMod(1, 0); } catch (ArithmeticException e) { print("ae "); }
+try { Math.floorDiv(1, 0); } catch (ArithmeticException e) { println("ae"); }

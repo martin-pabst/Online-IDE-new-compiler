@@ -260,9 +260,9 @@ export class InheritanceChecker {
      * Library classes: only the directly implemented interfaces, as before. For them this check takes over the
      * internal names of interface methods, which could rename the TypeScript methods of library classes.
      */
-    private getInterfacesToCheck(klass: JavaClass | JavaEnum): IJavaInterface[] {
+    private getInterfacesToCheck(klass: JavaClass | JavaEnum, withSuperInterfacesOfLibraryClasses: boolean = false): IJavaInterface[] {
         let directlyImplemented = klass.getImplements();
-        if (klass.isLibraryType) return directlyImplemented;
+        if (klass.isLibraryType && !withSuperInterfacesOfLibraryClasses) return directlyImplemented;
 
         let visited = new Set<IJavaInterface>();
         let postOrder: IJavaInterface[] = [];
@@ -284,11 +284,18 @@ export class InheritanceChecker {
         // enums: see checkEnum
         let inheritsMethodsAsAbstract = klass instanceof JavaEnum || klass._isAbstract;
 
-        for (let javaInterface of this.getInterfacesToCheck(klass)) {
-            let notImplementedMethods: JavaMethod[] = [];
-            for (let method of javaInterface.getOwnMethods()) {
+        let interfacesToCheck = this.getInterfacesToCheck(klass);
+        // library classes get the default methods of the super-interfaces of their interfaces, too (e.g.
+        // Queue.element() for LinkedList, which implements Deque), but nothing else is checked for them
+        let onlyDefaultMethodsOf = klass.isLibraryType ? this.getInterfacesToCheck(klass, true).filter(i => !interfacesToCheck.includes(i)) : [];
 
+        for (let javaInterface of [...interfacesToCheck, ...onlyDefaultMethodsOf]) {
+            let notImplementedMethods: JavaMethod[] = [];
+            let onlyDefaultMethods = onlyDefaultMethodsOf.includes(javaInterface);
+            for (let method of javaInterface.getOwnMethods()) {
+                if (method.isStatic) continue;      // static interface methods are neither inherited nor implemented
                 let classesMethod = klass.findMethodWithSignature(method);
+                if (onlyDefaultMethods && (classesMethod || !method.isDefault)) continue;
 
                 if (!classesMethod) {
                     if (method.isDefault) {

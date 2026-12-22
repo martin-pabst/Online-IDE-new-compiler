@@ -2,6 +2,7 @@ import { JRC } from "../../../language/JavaRuntimeLibraryComments";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType";
 import { ObjectClass } from "./ObjectClassStringClass";
+import { ArithmeticExceptionClass } from "./ArithmeticExceptionClass";
 
 export class MathClass extends ObjectClass {
 
@@ -34,6 +35,16 @@ export class MathClass extends ObjectClass {
         {type: "method", signature: "public static double exp(double value)", template: 'Math.exp(§1)', constantFoldingFunction: (value) => Math.exp(value) , comment: JRC.mathExpComment},
         {type: "method", signature: "public static double log(double value)", template: 'Math.log(§1)', constantFoldingFunction: (value) => Math.log(value) , comment: JRC.mathLogComment},
         {type: "method", signature: "public static double log10(double value)", template: 'Math.log10(§1)', constantFoldingFunction: (value) => Math.log10(value) , comment: JRC.mathLog10Comment},
+        {type: "method", signature: "public static double hypot(double x, double y)", template: 'Math.hypot(§1, §2)', constantFoldingFunction: (x, y) => Math.hypot(x, y), comment: JRC.mathHypotComment},
+        {type: "method", signature: "public static double cbrt(double a)", template: 'Math.cbrt(§1)', constantFoldingFunction: (a) => Math.cbrt(a), comment: JRC.mathCbrtComment},
+        {type: "method", signature: "public static double rint(double a)", native: MathClass._rint, constantFoldingFunction: (a) => MathClass._rint(a), comment: JRC.mathRintComment},
+        {type: "method", signature: "public static int floorDiv(int x, int y)", native: MathClass._floorDivInt, constantFoldingFunction: (x, y) => MathClass._floorDivInt(x, y), comment: JRC.mathFloorDivComment},
+        {type: "method", signature: "public static long floorDiv(long x, long y)", native: MathClass._floorDiv, constantFoldingFunction: (x, y) => MathClass._floorDiv(x, y), comment: JRC.mathFloorDivComment},
+        {type: "method", signature: "public static int floorMod(int x, int y)", native: MathClass._floorMod, constantFoldingFunction: (x, y) => MathClass._floorMod(x, y), comment: JRC.mathFloorModComment},
+        {type: "method", signature: "public static long floorMod(long x, long y)", native: MathClass._floorMod, constantFoldingFunction: (x, y) => MathClass._floorMod(x, y), comment: JRC.mathFloorModComment},
+        {type: "method", signature: "public static double sinh(double x)", template: 'Math.sinh(§1)', constantFoldingFunction: (x) => Math.sinh(x), comment: JRC.mathSinhComment},
+        {type: "method", signature: "public static double cosh(double x)", template: 'Math.cosh(§1)', constantFoldingFunction: (x) => Math.cosh(x), comment: JRC.mathCoshComment},
+        {type: "method", signature: "public static double tanh(double x)", template: 'Math.tanh(§1)', constantFoldingFunction: (x) => Math.tanh(x), comment: JRC.mathTanhComment},
 
         {type: "method", signature: "public static int max(int a, int b)", template: 'Math.max(§1, §2)', constantFoldingFunction: (a, b) => Math.max(a, b), comment: JRC.mathMaxComment},
         {type: "method", signature: "public static long max(long a, long b)", template: 'Math.max(§1, §2)', constantFoldingFunction: (a, b) => Math.max(a, b), comment: JRC.mathMaxComment},
@@ -58,6 +69,31 @@ export class MathClass extends ObjectClass {
 
     _emptyConstructor(){
         return this;
+    }
+
+    /** as in java: the closest integer value, .5 is rounded to the even neighbour */
+    static _rint(a: number): number {
+        if (!Number.isFinite(a)) return a;
+        let floor = Math.floor(a);
+        let diff = a - floor;
+        let result = diff < 0.5 ? floor : (diff > 0.5 ? floor + 1 : (floor % 2 == 0 ? floor : floor + 1));
+        return result == 0 && (a < 0 || Object.is(a, -0)) ? -0 : result;
+    }
+
+    static _floorDiv(x: number, y: number): number {
+        if (y == 0) throw new ArithmeticExceptionClass("/ by zero");
+        return Math.floor(x / y);
+    }
+
+    static _floorDivInt(x: number, y: number): number {
+        return MathClass._floorDiv(x, y) | 0;      // Integer.MIN_VALUE / -1 overflows as in java
+    }
+
+    /** as in java: the result has the sign of y */
+    static _floorMod(x: number, y: number): number {
+        if (y == 0) throw new ArithmeticExceptionClass("/ by zero");
+        let mod = x % y;
+        return mod != 0 && (mod < 0) != (y < 0) ? mod + y : mod + 0;
     }
 
 }

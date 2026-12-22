@@ -3,6 +3,7 @@ import { IllegalArgumentExceptionClass } from "./IllegalArgumentException.ts";
 import { IndexOutOfBoundsExceptionClass } from "./IndexOutOfBoundsExceptionClass.ts";
 import { NullPointerExceptionClass } from "./NullPointerExceptionClass.ts";
 import { StringIndexOutOfBoundsExceptionClass } from "./StringIndexOutOfBoundsExceptionClass.ts";
+import { iterableElements } from "../AsyncTools.ts";
 
 /**
  * Methods of class String which aren't a single javascript call. Strings are primitive javascript strings here:
@@ -14,6 +15,46 @@ import { StringIndexOutOfBoundsExceptionClass } from "./StringIndexOutOfBoundsEx
  * ObjectClassStringClass.ts must not import this module (import cycle, see StringClass.formatImplementation).
  */
 export class StringMethods {
+
+    /** for StringClass, which mustn't import exception classes and AsyncTools (import cycle) */
+    static nullPointerException = NullPointerExceptionClass;
+    static iterableElements = iterableElements;
+
+    /** creates an IntStream (String.chars()), injected by SystemModule (import cycle) */
+    static createIntStream: (values: number[]) => any;
+
+    /** whitespace as Character.isWhitespace defines it */
+    static readonly javaWhitespace = "[\\t\\n\\u000B\\f\\r\\u001C-\\u0020\\u1680\\u2000-\\u2006\\u2008-\\u200A\\u2028\\u2029\\u205F\\u3000]";
+    static readonly leadingWhitespace = new RegExp("^" + StringMethods.javaWhitespace + "+");
+    static readonly trailingWhitespace = new RegExp(StringMethods.javaWhitespace + "+$");
+
+    static strip(s: string): string {
+        return StringMethods.stripTrailing(StringMethods.stripLeading(s));
+    }
+
+    static stripLeading(s: string): string {
+        return s.replace(StringMethods.leadingWhitespace, "");
+    }
+
+    static stripTrailing(s: string): string {
+        return s.replace(StringMethods.trailingWhitespace, "");
+    }
+
+    static isBlank(s: string): boolean {
+        return StringMethods.strip(s).length == 0;
+    }
+
+    static repeat(s: string, count: number): string {
+        if (count < 0) throw new IllegalArgumentExceptionClass("count is negative: " + count);
+        return s.repeat(count);
+    }
+
+    /** IntStream of the chars (UTF-16 code units) */
+    static chars(s: string): any {
+        let values: number[] = [];
+        for (let i = 0; i < s.length; i++) values.push(s.charCodeAt(i));
+        return StringMethods.createIntStream(values);
+    }
 
     static charAt(s: string, index: number): string {
         if (index < 0 || index >= s.length) {

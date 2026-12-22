@@ -415,3 +415,29 @@ class A {
       System.out.println(e);
    }
 }
+
+/**::
+ * Error is no Exception; StackOverflowError is an Error; getCause, initCause, message of an exception constructed with a cause
+ * { "expectedOutput": "java.lang.Error: err\nerror caught\ninner java.lang.RuntimeException: inner\nnull c\n" }
+ */
+try {
+    try { throw new Error("err"); } catch (Exception e) { println("wrong"); }
+} catch (Error e) {
+    println(e);
+}
+try { f(); } catch (Error e) { println("error caught"); }
+Exception ex = new Exception(new RuntimeException("inner"));
+println(ex.getCause().getMessage() + " " + ex.getMessage());
+RuntimeException r = new RuntimeException();
+println(r.getCause() + " " + r.initCause(new Exception("c")).getCause().getMessage());
+void f() { f(); }
+
+/**::
+ * ArrayIndexOutOfBoundsException and NegativeArraySizeException
+ * { "expectedOutput": "aioobe\nioobe\nnase\n" }
+ */
+int[] a = new int[3];
+try { a[3] = 1; } catch (ArrayIndexOutOfBoundsException e) { println("aioobe"); }
+try { int x = a[-1]; } catch (IndexOutOfBoundsException e) { println("ioobe"); }
+int n = -2;
+try { int[] b = new int[n]; } catch (NegativeArraySizeException e) { println("nase"); }

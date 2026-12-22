@@ -667,13 +667,13 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         let parameterValues = pv.snippets;
 
-        let methods = this.searchMethod(klassType.identifier, klassType, parameterTypes, true, false, true, node.range, undefined, parameterValues);
+        let methods = this.searchMethod(klassType.identifier, klassType, parameterTypes, true, false, true, node.range, undefined, parameterValues, node.parameterValues);
 
         // diamond operator (new X<>(...)): infer type arguments from target type. Falls back to the
         // uninferred type if the inferred type has no fitting constructor.
         let inferredKlassType = this.inferTypeArgumentsOfDiamond(node.type, klassType, targetType);
         if (inferredKlassType) {
-            let methodsOfInferredType = this.searchMethod(inferredKlassType.identifier, inferredKlassType, parameterTypes, true, false, true, node.range, undefined, parameterValues);
+            let methodsOfInferredType = this.searchMethod(inferredKlassType.identifier, inferredKlassType, parameterTypes, true, false, true, node.range, undefined, parameterValues, node.parameterValues);
             if (methodsOfInferredType.best) {
                 klassType = inferredKlassType;
                 methods = methodsOfInferredType;
@@ -1840,7 +1840,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         let isConstructorCall = node.identifier == "" && (node.nodeToGetObject?.kind == TokenType.keywordThis || node.nodeToGetObject?.kind == TokenType.keywordSuper);
 
         let methods = this.searchMethod(node.identifier, type, parameterTypes, isConstructorCall,
-            type instanceof StaticNonPrimitiveType, true, node.identifierRange, typeArguments, argumentSnippets);
+            type instanceof StaticNonPrimitiveType, true, node.identifierRange, typeArguments, argumentSnippets, node.parameterValues);
         if (methods.best) return { methods, receiver };
 
         if ((<NonPrimitiveType>type).isMainClass) {
@@ -1857,7 +1857,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         // Methods of class String which are not declared for primitive strings (e.g. step-aware methods
         // like formatted(Object... args)) are called on the boxed value:
         if (type == this.stringType) {
-            let stringMethods = this.searchMethod(node.identifier, this.stringNonPrimitiveType, parameterTypes, false, false, true, node.identifierRange, typeArguments, argumentSnippets);
+            let stringMethods = this.searchMethod(node.identifier, this.stringNonPrimitiveType, parameterTypes, false, false, true, node.identifierRange, typeArguments, argumentSnippets, node.parameterValues);
             if (stringMethods.best) {
                 let snippet = this.box(map(receiver.snippet, receiver.checkObject));
                 return { methods: stringMethods, receiver: { ...receiver, snippet, checkObject: noCheck, needsNullCheck: false } };
@@ -1876,7 +1876,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         typeArguments: NonPrimitiveType[] | undefined, argumentSnippets: (Expr | undefined)[], methods: MethodCandidates): MethodSearch {
 
         if (node.identifier.startsWith("assert") || node.identifier.startsWith("fail")) {
-            methods = this.searchMethod(node.identifier, this.assertionsType, parameterTypes, false, receiver.snippet.type instanceof StaticNonPrimitiveType, true, node.identifierRange, typeArguments, argumentSnippets);
+            methods = this.searchMethod(node.identifier, this.assertionsType, parameterTypes, false, receiver.snippet.type instanceof StaticNonPrimitiveType, true, node.identifierRange, typeArguments, argumentSnippets, node.parameterValues);
             if (methods.best) return { methods, receiver };
         }
 
@@ -1893,7 +1893,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             let outerNonPrimitiveType = outerType instanceof StaticNonPrimitiveType ? outerType.nonPrimitiveType : outerType;
             outerTypeTemplate += "." + Helpers.outerClassAttributeIdentifier;
 
-            methods = this.searchMethod(node.identifier, outerNonPrimitiveType, parameterTypes, false, !outerObjectAvailable, true, node.identifierRange, typeArguments, argumentSnippets);
+            methods = this.searchMethod(node.identifier, outerNonPrimitiveType, parameterTypes, false, !outerObjectAvailable, true, node.identifierRange, typeArguments, argumentSnippets, node.parameterValues);
             if (methods.best) {
                 if (!methods.best.isStatic) this.outerClassFieldAccessTracker.onAccessHappened();
                 return { methods, receiver: { ...receiver, isMethodOfOuterType: true, outerTypeTemplate: outerTypeTemplate } };
@@ -2193,11 +2193,14 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
      *          (as in java).
      * @param argumentSnippets compiled arguments (if known): lenient constant conversions can apply
      *          (see isLenientConstantConversionPossible)
+     * @param argumentNodes the arguments (if known): lambda functions and method references are only compatible with
+     *          parameters of fitting arity (see isPotentiallyCompatible)
      * @returns best: the chosen method, inference: its inference context if it's generic
      */
     searchMethod(identifier: string, objectType: JavaType, parameterTypes: (JavaType | undefined)[],
         isConstructor: boolean, hasToBeStatic: boolean, takingVisibilityIntoAccount: boolean,
-        methodCallPosition: IRange, typeArguments?: NonPrimitiveType[], argumentSnippets?: (Expr | undefined)[]): MethodCandidates {
+        methodCallPosition: IRange, typeArguments?: NonPrimitiveType[], argumentSnippets?: (Expr | undefined)[],
+        argumentNodes?: ASTTermNode[]): MethodCandidates {
 
         if (objectType == this.stringType) objectType = this.primitiveStringClass.type;
 
@@ -2254,9 +2257,9 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             if (explicitTypeArguments && explicitTypeArguments.length != method.genericTypeParameters.length) continue;
 
             // a method with variable arity (int... values) is first tried as method with fixed arity (int[] values)
-            let candidate = this.checkApplicability(method, parameterTypes, argumentSnippets, explicitTypeArguments, false, isPrimitiveStringMethod);
+            let candidate = this.checkApplicability(method, parameterTypes, argumentSnippets, explicitTypeArguments, false, isPrimitiveStringMethod, argumentNodes);
             if (method.parameters[method.parameters.length - 1]?.isEllipsis) {
-                let withVariableArity = this.checkApplicability(method, parameterTypes, argumentSnippets, explicitTypeArguments, true, isPrimitiveStringMethod);
+                let withVariableArity = this.checkApplicability(method, parameterTypes, argumentSnippets, explicitTypeArguments, true, isPrimitiveStringMethod, argumentNodes);
                 if (withVariableArity && (!candidate || candidate.inferenceErrors || !withVariableArity.inferenceErrors && withVariableArity.phase < candidate.phase)) {
                     candidate = withVariableArity;
                 }
@@ -2310,7 +2313,8 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
      * @returns undefined if the method isn't applicable
      */
     private checkApplicability(method: JavaMethod, parameterTypes: (JavaType | undefined)[], argumentSnippets: (Expr | undefined)[] | undefined,
-        explicitTypeArguments: NonPrimitiveType[] | undefined, variableArity: boolean, isPrimitiveStringMethod: boolean): ApplicableMethod | undefined {
+        explicitTypeArguments: NonPrimitiveType[] | undefined, variableArity: boolean, isPrimitiveStringMethod: boolean,
+        argumentNodes?: ASTTermNode[]): ApplicableMethod | undefined {
 
         if (!variableArity && parameterTypes.length != method.parameters.length) return undefined;
 
@@ -2325,7 +2329,11 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         for (let i = 0; i < parameterTypes.length; i++) {
             let fromType = parameterTypes[i];
-            if (!fromType) continue;    // lambda functions are compiled later on, see completeArgumentsAndInferTypes
+            if (!fromType) {
+                // lambda functions are compiled later on, see completeArgumentsAndInferTypes
+                if (argumentNodes && !this.isPotentiallyCompatible(argumentNodes[i], this.parameterTypeForSpecificity(result, i))) return undefined;
+                continue;
+            }
 
             let toType = this.parameterTypeForSpecificity(result, i);
 
@@ -2376,6 +2384,39 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         result.phase = kind == "lenient" ? lenientPhase : variableArity ? 3 : kind == "strict" ? 1 : 2;
         return result;
+    }
+
+    /**
+     * JLS 15.12.2.1, simplified: can a lambda function or method reference be passed to a parameter of the given
+     * type? Its arity has to fit to the function type of the parameter, e.g. s -> s.length() fits to Function but not
+     * to Comparator, P::getName (instance method without parameters) fits to Function<P, String>, not to Comparator<P>.
+     * Other arguments and method references whose arity isn't known before they are compiled are compatible.
+     */
+    private isPotentiallyCompatible(argument: ASTTermNode | undefined, parameterType: JavaType): boolean {
+        if (!this.isLambdaOrMethodReference(argument) || parameterType.kind == "typeVariable") return true;
+        let functionType = MemberTypes.functionType(parameterType);
+        if (!functionType) return false;
+        let arity = functionType.method.parameters.length;
+
+        if (argument!.kind == TokenType.lambdaOperator) {
+            return (<ASTLambdaFunctionDeclarationNode>argument).parameters.length == arity;
+        }
+
+        let reference = <ASTMethodReferenceNode>argument;
+        if (reference.arrayType) return arity == 1;
+        if (reference.identifier == "new" || reference.objectOrType?.kind != TokenType.symbol) return true;
+
+        // Type::method: static method with arity parameters or instance method with arity - 1 parameters
+        let identifier = (<ASTSymbolNode>reference.objectOrType).identifier;
+        if (this.currentSymbolTable.findSymbol(identifier)) return true;       // variable::method
+        let type: JavaType | undefined = this.findInnerTypeOfClassContext(identifier)
+            ?? this.module.moduleManager?.typeNameResolver?.findBySimpleName(identifier, this.module).type
+            ?? this.libraryTypestore.getType(identifier) ?? this.compiledTypesTypestore.getTopLevelType(identifier);
+        if (!(type instanceof NonPrimitiveType)) return true;
+        let methods = type.getPossibleMethods(reference.identifier, false, false);
+        if (type instanceof IJavaInterface) methods = methods.concat(this.objectType.getPossibleMethods(reference.identifier, false, false));
+        if (methods.length == 0) return true;      // reported when it is compiled
+        return methods.some(m => m.isStatic ? m.canTakeNumberOfParameters(arity) : arity > 0 && m.canTakeNumberOfParameters(arity - 1));
     }
 
     /**
@@ -2478,6 +2519,18 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             if (this.isLambdaOrMethodReference(argumentNode)) {
                 let parameterType = this.parameterTypeOfArgument(method, i);
                 if (inference?.mentionsVariables(parameterType)) {
+                    // explicitly typed lambda parameters give bounds (JLS 18.2.1), e.g. T = String in
+                    // comparing((String s) -> s.length()) for <T, U> Comparator<T> comparing(Function<? super T, ? extends U> f)
+                    if (argumentNode.kind == TokenType.lambdaOperator) {
+                        let lambdaParameters = (<ASTLambdaFunctionDeclarationNode>argumentNode).parameters;
+                        let functionType = MemberTypes.functionType(parameterType);
+                        if (functionType && functionType.method.parameters.length == lambdaParameters.length) {
+                            lambdaParameters.forEach((p, j) => {
+                                let explicitType = p.type?.resolvedType;
+                                if (explicitType) inference.addArgument(explicitType, functionType.method.parameters[j].type);
+                            });
+                        }
+                    }
                     // e.g. T in map(list, x -> x.length()) for <T, R> List<R> map(List<T> list, Function<T, R> f)
                     parameterType = inference.resolve(inference.inputVariablesOf(parameterType)).applyWrite(parameterType);
                 }

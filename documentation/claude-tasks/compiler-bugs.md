@@ -627,30 +627,68 @@ Language features that don't compile:
   **Implemented 2026-12-22:** array constructor references of any dimension and element type (`int[][]::new`,
   `String[]::new`) are compiled like `n -> new T[n]` (`ASTMethodReferenceNode.arrayType`,
   `InnerClassCodeGenerator.compileMethodReference`); a functional interface whose method doesn't have exactly one
-  parameter is the error `arrayConstructorReferenceNeedsOneParameter`. (`IntFunction` doesn't exist yet, see 8.18.)
+  parameter is the error `arrayConstructorReferenceNeedsOneParameter`.
 - **8.12** `instanceof ArrayList<?>`
 
 Frequently used API that is missing:
 
-- **8.13** `StringBuilder`
-- **8.14** `Arrays.toString/sort/fill/equals` (only `asList`)
-- **8.15** `List.of`, `Map.of`
-- **8.16** `Map.getOrDefault`, `entrySet`, `merge`, `computeIfAbsent`, `putIfAbsent`
-- **8.17** `TreeMap`, `ArrayDeque`
-- **8.18** `Supplier`, `BiFunction`, `UnaryOperator`, `BinaryOperator`
-- **8.19** `Comparator.comparing/reversed`
-- **8.20** `Collections.max/min/reverse`
-- **8.21** `String.strip/isBlank/repeat/join/chars`
-- **8.22** `Integer.toBinaryString/toHexString` (declared as `toBinary`/`toHex`/`toOctal`)
-- **8.23** `Integer.compare/max/sum/signum/bitCount`
-- **8.24** `Double.NaN/isNaN/compare`
-- **8.25** `Long.parseLong`
-- **8.26** `Character.isWhitespace/getNumericValue/toString`
-- **8.27** `Math.hypot/cbrt/floorMod/floorDiv/rint`
-- **8.28** `getClass().getSimpleName()`
+**Implemented 2026-12-22:** 8.13-8.31 except 8.29. Library methods which call java methods (compareTo, equals, toString,
+lambdas) several times use the helpers in `runtime/system/AsyncTools.ts` (`asyncLoop`, `asyncSort`, `compareWith`,
+`javaEquals`, `javaToString`, `collectionElements`); objects which implement library interfaces (comparators returned
+by `Comparator.comparing`, map entries, ...) are created with `implementInterface`. Found on the way:
+- static methods of library interfaces counted as abstract methods (a lambda for `Comparator` had to "implement"
+  `comparing`); `InheritanceChecker` skips them now. Static methods of library interfaces have to be `native` (or
+  `java` with exactly the internal name), `LibraryDeclarationParser` doesn't assign `java` functions of interfaces.
+- library classes only got the default methods of the interfaces they implement directly (`LinkedList` lacked
+  `Queue.element()`, `Queue` being a super-interface of `Deque`); now also those of the super-interfaces.
+- overload resolution didn't consider the arity of lambda functions and method references (JLS 15.12.2.1,
+  `TermCodeGenerator.isPotentiallyCompatible`): `thenComparing(p -> p.name)` chose `thenComparing(Comparator)`.
+- inference: explicitly typed lambda parameters give bounds (`Comparator.comparing((String s) -> s.length())`), and
+  type arguments of the target type which aren't type variables are reduced (`Comparator<Map.Entry<K, V>>` for
+  `Comparator<? super Map.Entry<String, Integer>>`, `InferenceContext.addTargetTypeArgument`).
+- `ArrayList.add` via the `Collection` interface returned `undefined` (false); `Long.parseLong` wasn't static and
+  accepted `"12x"`; `Double.parseDouble("x")` was NaN instead of a NumberFormatException; `Character.isLetter` etc.
+  only knew a fixed list of letters (now unicode).
+
+- **8.13** `StringBuilder` (and `StringBuffer`): `append` of all types, `insert`, `reverse`, `delete`, `deleteCharAt`,
+  `replace`, `setCharAt`, `setLength`, `indexOf`, `substring`, `compareTo`, ... (`javalang/StringBuilderClass.ts`)
+- **8.14** `Arrays.toString/deepToString/sort/fill/equals/copyOf/copyOfRange/binarySearch/stream` for all primitive
+  types and objects. `sort(Object[])` and `sort(T[], Comparator)` are stable. Deviation: `toString(Object[])` shows
+  nested arrays like `deepToString` (java: `[I@1b6d3586`).
+- **8.15** `List.of`, `Set.of`, `Map.of` (up to 10 pairs), `List.copyOf`, `Set.copyOf`, `Map.entry`: unmodifiable,
+  no null elements, no duplicates in `Set.of`/`Map.of` (`collections/ImmutableCollections.ts`; their classes are
+  subclasses of `ArrayList`/`HashSet`/`HashMap`, so `getClass()` shows these)
+- **8.16** `Map` default methods `getOrDefault`, `putIfAbsent`, `merge`, `computeIfAbsent`, `computeIfPresent`,
+  `compute`, `replace`; `entrySet()` (a view: `setValue` and removing write through), `Map.Entry` with
+  `comparingByKey/comparingByValue`, `new HashMap<>(map)`
+- **8.17** `TreeMap` (natural ordering or comparator, `firstKey`, `floorKey`, `ceilingEntry`, `pollFirstEntry`, ...,
+  `keySet`/`entrySet` as sorted views; no `headMap`/`tailMap`/`subMap`), `ArrayDeque` (no null elements);
+  `Deque.pollFirst/pollLast/offerFirst/offerLast/getFirst/getLast`, `Queue.element`
+- **8.18** `Supplier`, `BiFunction`, `UnaryOperator`, `BinaryOperator`, `BiPredicate`, `IntFunction`, `ToIntFunction`,
+  `ToDoubleFunction`, `IntPredicate`, `IntUnaryOperator`, `IntBinaryOperator`, `IntConsumer`;
+  `Function.andThen/compose/identity`, `Predicate.negate/and/or/not`
+- **8.19** `Comparator.comparing` (also with key comparator), `comparingInt`, `comparingDouble`, `naturalOrder`,
+  `reverseOrder`, `reversed`, `thenComparing` (comparator or key), `thenComparingInt`, `thenComparingDouble`
+- **8.20** `Collections.max/min` (with and without comparator), `reverse`, `swap`, `frequency`, `fill`, `addAll`,
+  `reverseOrder`, `nCopies`, `emptyList`, `unmodifiableList` (deviation: a copy, not a view)
+- **8.21** `String.strip/stripLeading/stripTrailing/isBlank/repeat/join/chars`; `chars()` returns the new class
+  `IntStream` (`range`, `rangeClosed`, `of`, `filter`, `map`, `mapToObj`, `boxed`, `sum`, `count`, ...; no
+  `min/max/average`, which would need `OptionalInt`)
+- **8.22** `Integer.toBinaryString/toHexString/toOctalString` (two's complement for negative numbers)
+- **8.23** `Integer.compare/max/min/sum/signum/abs/bitCount/numberOfLeadingZeros/numberOfTrailingZeros/highestOneBit/
+  lowestOneBit/reverse`, `hashCode()`
+- **8.24** `Double.NaN/isNaN/isInfinite/isFinite/compare/max/min/sum/toString`, `hashCode()`
+- **8.25** `Long.parseLong` (static, NumberFormatException as in java), `Long.compare/max/min/sum/signum/toString/
+  toBinaryString/toHexString`
+- **8.26** `Character.isWhitespace/isSpaceChar/isAlphabetic/getNumericValue/digit/forDigit/toString/compare`,
+  `MIN_VALUE`, `MAX_VALUE`
+- **8.27** `Math.hypot/cbrt/floorMod/floorDiv/rint/sinh/cosh/tanh`
+- **8.28** `getClass().getSimpleName()` (worked already, test added)
 - **8.29** `Object.hashCode()` (see 2.1)
-- **8.30** `Throwable.getCause()`
-- **8.31** `Error`, `ArrayIndexOutOfBoundsException`, `NegativeArraySizeException`
+- **8.30** `Throwable.getCause()`, `initCause`, `getLocalizedMessage`; the message of `new Exception(cause)` is
+  `cause.toString()` as in java
+- **8.31** `Error` (`StackOverflowError` extends it now), `ArrayIndexOutOfBoundsException` (thrown by array accesses),
+  `NegativeArraySizeException` (thrown by `new int[-1]`)
 
 The generics part of the type system held up well: all tested invalid generic programs (invariance, wildcards,
 bounds, inference conflicts, raw types) were rejected and all valid ones (bridge methods, generic subclasses,

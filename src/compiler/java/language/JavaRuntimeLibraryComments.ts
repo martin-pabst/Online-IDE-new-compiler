@@ -6804,4 +6804,921 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
         "fr": `Signale au testeur que le test a échoué.`,
     })
 
+    /**
+     * Functional interfaces (java.util.function)
+     */
+    static functionInterfaceComment = () => lm({
+        "de": "Funktion, die einen Wert in einen anderen Wert umwandelt.",
+        "en": "Function that accepts one argument and produces a result.",
+    })
+
+    static functionApplyComment = () => lm({
+        "de": "Wendet die Funktion auf das übergebene Argument an und gibt das Ergebnis zurück.",
+        "en": "Applies this function to the given argument and returns the result.",
+    })
+
+    static functionAndThenComment = () => lm({
+        "de": "Gibt eine Funktion zurück, die zuerst diese Funktion und dann auf deren Ergebnis die Funktion after anwendet.",
+        "en": "Returns a composed function that first applies this function and then the function after to its result.",
+    })
+
+    static functionComposeComment = () => lm({
+        "de": "Gibt eine Funktion zurück, die zuerst die Funktion before und dann auf deren Ergebnis diese Funktion anwendet.",
+        "en": "Returns a composed function that first applies the function before and then this function to its result.",
+    })
+
+    static functionIdentityComment = () => lm({
+        "de": "Gibt eine Funktion zurück, die ihr Argument unverändert zurückgibt.",
+        "en": "Returns a function that always returns its input argument.",
+    })
+
+    static predicateInterfaceComment = () => lm({
+        "de": "Bedingung (Funktion mit Rückgabewert boolean) für einen Wert.",
+        "en": "Predicate (boolean-valued function) of one argument.",
+    })
+
+    static predicateTestComment = () => lm({
+        "de": "Gibt true zurück, wenn das Argument die Bedingung erfüllt.",
+        "en": "Evaluates this predicate on the given argument.",
+    })
+
+    static predicateNegateComment = () => lm({
+        "de": "Gibt die Verneinung dieser Bedingung zurück.",
+        "en": "Returns a predicate that represents the logical negation of this predicate.",
+    })
+
+    static predicateAndComment = () => lm({
+        "de": "Gibt eine Bedingung zurück, die genau dann erfüllt ist, wenn diese Bedingung und die Bedingung other erfüllt sind. other wird nur ausgewertet, wenn diese Bedingung erfüllt ist.",
+        "en": "Returns a predicate that represents a short-circuiting logical AND of this predicate and another.",
+    })
+
+    static predicateOrComment = () => lm({
+        "de": "Gibt eine Bedingung zurück, die genau dann erfüllt ist, wenn diese Bedingung oder die Bedingung other erfüllt ist. other wird nur ausgewertet, wenn diese Bedingung nicht erfüllt ist.",
+        "en": "Returns a predicate that represents a short-circuiting logical OR of this predicate and another.",
+    })
+
+    static predicateNotComment = () => lm({
+        "de": "Gibt die Verneinung der übergebenen Bedingung zurück.",
+        "en": "Returns a predicate that is the negation of the supplied predicate.",
+    })
+
+    static supplierInterfaceComment = () => lm({
+        "de": "Lieferant von Werten: Funktion ohne Parameter, die einen Wert zurückgibt.",
+        "en": "Supplier of results: function without arguments that returns a value.",
+    })
+
+    static supplierGetComment = () => lm({
+        "de": "Gibt einen Wert zurück.",
+        "en": "Gets a result.",
+    })
+
+    static biFunctionInterfaceComment = () => lm({
+        "de": "Funktion, die zwei Werte in einen Wert umwandelt.",
+        "en": "Function that accepts two arguments and produces a result.",
+    })
+
+    static biFunctionApplyComment = () => lm({
+        "de": "Wendet die Funktion auf die übergebenen Argumente an und gibt das Ergebnis zurück.",
+        "en": "Applies this function to the given arguments and returns the result.",
+    })
+
+    static unaryOperatorInterfaceComment = () => lm({
+        "de": "Funktion, deren Argument und Ergebnis denselben Typ haben.",
+        "en": "Operation on a single operand that produces a result of the same type as its operand.",
+    })
+
+    static binaryOperatorInterfaceComment = () => lm({
+        "de": "Funktion mit zwei Argumenten, deren Argumente und Ergebnis denselben Typ haben.",
+        "en": "Operation upon two operands of the same type, producing a result of the same type as the operands.",
+    })
+
+    static biPredicateInterfaceComment = () => lm({
+        "de": "Bedingung (Funktion mit Rückgabewert boolean) für zwei Werte.",
+        "en": "Predicate (boolean-valued function) of two arguments.",
+    })
+
+    static intFunctionInterfaceComment = () => lm({
+        "de": "Funktion, die einen int-Wert in einen Wert umwandelt.",
+        "en": "Function that accepts an int-valued argument and produces a result.",
+    })
+
+    static toIntFunctionInterfaceComment = () => lm({
+        "de": "Funktion, die einen Wert in einen int-Wert umwandelt.",
+        "en": "Function that produces an int-valued result.",
+    })
+
+    static toDoubleFunctionInterfaceComment = () => lm({
+        "de": "Funktion, die einen Wert in einen double-Wert umwandelt.",
+        "en": "Function that produces a double-valued result.",
+    })
+
+    static intPredicateInterfaceComment = () => lm({
+        "de": "Bedingung (Funktion mit Rückgabewert boolean) für einen int-Wert.",
+        "en": "Predicate (boolean-valued function) of one int-valued argument.",
+    })
+
+    static intUnaryOperatorInterfaceComment = () => lm({
+        "de": "Funktion, die einen int-Wert in einen int-Wert umwandelt.",
+        "en": "Operation on a single int-valued operand that produces an int-valued result.",
+    })
+
+    static intBinaryOperatorInterfaceComment = () => lm({
+        "de": "Funktion, die zwei int-Werte in einen int-Wert umwandelt.",
+        "en": "Operation upon two int-valued operands and producing an int-valued result.",
+    })
+
+    static intConsumerInterfaceComment = () => lm({
+        "de": "Operation, die einen int-Wert verarbeitet und kein Ergebnis zurückgibt.",
+        "en": "Operation that accepts a single int-valued argument and returns no result.",
+    })
+
+    static consumerAcceptComment = () => lm({
+        "de": "Führt die Operation mit dem übergebenen Argument aus.",
+        "en": "Performs this operation on the given argument.",
+    })
+
+    /**
+     * Comparator
+     */
+    static comparatorReversedComment = () => lm({
+        "de": "Gibt einen Comparator zurück, der umgekehrt sortiert wie dieser.",
+        "en": "Returns a comparator that imposes the reverse ordering of this comparator.",
+    })
+
+    static comparatorThenComparingComment = () => lm({
+        "de": "Gibt einen Comparator zurück, der zuerst mit diesem Comparator vergleicht und bei Gleichheit mit dem Comparator other.",
+        "en": "Returns a lexicographic-order comparator with another comparator: if this comparator considers two elements equal, other determines the order.",
+    })
+
+    static comparatorThenComparingKeyComment = () => lm({
+        "de": "Gibt einen Comparator zurück, der zuerst mit diesem Comparator vergleicht und bei Gleichheit die Schlüssel vergleicht, die keyExtractor zu den Objekten liefert.",
+        "en": "Returns a lexicographic-order comparator: if this comparator considers two elements equal, the keys keyExtractor extracts from them determine the order.",
+    })
+
+    static comparatorComparingComment = () => lm({
+        "de": "Gibt einen Comparator zurück, der Objekte anhand der Schlüssel vergleicht, die keyExtractor zu ihnen liefert. Beispiel: Comparator.comparing(Person::getName)",
+        "en": "Returns a comparator that compares objects by the keys keyExtractor extracts from them. Example: Comparator.comparing(Person::getName)",
+    })
+
+    static comparatorNaturalOrderComment = () => lm({
+        "de": "Gibt einen Comparator zurück, der nach der natürlichen Ordnung (Methode compareTo) sortiert.",
+        "en": "Returns a comparator that compares Comparable objects in natural order (method compareTo).",
+    })
+
+    static comparatorReverseOrderComment = () => lm({
+        "de": "Gibt einen Comparator zurück, der umgekehrt zur natürlichen Ordnung (bzw. umgekehrt zum übergebenen Comparator) sortiert.",
+        "en": "Returns a comparator that imposes the reverse of the natural ordering (or of the given comparator).",
+    })
+
+    /**
+     * Arrays
+     */
+    static arraysToStringComment = () => lm({
+        "de": "Gibt die Elemente des Arrays als Zeichenkette zurück, z.B. [1, 2, 3].",
+        "en": "Returns a string representation of the contents of the array, e.g. [1, 2, 3].",
+    })
+
+    static arraysDeepToStringComment = () => lm({
+        "de": "Gibt die Elemente des Arrays als Zeichenkette zurück; Elemente, die selbst Arrays sind, werden ebenfalls ausgegeben, z.B. [[1, 2], [3, 4]].",
+        "en": "Returns a string representation of the \"deep contents\" of the array, e.g. [[1, 2], [3, 4]].",
+    })
+
+    static arraysSortComment = () => lm({
+        "de": "Sortiert die Elemente des Arrays aufsteigend.",
+        "en": "Sorts the array into ascending numerical order.",
+    })
+
+    static arraysSortRangeComment = () => lm({
+        "de": "Sortiert die Elemente des Arrays von Index fromIndex (einschließlich) bis toIndex (ausschließlich) aufsteigend.",
+        "en": "Sorts the range from fromIndex (inclusive) to toIndex (exclusive) of the array into ascending order.",
+    })
+
+    static arraysSortObjectsComment = () => lm({
+        "de": "Sortiert die Elemente des Arrays nach ihrer natürlichen Ordnung (Methode compareTo). Gleiche Elemente behalten ihre Reihenfolge.",
+        "en": "Sorts the array into ascending order, according to the natural ordering of its elements (method compareTo). The sort is stable.",
+    })
+
+    static arraysSortWithComparatorComment = () => lm({
+        "de": "Sortiert die Elemente des Arrays mithilfe des übergebenen Comparators. Gleiche Elemente behalten ihre Reihenfolge.",
+        "en": "Sorts the array according to the order induced by the specified comparator. The sort is stable.",
+    })
+
+    static arraysFillComment = () => lm({
+        "de": "Setzt alle Elemente des Arrays (bzw. die Elemente von fromIndex bis toIndex - 1) auf den übergebenen Wert.",
+        "en": "Assigns the specified value to each element of the array (or of the range from fromIndex to toIndex - 1).",
+    })
+
+    static arraysEqualsComment = () => lm({
+        "de": "Gibt genau dann true zurück, wenn beide Arrays gleich lang sind und an jeder Position gleiche Elemente enthalten.",
+        "en": "Returns true if the two arrays have the same length and contain equal elements in the same order.",
+    })
+
+    static arraysCopyOfComment = () => lm({
+        "de": "Gibt eine Kopie des Arrays mit der Länge newLength zurück. Ist das neue Array länger, werden die übrigen Elemente mit dem Standardwert (0, false, null) belegt.",
+        "en": "Copies the array, truncating or padding with default values (0, false, null) so the copy has the specified length.",
+    })
+
+    static arraysCopyOfRangeComment = () => lm({
+        "de": "Gibt eine Kopie der Elemente von Index from (einschließlich) bis to (ausschließlich) zurück.",
+        "en": "Copies the specified range from (inclusive) to (exclusive) of the array into a new array.",
+    })
+
+    static arraysBinarySearchComment = () => lm({
+        "de": "Sucht key im aufsteigend sortierten Array durch binäre Suche. Gibt den Index von key zurück, falls key enthalten ist, sonst -(Einfügeposition) - 1.",
+        "en": "Searches the sorted array for key using the binary search algorithm. Returns the index of key if it is contained in the array, otherwise -(insertion point) - 1.",
+    })
+
+    static arraysStreamComment = () => lm({
+        "de": "Gibt einen Stream der Elemente des Arrays zurück.",
+        "en": "Returns a stream with the array as its source.",
+    })
+
+    /**
+     * IntStream, Stream
+     */
+    static intStreamClassComment = () => lm({
+        "de": "Folge von int-Werten, die mit Methoden wie filter, map, sum verarbeitet werden kann.",
+        "en": "Sequence of int values supporting aggregate operations like filter, map, sum.",
+    })
+
+    static intStreamRangeComment = () => lm({
+        "de": "Gibt den IntStream der Zahlen von startInclusive (einschließlich) bis endExclusive (ausschließlich) zurück.",
+        "en": "Returns an IntStream from startInclusive (inclusive) to endExclusive (exclusive) by an incremental step of 1.",
+    })
+
+    static intStreamRangeClosedComment = () => lm({
+        "de": "Gibt den IntStream der Zahlen von startInclusive bis endInclusive (jeweils einschließlich) zurück.",
+        "en": "Returns an IntStream from startInclusive (inclusive) to endInclusive (inclusive) by an incremental step of 1.",
+    })
+
+    static intStreamOfComment = () => lm({
+        "de": "Gibt den IntStream der übergebenen Werte zurück.",
+        "en": "Returns an IntStream whose elements are the specified values.",
+    })
+
+    static intStreamBoxedComment = () => lm({
+        "de": "Gibt einen Stream<Integer> mit denselben Werten zurück.",
+        "en": "Returns a Stream consisting of the elements of this stream, each boxed to an Integer.",
+    })
+
+    static intStreamSumComment = () => lm({
+        "de": "Gibt die Summe der Werte zurück.",
+        "en": "Returns the sum of elements in this stream.",
+    })
+
+    static streamFilterComment = () => lm({
+        "de": "Gibt einen Stream mit den Elementen zurück, die die Bedingung erfüllen.",
+        "en": "Returns a stream consisting of the elements of this stream that match the given predicate.",
+    })
+
+    static streamMapComment = () => lm({
+        "de": "Gibt einen Stream mit den Ergebnissen der Funktion für die Elemente dieses Streams zurück.",
+        "en": "Returns a stream consisting of the results of applying the given function to the elements of this stream.",
+    })
+
+    static streamForEachComment = () => lm({
+        "de": "Führt die Operation für jedes Element des Streams aus.",
+        "en": "Performs an action for each element of this stream.",
+    })
+
+    static streamAnyMatchComment = () => lm({
+        "de": "Gibt true zurück, wenn mindestens ein Element die Bedingung erfüllt.",
+        "en": "Returns whether any elements of this stream match the provided predicate.",
+    })
+
+    static streamAllMatchComment = () => lm({
+        "de": "Gibt true zurück, wenn alle Elemente die Bedingung erfüllen.",
+        "en": "Returns whether all elements of this stream match the provided predicate.",
+    })
+
+    static streamNoneMatchComment = () => lm({
+        "de": "Gibt true zurück, wenn kein Element die Bedingung erfüllt.",
+        "en": "Returns whether no elements of this stream match the provided predicate.",
+    })
+
+    static streamReduceComment = () => lm({
+        "de": "Verknüpft die Elemente nacheinander mit der Operation op, beginnend mit identity, und gibt das Ergebnis zurück.",
+        "en": "Performs a reduction on the elements of this stream, using the provided identity value and an associative accumulation function.",
+    })
+
+    static streamCountComment = () => lm({
+        "de": "Gibt die Anzahl der Elemente zurück.",
+        "en": "Returns the count of elements in this stream.",
+    })
+
+    static streamToArrayComment = () => lm({
+        "de": "Gibt die Elemente als Array zurück.",
+        "en": "Returns an array containing the elements of this stream.",
+    })
+
+    static streamDistinctComment = () => lm({
+        "de": "Gibt einen Stream ohne doppelte Elemente zurück.",
+        "en": "Returns a stream consisting of the distinct elements of this stream.",
+    })
+
+    static streamSortedComment = () => lm({
+        "de": "Gibt einen Stream mit den aufsteigend sortierten Elementen zurück.",
+        "en": "Returns a stream consisting of the elements of this stream in sorted order.",
+    })
+
+    static streamLimitComment = () => lm({
+        "de": "Gibt einen Stream mit höchstens maxSize Elementen (den ersten) zurück.",
+        "en": "Returns a stream consisting of the elements of this stream, truncated to be no longer than maxSize in length.",
+    })
+
+    static streamSkipComment = () => lm({
+        "de": "Gibt einen Stream ohne die ersten n Elemente zurück.",
+        "en": "Returns a stream consisting of the remaining elements of this stream after discarding the first n elements.",
+    })
+
+    /**
+     * Collections
+     */
+    static collectionsMaxComment = () => lm({
+        "de": "Gibt das größte Element der Collection zurück (natürliche Ordnung bzw. nach dem übergebenen Comparator). Wirft eine NoSuchElementException, wenn die Collection leer ist.",
+        "en": "Returns the maximum element of the collection, according to the natural ordering (or the given comparator). Throws a NoSuchElementException if the collection is empty.",
+    })
+
+    static collectionsMinComment = () => lm({
+        "de": "Gibt das kleinste Element der Collection zurück (natürliche Ordnung bzw. nach dem übergebenen Comparator). Wirft eine NoSuchElementException, wenn die Collection leer ist.",
+        "en": "Returns the minimum element of the collection, according to the natural ordering (or the given comparator). Throws a NoSuchElementException if the collection is empty.",
+    })
+
+    static collectionsReverseComment = () => lm({
+        "de": "Kehrt die Reihenfolge der Elemente der Liste um.",
+        "en": "Reverses the order of the elements in the specified list.",
+    })
+
+    static collectionsSwapComment = () => lm({
+        "de": "Vertauscht die Elemente an den Positionen i und j der Liste.",
+        "en": "Swaps the elements at the specified positions in the specified list.",
+    })
+
+    static collectionsFrequencyComment = () => lm({
+        "de": "Gibt zurück, wie viele Elemente der Collection gleich o sind (Methode equals).",
+        "en": "Returns the number of elements in the specified collection equal to the specified object (method equals).",
+    })
+
+    static collectionsFillComment = () => lm({
+        "de": "Ersetzt alle Elemente der Liste durch obj.",
+        "en": "Replaces all of the elements of the specified list with the specified element.",
+    })
+
+    static collectionsAddAllComment = () => lm({
+        "de": "Fügt alle übergebenen Elemente zur Collection hinzu. Gibt true zurück, wenn sich die Collection dadurch geändert hat.",
+        "en": "Adds all of the specified elements to the specified collection. Returns true if the collection changed as a result of the call.",
+    })
+
+    static collectionsNCopiesComment = () => lm({
+        "de": "Gibt eine unveränderliche Liste zurück, die n-mal das Objekt o enthält.",
+        "en": "Returns an immutable list consisting of n copies of the specified object.",
+    })
+
+    static collectionsEmptyListComment = () => lm({
+        "de": "Gibt eine leere, unveränderliche Liste zurück.",
+        "en": "Returns an empty, immutable list.",
+    })
+
+    static collectionsUnmodifiableListComment = () => lm({
+        "de": "Gibt eine unveränderliche Liste mit den Elementen der übergebenen Liste zurück. (Abweichung von Java: Spätere Änderungen der übergebenen Liste wirken sich nicht aus.)",
+        "en": "Returns an unmodifiable list with the elements of the specified list. (Unlike java, later changes of the specified list are not visible in it.)",
+    })
+
+    /**
+     * List, Set, Map: of, copyOf
+     */
+    static listOfComment = () => lm({
+        "de": "Gibt eine unveränderliche Liste mit den übergebenen Elementen zurück. null-Elemente sind nicht erlaubt.",
+        "en": "Returns an unmodifiable list containing the given elements. Null elements are not allowed.",
+    })
+
+    static listCopyOfComment = () => lm({
+        "de": "Gibt eine unveränderliche Liste mit den Elementen der übergebenen Collection zurück.",
+        "en": "Returns an unmodifiable list containing the elements of the given collection.",
+    })
+
+    static setOfComment = () => lm({
+        "de": "Gibt eine unveränderliche Menge mit den übergebenen Elementen zurück. null-Elemente und doppelte Elemente sind nicht erlaubt.",
+        "en": "Returns an unmodifiable set containing the given elements. Null elements and duplicates are not allowed.",
+    })
+
+    static setCopyOfComment = () => lm({
+        "de": "Gibt eine unveränderliche Menge mit den Elementen der übergebenen Collection zurück.",
+        "en": "Returns an unmodifiable set containing the elements of the given collection.",
+    })
+
+    static mapOfComment = () => lm({
+        "de": "Gibt eine unveränderliche Map mit den übergebenen Schlüssel-Wert-Paaren zurück (k1, v1, k2, v2, ...). null und doppelte Schlüssel sind nicht erlaubt.",
+        "en": "Returns an unmodifiable map containing the given mappings (k1, v1, k2, v2, ...). Null keys and values and duplicate keys are not allowed.",
+    })
+
+    static mapEntryComment = () => lm({
+        "de": "Gibt ein unveränderliches Schlüssel-Wert-Paar zurück.",
+        "en": "Returns an unmodifiable Map.Entry containing the given key and value.",
+    })
+
+    /**
+     * Map: default methods, entries
+     */
+    static mapEntrySetComment = () => lm({
+        "de": "Gibt die Menge der Schlüssel-Wert-Paare (Map.Entry) der Map zurück. Typische Verwendung: for (Map.Entry<String, Integer> e : map.entrySet()) { ... e.getKey() ... e.getValue() ... }",
+        "en": "Returns a set view of the mappings (Map.Entry) contained in this map. Typical use: for (Map.Entry<String, Integer> e : map.entrySet()) { ... e.getKey() ... e.getValue() ... }",
+    })
+
+    static mapGetOrDefaultComment = () => lm({
+        "de": "Gibt den Wert zum Schlüssel key zurück bzw. defaultValue, falls die Map den Schlüssel nicht enthält.",
+        "en": "Returns the value to which the specified key is mapped, or defaultValue if this map contains no mapping for the key.",
+    })
+
+    static mapPutIfAbsentComment = () => lm({
+        "de": "Speichert value zum Schlüssel key, falls die Map zu key noch keinen Wert (oder null) enthält. Gibt den bisherigen Wert zurück (null, falls es keinen gab).",
+        "en": "If the specified key is not already associated with a value (or is mapped to null), associates it with the given value. Returns the previous value (or null).",
+    })
+
+    static mapMergeComment = () => lm({
+        "de": "Falls die Map zu key noch keinen Wert enthält, wird value gespeichert. Andernfalls wird der Wert durch das Ergebnis von remappingFunction(alterWert, value) ersetzt (bzw. entfernt, falls das Ergebnis null ist). Beispiel zum Zählen: map.merge(wort, 1, Integer::sum)",
+        "en": "If the specified key is not already associated with a value, associates it with value. Otherwise, replaces the value with the result of remappingFunction(oldValue, value), or removes it if the result is null. Example for counting: map.merge(word, 1, Integer::sum)",
+    })
+
+    static mapComputeIfAbsentComment = () => lm({
+        "de": "Falls die Map zu key noch keinen Wert enthält, wird mappingFunction(key) berechnet und gespeichert (außer es ist null). Gibt den (neuen oder vorhandenen) Wert zurück. Beispiel: map.computeIfAbsent(key, k -> new ArrayList<>()).add(x)",
+        "en": "If the specified key is not already associated with a value, computes its value using mappingFunction(key) and enters it into this map unless null. Returns the current (existing or computed) value. Example: map.computeIfAbsent(key, k -> new ArrayList<>()).add(x)",
+    })
+
+    static mapComputeIfPresentComment = () => lm({
+        "de": "Falls die Map zu key einen Wert enthält, wird er durch remappingFunction(key, alterWert) ersetzt (bzw. entfernt, falls das Ergebnis null ist). Gibt den neuen Wert zurück.",
+        "en": "If the value for the specified key is present, computes a new mapping given the key and its current value (removes it if the result is null). Returns the new value.",
+    })
+
+    static mapComputeComment = () => lm({
+        "de": "Speichert zum Schlüssel key das Ergebnis von remappingFunction(key, alterWert) (alterWert ist null, falls es keinen gibt). Ist das Ergebnis null, wird der Schlüssel entfernt. Gibt den neuen Wert zurück.",
+        "en": "Attempts to compute a mapping for the specified key and its current mapped value (or null if there is no current mapping). If the result is null, the mapping is removed. Returns the new value.",
+    })
+
+    static mapReplaceComment = () => lm({
+        "de": "Ersetzt den Wert zum Schlüssel key durch value, falls die Map key enthält. Gibt den bisherigen Wert zurück (null, falls key nicht enthalten war).",
+        "en": "Replaces the entry for the specified key only if it is currently mapped to some value. Returns the previous value (or null).",
+    })
+
+    static mapEntryInterfaceComment = () => lm({
+        "de": "Schlüssel-Wert-Paar einer Map (siehe Map.entrySet()).",
+        "en": "A map entry (key-value pair), see Map.entrySet().",
+    })
+
+    static mapEntryGetKeyComment = () => lm({
+        "de": "Gibt den Schlüssel zurück.",
+        "en": "Returns the key corresponding to this entry.",
+    })
+
+    static mapEntryGetValueComment = () => lm({
+        "de": "Gibt den Wert zurück.",
+        "en": "Returns the value corresponding to this entry.",
+    })
+
+    static mapEntrySetValueComment = () => lm({
+        "de": "Ersetzt den Wert (auch in der Map, aus der das Paar stammt) und gibt den bisherigen Wert zurück.",
+        "en": "Replaces the value corresponding to this entry with the specified value (writes through to the map). Returns the old value.",
+    })
+
+    static mapEntryComparingByKeyComment = () => lm({
+        "de": "Gibt einen Comparator zurück, der Map.Entry-Objekte nach ihren Schlüsseln vergleicht.",
+        "en": "Returns a comparator that compares Map.Entry objects by key.",
+    })
+
+    static mapEntryComparingByValueComment = () => lm({
+        "de": "Gibt einen Comparator zurück, der Map.Entry-Objekte nach ihren Werten vergleicht.",
+        "en": "Returns a comparator that compares Map.Entry objects by value.",
+    })
+
+    static hashMapCopyConstructorComment = () => lm({
+        "de": "Erstellt eine HashMap mit den Schlüssel-Wert-Paaren der übergebenen Map.",
+        "en": "Constructs a new HashMap with the same mappings as the specified map.",
+    })
+
+    /**
+     * TreeMap
+     */
+    static treeMapClassComment = () => lm({
+        "de": "Map, deren Schlüssel sortiert sind (natürliche Ordnung, d.h. Methode compareTo, oder Comparator). Die Methoden keySet, entrySet, forEach usw. liefern die Schlüssel in aufsteigender Reihenfolge.",
+        "en": "Map whose keys are sorted according to their natural ordering (method compareTo) or by a comparator. keySet, entrySet, forEach etc. return the keys in ascending order.",
+    })
+
+    static treeMapConstructorComment = () => lm({
+        "de": "Erstellt eine leere TreeMap, deren Schlüssel nach ihrer natürlichen Ordnung (Methode compareTo) sortiert werden.",
+        "en": "Constructs a new, empty tree map, using the natural ordering of its keys (method compareTo).",
+    })
+
+    static treeMapConstructorComparatorComment = () => lm({
+        "de": "Erstellt eine leere TreeMap, deren Schlüssel mit dem übergebenen Comparator sortiert werden.",
+        "en": "Constructs a new, empty tree map, ordered according to the given comparator.",
+    })
+
+    static treeMapConstructorMapComment = () => lm({
+        "de": "Erstellt eine TreeMap mit den Schlüssel-Wert-Paaren der übergebenen Map.",
+        "en": "Constructs a new tree map containing the same mappings as the given map.",
+    })
+
+    static treeMapKeySetComment = () => lm({
+        "de": "Gibt die Menge der Schlüssel in aufsteigender Reihenfolge zurück. Entfernt man Schlüssel aus der Menge, so werden sie auch aus der Map entfernt.",
+        "en": "Returns a set view of the keys in ascending order. Removing keys from the set removes them from the map.",
+    })
+
+    static treeMapEntrySetComment = () => lm({
+        "de": "Gibt die Menge der Schlüssel-Wert-Paare in aufsteigender Reihenfolge der Schlüssel zurück.",
+        "en": "Returns a set view of the mappings in ascending key order.",
+    })
+
+    static treeMapFirstKeyComment = () => lm({
+        "de": "Gibt den kleinsten Schlüssel zurück. Wirft eine NoSuchElementException, wenn die Map leer ist.",
+        "en": "Returns the first (lowest) key. Throws a NoSuchElementException if this map is empty.",
+    })
+
+    static treeMapLastKeyComment = () => lm({
+        "de": "Gibt den größten Schlüssel zurück. Wirft eine NoSuchElementException, wenn die Map leer ist.",
+        "en": "Returns the last (highest) key. Throws a NoSuchElementException if this map is empty.",
+    })
+
+    static treeMapFirstEntryComment = () => lm({
+        "de": "Gibt das Schlüssel-Wert-Paar mit dem kleinsten Schlüssel zurück (null, falls die Map leer ist).",
+        "en": "Returns the mapping with the least key, or null if the map is empty.",
+    })
+
+    static treeMapLastEntryComment = () => lm({
+        "de": "Gibt das Schlüssel-Wert-Paar mit dem größten Schlüssel zurück (null, falls die Map leer ist).",
+        "en": "Returns the mapping with the greatest key, or null if the map is empty.",
+    })
+
+    static treeMapPollFirstEntryComment = () => lm({
+        "de": "Entfernt das Schlüssel-Wert-Paar mit dem kleinsten Schlüssel und gibt es zurück (null, falls die Map leer ist).",
+        "en": "Removes and returns the mapping with the least key, or null if the map is empty.",
+    })
+
+    static treeMapPollLastEntryComment = () => lm({
+        "de": "Entfernt das Schlüssel-Wert-Paar mit dem größten Schlüssel und gibt es zurück (null, falls die Map leer ist).",
+        "en": "Removes and returns the mapping with the greatest key, or null if the map is empty.",
+    })
+
+    static treeMapFloorKeyComment = () => lm({
+        "de": "Gibt den größten Schlüssel (bzw. sein Paar) zurück, der kleiner oder gleich key ist (null, falls es keinen gibt).",
+        "en": "Returns the greatest key (or its mapping) less than or equal to the given key, or null if there is no such key.",
+    })
+
+    static treeMapCeilingKeyComment = () => lm({
+        "de": "Gibt den kleinsten Schlüssel (bzw. sein Paar) zurück, der größer oder gleich key ist (null, falls es keinen gibt).",
+        "en": "Returns the least key (or its mapping) greater than or equal to the given key, or null if there is no such key.",
+    })
+
+    static treeMapLowerKeyComment = () => lm({
+        "de": "Gibt den größten Schlüssel (bzw. sein Paar) zurück, der echt kleiner als key ist (null, falls es keinen gibt).",
+        "en": "Returns the greatest key (or its mapping) strictly less than the given key, or null if there is no such key.",
+    })
+
+    static treeMapHigherKeyComment = () => lm({
+        "de": "Gibt den kleinsten Schlüssel (bzw. sein Paar) zurück, der echt größer als key ist (null, falls es keinen gibt).",
+        "en": "Returns the least key (or its mapping) strictly greater than the given key, or null if there is no such key.",
+    })
+
+    static treeMapComparatorComment = () => lm({
+        "de": "Gibt den Comparator zurück, nach dem die Schlüssel sortiert werden (null bei natürlicher Ordnung).",
+        "en": "Returns the comparator used to order the keys, or null if the map uses the natural ordering of its keys.",
+    })
+
+    /**
+     * Queue, Deque, ArrayDeque
+     */
+    static queueElementComment = () => lm({
+        "de": "Gibt das erste Element zurück, ohne es zu entfernen. Wirft eine NoSuchElementException, wenn die Queue leer ist.",
+        "en": "Retrieves, but does not remove, the head of this queue. Throws a NoSuchElementException if this queue is empty.",
+    })
+
+    static dequePollFirstComment = () => lm({
+        "de": "Entfernt das erste Element und gibt es zurück (null, falls die Deque leer ist).",
+        "en": "Retrieves and removes the first element of this deque, or returns null if this deque is empty.",
+    })
+
+    static dequePollLastComment = () => lm({
+        "de": "Entfernt das letzte Element und gibt es zurück (null, falls die Deque leer ist).",
+        "en": "Retrieves and removes the last element of this deque, or returns null if this deque is empty.",
+    })
+
+    static dequeOfferFirstComment = () => lm({
+        "de": "Fügt das Element am Anfang ein und gibt true zurück.",
+        "en": "Inserts the specified element at the front of this deque and returns true.",
+    })
+
+    static dequeOfferLastComment = () => lm({
+        "de": "Fügt das Element am Ende ein und gibt true zurück.",
+        "en": "Inserts the specified element at the end of this deque and returns true.",
+    })
+
+    static dequeGetFirstComment = () => lm({
+        "de": "Gibt das erste Element zurück, ohne es zu entfernen. Wirft eine NoSuchElementException, wenn die Deque leer ist.",
+        "en": "Retrieves, but does not remove, the first element of this deque. Throws a NoSuchElementException if this deque is empty.",
+    })
+
+    static dequeGetLastComment = () => lm({
+        "de": "Gibt das letzte Element zurück, ohne es zu entfernen. Wirft eine NoSuchElementException, wenn die Deque leer ist.",
+        "en": "Retrieves, but does not remove, the last element of this deque. Throws a NoSuchElementException if this deque is empty.",
+    })
+
+    static arrayDequeClassComment = () => lm({
+        "de": "Warteschlange, bei der an beiden Enden Elemente eingefügt und entnommen werden können. Kann als Stack (push, pop, peek) und als Queue (offer, poll, peek) verwendet werden. null-Elemente sind nicht erlaubt.",
+        "en": "Double ended queue: elements can be added and removed at both ends. Usable as a stack (push, pop, peek) and as a queue (offer, poll, peek). Null elements are not allowed.",
+    })
+
+    static arrayDequeConstructorComment = () => lm({
+        "de": "Erstellt eine leere ArrayDeque.",
+        "en": "Constructs an empty array deque.",
+    })
+
+    /**
+     * StringBuilder, StringBuffer
+     */
+    static stringBuilderClassComment = () => lm({
+        "de": "Veränderliche Zeichenkette. Mit append, insert, delete usw. kann eine Zeichenkette schrittweise effizient aufgebaut werden; toString() liefert sie als String.",
+        "en": "Mutable sequence of characters. append, insert, delete etc. build a string efficiently step by step; toString() returns it as String.",
+    })
+
+    static stringBuilderConstructorComment = () => lm({
+        "de": "Erstellt eine leere veränderliche Zeichenkette.",
+        "en": "Constructs a string builder with no characters in it.",
+    })
+
+    static stringBuilderConstructorStringComment = () => lm({
+        "de": "Erstellt eine veränderliche Zeichenkette mit dem Inhalt str.",
+        "en": "Constructs a string builder initialized to the contents of the specified string.",
+    })
+
+    static stringBuilderConstructorCapacityComment = () => lm({
+        "de": "Erstellt eine leere veränderliche Zeichenkette (die Kapazität hat hier keine Bedeutung).",
+        "en": "Constructs a string builder with no characters in it (the capacity has no meaning here).",
+    })
+
+    static stringBuilderAppendComment = () => lm({
+        "de": "Hängt die Zeichenkettendarstellung des Arguments an und gibt dieses Objekt zurück (so dass Aufrufe verkettet werden können: sb.append(\"a\").append(1)).",
+        "en": "Appends the string representation of the argument and returns this object (so calls can be chained: sb.append(\"a\").append(1)).",
+    })
+
+    static stringBuilderInsertComment = () => lm({
+        "de": "Fügt die Zeichenkettendarstellung des Arguments an der Position offset ein und gibt dieses Objekt zurück.",
+        "en": "Inserts the string representation of the argument at position offset and returns this object.",
+    })
+
+    static stringBuilderReverseComment = () => lm({
+        "de": "Kehrt die Reihenfolge der Zeichen um und gibt dieses Objekt zurück.",
+        "en": "Reverses the sequence of characters and returns this object.",
+    })
+
+    static stringBuilderDeleteComment = () => lm({
+        "de": "Entfernt die Zeichen von Index start (einschließlich) bis end (ausschließlich) und gibt dieses Objekt zurück.",
+        "en": "Removes the characters from start (inclusive) to end (exclusive) and returns this object.",
+    })
+
+    static stringBuilderDeleteCharAtComment = () => lm({
+        "de": "Entfernt das Zeichen an der Position index und gibt dieses Objekt zurück.",
+        "en": "Removes the char at the specified position and returns this object.",
+    })
+
+    static stringBuilderReplaceComment = () => lm({
+        "de": "Ersetzt die Zeichen von Index start (einschließlich) bis end (ausschließlich) durch str und gibt dieses Objekt zurück.",
+        "en": "Replaces the characters from start (inclusive) to end (exclusive) with str and returns this object.",
+    })
+
+    static stringBuilderSetCharAtComment = () => lm({
+        "de": "Ersetzt das Zeichen an der Position index durch ch.",
+        "en": "The character at the specified index is set to ch.",
+    })
+
+    static stringBuilderSetLengthComment = () => lm({
+        "de": "Kürzt die Zeichenkette auf die Länge newLength bzw. verlängert sie mit Zeichen '\\u0000'.",
+        "en": "Truncates the sequence to newLength or extends it with characters '\\u0000'.",
+    })
+
+    /**
+     * String
+     */
+    static stringStripComment = () => lm({
+        "de": "Gibt die Zeichenkette ohne Leerraum (Leerzeichen, Tabulatoren, Zeilenumbrüche, ...) am Anfang und am Ende zurück.",
+        "en": "Returns this string with all leading and trailing white space removed.",
+    })
+
+    static stringStripLeadingComment = () => lm({
+        "de": "Gibt die Zeichenkette ohne Leerraum am Anfang zurück.",
+        "en": "Returns this string with all leading white space removed.",
+    })
+
+    static stringStripTrailingComment = () => lm({
+        "de": "Gibt die Zeichenkette ohne Leerraum am Ende zurück.",
+        "en": "Returns this string with all trailing white space removed.",
+    })
+
+    static stringIsBlankComment = () => lm({
+        "de": "Gibt true zurück, wenn die Zeichenkette leer ist oder nur aus Leerraum besteht.",
+        "en": "Returns true if the string is empty or contains only white space.",
+    })
+
+    static stringRepeatComment = () => lm({
+        "de": "Gibt die Zeichenkette count-mal hintereinander zurück.",
+        "en": "Returns a string whose value is the concatenation of this string repeated count times.",
+    })
+
+    static stringCharsComment = () => lm({
+        "de": "Gibt einen IntStream der Zeichen (als int-Werte) zurück.",
+        "en": "Returns an IntStream of int zero-extending the char values from this sequence.",
+    })
+
+    static stringJoinComment = () => lm({
+        "de": "Gibt die Elemente verbunden durch delimiter zurück, z.B. String.join(\", \", \"a\", \"b\") ergibt \"a, b\".",
+        "en": "Returns the elements joined together with a copy of the specified delimiter, e.g. String.join(\", \", \"a\", \"b\") returns \"a, b\".",
+    })
+
+    /**
+     * Integer, Long, Double, Character
+     */
+    static integerToBinaryStringComment = () => lm({
+        "de": "Gibt die Zahl im Zweiersystem zurück (negative Zahlen im Zweierkomplement).",
+        "en": "Returns a string representation of the argument as an unsigned integer in base 2 (negative numbers in two's complement).",
+    })
+
+    static integerToHexStringComment = () => lm({
+        "de": "Gibt die Zahl im Sechzehnersystem zurück (negative Zahlen im Zweierkomplement).",
+        "en": "Returns a string representation of the argument as an unsigned integer in base 16 (negative numbers in two's complement).",
+    })
+
+    static integerToOctalStringComment = () => lm({
+        "de": "Gibt die Zahl im Achtersystem zurück (negative Zahlen im Zweierkomplement).",
+        "en": "Returns a string representation of the argument as an unsigned integer in base 8 (negative numbers in two's complement).",
+    })
+
+    static integerCompareComment = () => lm({
+        "de": "Vergleicht x und y: Gibt einen negativen Wert zurück, falls x < y, 0, falls x == y, und einen positiven Wert, falls x > y.",
+        "en": "Compares x and y: returns a negative value if x < y, 0 if x == y and a positive value if x > y.",
+    })
+
+    static integerSumComment = () => lm({
+        "de": "Gibt die Summe a + b zurück (nützlich als Methodenreferenz, z.B. Integer::sum).",
+        "en": "Returns the sum a + b (useful as method reference, e.g. Integer::sum).",
+    })
+
+    static integerSignumComment = () => lm({
+        "de": "Gibt -1 zurück, falls die Zahl negativ ist, 0, falls sie 0 ist, und 1, falls sie positiv ist.",
+        "en": "Returns -1 if the argument is negative, 0 if it is zero and 1 if it is positive.",
+    })
+
+    static integerBitCountComment = () => lm({
+        "de": "Gibt die Anzahl der Einsen in der Binärdarstellung (Zweierkomplement) zurück.",
+        "en": "Returns the number of one-bits in the two's complement binary representation.",
+    })
+
+    static integerNumberOfLeadingZerosComment = () => lm({
+        "de": "Gibt die Anzahl der führenden Nullen in der 32-Bit-Binärdarstellung zurück.",
+        "en": "Returns the number of zero bits preceding the highest-order one-bit in the 32 bit representation.",
+    })
+
+    static integerNumberOfTrailingZerosComment = () => lm({
+        "de": "Gibt die Anzahl der Nullen nach der niederwertigsten Eins in der Binärdarstellung zurück.",
+        "en": "Returns the number of zero bits following the lowest-order one-bit.",
+    })
+
+    static integerHighestOneBitComment = () => lm({
+        "de": "Gibt die Zahl zurück, in der nur das höchstwertige Eins-Bit gesetzt ist.",
+        "en": "Returns an int value with at most a single one-bit, in the position of the highest-order one-bit.",
+    })
+
+    static integerLowestOneBitComment = () => lm({
+        "de": "Gibt die Zahl zurück, in der nur das niederwertigste Eins-Bit gesetzt ist.",
+        "en": "Returns an int value with at most a single one-bit, in the position of the lowest-order one-bit.",
+    })
+
+    static integerReverseComment = () => lm({
+        "de": "Gibt die Zahl mit umgekehrter Reihenfolge der 32 Bits zurück.",
+        "en": "Returns the value obtained by reversing the order of the bits in the 32 bit representation.",
+    })
+
+    static longParseLongComment = () => lm({
+        "de": "Wandelt die Zeichenkette in eine long-Zahl um. Wirft eine NumberFormatException, wenn das nicht möglich ist.",
+        "en": "Parses the string argument as a signed long. Throws a NumberFormatException if this isn't possible.",
+    })
+
+    static doubleNaNComment = () => lm({
+        "de": "\"Not a Number\": Ergebnis undefinierter Rechnungen wie 0.0 / 0. NaN ist zu keinem Wert gleich (auch nicht zu sich selbst), daher mit Double.isNaN(x) prüfen.",
+        "en": "\"Not a Number\": result of undefined operations like 0.0 / 0. NaN isn't equal to any value (not even to itself), so check with Double.isNaN(x).",
+    })
+
+    static doubleParseDoubleComment = () => lm({
+        "de": "Wandelt die Zeichenkette in eine double-Zahl um. Wirft eine NumberFormatException, wenn das nicht möglich ist.",
+        "en": "Parses the string argument as a double. Throws a NumberFormatException if this isn't possible.",
+    })
+
+    static doubleIsNaNComment = () => lm({
+        "de": "Gibt true zurück, wenn der Wert NaN (\"Not a Number\") ist.",
+        "en": "Returns true if the value is NaN (\"Not a Number\").",
+    })
+
+    static doubleIsInfiniteComment = () => lm({
+        "de": "Gibt true zurück, wenn der Wert positiv oder negativ unendlich ist.",
+        "en": "Returns true if the value is infinitely large in magnitude.",
+    })
+
+    static doubleIsFiniteComment = () => lm({
+        "de": "Gibt true zurück, wenn der Wert weder unendlich noch NaN ist.",
+        "en": "Returns true if the argument is a finite floating-point value (neither infinite nor NaN).",
+    })
+
+    static doubleCompareComment = () => lm({
+        "de": "Vergleicht d1 und d2: Gibt -1 zurück, falls d1 < d2, 0, falls sie gleich sind, und 1, falls d1 > d2. NaN gilt als größer als alle anderen Werte, -0.0 als kleiner als 0.0.",
+        "en": "Compares d1 and d2: returns -1 if d1 < d2, 0 if they are equal and 1 if d1 > d2. NaN is considered greater than all other values, -0.0 less than 0.0.",
+    })
+
+    static characterIsWhitespaceComment = () => lm({
+        "de": "Gibt true zurück, wenn das Zeichen Leerraum ist (Leerzeichen, Tabulator, Zeilenumbruch, ...).",
+        "en": "Returns true if the character is white space (space, tab, line break, ...).",
+    })
+
+    static characterIsSpaceCharComment = () => lm({
+        "de": "Gibt true zurück, wenn das Zeichen ein Unicode-Leerzeichen ist.",
+        "en": "Returns true if the character is a Unicode space character.",
+    })
+
+    static characterIsAlphabeticComment = () => lm({
+        "de": "Gibt true zurück, wenn das Zeichen (Unicode-Codepoint) ein Buchstabe ist.",
+        "en": "Returns true if the character (Unicode code point) is alphabetic.",
+    })
+
+    static characterGetNumericValueComment = () => lm({
+        "de": "Gibt den Zahlenwert des Zeichens zurück: '0' bis '9' ergeben 0 bis 9, 'a' bis 'z' (und 'A' bis 'Z') 10 bis 35, alle anderen Zeichen -1.",
+        "en": "Returns the numeric value of the character: '0' to '9' give 0 to 9, 'a' to 'z' (and 'A' to 'Z') 10 to 35, all other characters -1.",
+    })
+
+    static characterDigitComment = () => lm({
+        "de": "Gibt den Wert der Ziffer c im Zahlensystem zur Basis radix zurück (-1, falls c dort keine Ziffer ist).",
+        "en": "Returns the numeric value of the character c in the specified radix (-1 if c isn't a digit there).",
+    })
+
+    static characterForDigitComment = () => lm({
+        "de": "Gibt das Zeichen der Ziffer digit im Zahlensystem zur Basis radix zurück, z.B. Character.forDigit(11, 16) ergibt 'b'.",
+        "en": "Returns the character for the specified digit in the specified radix, e.g. Character.forDigit(11, 16) returns 'b'.",
+    })
+
+    static characterToStringComment = () => lm({
+        "de": "Gibt das Zeichen als Zeichenkette zurück.",
+        "en": "Returns a String object representing the specified char.",
+    })
+
+    /**
+     * Math
+     */
+    static mathHypotComment = () => lm({
+        "de": "Gibt sqrt(x² + y²) zurück (Länge der Hypotenuse).",
+        "en": "Returns sqrt(x² + y²) (length of the hypotenuse).",
+    })
+
+    static mathCbrtComment = () => lm({
+        "de": "Gibt die dritte Wurzel zurück.",
+        "en": "Returns the cube root of a double value.",
+    })
+
+    static mathRintComment = () => lm({
+        "de": "Gibt die nächstgelegene ganze Zahl (als double) zurück; bei .5 wird zur geraden Zahl gerundet.",
+        "en": "Returns the double value that is closest in value to the argument and is equal to a mathematical integer; .5 is rounded to the even neighbour.",
+    })
+
+    static mathFloorDivComment = () => lm({
+        "de": "Ganzzahlige Division, die (anders als /) immer abrundet: Math.floorDiv(-7, 2) ergibt -4.",
+        "en": "Integer division that rounds toward negative infinity (unlike /): Math.floorDiv(-7, 2) returns -4.",
+    })
+
+    static mathFloorModComment = () => lm({
+        "de": "Rest der Division, der (anders als %) das Vorzeichen von y hat: Math.floorMod(-7, 3) ergibt 2.",
+        "en": "Remainder of the division which (unlike %) has the sign of y: Math.floorMod(-7, 3) returns 2.",
+    })
+
+    static mathSinhComment = () => lm({
+        "de": "Gibt den Sinus hyperbolicus zurück.",
+        "en": "Returns the hyperbolic sine of a double value.",
+    })
+
+    static mathCoshComment = () => lm({
+        "de": "Gibt den Kosinus hyperbolicus zurück.",
+        "en": "Returns the hyperbolic cosine of a double value.",
+    })
+
+    static mathTanhComment = () => lm({
+        "de": "Gibt den Tangens hyperbolicus zurück.",
+        "en": "Returns the hyperbolic tangent of a double value.",
+    })
+
+    /**
+     * Throwable
+     */
+    static throwableGetCauseComment = () => lm({
+        "de": "Gibt die Ursache dieser Exception zurück (null, falls es keine gibt).",
+        "en": "Returns the cause of this throwable or null if the cause is nonexistent or unknown.",
+    })
+
+    static throwableInitCauseComment = () => lm({
+        "de": "Setzt die Ursache dieser Exception und gibt diese Exception zurück.",
+        "en": "Initializes the cause of this throwable to the specified value and returns this throwable.",
+    })
+
 }

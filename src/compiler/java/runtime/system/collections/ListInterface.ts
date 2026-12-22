@@ -6,6 +6,7 @@ import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
 import { ObjectClass, ObjectClassOrNull } from "../javalang/ObjectClassStringClass.ts";
 import { CollectionInterface } from "./CollectionInterface.ts";
 import { ComparatorInterface } from "./ComparatorInterface.ts";
+import { collectionElements } from "../AsyncTools.ts";
 
 export class ListInterface extends CollectionInterface {
     static __javaDeclarations: LibraryDeclarations = [
@@ -17,11 +18,24 @@ export class ListInterface extends CollectionInterface {
         { type: "method", signature: "E remove (int index)", java: ListInterface.prototype._mj$remove$E$int, comment: JRC.listRemoveComment },
         { type: "method", signature: "E set (int index, E element)", java: ListInterface.prototype._mj$set$E$int$E, comment: JRC.listSetComment },
         { type: "method", signature: "default void sort(Comparator<? super E> comparator)", java: ListInterface.prototype._mj$sort$void$Comparator, comment: JRC.listSortComment },
+        { type: "method", signature: "static <E> List<E> of(E... elements)", native: ListInterface._of, comment: JRC.listOfComment },
+        { type: "method", signature: "static <E> List<E> copyOf(Collection<? extends E> coll)", java: ListInterface._mj$copyOf$List$Collection, comment: JRC.listCopyOfComment },
 
         // TODO: sort, subList, ...
     ]
 
     static type: NonPrimitiveType;
+
+    /** implementation of List.of and List.copyOf, injected by SystemModule (ImmutableCollections imports ArrayList) */
+    static ofImplementation: (elements: any[]) => any;
+
+    static _of(elements: any[]) {
+        return ListInterface.ofImplementation(elements);
+    }
+
+    static _mj$copyOf$List$Collection(t: Thread, collection: any) {
+        collectionElements(t, collection, (elements) => t.s.push(ListInterface.ofImplementation(elements)));
+    }
 
     _mj$add$boolean$int$E(t: Thread, callback: CallbackFunction) { }
 

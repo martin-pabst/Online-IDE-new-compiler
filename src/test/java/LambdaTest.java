@@ -664,3 +664,78 @@ interface IntArrayMaker { int[][] make(int n); }
  */
 Maker m = int[]::new;
 interface Maker { int[] make(); }
+
+/**::
+ * Functional interfaces: Supplier, BiFunction, UnaryOperator, BinaryOperator, BiPredicate, int specializations
+ * { "expectedOutput": "sup 7 HI 12 true\nx3 9 true 6 [3]\n11 11 false true true\n" }
+ */
+Supplier<String> sup = () -> "sup";
+BiFunction<Integer, Integer, Integer> add = (x, y) -> x + y;
+UnaryOperator<String> upper = s -> s.toUpperCase();
+BinaryOperator<Integer> mul = (x, y) -> x * y;
+BiPredicate<String, Integer> hasLength = (s, n) -> s.length() == n;
+println(sup.get() + " " + add.apply(3, 4) + " " + upper.apply("hi") + " " + mul.apply(3, 4) + " " + hasLength.test("abc", 3));
+IntFunction<String> f = i -> "x" + i;
+ToIntFunction<String> len = s -> s.length() * 3;
+IntPredicate even = i -> i % 2 == 0;
+IntUnaryOperator twice = i -> 2 * i;
+IntBinaryOperator plus = (a, b) -> a + b;
+List<Integer> list = new ArrayList<>();
+IntConsumer collect = i -> list.add(i);
+collect.accept(3);
+println(f.apply(3) + " " + len.applyAsInt("abc") + " " + even.test(4) + " " + twice.applyAsInt(plus.applyAsInt(1, 2)) + " " + list);
+Function<Integer, Integer> inc = x -> x + 1;
+Function<Integer, Integer> dbl = x -> x * 2;
+Predicate<String> empty = s -> s.isEmpty();
+println(inc.apply(10) + " " + inc.andThen(dbl).compose(dbl).apply(5) / 2 + " " + empty.negate().test("") + " " + empty.or(s -> s.length() > 2).test("abc") + " " + Predicate.not(empty).and(s -> true).test("a"));
+
+/**::
+ * Comparator: comparing, thenComparing, reversed, comparingInt, comparingDouble, naturalOrder, reverseOrder
+ * { "expectedOutput": "[a, bb, ccc]\n[ccc, bb, a]\n[Bob 20, Eve 20, Al 30]\n[Al 30, Bob 20, Eve 20]\n[Al 30, Eve 20, Bob 20]\n[1, 2, 3] [3, 2, 1]\n[Bob 20, Eve 20, Al 30]\n" }
+ */
+List<String> l = new ArrayList<>(List.of("bb", "a", "ccc"));
+l.sort(Comparator.comparing(x -> x.length()));
+println(l);
+l.sort(Comparator.comparing((String x) -> x.length()).reversed());
+println(l);
+List<P> ps = new ArrayList<>(List.of(new P("Eve", 20), new P("Al", 30), new P("Bob", 20)));
+ps.sort(Comparator.comparingInt((P p) -> p.age).thenComparing(p -> p.name));
+println(ps);
+ps.sort(Comparator.comparing(P::getName));
+println(ps);
+Comparator<P> byAge = (a, b) -> a.age - b.age;
+ps.sort(byAge.reversed().thenComparing(Comparator.comparing(P::getName).reversed()));
+println(ps);
+List<Integer> n = new ArrayList<>(List.of(3, 1, 2));
+n.sort(Comparator.naturalOrder());
+String sorted = n.toString();
+n.sort(Comparator.reverseOrder());
+println(sorted + " " + n);
+ps.sort(Comparator.comparingDouble((P p) -> p.age * 1.5).thenComparing(P::getName));
+println(ps);
+class P {
+    String name; int age;
+    P(String name, int age) { this.name = name; this.age = age; }
+    String getName() { return name; }
+    public String toString() { return name + " " + age; }
+}
+
+/**::
+ * Overload resolution: lambda functions and method references only fit to functional interfaces of the same arity
+ * { "expectedOutput": "runnable function bifunction\nfunction static bifunction\n" }
+ */
+println(m(() -> {}) + " " + m(x -> x) + " " + m((x, y) -> x));
+println(m(Q::twice) + " " + n(Q::sum) + " " + p(Q::plus));
+String m(Runnable r) { return "runnable"; }
+String m(Function<Integer, Integer> f) { return "function"; }
+String m(BiFunction<Integer, Integer, Integer> f) { return "bifunction"; }
+String n(Supplier<Integer> s) { return "supplier"; }
+String n(BinaryOperator<Integer> f) { return "static"; }
+String p(Function<Q, Integer> f) { return "function"; }
+String p(BiFunction<Q, Integer, Integer> f) { return "bifunction"; }
+class Q {
+    int v;
+    static int sum(int a, int b) { return a + b; }
+    static int twice(int a) { return 2 * a; }
+    Integer plus(Integer other) { return v + other; }
+}

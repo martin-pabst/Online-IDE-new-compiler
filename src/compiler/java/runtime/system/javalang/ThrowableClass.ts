@@ -4,6 +4,7 @@ import { IRange } from "../../../../common/range/Range.ts";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType.ts";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
 import { ObjectClass, StringClass } from "./ObjectClassStringClass.ts";
+import { JRC } from "../../../language/JavaRuntimeLibraryComments.ts";
 
 export class ThrowableClass extends ObjectClass implements IThrowable, Exception {
 
@@ -22,6 +23,9 @@ export class ThrowableClass extends ObjectClass implements IThrowable, Exception
         { type: "method", signature: "public Throwable(String message, Throwable cause)", native: ThrowableClass.prototype._constructor_m_c },
         { type: "method", signature: "public String toString()", native: ThrowableClass.prototype._toString },
         { type: "method", signature: "public String getMessage()", native: ThrowableClass.prototype._getMessage },
+        { type: "method", signature: "public String getLocalizedMessage()", native: ThrowableClass.prototype._getMessage },
+        { type: "method", signature: "public Throwable getCause()", native: ThrowableClass.prototype._getCause, comment: JRC.throwableGetCauseComment },
+        { type: "method", signature: "public Throwable initCause(Throwable cause)", native: ThrowableClass.prototype._initCause, comment: JRC.throwableInitCauseComment },
     ]
 
 
@@ -58,8 +62,10 @@ export class ThrowableClass extends ObjectClass implements IThrowable, Exception
         return this;
     }
 
+    /** as in java, the message is cause.toString() */
     _constructor_c(cause: ThrowableClass): ThrowableClass {
         this.cause = cause;
+        if (cause != null) this.message = cause._toString().value;
         return this;
     }
 
@@ -75,6 +81,15 @@ export class ThrowableClass extends ObjectClass implements IThrowable, Exception
      */
     _toString() {
         return new StringClass(this.message != null ? this.getClassName() + ": " + this.message : this.getClassName());
+    }
+
+    _getCause(): ThrowableClass | null {
+        return this.cause ?? null;
+    }
+
+    _initCause(cause: ThrowableClass): ThrowableClass {
+        this.cause = cause;
+        return this;
     }
 
     _getMessage(): StringClass | null {

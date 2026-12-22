@@ -103,8 +103,9 @@ export class ArrayListClass extends SystemCollection implements BaseListType {
         return this.elements;
     }
 
-    _add(element: ObjectClassOrNull) {
+    _add(element: ObjectClassOrNull): boolean {
         this.elements.push(element);
+        return true;
     }
 
     _addWithIndex(index: number, element: ObjectClassOrNull) {

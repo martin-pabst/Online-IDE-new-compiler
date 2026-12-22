@@ -9,6 +9,8 @@ import { ArithmeticExceptionClass } from "./system/javalang/ArithmeticExceptionC
 import { ClassCastExceptionClass } from "./system/javalang/ClassCastExceptionClass.ts";
 import { ConcurrentModificationExceptionClass } from "./system/javalang/ConcurrentModificationException.ts";
 import { IndexOutOfBoundsExceptionClass } from "./system/javalang/IndexOutOfBoundsExceptionClass.ts";
+import { ArrayIndexOutOfBoundsExceptionClass } from "./system/javalang/ArrayIndexOutOfBoundsExceptionClass.ts";
+import { NegativeArraySizeExceptionClass } from "./system/javalang/NegativeArraySizeExceptionClass.ts";
 import { Monitor } from "./system/javalang/Monitor.ts";
 import { NullPointerExceptionClass } from "./system/javalang/NullPointerExceptionClass.ts";
 import { ObjectClass, StringClass } from "./system/javalang/ObjectClassStringClass.ts";
@@ -121,7 +123,7 @@ export class JavaThread extends Thread {
     newArray(defaultValue: any, ...dimensions: number[]): Array<any> {
         const n0 = dimensions[0];
 
-        if (n0 < 0) throw new RuntimeExceptionClass(InterpreterMessages.ArrayLengthNegative());
+        if (n0 < 0) throw new NegativeArraySizeExceptionClass(InterpreterMessages.ArrayLengthNegative());
         if (dimensions.length == 1) return Array(n0).fill(defaultValue);
 
         const subdimensions = dimensions.slice(1);
@@ -144,7 +146,7 @@ export class JavaThread extends Thread {
     CheckIndex(array: any[] | null, index: number, dimension: number): number {
         if (array == null) throw new NullPointerExceptionClass(InterpreterMessages.AccessingElementOfNullArray());
         if (index < 0 || index >= array.length) {
-            throw new IndexOutOfBoundsExceptionClass(InterpreterMessages.ArrayIndexOutOfBoundsException(index, array.length, dimension));
+            throw new ArrayIndexOutOfBoundsExceptionClass(InterpreterMessages.ArrayIndexOutOfBoundsException(index, array.length, dimension));
         }
         return index;
     }

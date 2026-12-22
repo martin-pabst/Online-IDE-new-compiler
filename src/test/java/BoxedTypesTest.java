@@ -353,3 +353,55 @@ Long l = i;
 Double d = i;
 long ok = i;
 double ok2 = i;
+/**::
+ * Integer: toBinaryString, toHexString, toOctalString, compare, max, min, sum, signum, bitCount and further bit operations
+ * { "expectedOutput": "1010 ffffffff 17 11111111111111111111111111111110\n-1 0 1 9 3 5 -1 8\n31 3 8 2 -2147483648 4\n" }
+ */
+println(Integer.toBinaryString(10) + " " + Integer.toHexString(-1) + " " + Integer.toOctalString(15) + " " + Integer.toBinaryString(-2));
+println(Integer.compare(3, 5) + " " + Integer.compare(5, 5) + " " + Integer.compare(6, 5) + " " + Integer.max(3, 9) + " " + Integer.min(3, 9) + " " + Integer.sum(2, 3) + " " + Integer.signum(-7) + " " + Integer.bitCount(255));
+println(Integer.numberOfLeadingZeros(1) + " " + Integer.numberOfTrailingZeros(8) + " " + Integer.highestOneBit(12) + " " + Integer.lowestOneBit(10) + " " + Integer.reverse(1) + " " + Integer.valueOf(4).hashCode());
+
+/**::
+ * Integer::sum and Integer::compare as method references
+ * { "expectedOutput": "{a=3}\n[1, 2, 3]\n" }
+ */
+Map<String, Integer> m = new HashMap<>();
+m.merge("a", 1, Integer::sum);
+m.merge("a", 2, Integer::sum);
+println(m);
+List<Integer> l = new ArrayList<>(List.of(3, 1, 2));
+l.sort(Integer::compare);
+println(l);
+
+/**::
+ * Long: parseLong (static, NumberFormatException), compare, sum, max, toString, toBinaryString, toHexString
+ * { "expectedOutput": "123456789013 -42 255\nnfe nfe nfe\n-1 7 9 2 101 ffffffffffffffff\n" }
+ */
+println((Long.parseLong("123456789012") + 1) + " " + Long.parseLong("-42") + " " + Long.parseLong("ff", 16));
+try { Long.parseLong("12x"); } catch (NumberFormatException e) { print("nfe "); }
+try { Long.parseLong(""); } catch (NumberFormatException e) { print("nfe "); }
+try { Long.parseLong("99999999999999999999"); } catch (NumberFormatException e) { println("nfe"); }
+println(Long.compare(1L, 2L) + " " + Long.sum(3L, 4L) + " " + Long.max(9L, 2L) + " " + Long.min(9L, 2L) + " " + Long.toBinaryString(5L) + " " + Long.toHexString(-1L));
+
+/**::
+ * Double: NaN, isNaN, isInfinite, isFinite, compare, parseDouble (NumberFormatException), max, min, sum
+ * { "expectedOutput": "NaN true false true false\ntrue true false\n-1 1 0 1\n1.5 -2000.0 NaN Infinity 0.5\nnfe nfe\n2.5 1.0 3.5\n" }
+ */
+double nan = Double.NaN;
+println(nan + " " + Double.isNaN(nan) + " " + (nan == nan) + " " + Double.isNaN(0.0 / 0) + " " + Double.isNaN(1.0));
+Double boxed = 1.0 / 0;
+println(Double.isInfinite(-1.0 / 0) + " " + boxed.isInfinite() + " " + Double.isFinite(1.0 / 0));
+println(Double.compare(1.5, 2.5) + " " + Double.compare(nan, 1e300) + " " + Double.compare(0.0, 0.0) + " " + Double.compare(0.0, -0.0));
+println(Double.parseDouble(" 1.5 ") + " " + Double.parseDouble("-2e3") + " " + Double.parseDouble("NaN") + " " + Double.parseDouble("Infinity") + " " + Double.parseDouble(".5"));
+try { Double.parseDouble("1.5x"); } catch (NumberFormatException e) { print("nfe "); }
+try { Double.parseDouble(""); } catch (NumberFormatException e) { println("nfe"); }
+println(Double.max(2.5, 1.0) + " " + Double.min(2.5, 1.0) + " " + Double.sum(2.5, 1.0));
+
+/**::
+ * Character: isWhitespace, getNumericValue, toString, unicode letters, digit, forDigit, compare
+ * { "expectedOutput": "true true false\n7 10 35 -1\nq true true false true true\n11 -1 b -1\n" }
+ */
+println(Character.isWhitespace(' ') + " " + Character.isWhitespace('\n') + " " + Character.isWhitespace('x'));
+println(Character.getNumericValue('7') + " " + Character.getNumericValue('a') + " " + Character.getNumericValue('Z') + " " + Character.getNumericValue('!'));
+println(Character.toString('q') + " " + Character.isLetter('é') + " " + Character.isUpperCase('Ä') + " " + Character.isLowerCase('Ä') + " " + Character.isLetterOrDigit('5') + " " + Character.isDigit('٣'));
+println(Character.digit('b', 16) + " " + Character.digit('g', 16) + " " + Character.forDigit(11, 16) + " " + Character.compare('a', 'b'));

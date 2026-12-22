@@ -154,7 +154,10 @@ export class InferenceContext {
         let supArguments = (<ParameterizedType>sup).typeArguments;
         (<ParameterizedType>targetType).typeArguments.forEach((targetArgument, i) => {
             let v = this.variableOf(supArguments[i]);
-            if (!v) return;
+            if (!v) {
+                this.addTargetTypeArgument(supArguments[i], targetArgument, unbound);
+                return;
+            }
             if (targetArgument.kind != "wildcard") {
                 let type = <NonPrimitiveType>targetArgument;
                 if (unbound.includes(v) || this.fitsToBounds(v, type)) v.equalBounds.push(type);
@@ -165,6 +168,23 @@ export class InferenceContext {
                 if (wildcard.boundKind == "super") v.lowerBounds.push(wildcard.bound!);
             }
         });
+    }
+
+    /**
+     * Type argument of the return type which contains type parameters without being one, e.g. Map.Entry<K, V> in
+     * Comparator<Map.Entry<K, V>> for target type Comparator<? super Map.Entry<String, Integer>>: K = String,
+     * V = Integer. Only if the arguments don't determine these type parameters.
+     */
+    private addTargetTypeArgument(returnTypeArgument: TypeArgument, targetArgument: TypeArgument, unbound: InferenceVariable[]) {
+        if (returnTypeArgument.kind == "wildcard" || !this.mentionsVariables(returnTypeArgument)) return;
+        let type = <JavaType>returnTypeArgument;
+        if (!this.variablesIn(type).every(tv => unbound.includes(this.variables.get(tv)!))) return;
+        let bound: TypeArgument | undefined = targetArgument;
+        if (targetArgument.kind == "wildcard") {
+            let wildcard = <WildcardType>targetArgument;
+            bound = wildcard.boundKind == "super" ? wildcard.bound : undefined;
+        }
+        if (bound) this.reduceCompatible(<JavaType>bound, type);
     }
 
     /**
