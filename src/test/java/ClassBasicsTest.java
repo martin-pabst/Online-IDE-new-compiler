@@ -1518,3 +1518,84 @@ enum Farbe {
     ROT, GRUEN, BLAU;
     static int zaehler = 3;
 }
+
+/**::
+ * Private methods aren't overridden (a method with the same signature in a subclass doesn't replace them)
+ * { "expectedOutput": "A.priv\nA.priv\nB.priv\nC.priv\nA.priv\nE.m\n" }
+ */
+new B().callPriv();
+new C().callPriv();
+new B().priv();
+new C().callPrivC();
+new D().callPriv();
+new E().callM();
+class A {
+   private void priv() { System.out.println("A.priv"); }
+   void callPriv() { priv(); }
+   public void m() { System.out.println("A.m"); }
+   void callM() { m(); }
+}
+class B extends A { public void priv() { System.out.println("B.priv"); } }
+class C extends A { private void priv() { System.out.println("C.priv"); } void callPrivC() { priv(); } }
+class D extends B { }
+// weaker access than the overridden method (an error in java): it still overrides
+class E extends A { private void m() { System.out.println("E.m"); } }
+
+/**::
+ * Static method must not read instance fields
+ * { "expectedCompilationError": { "id": "nonStaticFieldInStaticContext", "line": 8 } }
+ */
+A.s();
+class A { int v = 1;
+   static int s() {
+      return v;
+   }
+}
+
+/**::
+ * Lambda in static method must not read instance fields
+ * { "expectedCompilationError": { "id": "nonStaticFieldInStaticContext", "line": 8 } }
+ */
+A.s();
+class A { int v = 1;
+   static void s() {
+      Runnable r = () -> System.out.println(v);
+   }
+}
+
+/**::
+ * Static nested class must not read instance fields of the outer class
+ * { "expectedCompilationError": { "id": "nonStaticFieldInStaticContext", "line": 8 } }
+ */
+class A { int v = 1;
+   static class B {
+      int get() {
+         return v;
+      }
+   }
+}
+
+/**::
+ * Instance fields in non-static contexts
+ * { "expectedOutput": "1 1 1 5\n1\n" }
+ */
+new A().t();
+class A { int v = 1; static int sv = 5;
+   class B { int get() { return v; } }
+   void t() {
+      Function<Integer, Integer> s = x -> v;
+      Runnable r = new Runnable() { public void run() { System.out.println(v + " " + s.apply(0) + " " + get2() + " " + sv); } };
+      r.run(); System.out.println(new B().get());
+   }
+   int get2() { return v; }
+}
+
+/**::
+ * values() and valueOf() without qualifier inside an enum
+ * { "expectedOutput": "3 B\n" }
+ */
+System.out.println(F.A.count() + " " + F.A.byName("B"));
+enum F { A, B, C;
+   int count() { return values().length; }
+   F byName(String n) { return valueOf(n); }
+}

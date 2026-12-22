@@ -92,3 +92,51 @@ assertEquals("x", s[1][2][0], "third dimension");
  * { "expectedCompilationError": {"id": "arrayLengthAfterDimensionWithoutLength", "line": 5}}
  */
 int[][][] a = new int[2][][3];
+
+/**::
+ * Array covariance: a String array seen as Object[] is the same array
+ * { "expectedOutput": "a b\nnull\nx\ntrue\n1true1\ncaught java.lang.Integer\n2\n" }
+ */
+String[] sa = {"a", "b"};
+Object[] objs = sa;
+System.out.println(objs[0] + " " + objs[1].toString());
+Object[] objs2 = new String[2];
+System.out.println(objs2[0]);
+objs[0] = "x";
+System.out.println(sa[0]);
+String[] back = (String[]) objs;
+System.out.println(back == sa);
+System.out.println(sa[0].length() + "" + objs[1].equals("b") + objs[1].toString().length());
+try { objs[1] = 5; } catch (ArrayStoreException e) { System.out.println("caught " + e.getMessage()); }
+System.out.println(objs.length);
+
+/**::
+ * Array covariance: String arrays as arguments for Object[], T[] and Object...
+ * { "expectedOutput": "a,b,\n[a, b]\n2 a\nb-a\nab\n" }
+ */
+String[] sa = {"a", "b"};
+printAll(sa);
+List<String> l = Arrays.asList(sa);
+System.out.println(l);
+System.out.println(l.size() + " " + l.get(0));
+System.out.println(String.format("%2$s-%1$s", sa));
+swap(sa);
+System.out.println(sa[1] + sa[0]);
+void printAll(Object[] a) { for (Object o : a) System.out.print(o + ","); System.out.println(); }
+<T> void swap(T[] a) { T h = a[0]; a[0] = a[1]; a[1] = h; }
+
+/**::
+ * Array covariance: two-dimensional String arrays and casts to String[]
+ * { "expectedOutput": "c\nd\nClassCastException\ntrue\n" }
+ */
+String[][] s2 = {{"a", "b"}, {"c", "d"}};
+Object[][] o2 = s2;
+System.out.println(o2[1][0]);
+Object[] o1 = s2;
+String[] row = (String[]) o1[1];
+System.out.println(row[1]);
+Object[] plain = {"x", "y"};
+try { String[] s = (String[]) plain; System.out.println(s[0]); } catch (ClassCastException e) { System.out.println("ClassCastException"); }
+Object[] n = (Object[]) null;
+Object o = (Object) new Integer[2];
+System.out.println(n == null);

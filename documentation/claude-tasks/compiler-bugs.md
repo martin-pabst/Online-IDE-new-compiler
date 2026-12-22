@@ -330,6 +330,11 @@ key is a typical case.
 
 ### 3.2 Private methods are dispatched virtually (high)
 
+**Fixed 2026-12-22:** private instance methods of compiled classes get a runtime name unique per class
+(`JavaMethod.privateMethodSuffix`, e.g. `_mj$priv$void$$$private_A`), so a method with the same signature in a
+subclass doesn't replace them on the prototype chain and isn't treated as override. A private method that "overrides" a
+non-private base method (weaker access, an error in java, see 7) still overrides it, as before.
+
 ```java
 class A { private void priv() { println("A.priv"); } void callPriv() { priv(); } }
 class B extends A { private void priv() { println("B.priv"); } }
@@ -346,6 +351,8 @@ declaring class' prototype), and a subclass method must not be checked as overri
 
 ### 3.3 The catch parameter is visible after the catch block (high)
 
+**Fixed 2026-12-22:** each catch clause has a symbol table of its own.
+
 ```java
 try { ... } catch (RuntimeException e) { ... }
 double e = 2.5;     // IDE: "double can't be assigned to a variable of type RuntimeException"
@@ -359,6 +366,10 @@ usual name for both a catch parameter and a later local variable, so this is com
 
 ### 3.4 Static methods may read instance fields (medium)
 
+**Fixed 2026-12-22:** reading an instance field without object where there is no object (static methods, lambdas and
+anonymous classes in them, static nested classes reading fields of the outer class) is the error
+`nonStaticFieldInStaticContext` (`TermCodeGenerator.isEnclosingObjectAvailable`).
+
 ```java
 class A { int v = 1; static int s() { return v; } }
 A.s();    // compiles; at runtime: Interner Fehler: TypeError: Cannot read properties of undefined (reading '$f_v')
@@ -369,6 +380,8 @@ non-static fields only inside static initializers, not inside static methods. (C
 static method is rejected, with the generic "no suitable method" message.)
 
 ### 3.5 Compiler crash: `values()`/`valueOf()` without qualifier inside an enum (high)
+
+**Fixed 2026-12-22:** the synthesized methods have their `classEnumInterface`.
 
 ```java
 enum F { A, B, C; int count() { return values().length; } }
@@ -382,6 +395,23 @@ enum F { A, B, C; int count() { return values().length; } }
 An exception during compilation breaks the whole compile run, not only this program.
 
 ### 3.6 Type system rejects valid programs (medium)
+
+**Fixed 2026-12-22:**
+- Array covariance worked already except for `String[]`, which is stored as `string[]` (elements are javascript
+  strings; elements of `Object[]`, `T[]`, ... are objects, i.e. `StringClass` objects for Strings). Now `String[] <: T[]`
+  for every supertype `T` of `String` (`TypeRelations.stringClass`), also in inference (`T[]` with `T = String`, e.g.
+  `Arrays.asList(stringArray)` is a `List<String>`). The conversion gives a view of the same array
+  (`runtime/StringArrayView.ts`, a `Proxy`: reading boxes, writing unboxes, other objects throw the new
+  `ArrayStoreException`); `(String[]) objects` gives the array of a view, or the array itself if it contains only
+  javascript strings and `null`, otherwise a ClassCastException. Deviations: `objects == strings` is `false` (two views
+  of the same array are `==`); `ArrayStoreException` is only thrown for String arrays.
+- `==`/`!=` between `String` and a reference type `String` is castable to (e.g. `Object`) compares like `==` between
+  Strings (`JavaThread.StringValueOrObject`).
+- `?:` follows JLS 15.25 (`TermCodeGenerator.numericOrBooleanConditionalType`: `char ? char : int constant` is `char`,
+  `byte`/`short` is `short`, otherwise binary numeric promotion; reference operands of different types get the lub of
+  the boxed types, `true ? 1 : null` is an `Integer`). `TypeRelations.lub` takes the most specific common interface.
+- `(Object[]) null` and `(Object) new ...` are parsed as casts.
+- `count(null, null)` for `int count(Object... a)` already worked (fixed with 3.1).
 
 ```java
 Object[] objs = new String[2];          // IDE: String[] can't be assigned to Object[]   (array covariance)
@@ -403,6 +433,10 @@ System.out.println(true ? 'x' : 0);     // IDE: 120   Java: x   (char ? char : i
 
 ### 3.7 Main program: `final` local variables (medium)
 
+**Fixed 2026-12-22:** `final` variables of the main program are final fields of the main class (assigned only by their
+initialization; as final fields they may be case labels). A `final` local variable of primitive type or `String` with a
+constant initializer is a constant variable (`JavaLocalVariable.constantValue`): reading it gives the constant.
+
 ```java
 final int K = 3;            // as statement of the main program: "Erwartet wird: Bezeichner - Gefunden wurde: final"
 int f(int d) { final int K = 3; switch (d) { case K: return 1; } return 0; }
@@ -416,6 +450,10 @@ A local `final` variable with constant initializer is a constant variable in Jav
 ## 4. Lexer: literals and escapes
 
 ### 4.1 `+`/`-` directly before a number is lexed as sign after char/string literals and `++`/`--` (high)
+
+**Fixed 2026-12-22:** the lexer never lexes a sign as part of a number; unary minus and constant folding give the same
+values (`-2147483648` is `-(2147483648) | 0`). As in java, `(Integer) -1` is no cast any more (only casts to
+primitive types may be followed by unary `+`/`-`).
 
 ```java
 int x = 'z'-1;          // IDE: syntax error   Java: 121
@@ -454,6 +492,11 @@ int z = 1_000_000;                 // IDE: syntax error
 - underscores in literals (Java 7) are not supported.
 
 ### 4.3 Escape sequences (medium)
+
+**Fixed 2026-12-22:** char and string literals share `Lexer.parseStringLiteralEscapeCharacter`: `\b \f \s`, octal
+escapes, `\u` with any number of `u` and upper or lower case hex digits (javac translates unicode escapes before
+lexing, so `"\u0022"` ends a string there; here it is an escape for `"`). Found on the way: all lexer errors ended at
+line 10, column 10.
 
 ```java
 char c = '\u0041';     // IDE: "Die Escape-Sequenz \u gibt es nicht"
@@ -510,7 +553,7 @@ Most of them are lenient on purpose or reported as warnings; listed so that the 
 | expression statements like `x + 1;` or `x > 0 ? 1 : 2;` | accepted |
 | lambda reading a local variable that is not effectively final | accepted |
 | `s instanceof Integer`, `(Integer) s` with `String s` | accepted, ClassCastException at runtime |
-| static method reading an instance field | accepted, internal error at runtime (see 3.4) |
+| static method reading an instance field | error since 3.4 was fixed |
 | `int x = 2147483648;`, `int y = 08;` | accepted (see 4.2) |
 | `int r = Math.round(3.6);`, `int f = Math.floor(d);` | accepted (see 2.5) |
 
@@ -522,8 +565,8 @@ Language features that don't compile:
 `throws` clauses in method declarations; labeled statements and `break label`/`continue label`; `case ... ->`,
 switch expressions, `yield`, pattern matching in `switch`; static interface methods; `Interface.super.m()`;
 enum constants with class bodies; `enum ... implements`; local classes; several variables in the for-init
-(`for (int i = 0, j = 10; ...)`) and several update expressions (`i++, j--`); `int[]::new`; casts to array
-types in argument position (`(Object[]) null`); `instanceof ArrayList<?>`.
+(`for (int i = 0, j = 10; ...)`) and several update expressions (`i++, j--`); `int[]::new`;
+`instanceof ArrayList<?>`.
 
 Frequently used API that is missing:
 `StringBuilder`; `Arrays.toString/sort/fill/equals` (only `asList`); `List.of`, `Map.of`; `Map.getOrDefault`,
@@ -533,8 +576,7 @@ Frequently used API that is missing:
 `toOctal`), `Integer.compare/max/sum/signum/bitCount`, `Double.NaN/isNaN/compare`, `Long.parseLong`;
 `Character.isWhitespace/getNumericValue/toString`; `Math.hypot/cbrt/floorMod/floorDiv/rint`;
 `getClass().getSimpleName()`; `Object.hashCode()`; `Throwable.getCause()`; `Error`,
-`ArrayIndexOutOfBoundsException`, `NegativeArraySizeException`,
-`ArrayStoreException`.
+`ArrayIndexOutOfBoundsException`, `NegativeArraySizeException`.
 
 The generics part of the type system held up well: all tested invalid generic programs (invariance, wildcards,
 bounds, inference conflicts, raw types) were rejected and all valid ones (bridge methods, generic subclasses,

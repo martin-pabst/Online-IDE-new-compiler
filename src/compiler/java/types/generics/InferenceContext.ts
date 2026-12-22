@@ -268,8 +268,12 @@ export class InferenceContext {
                 let sa = <JavaArrayType><unknown>s;
                 let ta = <JavaArrayType>t;
                 if (sa.dimension != ta.dimension) return false;
-                if (sa.elementType.isPrimitive) return TypeRelations.isSameType(sa.elementType, ta.elementType);
-                return this.reduceSubtype(<NonPrimitiveType>sa.elementType, ta.elementType);
+                let sElement = sa.elementType;
+                // String[] (stored as string[]) passed for T[] gives String <: T (the argument becomes a view of the
+                // array, see BinopCastCodeGenerator.stringArrayConversion)
+                if (sElement.isPrimitive && sElement.identifier == "string" && !ta.elementType.isPrimitive) sElement = this.env.box(sElement) ?? sElement;
+                if (sElement.isPrimitive) return TypeRelations.isSameType(sElement, ta.elementType);
+                return this.reduceSubtype(<NonPrimitiveType>sElement, ta.elementType);
             }
             default:
                 return this.env.isAssignable(s, t);

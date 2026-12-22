@@ -361,11 +361,6 @@ export class Lexer {
                         this.next();
                         this.next();
                         return;
-                    } else if (this.isDigit(this.nextChar, 10) && !
-                        ([TokenType.identifier, TokenType.integerLiteral, TokenType.longConstant, TokenType.floatLiteral, TokenType.doubleConstant, TokenType.charLiteral, TokenType.rightBracket, TokenType.rightSquareBracket].indexOf(this.nonSpaceLastTokenType!) >= 0)
-                    ) {
-                        this.lexNumber();
-                        return;
                     } else if (this.nextChar == '=') {
                         this.pushToken(TokenType.plusAssignment, '+=');
                         this.next();
@@ -451,12 +446,6 @@ export class Lexer {
                         this.pushToken(TokenType.lambdaOperator, '->');
                         this.next();
                         this.next();
-                        return;
-                    }
-                    else if (this.isDigit(this.nextChar, 10) && !
-                        ([TokenType.identifier, TokenType.integerLiteral, TokenType.longConstant, TokenType.floatLiteral, TokenType.doubleConstant, TokenType.stringLiteral, TokenType.rightBracket, TokenType.rightSquareBracket].indexOf(this.nonSpaceLastTokenType!) >= 0)
-                    ) {
-                        this.lexNumber();
                         return;
                     }
                     else if (this.nextChar == '=') {
@@ -597,8 +586,8 @@ export class Lexer {
             range: {
                 startLineNumber: startLineNumber,
                 startColumn: startColumn,
-                endLineNumber: 10,
-                endColumn: 10
+                endLineNumber: endLineNumber,
+                endColumn: endColumn
             },
             level: errorLevel
         });
@@ -637,19 +626,10 @@ export class Lexer {
         this.next();
         let char = this.currentChar;
         if (char == "\\") {
-            let escapeChar = EscapeSequenceList[this.nextChar];
-            if (escapeChar == null) {
-                this.pushError(JCM.unknownEscapeSequence(this.nextChar), 2);
-                if (this.nextChar != "'") {
-                    char = this.nextChar;
-                    this.next();
-                }
-            } else {
-                char = escapeChar;
-                this.next();
-            }
+            char = this.parseStringLiteralEscapeCharacter();
+        } else {
+            this.next();
         }
-        this.next();
         if (this.currentChar != "'") {
             this.pushError(JCM.expectingEndOfCharConstant(), 1);
         } else {
@@ -779,31 +759,56 @@ export class Lexer {
 
     }
 
+    /**
+     * Escape sequence in a char literal or string literal (JLS 3.10.7): \n, \t, \b, \f, \s, \', \", \\, octal
+     * escapes \0 ... \377 and unicode escapes \u0041 (also \uu0041; javac translates them before lexing, here they
+     * are escape sequences). The current character is the backslash; afterwards it is the first character after
+     * the escape sequence.
+     */
     parseStringLiteralEscapeCharacter(): string {
+        let line = this.line;
+        let column = this.column;
         this.next(); // skip \
-        if (this.currentChar == "u") {
+        let c = this.currentChar;
+
+        if (c == "u") {
+            while (this.currentChar == "u") this.next();
             let hex: string = "";
-            this.next();
-            while ("abcdef0123456789".indexOf(this.currentChar) >= 0 && hex.length < 4) {
+            while (hex.length < 4 && /^[0-9a-fA-F]$/.test(this.currentChar)) {
                 hex += this.currentChar;
                 this.next();
             }
             if (hex.length < 4) {
-                this.pushError(JCM.unknownEscapeSequence("u" + hex), 1 + hex.length);
+                this.pushError(JCM.unknownEscapeSequence("u" + hex), this.column - column, "error", line, column);
                 return "";
-            } else {
-                return String.fromCodePoint(parseInt(hex, 16));
             }
-        } else if (EscapeSequenceList[this.currentChar] != null) {
-            let c = EscapeSequenceList[this.currentChar];
-            this.next();
-            return c;
-        } else {
-            this.pushError(JCM.unknownEscapeSequence(this.currentChar), 2);
-            this.next();
-            return "";
+            // a UTF-16 code unit: characters outside the BMP are two escapes (surrogate pair), as in java
+            return String.fromCharCode(parseInt(hex, 16));
         }
 
+        if (c >= "0" && c <= "7") {
+            // octal escape: at most three digits, the first of them 0 ... 3 if there are three
+            let octal = c;
+            this.next();
+            let maxLength = c <= "3" ? 3 : 2;
+            while (octal.length < maxLength && this.currentChar >= "0" && this.currentChar <= "7") {
+                octal += this.currentChar;
+                this.next();
+            }
+            return String.fromCharCode(parseInt(octal, 8));
+        }
+
+        let escaped = EscapeSequenceList[c];
+        if (escaped != null) {
+            this.next();
+            return escaped;
+        }
+
+        this.pushError(JCM.unknownEscapeSequence(c), 2, "error", line, column);
+        // the end of the line is reported by the string literal
+        if (c == "\n" || c == "\r" || c == endChar) return "";
+        this.next();
+        return c;
     }
 
     lexMultilineComment() {

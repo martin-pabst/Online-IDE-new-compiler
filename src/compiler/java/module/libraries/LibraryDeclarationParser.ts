@@ -24,6 +24,8 @@ import { SystemModule } from "../../runtime/system/SystemModule.ts";
 import { ThisType } from "../../types/ThisType.ts";
 import { TypeFactory } from "../../types/generics/TypeFactory.ts";
 import type { TypeArgument } from "../../types/WildcardType.ts";
+import { TypeRelations } from "../../types/generics/TypeRelations.ts";
+import { SystemClassKeys } from "../../types/RuntimeNames.ts";
 
 type ModifiersAndType = {
     visibility: Visibility,
@@ -131,6 +133,7 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
 
         klass.type = npt;
         npt.documentation = javaClassDeclaration?.comment;
+        if (npt.pathAndIdentifierAsDotSeparatedString == SystemClassKeys.String) TypeRelations.stringClass = npt;
 
         if (parentPath) {
             let parent = this.currentTypeStore.getType(parentPath);

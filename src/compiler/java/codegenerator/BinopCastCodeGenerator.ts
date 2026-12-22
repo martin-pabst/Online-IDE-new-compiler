@@ -155,7 +155,7 @@ export abstract class BinopCastCodeGenerator {
     /** Integer -> int, ..., String -> string */
     private unboxedTypes: Map<JavaType, PrimitiveType> = new Map();
     /** int, long, float, double by PrimitiveType.numericRank */
-    private promotedTypes: PrimitiveType[] = [];
+    protected promotedTypes: PrimitiveType[] = [];
 
     currentSymbolTable!: JavaSymbolTable;
 
@@ -274,10 +274,24 @@ export abstract class BinopCastCodeGenerator {
         } else if (leftType == rightType && (leftType == this.booleanType || leftType == this.stringType)
             || !leftType.isPrimitive && !rightType.isPrimitive) {
             return compare(left, right);
+        } else if (leftType == this.stringType && this.isReferenceComparableWithString(rightType)
+            || rightType == this.stringType && this.isReferenceComparableWithString(leftType)) {
+            // e.g. Object o; String s (field or main program variable: javascript string): like Strings, they are
+            // compared by value if o is a String
+            let objectValue = (v: string) => `${Helpers.stringValueOrObject}(${v})`;
+            return combine(this.booleanType, range, [left, right], (lv, rv) =>
+                leftType == this.stringType ? `${lv} ${op}= ${objectValue(rv)}` : `${objectValue(lv)} ${op}= ${rv}`);
         }
 
         this.pushError(JCM.badOperandTypesForBinaryOperator(op, left.type!.toString(), right.type!.toString()), "error", operatorRange);
         return undefined;
+    }
+
+    /**
+     * May a reference of type t be compared with a String by == (JLS 15.21.3: a cast from String to t is possible)?
+     */
+    private isReferenceComparableWithString(t: JavaType): boolean {
+        return !t.isPrimitive && t != this.nullType && TypeRelations.isCastable(this.stringNonPrimitiveType, t);
     }
 
     /**
@@ -458,7 +472,7 @@ export abstract class BinopCastCodeGenerator {
         return combine(type, range, [left, right], build);
     }
 
-    private constantTerm(value: ConstantValue, type: JavaType, range: IRange | undefined): Expr {
+    protected constantTerm(value: ConstantValue, type: JavaType, range: IRange | undefined): Expr {
         let code: string;
         if (typeof value == "string") {
             code = JSON.stringify(value);
@@ -713,8 +727,44 @@ export abstract class BinopCastCodeGenerator {
         if (from.isPrimitive) return this.boxingConversion(<PrimitiveType>from, to, explicit);
         if (to.isPrimitive) return this.unboxingConversion(from, <PrimitiveType>to, explicit);
 
+        let stringArrayConversion = this.stringArrayConversion(from, to, explicit);
+        if (stringArrayConversion !== "notApplicable") return stringArrayConversion;
+
         // reference types (including arrays): subtyping rules
         return (explicit ? TypeRelations.isCastable(from, to) : TypeRelations.isSubtype(from, to)) ? identity : undefined;
+    }
+
+    /**
+     * String arrays (type string[]) hold javascript strings, arrays of other reference types String objects, so a
+     * String array seen as array of a supertype (Object[] o = strings; T[] in generic code) is a view of it, and a
+     * cast back to String[] gives the String array (see runtime/StringArrayView.ts).
+     * "notApplicable" if from and to aren't arrays of the same dimension, one of them a String array.
+     */
+    private stringArrayConversion(from: JavaType, to: JavaType, explicit: boolean): Conversion | undefined | "notApplicable" {
+        if (!(from instanceof JavaArrayType) || !(to instanceof JavaArrayType) || from.dimension != to.dimension) return "notApplicable";
+        let fromStringArray = from.elementType == this.stringType;
+        let toStringArray = to.elementType == this.stringType;
+        if (fromStringArray == toStringArray) return "notApplicable";
+
+        let dimension = from.dimension;
+        let stringClass = this.stringNonPrimitiveType;
+
+        if (fromStringArray) {
+            let toElement = to.elementType;
+            if (toElement.isPrimitive) return "notApplicable";
+            let fits = toElement == stringClass
+                || (explicit ? TypeRelations.isCastable(stringClass, toElement) : TypeRelations.isSubtype(stringClass, toElement));
+            if (!fits) return undefined;
+            return snippet => frame(snippet, `${Helpers.stringArrayView}(§1, ${dimension})`, to);
+        }
+
+        let fromElement = from.elementType;
+        if (fromElement.isPrimitive) return "notApplicable";
+        // String[] in generic code (T[] with T = String): its elements are String objects or it is a view
+        if (fromElement == stringClass) return snippet => frame(snippet, `${Helpers.toStringArray}(§1, ${dimension})`, to);
+        if (!explicit || !TypeRelations.isCastable(fromElement, stringClass)) return undefined;
+        // (String[]) objects
+        return snippet => frame(snippet, `${Helpers.castToStringArray}(§1, ${dimension}, ${Helpers.rangeArgs(snippet.range!)})`, to);
     }
 
     /**

@@ -17,6 +17,7 @@ import { StackOverflowErrorClass } from "./system/javalang/StackOverflowErrorCla
 import type { ThrowableClass } from "./system/javalang/ThrowableClass.ts";
 import { doubleToString, floatToString } from "./system/primitiveTypes/JavaNumberToString.ts";
 import { stripLibraryKeyPrefix } from "../types/RuntimeNames.ts";
+import { castToStringArray, stringArrayOf, stringArrayView } from "./StringArrayView.ts";
 
 /**
  * Thread which executes a java program. The methods are called by generated code (see Helpers in
@@ -79,6 +80,25 @@ export class JavaThread extends Thread {
         const type = object.getType() as NonPrimitiveType;
         this.#throwAt(new ClassCastExceptionClass(InterpreterMessages.CastToArrayException(type.identifier)),
             startLineNumber, startColumn, endLineNumber, endColumn);
+    }
+
+    /** String array seen as array of a supertype, see StringArrayView.ts */
+    StringArrayView(array: any[] | null, dimension: number): any[] | null {
+        return stringArrayView(array, dimension);
+    }
+
+    /** (String[]) objects: String array of a view, see StringArrayView.ts */
+    CastToStringArray(array: any, dimension: number, startLineNumber: number, startColumn: number, endLineNumber: number, endColumn: number): any[] | null {
+        try {
+            return castToStringArray(array, dimension);
+        } catch (exception) {
+            this.#throwAt(<ThrowableClass>exception, startLineNumber, startColumn, endLineNumber, endColumn);
+        }
+    }
+
+    /** array of type String[] in generic code (elements are String objects or it is a view) -> String array */
+    ToStringArray(array: any, dimension: number): any[] | null {
+        return stringArrayOf(array, dimension, true) ?? array;
     }
 
     Instanceof(object: ObjectClass, type: string): boolean {
@@ -172,6 +192,11 @@ export class JavaThread extends Thread {
 
     primitiveStringToStringObject(s: string | null): StringClass | null {
         return s == null ? null : new StringClass(s);
+    }
+
+    /** the value of a String object, every other object unchanged (== between Object and String) */
+    StringValueOrObject(o: any): any {
+        return o instanceof StringClass ? o.value : o;
     }
 
     _arrayOfObjectsToString(array: any[], callback?: CallbackFunction, maximumLength: number = 200) {

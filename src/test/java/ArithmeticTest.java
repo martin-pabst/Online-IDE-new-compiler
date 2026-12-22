@@ -458,3 +458,19 @@ assertEquals(5, Q.g(5.0), "arg long");
 assertEquals(1000, Q.h(), "return int");
 assertEquals(20000000000L, Q.k(), "return long");
 assertEquals(2, Q.o(1e3), "double overload stays preferred");
+
+/**::
+ * + and - directly before a number after char/string literals and ++/-- are binary operators
+ * { "expectedOutput": "121 abc1 abc-1 -1 2 5 -2147483648 -2147483648 -1.5 -0.0 3 1\n" }
+ */
+int i = 3;
+int x = 'z'-1;
+String s = "abc"+1;
+String s2 = "abc"+-1;
+int y = i++-1;
+int z = i--+1;
+int m = Integer.MIN_VALUE;
+long l = -9223372036854775808L;
+byte b = -1;
+switch (i) { case -1: System.out.print("no"); break; case +3: System.out.print(""); }
+System.out.println(x + " " + s + " " + s2 + " " + b + " " + y + " " + z + " " + m + " " + -2147483648 + " " + -1.5 + " " + -0.0 + " " + (int)-3.5 * -1 + " " + (i - -2 - 4));

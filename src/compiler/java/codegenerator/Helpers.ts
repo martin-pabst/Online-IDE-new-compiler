@@ -37,6 +37,9 @@ export class Helpers {
     static throwConcurrentModificationException = threadMember("CME");
     static checkCast = threadMember("CheckCast");
     static checkCastToArray = threadMember("CheckCastToArray");
+    static stringArrayView = threadMember("StringArrayView");
+    static castToStringArray = threadMember("CastToStringArray");
+    static toStringArray = threadMember("ToStringArray");
     static instanceof = threadMember("Instanceof");
     static objectIfInstanceof = threadMember("ObjectIfInstanceof");
 
@@ -49,6 +52,7 @@ export class Helpers {
     static doubleToString = threadMember("DoubleToString");
     static floatToString = threadMember("FloatToString");
     static primitiveStringToStringObject = threadMember("primitiveStringToStringObject");
+    static stringValueOrObject = threadMember("StringValueOrObject");
     static primitiveArrayToString = threadMember("_primitiveElementOrArrayToString");
     static objectArrayToString = threadMember("_arrayOfObjectsToString");
 

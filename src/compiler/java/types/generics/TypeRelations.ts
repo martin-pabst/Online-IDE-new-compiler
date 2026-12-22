@@ -19,6 +19,9 @@ type ParameterizedType = ParameterizedClassType | ParameterizedInterfaceType;
  */
 export class TypeRelations {
 
+    /** class String (set by LibraryDeclarationParser): String[] <: Object[], although String[] is stored as string[] */
+    static stringClass: NonPrimitiveType | undefined;
+
     /**
      * Structural type identity: List<String> is the same type as List<String>, even if the two are different objects
      * (types of unchanged modules survive compilations, see TypeFactory.clearCaches). Declarations, type variables and
@@ -112,8 +115,12 @@ export class TypeRelations {
 
     private static isArraySubtype(s: JavaArrayType, t: JavaArrayType): boolean {
         if (s.dimension == t.dimension) {
-            if (s.elementType.isPrimitive || t.elementType.isPrimitive) return TypeRelations.isSameType(s, t);
-            return TypeRelations.isSubtype(s.elementType, t.elementType);      // Integer[] <: Number[]
+            let sElement = s.elementType;
+            // String[] <: Object[]: String[] is stored as string[] (see ASTNodeFactory.buildArrayTypeNode); such a
+            // conversion gives a view of the array (see BinopCastCodeGenerator.stringArrayConversion)
+            if (TypeRelations.isString(sElement) && !t.elementType.isPrimitive && TypeRelations.stringClass) sElement = TypeRelations.stringClass;
+            if (sElement.isPrimitive || t.elementType.isPrimitive) return TypeRelations.isSameType(s, t);
+            return TypeRelations.isSubtype(sElement, t.elementType);      // Integer[] <: Number[]
         }
         // e.g. int[][] <: Object[] (int[] is an Object)
         return s.dimension > t.dimension && TypeRelations.isObject(t.elementType);
@@ -176,9 +183,12 @@ export class TypeRelations {
                 superclass = superclass.getExtends();
             }
         }
-        for (let st of TypeRelations.allSupertypes(first)) {
-            if ((st.kind == "interface" || st.kind == "parameterizedInterface") && isSupertypeOfAll(st)) return st;
-        }
+        // the most specific common interface, e.g. List<String> (not Collection<String>) for ArrayList<String> and LinkedList<String>
+        let commonInterfaces = TypeRelations.allSupertypes(first)
+            .filter(st => (st.kind == "interface" || st.kind == "parameterizedInterface") && isSupertypeOfAll(st));
+        let mostSpecific = commonInterfaces.find(st => !commonInterfaces.some(other => other !== st
+            && !TypeRelations.isSameType(other, st) && TypeRelations.isSubtype(other, st)));
+        if (mostSpecific) return mostSpecific;
 
         return objectType;
     }

@@ -447,3 +447,31 @@ u += "a";
 assertEquals("nulla", u, "String += for null");
 assertEquals(3, "x\ud83d\ude00".toCharArray().length, "toCharArray counts UTF-16 units");
 assertEquals(1888219, "x\ud83d\ude00".hashCode(), "hashCode of string with surrogate pair");
+
+/**::
+ * == between Object and String compares like == between Strings
+ * { "expectedOutput": "true\nfalse true false false\n" }
+ */
+Object o = "x"; String s = "x"; Object p = new Object(); Object cs = "y";
+System.out.println(o == s);
+System.out.println((o != s) + " " + (s == o) + " " + (p == s) + " " + (cs == s));
+
+/**::
+ * Escape sequences: unicode (also upper case hex digits), octal, \b, \f, \s
+ * { "expectedOutput": "A 0 65 Ä a b|c d 19 Ä€ 8 1 63 S 3 true\n" }
+ */
+char c = '\u0041';
+char z = '\0';
+char o = '\101';
+String s = "\u00C4";
+String t = "a\sb|c\td";
+String u = "\uu00c4\u20AC";
+String v = "\b\f";
+String w = "\377\400";
+System.out.println(c + " " + (int) z + " " + (int) o + " " + s + " " + t.replace('\t', ' ') + " " + "\11".length() + (int) '\11' + " " + u + " " + (int) '\10' + " " + (int) v.charAt(1) / 12 + " " + (int) '\77' + " " + "\123" + " " + w.length() + " " + (w.charAt(1) == ' ' && w.charAt(2) == '0'));
+
+/**::
+ * Unknown escape sequence
+ * { "expectedCompilationError": { "id": "unknownEscapeSequence", "line": 5 } }
+ */
+String s = "\q";

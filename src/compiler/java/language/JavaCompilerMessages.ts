@@ -662,6 +662,13 @@ export class JCM {
         "fr": `Impossible d'utiliser des champs non statiques pour initialiser un champ statique.`,
     })
 
+    static nonStaticFieldInStaticContext = (identifier: string) => le({
+        "id": "nonStaticFieldInStaticContext",
+        "de": `Das Attribut ${identifier} ist nicht statisch und kann daher in einem statischen Kontext (z.B. statische Methode oder statische innere Klasse) nicht ohne Objekt verwendet werden.`,
+        "en": `Field ${identifier} is not static, so it can't be used without object in a static context (e.g. static method or static inner class).`,
+        "fr": `Le champ ${identifier} n'est pas statique, il ne peut donc pas être utilisé sans objet dans un contexte statique (p.ex. méthode statique ou classe interne statique).`,
+    })
+
     static attributeHasWrongVisibility = (identifier: string, visibility: string) => le({
         "id": "attributeHasWrongVisibility",
         "de": "Das Attribut " + identifier + " hat die Sichtbarkeit " + visibility + " und kann daher hier nicht verwendet werden.",

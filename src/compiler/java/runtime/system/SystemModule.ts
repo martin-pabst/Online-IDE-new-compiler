@@ -186,6 +186,7 @@ import { CloneNotSupportedExceptionClass } from "./javalang/CloneNotSupportedExc
 import { NoSuchElementExceptionClass } from "./javalang/NoSuchElementException.ts";
 import { ConcurrentModificationExceptionClass } from "./javalang/ConcurrentModificationException.ts";
 import { UnsupportedOperationExceptionClass } from "./javalang/UnsupportedOperationException.ts";
+import { ArrayStoreExceptionClass } from "./javalang/ArrayStoreException.ts";
 import { ExecutableInterface } from "./javalang/ExecutableInterface.ts";
 
 export class SystemModule extends JavaLibraryModule {
@@ -239,7 +240,7 @@ export class SystemModule extends JavaLibraryModule {
             ThrowableClass, StackOverflowErrorClass, ExceptionClass, RuntimeExceptionClass, IllegalArgumentExceptionClass, IllegalFormatExceptionClass, NumberFormatExceptionClass, ArithmeticExceptionClass, NullPointerExceptionClass,
             ClassCastExceptionClass, IndexOutOfBoundsExceptionClass, StringIndexOutOfBoundsExceptionClass, IllegalMonitorStateExceptionClass,
             EmptyStackExceptionClass, IllegalStateExceptionClass,
-            CloneNotSupportedExceptionClass, NoSuchElementExceptionClass, ConcurrentModificationExceptionClass, UnsupportedOperationExceptionClass,
+            CloneNotSupportedExceptionClass, NoSuchElementExceptionClass, ConcurrentModificationExceptionClass, UnsupportedOperationExceptionClass, ArrayStoreExceptionClass,
 
             // Collections
             IteratorInterface, IterableInterface, CollectionInterface, ListInterface, ArrayListClass, CopyOnWriteArrayListClass,
@@ -338,7 +339,8 @@ export class SystemModule extends JavaLibraryModule {
             ThrowableClass, ExceptionClass, RuntimeExceptionClass, StackOverflowErrorClass, ArithmeticExceptionClass,
             ClassCastExceptionClass, CloneNotSupportedExceptionClass, IllegalArgumentExceptionClass,
             IllegalMonitorStateExceptionClass, IllegalStateExceptionClass, IndexOutOfBoundsExceptionClass,
-            StringIndexOutOfBoundsExceptionClass, NullPointerExceptionClass, NumberFormatExceptionClass, UnsupportedOperationExceptionClass
+            StringIndexOutOfBoundsExceptionClass, NullPointerExceptionClass, NumberFormatExceptionClass, UnsupportedOperationExceptionClass,
+            ArrayStoreExceptionClass
         );
         this.setPackage("java.io", PrintStreamClass);
         this.setPackage("java.util",

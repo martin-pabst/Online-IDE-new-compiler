@@ -465,6 +465,10 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         if (sourceType.identifier == 'Object' && destType instanceof JavaArrayType) {
             let range = node.range;
+            // (String[]) object: String arrays hold javascript strings, see runtime/StringArrayView.ts
+            if (destType.elementType == this.stringType) {
+                return frame(objectSnippet, `${Helpers.castToStringArray}(§1, ${destType.dimension}, ${Helpers.rangeArgs(range)})`, destType);
+            }
             return frame(objectSnippet, `${Helpers.checkCastToArray}(§1, ${Helpers.rangeArgs(range)})`
                 , destType);
 
@@ -1085,6 +1089,12 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                         this.flow.onWrite(symbol);
                     } else {
                         this.flow.onRead(symbol, node.range, this.module.errors);
+                        // constant variable, e.g. final int K = 3: its value is a constant expression (case K:)
+                        let constantValue = (<JavaLocalVariable>symbol).constantValue;
+                        if (constantValue !== undefined) {
+                            let constantType = symbol.type == this.stringNonPrimitiveType ? this.stringType : symbol.type;
+                            return { ...this.constantTerm(constantValue, constantType, node.range), variableRead: true };
+                        }
                     }
                     return this.compileSymbolOnStackframeAccess(symbol as SymbolOnStackframe, node.range);
                 } else {
@@ -1100,6 +1110,9 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
                 if (this.classOfCurrentlyCompiledStaticInitialization && !field._isStatic) {
                     this.pushError(JCM.cantUseNonstaticFieldsToInitializeStaticOne(), "error", node);
+                } else if (!field._isStatic && !this.isEnclosingObjectAvailable(symbolInformation.outerClassLevel)) {
+                    this.pushError(JCM.nonStaticFieldInStaticContext(node.identifier), "error", node);
+                    return undefined;
                 }
 
                 return this.compileFieldAccess(symbol, node.range, symbolInformation.outerClassLevel);
@@ -1154,6 +1167,22 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         this.pushError(JCM.identifierNotKnown(node.identifier), "error", node);
         return undefined;
 
+    }
+
+    /**
+     * Is there an object of the class outerClassLevel levels outside of the current class context (0: the object of
+     * the current class)? Not in static methods, and objects of static nested classes and of lambda functions or
+     * anonymous classes declared in a static context don't reference an enclosing object.
+     */
+    isEnclosingObjectAvailable(outerClassLevel: number): boolean {
+        let type: NonPrimitiveType | StaticNonPrimitiveType | undefined = this.currentSymbolTable.classContext;
+        for (let level = 0; type; level++) {
+            if (type instanceof StaticNonPrimitiveType) return false;
+            if (level == outerClassLevel) return true;
+            if (!(type instanceof JavaClass) || type.isStatic) return false;
+            type = type.outerType;
+        }
+        return true;    // no class context (console): nothing to check
     }
 
     compileOuterClassLocalVariableAccess(symbol: JavaLocalVariable, range: IRange) {
@@ -1332,13 +1361,39 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         if (!firstType || !secondType) return undefined;
 
-        let destType: JavaType | undefined;
-        if (this.canCastTo(secondType, firstType, "implicit")) {
+        let destType: JavaType | undefined = this.numericOrBooleanConditionalType(firstAlternative, secondAlternative);
+        if (destType) {
+            // char c = b ? 'a' : 0: the int constant is narrowed
+            let castType: "implicit" | "explicit" = destType.isPrimitive ? "explicit" : "implicit";
+            firstAlternative = this.compileCast(firstAlternative, destType, castType);
+            secondAlternative = this.compileCast(secondAlternative, destType, castType);
+        } else if (this.canCastTo(secondType, firstType, "implicit")) {
             destType = firstType;
             secondAlternative = this.compileCast(secondAlternative, firstType, "implicit")
         } else if (this.canCastTo(firstType, secondType, "implicit")) {
             destType = secondType;
             firstAlternative = this.compileCast(firstAlternative, secondType, "implicit")
+        } else {
+            // reference conditional expression (JLS 15.25.3): least upper bound of the (boxed) types
+            let referenceType = (e: Expr): NonPrimitiveType | undefined =>
+                e.type == this.stringType ? this.stringNonPrimitiveType : this.getBoxedType(e.type!)
+                    ?? (e.type instanceof NonPrimitiveType && !(e.type instanceof StaticNonPrimitiveType) ? e.type : undefined);
+            let alternatives = [firstAlternative, secondAlternative].filter(e => e.type != this.nullType);
+            let referenceTypes = alternatives.map(referenceType);
+            if (referenceTypes.length > 0 && referenceTypes.every(t => t)) {
+                destType = TypeRelations.lub(<NonPrimitiveType[]>referenceTypes, this.objectType);
+                let toDestType = (e: Expr) => {
+                    if (e.type == this.stringType) e = this.box(e);
+                    return this.canCastTo(e.type, destType, "implicit") ? this.compileCast(e, destType!, "implicit") : undefined;
+                }
+                let first = toDestType(firstAlternative), second = toDestType(secondAlternative);
+                if (first && second) {
+                    firstAlternative = first;
+                    secondAlternative = second;
+                } else {
+                    destType = undefined;
+                }
+            }
         }
 
         if (!destType) {
@@ -1372,6 +1427,35 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         }
 
 
+    }
+
+    /**
+     * Type of a numeric or boolean conditional expression (JLS 15.25.1/2) whose operand types differ, e.g. char for
+     * b ? 'x' : 0 (int constant representable as char), short for byte and short, otherwise binary numeric promotion
+     * of the unboxed types. undefined if it is no such expression.
+     */
+    numericOrBooleanConditionalType(a: Expr, b: Expr): PrimitiveType | undefined {
+        let ta = a.type!, tb = b.type!;
+        if (ta == tb) return undefined;
+        let ua = this.getUnboxedType(ta) ?? ta;
+        let ub = this.getUnboxedType(tb) ?? tb;
+
+        if (ua == this.booleanType && ub == this.booleanType) return <PrimitiveType>this.booleanType;
+        if (!this.isNumeric(ua) || !this.isNumeric(ub)) return undefined;
+        if (ua == ub) return ua;
+
+        let isSmall = (t: JavaType) => t == this.byteType || t == this.shortType || t == this.charType;
+        let isRepresentable = (value: any, t: JavaType) => {
+            if (typeof value != "number") return false;
+            if (t == this.charType) return value >= 0 && value <= 65535;
+            if (t == this.byteType) return value >= -128 && value <= 127;
+            return value >= -32768 && value <= 32767;
+        }
+        if (isSmall(ua) && tb == this.intType && isConstant(b) && isRepresentable(b.constant, ua)) return ua;
+        if (isSmall(ub) && ta == this.intType && isConstant(a) && isRepresentable(a.constant, ub)) return ub;
+        if ((ua == this.byteType || ua == this.shortType) && (ub == this.byteType || ub == this.shortType)) return <PrimitiveType>this.shortType;
+
+        return this.promotedTypes[Math.max(ua.numericRank!, ub.numericRank!, PrimitiveType.intRank)];
     }
 
     compileUnaryPrefixOperator(ast: ASTUnaryPrefixNode): Expr | undefined {

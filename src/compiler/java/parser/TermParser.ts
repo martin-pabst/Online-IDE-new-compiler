@@ -213,6 +213,8 @@ export abstract class TermParser extends TokenIterator {
                     case TokenType.false:
                     case TokenType.not:
                     case TokenType.tilde:
+                    case TokenType.keywordNull:     // (Object[]) null
+                    case TokenType.keywordNew:      // (Object) new Integer[2]
 
                         node = this.parseCastedObject();
                         break;

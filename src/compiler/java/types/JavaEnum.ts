@@ -121,6 +121,7 @@ export class JavaEnum extends JavaTypeWithInstanceInitializer {
         valuesMethod.returnParameterType = TypeFactory.arrayOf(this, 1);
         valuesMethod.isStatic = true;
         valuesMethod.hasImplementationWithNativeCallingConvention = true;
+        valuesMethod.classEnumInterface = this;
 
         this.methods.push(valuesMethod);
 
@@ -134,6 +135,7 @@ export class JavaEnum extends JavaTypeWithInstanceInitializer {
         valueOfMethod.parameters.push(new JavaParameter("name", EmptyRange.instance, this.module, stringType, true, false, false));
         valueOfMethod.isStatic = true;
         valueOfMethod.hasImplementationWithNativeCallingConvention = true;
+        valueOfMethod.classEnumInterface = this;
 
         this.methods.push(valueOfMethod);
 

@@ -166,6 +166,8 @@ export abstract class StatementParser extends TermParser {
     convertLocalVariableToFieldOfMainClass(): ASTStatementNode | undefined {
 
         let modifiers = this.nodeFactory.buildNodeWithModifiers(this.cct.range);
+        // final int K = 3; (the field may only be assigned by its initialization)
+        modifiers.isFinal = this.comesToken(TokenType.keywordFinal, true);
         let type: ASTTypeNode;
         if (this.comesToken(TokenType.varType, true)) {
             type = this.nodeFactory.buildVarTypeNode();

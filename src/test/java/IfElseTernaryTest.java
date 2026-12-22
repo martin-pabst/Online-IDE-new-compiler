@@ -94,3 +94,26 @@ boolean b = true;
 int x = b ? 1;
 
 
+
+/**::
+ * Type of conditional expressions (JLS 15.25)
+ * { "expectedOutput": "1\nx\nA\n1\nnull\n2.5\n3\n[a]\n" }
+ */
+Object c = true ? 1 : "s";
+System.out.println(c);
+System.out.println(true ? 'x' : 0);
+char ch = false ? 'x' : 65;
+System.out.println(ch);
+Object c2 = false ? "s" : 1;
+System.out.println(c2);
+Integer n = true ? null : 1;
+System.out.println(n);
+System.out.println(false ? 1 : 2.5);
+byte by = 3; short sh = 4;
+System.out.println(true ? by : sh);
+J j = true ? new A() : new B();
+System.out.println(j.m());
+interface I { }
+interface J extends I { String m(); }
+class A implements J { public String m() { return "[a]"; } }
+class B implements J { public String m() { return "b"; } }

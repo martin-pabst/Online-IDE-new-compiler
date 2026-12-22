@@ -1051,7 +1051,8 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
             node.type.resolvedType!, this.currentSymbolTable);
         variable.isFinal = node.isFinal;
 
-        let initValueSnippet: Expr | undefined = this.compileInitialValue(node.initialization, variable.type);
+        let stringConstant: { value?: number | string | boolean } = {};
+        let initValueSnippet: Expr | undefined = this.compileInitialValue(node.initialization, variable.type, stringConstant);
 
         let shadowedSymbolInformation = this.currentSymbolTable.findSymbol(variable.identifier);
         let shadowedSymbol = shadowedSymbolInformation?.symbol;
@@ -1096,13 +1097,26 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
 
             }
 
+            // constant variable, e.g. final int K = 3; (JLS 4.12.4)
+            if (variable.isFinal && variable != shadowedSymbol) {
+                if (variable.type.isPrimitive && isConstant(initValueSnippet)) {
+                    variable.constantValue = <number | string | boolean>initValueSnippet.constant;
+                } else if (variable.type == this.stringNonPrimitiveType && stringConstant.value !== undefined) {
+                    variable.constantValue = stringConstant.value;
+                }
+            }
+
             return toStatement(this.assign(accesLocalVariableSnippet, initValueSnippet, variable.type, node.range, (l, r) => `${l} = ${r}`));
         }
 
         return undefined;
     }
 
-    compileInitialValue(initializationNode: ASTTermNode | undefined, destinationType: JavaType): Expr | undefined {
+    /**
+     * @param constant gets the value of a String constant initializer for a variable of type String (whose initial
+     * value is a String object, which is no constant)
+     */
+    compileInitialValue(initializationNode: ASTTermNode | undefined, destinationType: JavaType, constant?: { value?: number | string | boolean }): Expr | undefined {
 
         let initValueSnippet: Expr | undefined;
 
@@ -1143,6 +1157,10 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
                     return undefined;
                 }
 
+                // String s = "a": the boxed value is no constant any more, but "a" is the value of the constant variable s
+                if (constant && destinationType == this.stringNonPrimitiveType && typeof initValueSnippet.constant == "string") {
+                    constant.value = initValueSnippet.constant;
+                }
                 initValueSnippet = this.compileCast(initValueSnippet, destinationType, "implicit");
             }
 
@@ -1218,12 +1236,15 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
 
         node.catchCases.forEach((catchCase, i) => {
             const exceptionType = catchCase.exceptionTypes.length == 1 ? catchCase.exceptionTypes[0].resolvedType! : this.throwableType;
+            // the catch parameter's scope is the catch clause only
+            this.pushAndGetNewSymbolTable(catchCase.range, false);
             const exceptionVariable = new JavaLocalVariable(catchCase.exceptionIdentifier, catchCase.exceptionIdentifierPosition, exceptionType, this.currentSymbolTable);
             exceptionVariable.isFinal = true;
             this.currentSymbolTable.addSymbol(exceptionVariable);
 
             this.flow.restore(stateBeforeTryStatement);
             const catchBlock = compileBlock(catchCase.statement, exitTry);
+            this.popSymbolTable();
             stateAfterTryAndCatchBlocks = stateAfterTryAndCatchBlocks.join(this.flow.state);
 
             code.push(STEP, catchLabels[i],

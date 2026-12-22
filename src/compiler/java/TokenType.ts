@@ -435,6 +435,9 @@ export var EscapeSequenceList: { [keyword: string]: string } = {
     "n": "\n",
     "r": "\r",
     "t": "\t",
+    "b": "\b",
+    "f": "\f",
+    "s": " ",
     "\"": "\"",
     "'": "'",
     "\\": "\\"

@@ -192,9 +192,23 @@ export class JavaMethod extends BaseSymbol {
             let shorthand = this.isConstructor ? 'c' : 'm';
             let s = `_${shorthand}${cc}$${this.isConstructor ? "_constructor_" : this.identifier.replace(/\./g, "_")}$${this.returnParameterType ? this.returnParameterType.getInternalName() : 'void'}$`;
             s += this.parameters.map(p => p.type.getInternalName()).join("$");
+            s += this.privateMethodSuffix();
             this.internalNameCache[callingConvention] = s;
         }
         return this.internalNameCache[callingConvention];
+    }
+
+    /**
+     * Private instance methods aren't overridden (JLS §8.4.8): a call inside their class has to reach them even if a
+     * subclass declares a method with the same signature. Since methods are called via the prototype chain, private
+     * instance methods of compiled classes get a runtime name which is unique per class.
+     * (Methods of library classes written in TypeScript keep the names of their implementations.)
+     */
+    private privateMethodSuffix(): string {
+        if (this.visibility != TokenType.keywordPrivate || this.isConstructor || this.isStatic) return "";
+        let owner = this.classEnumInterface;
+        if (!(owner instanceof JavaClass || owner instanceof JavaEnum) || owner.isLibraryType) return "";
+        return "$$private_" + owner.pathAndIdentifierAsDotSeparatedString.replace(/[^\p{L}\p{N}_$]/gu, "_");
     }
 
     /**

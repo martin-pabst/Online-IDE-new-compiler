@@ -393,3 +393,25 @@ try {
 } catch (NullPointerException e) {
     System.out.println("npe");
 }
+
+/**::
+ * The catch parameter is only visible in its catch block (main program)
+ * { "expectedOutput": "caught\n2.5\n" }
+ */
+try { throw new RuntimeException(); } catch (RuntimeException e) { System.out.println("caught"); }
+double e = 2.5;
+System.out.println(e);
+
+/**::
+ * The catch parameter is only visible in its catch block (method)
+ * { "expectedOutput": "caught\ncaught2\n3\n" }
+ */
+new A().m();
+class A {
+   void m() {
+      try { throw new RuntimeException(); } catch (RuntimeException e) { System.out.println("caught"); }
+      try { throw new RuntimeException(); } catch (RuntimeException e) { System.out.println("caught2"); }
+      int e = 3;
+      System.out.println(e);
+   }
+}
