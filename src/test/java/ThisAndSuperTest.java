@@ -156,3 +156,51 @@ class QualifiedErrors {
    static void s() { Object o = QualifiedErrors.this; }
    void n() { Object o = String.this; }
 }
+
+/**::
+ * Interface.super.m() calls the default method of a direct superinterface
+ * { "expectedOutput": "A hello\nB hello\nC\nx!\nx!\nbase:sub\n" }
+ */
+interface A { default String hello() { return "A hello"; } }
+interface B { default String hello() { return "B hello"; } }
+class C implements A, B {
+   public String hello() { return A.super.hello() + "\n" + B.super.hello() + "\nC"; }
+}
+System.out.println(new C().hello());
+
+// generic superinterface, inside lambda functions
+interface Box<T> { T get(); default String show(T t) { return t + "!"; } }
+class SBox implements Box<String> {
+   public String get() { return "x"; }
+   public String show(String t) {
+      java.util.function.Supplier<String> s = () -> Box.super.show(t);
+      return s.get();
+   }
+   void viaLambda() { Runnable r = () -> System.out.println(Box.super.show(get())); r.run(); }
+}
+SBox b = new SBox();
+System.out.println(b.show(b.get()));
+b.viaLambda();
+
+// default method of a sub-interface calls the one of its super-interface
+interface Base { default String name() { return "base:" + kind(); } String kind(); }
+interface Sub extends Base { default String name() { return Base.super.name(); } }
+class Impl implements Sub { public String kind() { return "sub"; } }
+System.out.println(new Impl().name());
+
+/**::
+ * Interface.super: only direct superinterfaces, only default methods, no static context
+ * { "expectedCompilationErrors": [{"id": "qualifiedSuperNeedsDirectSuperinterface", "line": 10}, {"id": "qualifiedSuperCanOnlyCallDefaultMethods", "line": 11}, {"id": "qualifiedSuperCanOnlyCallDefaultMethods", "line": 12}, {"id": "qualifiedSuperCanOnlyCallDefaultMethods", "line": 13}, {"id": "qualifiedSuperInStaticContext", "line": 15}] }
+ */
+interface P { void p(); default void q() {} static void s() {} }
+interface Q extends P {}
+class R implements Q {
+   public void p() {}
+   void t() {
+      P.super.q();
+      Q.super.p();
+      Q.super.toString();
+      Q.super.s();
+   }
+   static void v() { Q.super.q(); }
+}

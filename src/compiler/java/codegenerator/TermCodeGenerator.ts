@@ -397,6 +397,44 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
     }
 
     /**
+     * Interface.super (JLS 15.12.1): the current object, seen as its direct superinterface Interface, so that
+     * Interface.super.m() calls the default method m of Interface even if the class overrides it. The type is the
+     * superinterface as given in the implements/extends clause, e.g. Container<String> for Container.super.
+     */
+    private compileQualifiedSuper(node: ASTAttributeDereferencingNode, qualifier: NonPrimitiveType): Expr | undefined {
+        let identifier = qualifier.identifier;
+        let classContext: NonPrimitiveType | StaticNonPrimitiveType | undefined = this.currentSymbolTable.classContext;
+
+        // inside a lambda function the enclosing object is meant
+        let template = Helpers.elementRelativeToStackbase(0);
+        let outerClassLevel = 0;
+        while (classContext instanceof JavaClass && classContext.isLambdaClass && classContext.outerType) {
+            template += "." + Helpers.outerClassAttributeIdentifier;
+            classContext = classContext.outerType;
+            outerClassLevel++;
+        }
+
+        if (!classContext || classContext instanceof StaticNonPrimitiveType) {
+            this.pushError(JCM.qualifiedSuperInStaticContext(identifier), "error", node);
+            return undefined;
+        }
+
+        let directSuperinterfaces: IJavaInterface[] = classContext instanceof IJavaInterface ? classContext.getExtends()
+            : (classContext instanceof IJavaClass || classContext instanceof JavaEnum) ? classContext.getImplements() : [];
+        let declarationOf = (type: NonPrimitiveType) => type instanceof ParameterizedInterfaceType ? type.genericDeclaration : type;
+        let superinterface = directSuperinterfaces.find(i => declarationOf(i) == declarationOf(qualifier));
+
+        if (!superinterface) {
+            this.pushError(JCM.qualifiedSuperNeedsDirectSuperinterface(identifier), "error", node);
+            return undefined;
+        }
+
+        if (outerClassLevel > 0) this.outerClassFieldAccessTracker.onAccessHappened();
+
+        return { ...term(template, superinterface, node.range), superLevel: 1, stable: true };
+    }
+
+    /**
      * this denotes the object of the innermost class enclosing this position which isn't the class of a lambda
      * function, Outer.this the object of the enclosing class Outer (JLS §15.8.3/4). Objects of non-static inner
      * classes, anonymous classes and lambda functions reference the object of their enclosing class by
@@ -1570,8 +1608,12 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         if (!objectSnippet || !objectSnippet.type) return undefined;
         let range = node.range;
 
-        if (objectSnippet.superLevel && node.attributeIdentifier == "super") {
-            return { ...objectSnippet, superLevel: objectSnippet.superLevel + 1, type: (<IJavaClass>objectSnippet.type).getExtends() };
+        if (node.attributeIdentifier == "super") {
+            // Interface.super, e.g. A.super.hello() calls the default method hello of the direct superinterface A
+            if (objectSnippet.type instanceof StaticNonPrimitiveType) return this.compileQualifiedSuper(node, objectSnippet.type.nonPrimitiveType);
+            if (objectSnippet.superLevel && !(objectSnippet.type instanceof IJavaInterface)) {
+                return { ...objectSnippet, superLevel: objectSnippet.superLevel + 1, type: (<IJavaClass>objectSnippet.type).getExtends() };
+            }
         }
 
         if (objectSnippet.type instanceof JavaArrayType) {
@@ -1781,7 +1823,13 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         this.registerUsagePosition(method, node.identifierRange);
         this.reportAmbiguousCall(methods, node.range);
 
-        if (method.isAbstract && methodReceiver.snippet.superLevel > 0) {
+        let receiverType = methodReceiver.snippet.type;
+        if (methodReceiver.snippet.superLevel > 0 && receiverType instanceof IJavaInterface) {
+            // Interface.super.m(): only default methods have code (not abstract methods, static methods or methods of Object)
+            if (!method.isDefault || method.isStatic) {
+                this.pushError(JCM.qualifiedSuperCanOnlyCallDefaultMethods(receiverType.identifier, method.identifier), "error", node);
+            }
+        } else if (method.isAbstract && methodReceiver.snippet.superLevel > 0) {
             this.pushError(JCM.cantCallAbstractMethodOfBaseClass(method.identifier), "error", node);
         }
 

@@ -599,7 +599,17 @@ Language features that don't compile:
   (no sealed classes), unnamed patterns `_`, primitive types in patterns. In the console of a paused program pattern
   variables are variable declarations, which aren't possible there.
 - **8.5** static interface methods
+  **Implemented 2026-12-22:** interfaces may declare static methods with body (also generic ones); as in java they
+  aren't inherited by implementing classes (`K.f()` and `f()` inside `K` are errors) and don't count as abstract
+  methods of functional interfaces. A static or default interface method without body is an error now (before it
+  compiled silently).
 - **8.6** `Interface.super.m()`
+  **Implemented 2026-12-22:** `I.super` (`TermCodeGenerator.compileQualifiedSuper`) is `this` seen as the direct
+  superinterface `I` (with the type arguments of the implements/extends clause), also inside lambda functions and in
+  default methods of sub-interfaces; the call goes to the default method's code on the interface's runtime class
+  (`classes["I"].prototype.m.call(this, ...)`, like `super.m()`). Errors: `I` isn't a direct superinterface,
+  the method isn't a default method (abstract, static or a method of `Object`), static context. Not supported:
+  `Outer.super.m()` for the base class of an enclosing class, method references `I.super::m`.
 - **8.7** enum constants with class bodies
   **Implemented 2026-12-22** (together with 8.8): a body is an anonymous class nested in the enum (static context, no
   enclosing object) whose base type is the enum (`JavaClass.enumConstantIdentifier`; `JavaEnum` offers what a

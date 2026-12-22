@@ -134,7 +134,7 @@ export class MemberBuilder {
 
         if (methodNode.statement) {
             if (method.isAbstract) report(JCM.abstractMethodsDontHaveMethodBodies());
-            if (type instanceof JavaInterface && !(method.isAbstract || method.isDefault)) report(JCM.interfaceOnlyDefaultMethodsHaveBody());
+            if (type instanceof JavaInterface && !(method.isAbstract || method.isDefault || method.isStatic)) report(JCM.interfaceOnlyDefaultMethodsHaveBody());
         }
     }
 

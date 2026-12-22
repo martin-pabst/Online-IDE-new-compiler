@@ -515,12 +515,14 @@ export class Parser extends StatementParser {
             let statement = this.parseStatementOrExpression();
             methodNode.statement = statement;
         } else {
-            if (!methodNode.isAbstract && parentNode.kind != TokenType.keywordInterface) {
+            // static and default methods of interfaces need a body as well
+            if (!methodNode.isAbstract && (parentNode.kind != TokenType.keywordInterface || methodNode.isStatic || methodNode.isDefault)) {
                 if (this.comesToken(TokenType.semicolon, false)) {
                     this.pushError(JCM.noSemicolonAsMethodBody());
                 }
                 methodNode.statement = this.nodeFactory.buildBlockNode(this.cct);
                 this.pushError(JCM.methodNeedsMethodBody(methodNode.identifier), "error", this.cct.range);
+                this.comesToken(TokenType.semicolon, true);     // skip it, the error has been reported
             } else {
                 if (parentNode.kind == TokenType.keywordClass && !parentNode.isAbstract) {
                     this.setEndOfRange(methodNode);

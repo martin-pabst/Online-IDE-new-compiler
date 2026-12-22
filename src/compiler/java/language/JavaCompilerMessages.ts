@@ -128,9 +128,9 @@ export class JCM {
 
     static interfaceOnlyDefaultMethodsHaveBody = () => le({
         "id": "interfaceOnlyDefaultMethodsHaveBody",
-        "de": `In Interfaces können nur default-Methoden einen Methodenrumpf haben.`,
-        "en": `In interfaces only default methods have a method body. `,
-        "fr": `Dans les interfaces, seules les méthodes par défaut peuvent avoir un corps de méthode.`
+        "de": `In Interfaces können nur default-Methoden und statische Methoden einen Methodenrumpf haben.`,
+        "en": `In interfaces only default methods and static methods have a method body. `,
+        "fr": `Dans les interfaces, seules les méthodes par défaut et les méthodes statiques peuvent avoir un corps de méthode.`
     })
 
     static enumConstructorsMustBePrivate = () => le({
@@ -779,6 +779,27 @@ export class JCM {
         "de": "Die abstrakte Methode " + identifier + " der Oberklasse kann nicht aufgerufen werden.",
         "en": `Can't call abstract method ${identifier} of base class.`,
         "fr": `Impossible d'appeler la méthode abstraite ${identifier} de la classe de base.`,
+    })
+
+    static qualifiedSuperCanOnlyCallDefaultMethods = (interfaceIdentifier: string, identifier: string) => le({
+        "id": "qualifiedSuperCanOnlyCallDefaultMethods",
+        "de": `Mit ${interfaceIdentifier}.super können nur default-Methoden aufgerufen werden, ${identifier} ist keine default-Methode von ${interfaceIdentifier}.`,
+        "en": `${interfaceIdentifier}.super can only call default methods, ${identifier} is no default method of ${interfaceIdentifier}.`,
+        "fr": `${interfaceIdentifier}.super ne peut appeler que des méthodes par défaut, ${identifier} n'est pas une méthode par défaut de ${interfaceIdentifier}.`,
+    })
+
+    static qualifiedSuperNeedsDirectSuperinterface = (identifier: string) => le({
+        "id": "qualifiedSuperNeedsDirectSuperinterface",
+        "de": `${identifier}.super: ${identifier} muss ein Interface sein, das die Klasse (bzw. das Interface) direkt implementiert (bzw. erweitert).`,
+        "en": `${identifier}.super: ${identifier} has to be an interface which the class directly implements (or the interface directly extends).`,
+        "fr": `${identifier}.super : ${identifier} doit être une interface que la classe implémente directement (ou que l'interface étend directement).`,
+    })
+
+    static qualifiedSuperInStaticContext = (identifier: string) => le({
+        "id": "qualifiedSuperInStaticContext",
+        "de": `${identifier}.super kann nicht in einem statischen Kontext verwendet werden.`,
+        "en": `${identifier}.super can't be used in a static context.`,
+        "fr": `${identifier}.super ne peut pas être utilisé dans un contexte statique.`,
     })
 
     static assertCodeReachedNeedsStringParameter = () => le({

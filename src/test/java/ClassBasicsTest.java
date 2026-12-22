@@ -1772,3 +1772,44 @@ enum P {
  */
 println(new P().getClass().getSimpleName() + " " + new P.Q().getClass().getSimpleName() + " " + new P.Q().getClass().getName() + " " + new ArrayList<String>().getClass().getSimpleName() + " " + new ArrayList<String>().getClass().getName() + " " + "x".getClass().getSimpleName());
 class P { static class Q { } }
+
+/**::
+ * static interface methods
+ * { "expectedOutput": "5\n12\n7\n4\n[a, b]\n" }
+ */
+import java.util.*;
+
+interface Op {
+   int C = 3;
+   int apply(int a, int b);
+   static Op plus() { return (a, b) -> a + b; }
+   static int doIt(Op op, int a, int b) { return op.apply(a, b); }
+   static int twice(int a) { return doIt(plus(), a, a); }
+   static <T> List<T> listOf(T a, T b) { List<T> l = new ArrayList<>(); l.add(a); l.add(b); return l; }
+}
+class Times implements Op {
+   public int apply(int a, int b) { return a * b; }
+}
+// a functional interface may have static methods
+Op minus = (a, b) -> a - b;
+System.out.println(Op.plus().apply(2, 3));
+System.out.println(Op.doIt(new Times(), 3, 4));
+System.out.println(minus.apply(10, Op.C));
+System.out.println(Op.twice(2));
+List<String> l = Op.listOf("a", "b");
+System.out.println(l);
+
+/**::
+ * static interface methods aren't inherited and need a body
+ * { "expectedCompilationErrors": [{"id": "noSemicolonAsMethodBody", "line": 9}, {"id": "methodNeedsMethodBody", "line": 9}, {"id": "cantFindMethod", "line": 12}, {"id": "cantFindMethod", "line": 14}] }
+ */
+interface I {
+   static int f() { return 1; }
+}
+interface J {
+   static void g();
+}
+class K implements I {
+   int h() { return f(); }
+}
+System.out.println(K.f());
