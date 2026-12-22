@@ -100,9 +100,35 @@ function placeholders(first: number, count: number): string {
 }
 
 /**
- * Methods found by searchMethod: best is the one to call (if any fits)
+ * Methods found by searchMethod: best is the one to call (if any fits). ambiguous: the methods among which none fits
+ * better than the others (best is one of them), see JLS 15.12.2.5.
  */
-type MethodCandidates = { best: JavaMethod | undefined, possible: JavaMethod[], inference?: InferenceContext };
+type MethodCandidates = { best: JavaMethod | undefined, possible: JavaMethod[], inference?: InferenceContext, ambiguous?: JavaMethod[] };
+
+/**
+ * Phase of overload resolution for methods which need conversions java doesn't allow (see
+ * BinopCastCodeGenerator.invocationConversionKind): after java's phases 1 to 3
+ */
+const lenientPhase = 4;
+
+/**
+ * Method which is applicable to the arguments of a call (see TermCodeGenerator.checkApplicability)
+ */
+type ApplicableMethod = {
+    method: JavaMethod,
+    /** for generic methods: type arguments inferred from the arguments */
+    inference: InferenceContext | undefined,
+    /** explicit type arguments of the call, e.g. String in Util.<String>id(x) */
+    explicitSubstitution: Substitution | undefined,
+    /** method with variable arity whose last argument(s) are packed into an array */
+    variableArity: boolean,
+    /** phase of overload resolution (JLS 15.12.2.2-4) in which the method is applicable, or lenientPhase */
+    phase: number,
+    /** decides between methods applicable in lenientPhase: higher for conversions to String or Object */
+    cost: number,
+    /** generic method whose inferred types contradict each other or don't fit to the declared bounds */
+    inferenceErrors: boolean
+};
 
 /**
  * Method found for a method call and the receiver to call it on
@@ -669,6 +695,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             this.pushError(JCM.cantFindConstructor(), "error", node.range);
             return term("null", klassType, node.range);
         }
+        this.reportAmbiguousCall(methods, node.range);
 
         if (parameterValues.some((value, i) => !value && !this.isLambdaOrMethodReference(node.parameterValues[i]))) {
             return term("null", klassType, node.range);
@@ -685,17 +712,33 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
     }
 
+    /**
+     * The call is ambiguous: no method fits better than the others (see searchMethod)
+     */
+    private reportAmbiguousCall(methods: MethodCandidates, range: IRange) {
+        if (!methods.ambiguous) return;
+        let candidates = methods.ambiguous.map(m => m.getSignatureWithoutReturnParameter()).join(", ");
+        this.pushError(JCM.ambiguousMethodCall(candidates), "error", range);
+    }
+
     castParameterValuesAndPackEllipsis(parameterValues: (Expr | undefined)[], method: JavaMethod): Expr[] {
 
         let ellipsisType: JavaType | undefined;
         let castParameters: Expr[] = [];
+
+        // method with variable arity (int... values) called with an array as last argument: the array is passed
+        // (invocation with fixed arity, JLS 15.12.2.2/3: searchMethod tries it before variable arity)
+        let lastParameter = method.parameters[method.parameters.length - 1];
+        let lastArgument = parameterValues[parameterValues.length - 1];
+        let withFixedArity = lastParameter?.isEllipsis && parameterValues.length == method.parameters.length
+            && this.canCastTo(lastArgument?.type, lastParameter.type, "implicit");
 
         for (let i = 0; i < parameterValues.length; i++) {
 
             let destinationType = ellipsisType;
             if (!destinationType) {
                 let parameter = method.parameters[i];
-                if (parameter.isEllipsis) {
+                if (parameter.isEllipsis && !withFixedArity) {
                     destinationType = (<JavaArrayType>parameter.type).getElementType();
                     ellipsisType = destinationType;
                 } else {
@@ -706,9 +749,15 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             castParameters.push(this.compileArgumentCast(parameterValues[i]!, destinationType));
         }
 
-        if (!ellipsisType) return castParameters;
-
         let methodParameterCountMinusOne = method.parameters.length - 1;
+
+        if (!ellipsisType) {
+            // no argument for the parameter with variable arity, e.g. sum() for int sum(int... values): empty array
+            if (lastParameter?.isEllipsis && parameterValues.length == methodParameterCountMinusOne) {
+                castParameters.push(term("[]", lastParameter.type, castParameters[castParameters.length - 1]?.range ?? EmptyRange.instance));
+            }
+            return castParameters;
+        }
 
         let parametersBeforeEllipsis = castParameters.slice(0, methodParameterCountMinusOne);
         let ellipsisParameters = castParameters.slice(methodParameterCountMinusOne);
@@ -1639,6 +1688,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         }
 
         this.registerUsagePosition(method, node.identifierRange);
+        this.reportAmbiguousCall(methods, node.range);
 
         if (method.isAbstract && methodReceiver.snippet.superLevel > 0) {
             this.pushError(JCM.cantCallAbstractMethodOfBaseClass(method.identifier), "error", node);
@@ -1707,7 +1757,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             if (globalMethod) {
                 let snippet: Expr = { ...term(mainObject(globalMethod.mainClass), globalMethod.mainClass, node.identifierRange), stable: true };
                 return {
-                    methods: { ...methods, best: globalMethod.method, inference: globalMethod.inference },
+                    methods: { ...methods, best: globalMethod.method, inference: globalMethod.inference, ambiguous: globalMethod.ambiguous },
                     receiver: { ...receiver, snippet, checkObject: noCheck, needsNullCheck: false }
                 };
             }
@@ -1989,7 +2039,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
      * @param typeArguments explicit type arguments of the call (see searchMethod)
      */
     searchGlobalMethod(identifier: string, parameterTypes: (JavaType | undefined)[], methodCallRange: IRange,
-        typeArguments?: NonPrimitiveType[], argumentSnippets?: (Expr | undefined)[]): { method: JavaMethod, inference?: InferenceContext, mainClass: JavaClass } | undefined {
+        typeArguments?: NonPrimitiveType[], argumentSnippets?: (Expr | undefined)[]): { method: JavaMethod, inference?: InferenceContext, ambiguous?: JavaMethod[], mainClass: JavaClass } | undefined {
         // main programs of other files: only of the same scope (workspace or user library, see TypeNameResolver)
         let scope = TypeNameResolver.scopeOf(this.module);
         for (let mainClass of this.compiledTypesTypestore.getMainClasses()) {
@@ -2001,6 +2051,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                 return {
                     method: methods.best,
                     inference: methods.inference,
+                    ambiguous: methods.ambiguous,
                     mainClass: mainClass
                 }
             }
@@ -2040,8 +2091,10 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
     }
 
     /**
-     * Overload resolution: searches the method of objectType with the given identifier which fits best to the
-     * argument types (the fewest casts). For generic methods the type arguments are inferred from the arguments, see
+     * Overload resolution (JLS 15.12.2): searches the method of objectType with the given identifier which fits best
+     * to the argument types: the first phase with applicable methods decides (see checkApplicability), in it the most
+     * specific method (see isMoreSpecific). Methods applicable only with lenient conversions (lenientPhase): the one
+     * with the lowest costs. For generic methods the type arguments are inferred from the arguments, see
      * InferenceContext. Lambda arguments (parameterTypes[i] undefined) are compiled later on with the parameter types
      * of the chosen method, see completeArgumentsAndInferTypes.
      * @param typeArguments explicit type arguments of the call, e.g. String in Util.<String>id(x). Generic methods
@@ -2099,16 +2152,11 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             })
         }
 
-        let bestMethodSoFar: JavaMethod | undefined;
-        let bestInferenceSoFar: InferenceContext | undefined;
-        let castsNeededWithBestMethodSoFar: number = Number.MAX_SAFE_INTEGER;
+        let applicableMethods: ApplicableMethod[] = [];
 
         // generic method whose inferred types contradict each other or don't fit to the declared bounds: chosen only
         // if there's no other method, so that compileMethodCall reports these errors
-        let methodWithInferenceErrors: { method: JavaMethod, inference: InferenceContext } | undefined;
-
-        // primitive type string and class String are considered the same here
-        let isString = (type: JavaType) => type == this.stringType || type == this.stringNonPrimitiveType;
+        let methodWithInferenceErrors: ApplicableMethod | undefined;
 
         for (let method of possibleMethods) {
 
@@ -2116,92 +2164,187 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
             let explicitTypeArguments = method.isGeneric() ? typeArguments : undefined;
             if (explicitTypeArguments && explicitTypeArguments.length != method.genericTypeParameters.length) continue;
-            let inference = method.isGeneric() ? new InferenceContext(method, this.inferenceEnvironment, explicitTypeArguments) : undefined;
-            // with explicit type arguments the parameter types are known, nothing is inferred from the arguments
-            let explicitSubstitution = explicitTypeArguments ? new Substitution(method.genericTypeParameters, explicitTypeArguments) : undefined;
 
-            let castsNeeded: number = 0;
-            let ellipsisType: JavaType | undefined;
-
-            let suitable: boolean = true;
-            for (let i = 0; i < parameterTypes.length; i++) {
-                let fromType = parameterTypes[i];
-
-                if (!fromType) continue;
-
-                let toType = ellipsisType;
-                if (!toType) {
-                    let parameter = method.parameters[i];
-                    if (!parameter) continue;
-                    if (parameter.isEllipsis) {
-                        toType = (<JavaArrayType>parameter.type).getElementType();
-                        ellipsisType = toType;
-                    } else {
-                        toType = parameter.type;
-                    }
-                }
-                if (explicitSubstitution) toType = explicitSubstitution.applyWrite(toType);
-
-                if (inference?.mentionsVariables(toType)) {
-                    if (!inference.addArgument(fromType, toType)) {
-                        suitable = false;
-                        break;
-                    }
-                    if (fromType != toType) castsNeeded++;
-                } else if (fromType != toType) {
-                    if (!(TypeRelations.isSameType(fromType, toType) || isString(fromType) && isString(toType))) {
-                        if (isPrimitiveStringMethod && isString(toType) && fromType instanceof NonPrimitiveType && fromType != this.nullType) {
-                            // e.g. "quit".equals(object): not the lenient conversion Object -> string (checked at runtime)
-                            // of equals(string), but equals(Object) of class String (see searchMethodOfReceiver)
-                            suitable = false;
-                            break;
-                        } else if (this.canCastTo(fromType, toType, "implicit")) {
-                            if (isString(toType)) {
-                                castsNeeded += 3;
-                            } else if (toType == this.objectType) {
-                                castsNeeded += 2;
-                            } else if (this.isBoxingFollowedByWidening(fromType, toType)) {
-                                // int -> Number: worse than int -> Integer or int -> long, better than int -> Object
-                                castsNeeded += 1.5;
-                            } else {
-                                castsNeeded++;
-                            }
-                        } else if (this.isLenientConstantConversionPossible(argumentSnippets?.[i], toType)) {
-                            castsNeeded++;
-                        } else {
-                            suitable = false;
-                            break;
-                        }
-                    }
-                }
-
-                if (castsNeeded >= castsNeededWithBestMethodSoFar) {
-                    suitable = false;
-                    break;
+            // a method with variable arity (int... values) is first tried as method with fixed arity (int[] values)
+            let candidate = this.checkApplicability(method, parameterTypes, argumentSnippets, explicitTypeArguments, false, isPrimitiveStringMethod);
+            if (method.parameters[method.parameters.length - 1]?.isEllipsis) {
+                let withVariableArity = this.checkApplicability(method, parameterTypes, argumentSnippets, explicitTypeArguments, true, isPrimitiveStringMethod);
+                if (withVariableArity && (!candidate || candidate.inferenceErrors || !withVariableArity.inferenceErrors && withVariableArity.phase < candidate.phase)) {
+                    candidate = withVariableArity;
                 }
             }
 
-            if (suitable && inference) {
-                let errors: ErrormessageWithId[] = [];
-                inference.resolve(undefined, errors);
-                if (errors.length > 0) {
-                    methodWithInferenceErrors ??= { method: method, inference: inference };
-                    suitable = false;
-                }
-            }
-
-            if (suitable && castsNeeded < castsNeededWithBestMethodSoFar) {
-                bestMethodSoFar = method;
-                bestInferenceSoFar = inference;
-                castsNeededWithBestMethodSoFar = castsNeeded;
+            if (!candidate) continue;
+            if (candidate.inferenceErrors) {
+                methodWithInferenceErrors ??= candidate;
+            } else {
+                applicableMethods.push(candidate);
             }
         }
 
-        if (!bestMethodSoFar && methodWithInferenceErrors) {
-            return { best: methodWithInferenceErrors.method, possible: possibleMethods, inference: methodWithInferenceErrors.inference };
+        if (applicableMethods.length == 0) {
+            return { best: methodWithInferenceErrors?.method, possible: possibleMethods, inference: methodWithInferenceErrors?.inference };
         }
 
-        return { best: bestMethodSoFar, possible: possibleMethods, inference: bestInferenceSoFar };
+        // the first phase in which there are applicable methods decides
+        let phase = Math.min(...applicableMethods.map(m => m.phase));
+        let candidates = applicableMethods.filter(m => m.phase == phase);
+        let lowestCost = (methods: ApplicableMethod[]) => methods.reduce((best, m) => m.cost < best.cost ? m : best);
+
+        // lenient conversions (not in java): the method which needs the cheapest conversions
+        if (phase == lenientPhase) {
+            let best = lowestCost(candidates);
+            return { best: best.method, possible: possibleMethods, inference: best.inference };
+        }
+
+        // the most specific method (JLS 15.12.2.5)
+        let maximallySpecific = candidates.filter(m => !candidates.some(other => other !== m
+            && this.isMoreSpecific(other, m, parameterTypes) && !this.isMoreSpecific(m, other, parameterTypes)));
+        if (maximallySpecific.length == 0) maximallySpecific = candidates;
+
+        let best = lowestCost(maximallySpecific);
+        // several methods with the same parameter types (e.g. a method and the method of an interface it implements)
+        // are no ambiguity
+        let isAmbiguous = maximallySpecific.some(m => m !== best && !(this.isMoreSpecific(m, best, parameterTypes) && this.isMoreSpecific(best, m, parameterTypes)));
+
+        return {
+            best: best.method, possible: possibleMethods, inference: best.inference,
+            ambiguous: isAmbiguous ? maximallySpecific.map(m => m.method) : undefined
+        };
+    }
+
+    /**
+     * Is method applicable to arguments of the given types (JLS 15.12.2.2-4), and in which phase of overload
+     * resolution? Phase 1: only identity and widening conversions, phase 2: also boxing and unboxing, phase 3: method
+     * with variable arity, lenientPhase: conversions which java doesn't allow (see invocationConversionKind,
+     * isLenientConstantConversionPossible).
+     * @param variableArity method has variable arity (int... values), arguments may be passed as single values
+     * @returns undefined if the method isn't applicable
+     */
+    private checkApplicability(method: JavaMethod, parameterTypes: (JavaType | undefined)[], argumentSnippets: (Expr | undefined)[] | undefined,
+        explicitTypeArguments: NonPrimitiveType[] | undefined, variableArity: boolean, isPrimitiveStringMethod: boolean): ApplicableMethod | undefined {
+
+        if (!variableArity && parameterTypes.length != method.parameters.length) return undefined;
+
+        let inference = method.isGeneric() ? new InferenceContext(method, this.inferenceEnvironment, explicitTypeArguments) : undefined;
+        // with explicit type arguments the parameter types are known, nothing is inferred from the arguments
+        let explicitSubstitution = explicitTypeArguments ? new Substitution(method.genericTypeParameters, explicitTypeArguments) : undefined;
+        let result: ApplicableMethod = { method, inference, explicitSubstitution, variableArity, phase: 1, cost: 0, inferenceErrors: false };
+
+        // primitive type string and class String are considered the same here
+        let isString = (type: JavaType) => type == this.stringType || type == this.stringNonPrimitiveType;
+        let kind: "strict" | "loose" | "lenient" = "strict";
+
+        for (let i = 0; i < parameterTypes.length; i++) {
+            let fromType = parameterTypes[i];
+            if (!fromType) continue;    // lambda functions are compiled later on, see completeArgumentsAndInferTypes
+
+            let toType = this.parameterTypeForSpecificity(result, i);
+
+            if (inference?.mentionsVariables(toType)) {
+                if (!inference.addArgument(fromType, toType)) return undefined;
+                if (fromType != toType) result.cost++;
+                // int -> T needs boxing
+                if (fromType.isPrimitive && fromType != this.stringType && kind == "strict") kind = "loose";
+                continue;
+            }
+
+            if (fromType == toType || TypeRelations.isSameType(fromType, toType) || isString(fromType) && isString(toType)) continue;
+
+            if (isPrimitiveStringMethod && isString(toType) && fromType instanceof NonPrimitiveType && fromType != this.nullType) {
+                // e.g. "quit".equals(object): not the lenient conversion Object -> string (checked at runtime)
+                // of equals(string), but equals(Object) of class String (see searchMethodOfReceiver)
+                return undefined;
+            }
+
+            let argumentKind = this.invocationConversionKind(fromType, toType);
+            if (argumentKind) {
+                // costs only decide between methods with lenient conversions
+                if (isString(toType)) {
+                    result.cost += 3;
+                } else if (toType == this.objectType) {
+                    result.cost += 2;
+                } else if (this.isBoxingFollowedByWidening(fromType, toType)) {
+                    // int -> Number: worse than int -> Integer or int -> long, better than int -> Object
+                    result.cost += 1.5;
+                } else {
+                    result.cost++;
+                }
+            } else if (this.isLenientConstantConversionPossible(argumentSnippets?.[i], toType)) {
+                argumentKind = "lenient";
+                result.cost++;
+            } else {
+                return undefined;
+            }
+
+            if (argumentKind == "lenient" || argumentKind == "loose" && kind == "strict") kind = argumentKind;
+        }
+
+        if (inference) {
+            let errors: ErrormessageWithId[] = [];
+            inference.resolve(undefined, errors);
+            result.inferenceErrors = errors.length > 0;
+        }
+
+        result.phase = kind == "lenient" ? lenientPhase : variableArity ? 3 : kind == "strict" ? 1 : 2;
+        return result;
+    }
+
+    /**
+     * Type of the parameter of an applicable method which gets argument i (with explicit type arguments substituted).
+     * With variable arity: the element type for the last parameter and all following arguments.
+     */
+    private parameterTypeForSpecificity(m: ApplicableMethod, i: number): JavaType {
+        let parameters = m.method.parameters;
+        let parameter = parameters[Math.min(i, parameters.length - 1)];
+        let type = m.variableArity && parameter.isEllipsis ? (<JavaArrayType>parameter.type).getElementType() : parameter.type;
+        return m.explicitSubstitution ? m.explicitSubstitution.applyWrite(type) : type;
+    }
+
+    /**
+     * Is m1 more specific than m2 for a call with arguments of the given types (JLS 15.12.2.5): can each parameter
+     * of m1 be passed to the corresponding parameter of m2 (without boxing)? Type parameters of a generic m2 are
+     * inferred for this. Arguments which are lambda functions or method references are not taken into account.
+     */
+    private isMoreSpecific(m1: ApplicableMethod, m2: ApplicableMethod, parameterTypes: (JavaType | undefined)[]): boolean {
+        let n = parameterTypes.length;
+        // with variable arity the parameters after the arguments count, too, e.g. f(int, int...) is more specific than f(int...)
+        let positions = m1.variableArity ? Math.max(n, m1.method.parameters.length, m2.method.parameters.length) : n;
+
+        let inference = m2.method.isGeneric() && !m2.explicitSubstitution
+            ? new InferenceContext(m2.method, this.inferenceEnvironment) : undefined;
+
+        for (let i = 0; i < positions; i++) {
+            if (i < n && !parameterTypes[i]) continue;
+            let s = this.parameterTypeForSpecificity(m1, i);
+            let t = this.parameterTypeForSpecificity(m2, i);
+            if (inference?.mentionsVariables(t)) {
+                if (!inference.addArgument(s, t)) return false;
+            } else if (!this.isSubtypeForSpecificity(s, t)) {
+                return false;
+            }
+        }
+
+        if (inference) {
+            let errors: ErrormessageWithId[] = [];
+            inference.resolve(undefined, errors);
+            if (errors.length > 0) return false;
+        }
+        return true;
+    }
+
+    /**
+     * s <: t (JLS 4.10), including subtyping of primitive types (int <: long <: float <: double, char <: int); the
+     * primitive type string is class String here
+     */
+    private isSubtypeForSpecificity(s: JavaType, t: JavaType): boolean {
+        if (s == this.stringType) s = this.stringNonPrimitiveType;
+        if (t == this.stringType) t = this.stringNonPrimitiveType;
+        if (s == t || TypeRelations.isSameType(s, t)) return true;
+        if (s.isPrimitive || t.isPrimitive) return s.isPrimitive && t.isPrimitive && this.isWidening(<PrimitiveType>s, <PrimitiveType>t);
+        if (s == this.nullType) return true;
+        if (t == this.nullType) return false;
+        return TypeRelations.isSubtype(<NonPrimitiveType>s, <NonPrimitiveType>t);
     }
 
     /**

@@ -87,6 +87,7 @@ export class AssertionsClass extends ObjectClass {
             comment: JRC.assertEqualsComment(),
             java: AssertionsClass._mn$assertEquals$void$Object$Object$string
         },
+        ...AssertionsClass.mixedAssertEqualsDeclarations(),
         {
             type: "method", signature: "public static void fail(string message)",
             comment: JRC.failComment(),
@@ -98,6 +99,38 @@ export class AssertionsClass extends ObjectClass {
             java: AssertionsClass._mn$assertThrows$void$Class$Executable$string,
         }
     ]
+
+    /**
+     * assertEquals(int expected, Integer actual, ...) and assertEquals(Integer expected, int actual, ...) for every
+     * primitive type, as in JUnit 5: otherwise assertEquals(5, list.get(0), "...") would be ambiguous between
+     * assertEquals(int, int, ...) and assertEquals(Object, Object, ...) (see TermCodeGenerator.searchMethod).
+     */
+    private static mixedAssertEqualsDeclarations(): LibraryDeclarations {
+        let types: [string, string, string][] = [
+            ["boolean", "Boolean", DummyAssertionObserver.prototype.notifyOnAssertEqualsBoolean.name],
+            ["byte", "Byte", DummyAssertionObserver.prototype.notifyOnAssertEqualsNumber.name],
+            ["int", "Integer", DummyAssertionObserver.prototype.notifyOnAssertEqualsNumber.name],
+            ["long", "Long", DummyAssertionObserver.prototype.notifyOnAssertEqualsNumber.name],
+            ["double", "Double", DummyAssertionObserver.prototype.notifyOnAssertEqualsNumber.name],
+            ["float", "Float", DummyAssertionObserver.prototype.notifyOnAssertEqualsNumber.name],
+            ["char", "Character", DummyAssertionObserver.prototype.notifyOnAssertEqualsString.name],
+        ];
+        let unboxed = (variable: string) => `(${variable} == null ? null : ${variable}.value)`;
+        let declarations: LibraryDeclarations = [];
+        for (let [primitive, boxed, notify] of types) {
+            for (let primitiveFirst of [true, false]) {
+                let parameters = primitiveFirst ? `${primitive} expected, ${boxed} actual` : `${boxed} expected, ${primitive} actual`;
+                let expected = primitiveFirst ? "_x_" : unboxed("_x_");
+                let actual = primitiveFirst ? unboxed("_y_") : "_y_";
+                declarations.push({
+                    type: "method", signature: `public static void assertEquals(${parameters}, string message)`,
+                    comment: JRC.assertEqualsComment(),
+                    template: `let _z_ = §3; let _y_ = §2; let _x_ = §1; for(__ao of ${Helpers.assertionObservers}){__ao.${notify}(${StepParams.thread}, ${Marker.step}, ${expected}, ${actual}, _z_);}`
+                });
+            }
+        }
+        return declarations;
+    }
 
     static type: NonPrimitiveType;
 

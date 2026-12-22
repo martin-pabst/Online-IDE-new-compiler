@@ -974,6 +974,32 @@ export abstract class BinopCastCodeGenerator {
         return !!boxedType && boxedType !== typeTo && TypeRelations.isSubtype(boxedType, typeTo);
     }
 
+    /**
+     * Kind of the implicit conversion of an argument of type from to a parameter of type to, for overload resolution
+     * (JLS 15.12.2): "strict": identity, widening primitive or widening reference conversion (phase 1), "loose":
+     * boxing or unboxing, possibly followed by widening (phase 2), "lenient": conversions which java doesn't allow
+     * in invocation contexts (see conversion). undefined: no implicit conversion. The primitive type string and class
+     * String are one type here, as in java.
+     */
+    invocationConversionKind(from: JavaType, to: JavaType): "strict" | "loose" | "lenient" | undefined {
+        if (!this.conversion(from, to, "implicit")) return undefined;
+        let isString = (type: JavaType) => type == this.stringType || type == this.stringNonPrimitiveType;
+        if (from == to || from == this.nullType || isString(from) && isString(to)) return "strict";
+        if (to == this.stringType) return "lenient";                  // char, Character, Object -> String
+        if (from == this.stringType) return "strict";                 // String -> supertype of String
+        if (from.isPrimitive && to.isPrimitive) return "strict";      // widening primitive conversion
+        if (from.isPrimitive) {
+            // boxing, possibly followed by widening reference conversion (int -> Integer, int -> Number);
+            // widening primitive conversion followed by boxing (int -> Double) is lenient
+            let boxedType = this.boxedTypes.get(from);
+            return boxedType && (to == boxedType || TypeRelations.isSubtype(boxedType, to)) ? "loose" : "lenient";
+        }
+        // unboxing, possibly followed by widening primitive conversion (Integer -> int, Integer -> double);
+        // Object -> int is lenient
+        if (to.isPrimitive) return this.unboxedTypes.has(from) ? "loose" : "lenient";
+        return "strict";
+    }
+
     /*
      * Boxing and unboxing
      */

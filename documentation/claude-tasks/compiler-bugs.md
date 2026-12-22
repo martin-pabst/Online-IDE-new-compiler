@@ -290,6 +290,17 @@ RuntimeException e = null; throw e;                    // IDE: "Interner Fehler:
 
 ### 3.1 Overload resolution doesn't follow JLS 15.12.2 (high)
 
+**Fixed 2026-12-22:** `searchMethod` resolves in java's phases (`checkApplicability`: strict, loose, variable arity;
+the kind of each argument conversion comes from `BinopCastCodeGenerator.invocationConversionKind`) and chooses the
+most specific method of the first phase with applicable methods (`isMoreSpecific`, generic methods via inference;
+lambda arguments are not compared). Methods which need conversions java doesn't allow (`Object` -> `int`, `char` ->
+`String`, `int` -> `Double`, lenient constants) form a fourth phase, decided by the old costs. Ambiguous calls are
+reported (`ambiguousMethodCall`, e.g. `System.out.println(null)` as in java). `Assertions` got the mixed overloads of
+JUnit 5 (`assertEquals(int, Integer, ...)`, `assertEquals(Integer, int, ...)`, ...), otherwise `assertEquals(5,
+list.get(0), "...")` would be ambiguous. On the way: an array passed to a varargs parameter is passed as it is
+(fixed arity invocation, see 3.6), and a varargs method called without arguments for its varargs parameter gets an
+empty array (it got nothing before: `sum()` threw a NullPointerException).
+
 ```java
 Integer x = null;
 System.out.println(x);           // IDE: NullPointerException   Java: null
@@ -385,8 +396,9 @@ System.out.println(true ? 'x' : 0);     // IDE: 120   Java: x   (char ? char : i
 - Array covariance is missing in `TypeRelations.isSubtype` (Java: `S[] <: T[]` if `S <: T` for reference types).
   (`ArrayStoreException` would then be needed, too.)
 - `==`/`!=` between `Object` and `String` (and probably between `String` and any other supertype) is rejected.
-- Varargs: an argument of the array type itself is not accepted (JLS 15.12.2.2/3, phase 1/2). `count(null, null)`
-  and the cast `(Object[]) null` don't work either (the latter is a parser error).
+- Varargs: an argument of the array type itself is not accepted (JLS 15.12.2.2/3, phase 1/2). **Fixed with 3.1**
+  (as long as the array type is the parameter type itself: `String[]` for `Object...` needs array covariance).
+  `count(null, null)` and the cast `(Object[]) null` don't work (the latter is a parser error).
 - `?:` with operands of different reference types or `char`/int constant doesn't follow JLS 15.25.
 
 ### 3.7 Main program: `final` local variables (medium)

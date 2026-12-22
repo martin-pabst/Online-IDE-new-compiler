@@ -584,3 +584,61 @@ class Printer {
    String typeOf(Object x) { return "Object"; }
    String typeOf(int x, int y) { return "int, int"; }
 }
+
+/**::
+ * Overload resolution in phases (JLS 15.12.2): no boxing and unboxing in phase 1, variable arity only in phase 3, then the most specific method
+ * { "expectedOutput": "null\nString\nObject\nlong\nfixed arity\nvarargs\nNumber\nNumber\n9\n15\n0\n[30]\na\nb\nDouble 5.0\nint 7\n" }
+ */
+
+Integer x = null;
+System.out.println(x);
+println(over(null));
+println(f(Integer.valueOf(5)));
+println(g(5));
+println(v(1, 2));
+println(v(1, 2, 3));
+println(n(5));
+println(n(Integer.valueOf(5)));
+println(sum(new int[]{4, 5}));
+println(sum(4, 5, 6));
+println(sum());
+List<Integer> list = new ArrayList<>();
+list.add(10); list.add(20); list.add(30);
+list.remove(Integer.valueOf(10));
+list.remove(0);
+println(list);
+char c = 'a';
+System.out.println(c);
+Character boxedChar = 'b';
+System.out.println(boxedChar);
+println(h(5));
+Object seven = 7;
+println(k(seven));
+
+String over(Object o) { return "Object"; }
+String over(String s) { return "String"; }
+String f(int i) { return "int"; }
+String f(Object o) { return "Object"; }
+String g(Integer i) { return "Integer"; }
+String g(long l) { return "long"; }
+String v(int... a) { return "varargs"; }
+String v(int a, int b) { return "fixed arity"; }
+String n(Number n) { return "Number"; }
+String n(Object o) { return "Object"; }
+int sum(int... values) { int s = 0; for (int v : values) s += v; return s; }
+// lenient (not java): int -> Double, Object -> int
+String h(Double d) { return "Double " + d; }
+String k(int i) { return "int " + i; }
+
+
+/**::
+ * Ambiguous method calls: no method is more specific than the others
+ * { "expectedCompilationErrors": [{"id": "ambiguousMethodCall", "line": 6}, {"id": "ambiguousMethodCall", "line": 7}] }
+ */
+
+println(m(1, 2));
+System.out.println(null);
+println(m(1, 2L));
+
+String m(int a, long b) { return "int, long"; }
+String m(long a, int b) { return "long, int"; }

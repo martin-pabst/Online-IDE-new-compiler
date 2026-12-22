@@ -753,6 +753,13 @@ export class JCM {
         "fr": `Impossible de trouver une méthode correspondant à cet identifiant et à cette signature.`,
     })
 
+    static ambiguousMethodCall = (candidates: string) => le({
+        "id": "ambiguousMethodCall",
+        "de": `Der Aufruf ist mehrdeutig: Keine der folgenden Methoden passt besser zu den Parametern als die anderen: ${candidates}. Mit einem Cast eines Parameters kann man eine von ihnen auswählen.`,
+        "en": `The call is ambiguous: none of these methods fits better to the arguments than the others: ${candidates}. Cast an argument to choose one of them.`,
+        "fr": `L'appel est ambigu : aucune de ces méthodes ne correspond mieux aux arguments que les autres : ${candidates}. Utilisez un cast d'un argument pour choisir l'une d'entre elles.`,
+    })
+
     static cantCallAbstractMethodOfBaseClass = (identifier: string) => le({
         "id": "cantCallAbstractMethodOfBaseClass",
         "de": "Die abstrakte Methode " + identifier + " der Oberklasse kann nicht aufgerufen werden.",
