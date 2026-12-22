@@ -2,14 +2,15 @@ import { Stacktrace } from "../../../../common/interpreter/ThrowableType.ts";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType.ts";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
 import { ExceptionClass } from "./ExceptionClass.ts";
+import { RuntimeExceptionClass } from "./RuntimeException.ts";
 import { ThrowableClass } from "./ThrowableClass.ts";
 
-export class IllegalStateExceptionClass extends ExceptionClass {
+export class IllegalStateExceptionClass extends RuntimeExceptionClass {
 
     stacktrace: Stacktrace = [];
 
     static __javaDeclarations: LibraryDeclarations = [
-        {type: "declaration", signature: "class IllegalStateException extends Exception"},
+        {type: "declaration", signature: "class IllegalStateException extends RuntimeException"},
         {type: "method", signature: "public IllegalStateException()", native: ExceptionClass.prototype._constructor},
         {type: "method", signature: "public IllegalStateException(String message)", native: ThrowableClass.prototype._constructor_m},
         {type: "method", signature: "public IllegalStateException(Throwable cause)", native: ThrowableClass.prototype._constructor_c},

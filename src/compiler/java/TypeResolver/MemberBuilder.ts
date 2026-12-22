@@ -149,7 +149,8 @@ export class MemberBuilder {
         for (let enumNode of declarations.enums) {
             let javaEnum = enumNode.resolvedType!;
             javaEnum.initRuntimeClass(enumRuntimeClass);
-            javaEnum.addValuesMethod(javaEnum.runtimeClass!, typestore.getType("string") as PrimitiveType);
+            javaEnum.addValuesMethod(javaEnum.runtimeClass!, typestore.getType("string") as PrimitiveType,
+                typestore.getType("int") as PrimitiveType, <JavaInterface>typestore.getType("Comparable"));
             for (let field of enumNode.fieldsOrInstanceInitializers) {
                 if (field.kind == TokenType.fieldDeclaration) {
                     let f: JavaField = new JavaField(field.identifier, field.range, javaEnum.module, field.type.resolvedType!, field.visibility);

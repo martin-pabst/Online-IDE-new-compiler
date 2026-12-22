@@ -6,7 +6,7 @@ import { JavaField } from "./JavaField";
 import { TypeVariable } from "./TypeVariable";
 import { JavaClass } from "./JavaClass";
 import { JavaTypeWithInstanceInitializer } from "./JavaTypeWithInstanceInitializer.ts";
-import { JavaInterface } from "./JavaInterface";
+import { IJavaInterface, JavaInterface } from "./JavaInterface";
 import { JavaType } from "./JavaType";
 import { JavaMethod } from "./JavaMethod";
 import { NonPrimitiveType } from "./NonPrimitiveType";
@@ -31,7 +31,7 @@ export class JavaEnum extends JavaTypeWithInstanceInitializer {
      */
     id: number;
 
-    private implements: JavaInterface[] = [];
+    private implements: IJavaInterface[] = [];
 
 
 
@@ -76,7 +76,7 @@ export class JavaEnum extends JavaTypeWithInstanceInitializer {
         return this.module.file;
     }
 
-    getImplements(): JavaInterface[] {
+    getImplements(): IJavaInterface[] {
         return this.implements;
     }
 
@@ -106,7 +106,12 @@ export class JavaEnum extends JavaTypeWithInstanceInitializer {
         return decl;
     }
 
-    addValuesMethod(klass: Klass, stringType: PrimitiveType) {
+    /**
+     * Methods every enum type has: static values() and valueOf(String), and compareTo (as in java, enum types are
+     * Comparable to themselves)
+     * @param comparableInterface declaration of Comparable<T> (undefined: the enum type doesn't implement it)
+     */
+    addValuesMethod(klass: Klass, stringType: PrimitiveType, intType: PrimitiveType, comparableInterface: JavaInterface | undefined) {
 
         klass["_values"] = (klass["_mn$values$" + this.identifier + "_I$"] = () => {
             return klass.values;
@@ -119,10 +124,9 @@ export class JavaEnum extends JavaTypeWithInstanceInitializer {
 
         this.methods.push(valuesMethod);
 
+        // klass extends EnumClass (runtime class of Enum), see EnumClass.valueOfName
         klass["_valueOf"] = (klass["_mn$valueOf$" + this.identifier + "$string"] = (name: string) => {
-            let value = klass["$f_" + name];
-            if (!value) return null;
-            return value;
+            return klass.valueOfName(name, this.javaName);
         })
 
         let valueOfMethod = new JavaMethod("valueOf", EmptyRange.instance, this.module, TokenType.keywordPublic);
@@ -132,6 +136,26 @@ export class JavaEnum extends JavaTypeWithInstanceInitializer {
         valueOfMethod.hasImplementationWithNativeCallingConvention = true;
 
         this.methods.push(valueOfMethod);
+
+        if (comparableInterface) this.addCompareToMethod(klass, intType, comparableInterface);
+    }
+
+    /**
+     * public final int compareTo(E other): difference of the ordinals, as in java (see EnumClass._compareTo)
+     */
+    private addCompareToMethod(klass: Klass, intType: PrimitiveType, comparableInterface: JavaInterface) {
+        this.implements.push(TypeFactory.parameterize(comparableInterface, [this]));
+
+        let compareToMethod = new JavaMethod("compareTo", EmptyRange.instance, this.module, TokenType.keywordPublic);
+        compareToMethod.returnParameterType = intType;
+        compareToMethod.parameters.push(new JavaParameter("other", EmptyRange.instance, this.module, this, true, false, false));
+        compareToMethod.isFinal = true;
+        compareToMethod.hasImplementationWithNativeCallingConvention = true;
+        compareToMethod.classEnumInterface = this;
+        this.methods.push(compareToMethod);
+
+        // klass extends EnumClass, which implements compareTo (calls via Comparable: _mj$compareTo$int$T)
+        klass.prototype[compareToMethod.getInternalName("native")] = klass.prototype._compareTo;
     }
 
 

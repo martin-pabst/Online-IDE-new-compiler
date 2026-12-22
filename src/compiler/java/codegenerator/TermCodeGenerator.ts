@@ -1214,7 +1214,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             case TokenType.stringLiteral:
                 valueAsString = JSON.stringify(node.value);
                 break;
-            default: valueAsString = "" + node.value;
+            default: valueAsString = Object.is(node.value, -0) ? "(-0)" : "" + node.value;     // "" + -0 is "0"
         }
 
         return term(valueAsString, type, node.range, node.value);
@@ -1852,6 +1852,32 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             : { ...call, pre: [...discardedObject, ...call.pre], constant: undefined, stable: false };
     }
 
+    /**
+     * Value of a method call whose result is known at compile time (see JavaMethod.constantFoldingFunction)
+     */
+    private foldedMethodCall(method: JavaMethod, result: any, returnParameterType: JavaType, range: IRange): Expr {
+        let literal = (value: any) => typeof value == "string" ? JSON.stringify(value) : "" + value;
+        let resultAsString = method.returnParameterType instanceof JavaArrayType && Array.isArray(result)
+            ? "[" + result.map(literal).join(", ") + "]" : literal(result);
+        return term(resultAsString, returnParameterType, range, result);
+    }
+
+    /**
+     * Build function of a method template (e.g. "§1 == §2" for String.equals): the template is put into an
+     * expression of the calling code and gets values of arbitrary expressions, so both are parenthesized unless they
+     * are simple (identifiers, member accesses, literals), e.g. "r=" + s.equals(t) and s.equals(c ? a : b).
+     * The value of a void method's template may be a statement, so it isn't parenthesized.
+     */
+    static methodTemplate(methodTemplate: string, returnsValue: boolean): Build {
+        let build = template(methodTemplate);
+        let isSimple = (value: string) => /^[\w$.]*$/.test(value) || /^"(?:[^"\\]|\\.)*"$/.test(value);
+        let parenthesizeIfNeeded = (value: string) => isSimple(value) ? value : "(" + value + ")";
+        return (...values: string[]) => {
+            let code = build(...values.map(parenthesizeIfNeeded));
+            return returnsValue && !isSimple(code) ? "(" + code + ")" : code;
+        }
+    }
+
     private invokeMethodOnReceiver(node: ASTMethodCallNode, method: JavaMethod, receiver: Receiver, parameterValueSnippets: (Expr | undefined)[]): Expr {
         let { snippet: objectSnippet, checkObject, needsNullCheck: objectNeedsNullCheck,
             isMethodOfOuterType: methodOfOuterType, outerTypeTemplate } = receiver;
@@ -1879,21 +1905,15 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             let allParametersConstant: boolean = !parameterValueSnippets.some(v => !isConstant(v!))
             if (allParametersConstant && (method.isStatic || !objectNeedsNullCheck && isConstant(objectSnippet))) {
                 let constantValues = parameterValueSnippets.map(p => p!.constant);
-                let result = method.isStatic ? method.constantFoldingFunction(...constantValues) : method.constantFoldingFunction(objectSnippet.constant, ...constantValues);
-
-                let resultAsString: string = "";
-
-                if (method.returnParameterType instanceof JavaArrayType && Array.isArray(result)) {
-                    if (this.isStringOrChar(method.returnParameterType.elementType)) {
-                        resultAsString = "[" + result.map(r => `"${r}"`).join(", ") + "]";
-                    } else {
-                        resultAsString = "[" + result.map(r => "" + r).join(", ") + "]";
-                    }
-                } else {
-                    resultAsString = typeof result == "string" ? `"${result}"` : "" + result;
+                let result: any;
+                let folded: boolean = true;
+                try {
+                    result = method.isStatic ? method.constantFoldingFunction(...constantValues) : method.constantFoldingFunction(objectSnippet.constant, ...constantValues);
+                } catch (e) {
+                    // the call throws an exception (e.g. "abc".substring(4)): it does so at runtime
+                    folded = false;
                 }
-
-                return term(resultAsString, returnParameterType, node.range, result);
+                if (folded) return this.foldedMethodCall(method, result, returnParameterType, node.range);
             }
         }
 
@@ -1911,10 +1931,10 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
         // For library functions like Math.sin, Math.abs, ... we use templates to compile to nativ javascript functions:
         if (method.template) {
+            let methodTemplate = TermCodeGenerator.methodTemplate(method.template, returnParameterType != this.voidType);
             if (method.isStatic) {
-                return apply(returnParameterType, node.range, method.template, ...(<Expr[]>parameterValueSnippets));
+                return combine(returnParameterType, node.range, <Expr[]>parameterValueSnippets, methodTemplate);
             } else if (callingConvention == "native") {
-                let methodTemplate = template(method.template);
                 return combine(returnParameterType, node.range, [objectSnippet, ...(<Expr[]>parameterValueSnippets)],
                     (object, ...parameters) => methodTemplate(checkObject(object), ...parameters));
             }
@@ -2050,6 +2070,12 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             return { best: undefined, possible: [] };
         }
 
+        // Primitive strings only have the methods declared in PrimitiveStringClass (with templates). The methods they
+        // inherit from Object (equals(Object), getClass(), ...) aren't callable on javascript strings: they are called
+        // on the boxed value instead (see searchMethodOfReceiver).
+        let isPrimitiveStringMethod = objectType == this.primitiveStringClass.type;
+        if (isPrimitiveStringMethod) possibleMethods = possibleMethods.filter(m => m.classEnumInterface == objectType);
+
         possibleMethods = possibleMethods.filter(m => m.parameters.length >= parameterTypes.length || m.parameters.length > 0 && m.parameters[m.parameters.length - 1]?.isEllipsis);
 
         // members of user libraries without visibility modifier are only visible inside of the library
@@ -2124,7 +2150,12 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                     if (fromType != toType) castsNeeded++;
                 } else if (fromType != toType) {
                     if (!(TypeRelations.isSameType(fromType, toType) || isString(fromType) && isString(toType))) {
-                        if (this.canCastTo(fromType, toType, "implicit")) {
+                        if (isPrimitiveStringMethod && isString(toType) && fromType instanceof NonPrimitiveType && fromType != this.nullType) {
+                            // e.g. "quit".equals(object): not the lenient conversion Object -> string (checked at runtime)
+                            // of equals(string), but equals(Object) of class String (see searchMethodOfReceiver)
+                            suitable = false;
+                            break;
+                        } else if (this.canCastTo(fromType, toType, "implicit")) {
                             if (isString(toType)) {
                                 castsNeeded += 3;
                             } else if (toType == this.objectType) {

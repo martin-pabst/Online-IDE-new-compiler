@@ -27,9 +27,11 @@ export class ThrowableClass extends ObjectClass implements IThrowable, Exception
 
     static type: NonPrimitiveType;
 
+    /**
+     * @param message undefined or null if the exception has no message (getMessage() returns null then, as in java)
+     */
     constructor(public message?: string, public cause?: ThrowableClass) {
         super();
-        this.message = this.message || "";
     }
 
     getThread() {
@@ -46,12 +48,13 @@ export class ThrowableClass extends ObjectClass implements IThrowable, Exception
         return this.getType().fastExtendsImplements(type);
     }
 
+    /** message for the IDE's output (never null) */
     getMessage(): string {
-        return this.message || "";
+        return this.message ?? "";
     }
 
     _constructor_m(message: StringClass): ThrowableClass {
-        this.message = message.value;
+        this.message = message?.value;
         return this;
     }
 
@@ -61,21 +64,21 @@ export class ThrowableClass extends ObjectClass implements IThrowable, Exception
     }
 
     _constructor_m_c(message: StringClass, cause: ThrowableClass): ThrowableClass {
-        this.message = message.value;
+        this.message = message?.value;
         this.cause = cause;
         return this;
     }
 
 
     /**
-     * As in Java: the class name if there is no message, otherwise class name + ": " + message
+     * As in Java: the class name if there is no message (null), otherwise class name + ": " + message
      */
     _toString() {
-        return new StringClass(this.message ? this.getClassName() + ": " + this.message : this.getClassName());
+        return new StringClass(this.message != null ? this.getClassName() + ": " + this.message : this.getClassName());
     }
 
-    _getMessage() {
-        return new StringClass(this.message ? this.message : "");
+    _getMessage(): StringClass | null {
+        return this.message != null ? new StringClass(this.message) : null;
     }
 
 

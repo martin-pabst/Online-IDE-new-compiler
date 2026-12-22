@@ -1,6 +1,7 @@
 import type { JavaThread } from "../../JavaThread";
 import { compareTo } from "../../../../../tools/StringTools.ts";
-import { BaseListType } from "../../../../common/BaseType.ts";
+import { BaseListType, CHECK_CONCURRENT_MODIFICATION } from "../../../../common/BaseType.ts";
+import { createListIterator } from "./ListIterator.ts";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
 import { Thread } from "../../../../common/interpreter/Thread.ts";
 import { JRC } from "../../../language/JavaRuntimeLibraryComments";
@@ -79,6 +80,8 @@ export class PriorityQueueClass extends SystemCollection implements BaseListType
 
     static type: NonPrimitiveType;
 
+    static [CHECK_CONCURRENT_MODIFICATION] = true;
+
     /**
      * sorted by priority, elements[0] is the head of the queue
      */
@@ -106,7 +109,7 @@ export class PriorityQueueClass extends SystemCollection implements BaseListType
         if (collection instanceof PriorityQueueClass) {
             // elements are already sorted with respect to the same comparator
             this.comparator = collection.comparator;
-            this.elements = collection.elements.slice();
+            for (let element of collection.elements) this.elements.push(element);
             t.s.push(this);
             if (callback) callback();
             return;
@@ -272,27 +275,7 @@ export class PriorityQueueClass extends SystemCollection implements BaseListType
      */
 
     _iterator() {
-
-        let iterator = new ObjectClass();
-
-        let nextIndex = 0;
-
-        //@ts-ignore
-        iterator["_mj$hasNext$boolean$"] = (t: Thread, callback: CallbackFunction) => {
-            t.s.push(nextIndex < this.elements.length);
-            if (callback) callback();
-        }
-
-        //@ts-ignore
-        iterator["_mj$next$E$"] = (t: Thread, callback: CallbackFunction) => {
-            if (nextIndex >= this.elements.length) {
-                throw new NoSuchElementExceptionClass(JRC.priorityQueueIteratorNoMoreElementsException());
-            }
-            t.s.push(this.elements[nextIndex++]);
-            if (callback) callback();
-        }
-
-        return iterator;
+        return createListIterator(() => this.elements, true);
     }
 
     _mj$forEach$void$Consumer(t: Thread, callback: CallbackFunction, consumer: ConsumerInterface) {

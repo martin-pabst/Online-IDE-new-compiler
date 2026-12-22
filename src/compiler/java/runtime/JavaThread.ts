@@ -7,6 +7,7 @@ import { ArrayToStringCaster, TextContainer } from "./ArrayToStringCaster.ts";
 import { JavaRuntime } from "./JavaRuntime.ts";
 import { ArithmeticExceptionClass } from "./system/javalang/ArithmeticExceptionClass.ts";
 import { ClassCastExceptionClass } from "./system/javalang/ClassCastExceptionClass.ts";
+import { ConcurrentModificationExceptionClass } from "./system/javalang/ConcurrentModificationException.ts";
 import { IndexOutOfBoundsExceptionClass } from "./system/javalang/IndexOutOfBoundsExceptionClass.ts";
 import { Monitor } from "./system/javalang/Monitor.ts";
 import { NullPointerExceptionClass } from "./system/javalang/NullPointerExceptionClass.ts";
@@ -53,6 +54,11 @@ export class JavaThread extends Thread {
     /** throws IndexOutOfBoundsException */
     IOBE(message: string) {
         throw new IndexOutOfBoundsExceptionClass(message);
+    }
+
+    /** throws ConcurrentModificationException (enhanced for loop over a collection which has been changed) */
+    CME() {
+        throw new ConcurrentModificationExceptionClass();
     }
 
     // ----------------- types ----------------------------------------------------------

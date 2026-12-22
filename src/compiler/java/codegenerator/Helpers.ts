@@ -34,6 +34,7 @@ export class Helpers {
 
     static throwArithmeticException = threadMember("AE");
     static throwNPE = threadMember("NPE");
+    static throwConcurrentModificationException = threadMember("CME");
     static checkCast = threadMember("CheckCast");
     static checkCastToArray = threadMember("CheckCastToArray");
     static instanceof = threadMember("Instanceof");

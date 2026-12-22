@@ -5,93 +5,115 @@ import { LibraryDeclarations } from "../../../module/libraries/DeclareType";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType";
 import { ObjectClass, StringClass } from "../javalang/ObjectClassStringClass";
 import { StringFormatHelper } from "./StringFormatHelper";
+import { doubleToString, floatToString } from "../primitiveTypes/JavaNumberToString";
+import { SystemClassKeys } from "../../../types/RuntimeNames";
 
 export class PrintStreamClass extends ObjectClass {
     static __javaDeclarations: LibraryDeclarations = [
         { type: "declaration", signature: "class PrintStream extends Object", comment: JRC.PrintStreamClassComment },
-        { type: "method", signature: "void print(char text)", java: PrintStreamClass.prototype._mn$print$void$string, comment: JRC.PrintStreamPrintComment},
-        { type: "method", signature: "void print(string text)", java: PrintStreamClass.prototype._mn$print$void$string, comment: JRC.PrintStreamPrintComment},
-        { type: "method", signature: "void print(int number)", java: PrintStreamClass.prototype._mn$print$void$int, comment: JRC.PrintStreamPrintComment},
-        { type: "method", signature: "void print(double number)", java: PrintStreamClass.prototype._mn$print$void$double, comment: JRC.PrintStreamPrintComment},
-        { type: "method", signature: "void print(boolean b)", java: PrintStreamClass.prototype._mn$print$void$boolean, comment: JRC.PrintStreamPrintComment},
-        { type: "method", signature: "void print(Object o)", java: PrintStreamClass.prototype._mn$print$void$Object, comment: JRC.PrintStreamPrintComment},
-        { type: "method", signature: "void println(char text)", java: PrintStreamClass.prototype._mn$println$void$string, comment: JRC.PrintStreamPrintlnComment},
-        { type: "method", signature: "void println(string text)", java: PrintStreamClass.prototype._mn$println$void$string, comment: JRC.PrintStreamPrintlnComment},
-        { type: "method", signature: "void println(int number)", java: PrintStreamClass.prototype._mn$println$void$int, comment: JRC.PrintStreamPrintlnComment},
-        { type: "method", signature: "void println(double number)", java: PrintStreamClass.prototype._mn$println$void$double, comment: JRC.PrintStreamPrintlnComment},
-        { type: "method", signature: "void println(boolean b)", java: PrintStreamClass.prototype._mn$println$void$boolean, comment: JRC.PrintStreamPrintlnComment},
-        { type: "method", signature: "void println(Object o)", java: PrintStreamClass.prototype._mn$println$void$Object, comment: JRC.PrintStreamPrintlnComment},
-        { type: "method", signature: "void println()", java: PrintStreamClass.prototype._mn$println$void$string, comment: JRC.PrintStreamPrintlnComment2},
+        { type: "method", signature: "void print(char c)", java: PrintStreamClass.prototype._mj$print$void$char, comment: JRC.PrintStreamPrintComment},
+        { type: "method", signature: "void print(string text)", java: PrintStreamClass.prototype._mj$print$void$string, comment: JRC.PrintStreamPrintComment},
+        { type: "method", signature: "void print(int number)", java: PrintStreamClass.prototype._mj$print$void$int, comment: JRC.PrintStreamPrintComment},
+        { type: "method", signature: "void print(long number)", java: PrintStreamClass.prototype._mj$print$void$int, comment: JRC.PrintStreamPrintComment},
+        { type: "method", signature: "void print(float number)", java: PrintStreamClass.prototype._mj$print$void$float, comment: JRC.PrintStreamPrintComment},
+        { type: "method", signature: "void print(double number)", java: PrintStreamClass.prototype._mj$print$void$double, comment: JRC.PrintStreamPrintComment},
+        { type: "method", signature: "void print(boolean b)", java: PrintStreamClass.prototype._mj$print$void$boolean, comment: JRC.PrintStreamPrintComment},
+        { type: "method", signature: "void print(char[] chars)", java: PrintStreamClass.prototype._mj$print$void$char_I, comment: JRC.PrintStreamPrintComment},
+        { type: "method", signature: "void print(Object o)", java: PrintStreamClass.prototype._mj$print$void$Object, comment: JRC.PrintStreamPrintComment},
+        { type: "method", signature: "void println(char c)", java: PrintStreamClass.prototype._mj$println$void$char, comment: JRC.PrintStreamPrintlnComment},
+        { type: "method", signature: "void println(string text)", java: PrintStreamClass.prototype._mj$println$void$string, comment: JRC.PrintStreamPrintlnComment},
+        { type: "method", signature: "void println(int number)", java: PrintStreamClass.prototype._mj$println$void$int, comment: JRC.PrintStreamPrintlnComment},
+        { type: "method", signature: "void println(long number)", java: PrintStreamClass.prototype._mj$println$void$int, comment: JRC.PrintStreamPrintlnComment},
+        { type: "method", signature: "void println(float number)", java: PrintStreamClass.prototype._mj$println$void$float, comment: JRC.PrintStreamPrintlnComment},
+        { type: "method", signature: "void println(double number)", java: PrintStreamClass.prototype._mj$println$void$double, comment: JRC.PrintStreamPrintlnComment},
+        { type: "method", signature: "void println(boolean b)", java: PrintStreamClass.prototype._mj$println$void$boolean, comment: JRC.PrintStreamPrintlnComment},
+        { type: "method", signature: "void println(char[] chars)", java: PrintStreamClass.prototype._mj$println$void$char_I, comment: JRC.PrintStreamPrintlnComment},
+        { type: "method", signature: "void println(Object o)", java: PrintStreamClass.prototype._mj$println$void$Object, comment: JRC.PrintStreamPrintlnComment},
+        { type: "method", signature: "void println()", java: PrintStreamClass.prototype._mj$println$void$, comment: JRC.PrintStreamPrintlnComment2},
         { type: "method", signature: "void printf(String format, Object... args)", java: PrintStreamClass.prototype._mj$printf$void$String$Object_I, comment: JRC.PrintStreamPrintfComment},
     ];
 
     static type: NonPrimitiveType;
 
-    _mn$print$void$string(t: Thread, callback: CallbackFunction, text: string){
-        if(text == null) return;
-        t.print(text, undefined);
-        if(callback) callback();
+    // Generated code calls these methods with the java calling convention, but without callback (they don't call
+    // java methods). Values which are null: see doubleToString
+
+    _mj$print$void$char(t: Thread, callback: CallbackFunction, c: string) {
+        this.#print(t, callback, c, false);
     }
 
-    _mn$print$void$int(t: Thread, callback: CallbackFunction, n: number){
-        if(n == null) return;
-        t.print(n + "", undefined);
-        if(callback) callback();
+    _mj$print$void$string(t: Thread, callback: CallbackFunction, text: string | null) {
+        this.#print(t, callback, text ?? "null", false);
     }
 
-    _mn$print$void$double(t: Thread, callback: CallbackFunction, n: number){
-        if(n == null) return;
-        t.print(n + "", undefined);
-        if(callback) callback();
+    _mj$print$void$int(t: Thread, callback: CallbackFunction, n: number | null) {
+        this.#print(t, callback, n == null ? "null" : "" + n, false);
     }
 
-    _mn$print$void$boolean(t: Thread, callback: CallbackFunction, n: boolean){
-        if(n == null) return;
-        t.print(n + "", undefined);
-        if(callback) callback();
+    _mj$print$void$float(t: Thread, callback: CallbackFunction, n: number | null) {
+        this.#print(t, callback, floatToString(n), false);
     }
 
-    _mn$println$void$string(t: Thread, callback: CallbackFunction, text?: string){
-        if(text == null){
-            t.println("", undefined);
-        } else {
+    _mj$print$void$double(t: Thread, callback: CallbackFunction, n: number | null) {
+        this.#print(t, callback, doubleToString(n), false);
+    }
+
+    _mj$print$void$boolean(t: Thread, callback: CallbackFunction, b: boolean | null) {
+        this.#print(t, callback, b == null ? "null" : "" + b, false);
+    }
+
+    _mj$print$void$char_I(t: Thread, callback: CallbackFunction, chars: string[] | null) {
+        this.#print(t, callback, PrintStreamClass.#charsToString(t, chars), false);
+    }
+
+    _mj$println$void$(t: Thread, callback: CallbackFunction) {
+        this.#print(t, callback, "", true);
+    }
+
+    _mj$println$void$char(t: Thread, callback: CallbackFunction, c: string) {
+        this.#print(t, callback, c, true);
+    }
+
+    _mj$println$void$string(t: Thread, callback: CallbackFunction, text: string | null) {
+        this.#print(t, callback, text ?? "null", true);
+    }
+
+    _mj$println$void$int(t: Thread, callback: CallbackFunction, n: number | null) {
+        this.#print(t, callback, n == null ? "null" : "" + n, true);
+    }
+
+    _mj$println$void$float(t: Thread, callback: CallbackFunction, n: number | null) {
+        this.#print(t, callback, floatToString(n), true);
+    }
+
+    _mj$println$void$double(t: Thread, callback: CallbackFunction, n: number | null) {
+        this.#print(t, callback, doubleToString(n), true);
+    }
+
+    _mj$println$void$boolean(t: Thread, callback: CallbackFunction, b: boolean | null) {
+        this.#print(t, callback, b == null ? "null" : "" + b, true);
+    }
+
+    _mj$println$void$char_I(t: Thread, callback: CallbackFunction, chars: string[] | null) {
+        this.#print(t, callback, PrintStreamClass.#charsToString(t, chars), true);
+    }
+
+    #print(t: Thread, callback: CallbackFunction, text: string, newLine: boolean) {
+        if (newLine) {
             t.println(text, undefined);
-        }
-
-        if(callback) callback();
-    }
-
-    _mn$println$void$int(t: Thread, callback: CallbackFunction, n?: number){
-        if(n == null){
-            t.println("", undefined);
         } else {
-            t.println(n + "", undefined);
+            t.print(text, undefined);
         }
-
-        if(callback) callback();
+        if (callback) callback();
     }
 
-    _mn$println$void$double(t: Thread, callback: CallbackFunction, n?: number){
-        if(n == null){
-            t.println("", undefined);
-        } else {
-            t.println(n + "", undefined);
-        }
-
-        if(callback) callback();
+    /** as in java, print(char[]) throws a NullPointerException if the array is null (print(Object) would print "null") */
+    static #charsToString(t: Thread, chars: string[] | null): string {
+        if (chars == null) throw new t.classes[SystemClassKeys.NullPointerException]();
+        return chars.join("");
     }
 
-    _mn$println$void$boolean(t: Thread, callback: CallbackFunction, n?: boolean){
-        if(n == null){
-            t.println("", undefined);
-        } else {
-            t.println(n + "", undefined);
-        }
-
-        if(callback) callback();
-    }
-
-    _mn$println$void$Object(t: Thread, callback: CallbackFunction, n: ObjectClass){
+    _mj$println$void$Object(t: Thread, callback: CallbackFunction, n: ObjectClass){
         if(n == null){
             t.println("null", undefined);
             if(callback) callback();
@@ -117,7 +139,7 @@ export class PrintStreamClass extends ObjectClass {
         });
     }
 
-    _mn$print$void$Object(t: Thread, callback: CallbackFunction, n: ObjectClass){
+    _mj$print$void$Object(t: Thread, callback: CallbackFunction, n: ObjectClass){
         if(n == null){
             t.print("null", undefined);
             if(callback) callback();

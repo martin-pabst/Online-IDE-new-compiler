@@ -19,6 +19,10 @@ students will see.
 
 ### 1.1 `System.out.println(double)` prints `100` instead of `100.0` (high)
 
+**Fixed 2026-12-22:** `print`/`println` format `double`/`float` with `doubleToString`/`floatToString`, have
+overloads for `long`, `float` and `char[]` (`null` array: NullPointerException) and print `null` for a `String` that
+is `null`; `println()` has a method of its own. (`println(integerVariable)` with `null` still throws, see 3.1.)
+
 ```java
 System.out.println(100.0);          // IDE: 100        Java: 100.0
 System.out.println(1.0 / 3 * 3);    // IDE: 1          Java: 1.0
@@ -46,6 +50,11 @@ The same declarations have more problems:
 
 ### 1.2 `String.replace` replaces only the first occurrence (high)
 
+**Fixed 2026-12-22:** the templates of both string classes call `StringMethods` (`runtime/system/javalang/StringMethods.ts`,
+reached via `StringClass.methods`): `replace` replaces every occurrence literally, `replaceAll`/`replaceFirst`
+interpret the replacement as java does (`$n`, `${name}`, `\` escapes; IllegalArgumentException/IndexOutOfBoundsException
+for invalid references).
+
 ```java
 System.out.println("banana".replace('a', 'o'));   // IDE: bonana    Java: bonono
 System.out.println("a.b.c".replace(".", "/"));    // IDE: a/b.c     Java: a/b/c
@@ -62,6 +71,10 @@ literal `$`) is not understood by JavaScript (found by reading the code).
 
 ### 1.3 `"literal".equals(objectOrNull)` crashes with an internal error (high)
 
+**Fixed 2026-12-22:** `searchMethod` offers only the methods declared in `PrimitiveStringClass` for primitive strings
+and doesn't apply the lenient conversion Object -> string to their `String` parameters, so `"x".equals(object)`,
+`"x".getClass()`, ... are called on the boxed value (`searchMethodOfReceiver`).
+
 ```java
 Object o = "quit";
 System.out.println("quit".equals(o));     // IDE: Interner Fehler: TypeError: ("quit" ?? __t.NPE(...))._mj$equals$boolean$Object is not a function
@@ -77,6 +90,10 @@ never reached because a method was found. The same probably holds for every othe
 called on a primitive string (`getClass()`, `wait()`, ...).
 
 ### 1.4 Templates are inserted without parentheses (high)
+
+**Fixed 2026-12-22:** `TermCodeGenerator.methodTemplate` parenthesizes the result of every template of a non-void
+method and every argument that isn't simple. `Boolean.parseBoolean`/`getBoolean` compared the `String` object with
+`"true"` and were always false; they now compare its value, ignoring case.
 
 ```java
 String[] arr = {"a"};
@@ -99,6 +116,12 @@ Best fix: wrap the result of every template in parentheses in `invokeMethodOnRec
 methods in the `apply` call above it), instead of relying on each template.
 
 ### 1.5 Other String bugs (medium)
+
+**Fixed 2026-12-22:** `substring` and `charAt` of primitive strings check their indices (new class
+`StringIndexOutOfBoundsException`; a constant folding function that throws isn't folded, so `"abc".substring(4)`
+throws at runtime), `split` as in java (also no captured groups in the result), `equalsIgnoreCase(null)` is false,
+`contains(null)`/`concat(null)` throw a NullPointerException, `s += x` with `s == null` gives `"null" + x`,
+`toCharArray`/`hashCode` work on UTF-16 units.
 
 ```java
 "abc".substring(2, 1);     // IDE: ""     Java: StringIndexOutOfBoundsException
@@ -144,6 +167,9 @@ A fix needs buckets by `hashCode()` and comparison with `equals()`, both with th
 
 ### 2.2 `HashMap.put`, `remove`, `containsValue`, `keySet` (high)
 
+**Fixed 2026-12-22:** all points below; `keySet()` is a view (`KeySetView` in `HashMapClass.ts`: removing removes
+from the map, adding throws UnsupportedOperationException).
+
 ```java
 Map<String, Integer> m = new HashMap<>(); m.put("one", 1);
 System.out.println(m.put("one", 11));      // IDE: NullPointerException   Java: 1
@@ -170,6 +196,8 @@ The NullPointerExceptions in the snippet come from 3.1: `println(Integer)` choos
 
 ### 2.3 `IllegalStateException` is not a `RuntimeException` (high)
 
+**Fixed 2026-12-22** (also the TypeScript base class of `NoSuchElementException`).
+
 ```java
 try { throw new IllegalStateException(); } catch (RuntimeException e) { System.out.println("caught"); }
 // IDE: uncaught IllegalStateException
@@ -180,6 +208,16 @@ try { throw new IllegalStateException(); } catch (RuntimeException e) { System.o
 `RuntimeException`. Consequence: `RuntimeException[] a = { new IllegalStateException() }` doesn't compile either.
 
 ### 2.4 Wrong exception classes and missing exceptions in collections (medium)
+
+**Fixed 2026-12-22:** NoSuchElementException as in java; `Stack.search` returns the distance from the top (with
+`equals`); iterators of `ArrayList`, `LinkedList`, `PriorityQueue` (`collections/ListIterator.ts`) and `HashSet`
+throw NoSuchElementException after the last element. ConcurrentModificationException: enhanced for loops over
+collections whose runtime class has the static property `CHECK_CONCURRENT_MODIFICATION` (`ArrayList`, `Vector`,
+`Stack`, `LinkedList`, `PriorityQueue`) and these iterators throw it when the number of elements has changed, unless
+the next index is the new size (as in java); `HashSet` (and `keySet()`) iterators when the size has changed. A
+change which keeps the size (remove and add in the same iteration) isn't detected. `CopyOnWriteArrayList` iterates
+over a copy, as in java. Found on the way: `LinkedList.push/pop` worked at the end of the list (java: at the
+beginning, so `peek()` returned the wrong element).
 
 ```java
 new LinkedList<Integer>().removeFirst();   // IDE: RuntimeException   Java: NoSuchElementException
@@ -217,6 +255,11 @@ errors when they move to a real JDK). `Math.round(double)` returns `int` instead
 
 ### 2.6 Enums (medium)
 
+**Fixed 2026-12-22:** `switch` on `null` throws a NullPointerException, `valueOf` throws IllegalArgumentException
+(NullPointerException for `null`) and only finds constants (`EnumClass.valueOfName`), every enum type implements
+`Comparable<E>` with `compareTo` (`JavaEnum.addCompareToMethod`, `EnumClass._compareTo`), so `Collections.sort` works
+for lists of enum values. (`values()` without qualifier inside an enum still crashes the compiler, see 3.5.)
+
 ```java
 Farbe f = null; switch (f) { case ROT: break; }   // IDE: internal error (TypeError reading 'ordinal')  Java: NPE
 Farbe.valueOf("PINK")                              // IDE: null   Java: IllegalArgumentException
@@ -230,6 +273,10 @@ Farbe.valueOf("PINK")                              // IDE: null   Java: IllegalA
 - `Enum` doesn't implement `Comparable`, so `Farbe.A.compareTo(Farbe.C)` doesn't compile.
 
 ### 2.7 Throwable (low)
+
+**Fixed 2026-12-22:** `getMessage()` returns `null` if there is no message, `toString()` is `name: message` whenever
+the message isn't `null` (as in java, also for `""`), `throw null` throws a NullPointerException. (`println(exception)`
+already printed `java.lang.RuntimeException: m`.)
 
 ```java
 System.out.println(new RuntimeException("m"));        // IDE: m      Java: java.lang.RuntimeException: m
@@ -474,7 +521,7 @@ Frequently used API that is missing:
 `toOctal`), `Integer.compare/max/sum/signum/bitCount`, `Double.NaN/isNaN/compare`, `Long.parseLong`;
 `Character.isWhitespace/getNumericValue/toString`; `Math.hypot/cbrt/floorMod/floorDiv/rint`;
 `getClass().getSimpleName()`; `Object.hashCode()`; `Throwable.getCause()`; `Error`,
-`ArrayIndexOutOfBoundsException`, `StringIndexOutOfBoundsException`, `NegativeArraySizeException`,
+`ArrayIndexOutOfBoundsException`, `NegativeArraySizeException`,
 `ArrayStoreException`.
 
 The generics part of the type system held up well: all tested invalid generic programs (invariance, wildcards,

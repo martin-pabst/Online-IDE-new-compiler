@@ -41,7 +41,7 @@ assertEquals("Das ist ein Test".substring(4), "ist ein Test", "string literal su
 assertEquals("Das ist ein Test".substring(4, 7), "ist", "string literal substring not working");
 
 assertEquals("   Das ist ein Test   \n".trim(), "Das ist ein Test", "string literal trim not working");
-assertEquals("Das ist und ist und ist nicht wahr.".replace("ist", "war"), "Das war und ist und ist nicht wahr.", "string literal replace not working.");
+assertEquals("Das ist und ist und ist nicht wahr.".replace("ist", "war"), "Das war und war und war nicht wahr.", "string literal replace not working.");
 assertEquals("Das ist und ist und ist nicht wahr.".replaceAll("ist", "war"), "Das war und war und war nicht wahr.", "string literal replace not working.");
 assertTrue("12.08.2022".matches("\\d\\d\\.\\d\\d\\.\\d\\d\\d\\d"), "string literal matches not working.");
 assertEquals("12.08.2022, 01.01.2023".replaceFirst("\\d\\d\\.\\d\\d\\.\\d\\d\\d\\d", "date"), "date, 01.01.2023", "string literal matches not working.");
@@ -330,3 +330,120 @@ try {
    npeThrown = true;
 }
 assertTrue(npeThrown, "compareToIgnoreCase(null) throws NullPointerException");
+
+/**::
+ * replace replaces every occurrence, replaceAll and replaceFirst interpret replacement strings as java does
+ */
+String banana = "banana";
+String[] fruits = {"banana"};
+assertEquals("bonono", "banana".replace('a', 'o'), "replace(char, char) of literal");
+assertEquals("bonono", banana.replace('a', 'o'), "replace(char, char) of String object");
+assertEquals("bonono", fruits[0].replace('a', 'o'), "replace(char, char) of array element");
+assertEquals("a/b/c", "a.b.c".replace(".", "/"), "replace doesn't use regular expressions");
+assertEquals("Hell$&", "Hello".replace("o", "$&"), "replace: $ has no special meaning");
+assertEquals("b$1$1a", banana.replace("an", "$1"), "replace: $ has no special meaning");
+assertEquals("-a-b-", "ab".replace("", "-"), "replace of the empty string");
+assertEquals("a$b$", "a1b2".replaceAll("[0-9]", "\\$"), "replaceAll: \\$ is a literal $");
+assertEquals("a<1>b<2>", "a1b2".replaceAll("([0-9])", "<$1>"), "replaceAll: $1 is the first group");
+assertEquals("b<a>n<a>n<a>", banana.replaceAll("(a)", "<$1>"), "replaceAll of String object");
+assertEquals("b$xanana", banana.replaceFirst("(a)", "\\$x$1"), "replaceFirst");
+assertEquals("x-y", "y-x".replaceAll("(?<first>\\w)-(?<second>\\w)", "${second}-${first}"), "replaceAll with named groups");
+try {
+    banana.replaceAll("a", "$");
+    fail("replaceAll with $ at the end has to throw an exception");
+} catch (IllegalArgumentException e) {
+    assertEquals("Illegal group reference: group index is missing", e.getMessage(), "message");
+}
+try {
+    banana.replaceAll("a", "$2");
+    fail("replaceAll with reference to group which doesn't exist has to throw an exception");
+} catch (IndexOutOfBoundsException e) {
+    assertEquals("No group 2", e.getMessage(), "message");
+}
+
+/**::
+ * String.equals with an argument of type Object or null (inherited methods of primitive strings)
+ * { "expectedOutput": "true\nfalse\nfalse\ntrue\nfalse\ntrue\n" }
+ */
+Object o = "quit";
+System.out.println("quit".equals(o));
+System.out.println("x".equals(null));
+String n = null;
+System.out.println("x".equals(n));
+String[] arr = {"quit"};
+System.out.println(arr[0].equals(o));
+Object other = new Object();
+System.out.println("quit".equals(other));
+System.out.println("x".getClass() == "y".getClass());
+
+/**::
+ * Method templates in expressions with operators of other precedence
+ * { "expectedOutput": "r=true\ntrue\ntrue false\ntrue\nfalse\n" }
+ */
+String[] arr = {"a"};
+System.out.println("r=" + arr[0].equals("a"));
+String s = "Hello";
+System.out.println("" + s.equalsIgnoreCase("HELLO"));
+System.out.println(Boolean.parseBoolean("TRUE") + " " + Boolean.parseBoolean("yes"));
+boolean c = true;
+System.out.println("a".equals(c ? "a" : "b"));
+System.out.println(!"a".equals("a"));
+
+/**::
+ * substring checks its indices, split removes trailing empty strings, null arguments
+ */
+String s = "abc";
+try {
+    s.substring(2, 1);
+    fail("substring(2, 1)");
+} catch (StringIndexOutOfBoundsException e) {
+    assertEquals("begin 2, end 1, length 3", e.getMessage(), "message of StringIndexOutOfBoundsException");
+}
+try {
+    s.substring(4);
+    fail("substring(4)");
+} catch (IndexOutOfBoundsException e) {
+}
+try {
+    s.substring(-1, 2);
+    fail("substring(-1, 2)");
+} catch (StringIndexOutOfBoundsException e) {
+}
+try {
+    "abc".substring(4);         // constant folding must not throw at compile time
+    fail("substring(4) of literal");
+} catch (StringIndexOutOfBoundsException e) {
+}
+try {
+    "abc".charAt(3);
+    fail("charAt(3) of literal");
+} catch (IndexOutOfBoundsException e) {
+}
+assertEquals("", s.substring(3), "substring(length)");
+assertEquals("bc", s.substring(1, 3), "substring(1, 3)");
+assertEquals(4, "a,b,,c,".split(",").length, "split removes trailing empty strings");
+String t = "a,b,,c,,";
+assertEquals(4, t.split(",").length, "split removes trailing empty strings");
+assertEquals(0, ",,".split(",").length, "split without non-empty strings");
+assertEquals(1, "".split(",").length, "split of empty string");
+assertEquals(2, "a1b".split("(\\d)").length, "split doesn't return groups");
+assertEquals(3, "abc".split("").length, "split with empty regex");
+assertEquals("", ",a".split(",")[0], "split: leading empty string");
+assertFalse("a".equalsIgnoreCase(null), "equalsIgnoreCase(null) of literal");
+String a = "a";
+assertFalse(a.equalsIgnoreCase(null), "equalsIgnoreCase(null) of String object");
+try {
+    "abc".contains(null);
+    fail("contains(null)");
+} catch (NullPointerException e) {
+}
+try {
+    s.concat(null);
+    fail("concat(null)");
+} catch (NullPointerException e) {
+}
+String u = null;
+u += "a";
+assertEquals("nulla", u, "String += for null");
+assertEquals(3, "x\ud83d\ude00".toCharArray().length, "toCharArray counts UTF-16 units");
+assertEquals(1888219, "x\ud83d\ude00".hashCode(), "hashCode of string with surrogate pair");

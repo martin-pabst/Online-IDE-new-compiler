@@ -21,7 +21,7 @@ export class ExceptionClass extends ThrowableClass implements IThrowable {
     static type: NonPrimitiveType;
 
     constructor(message?: string, public cause?: ThrowableClass){
-        super();
+        super(message, cause);
     }
 
 

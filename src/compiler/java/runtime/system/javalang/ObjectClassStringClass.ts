@@ -12,6 +12,10 @@ import { compareTo, compareToIgnoreCase } from "../../../../../tools/StringTools
 import { doubleToString, floatToString } from "../primitiveTypes/JavaNumberToString.ts";
 import { Monitor } from "./Monitor.ts";
 import { SystemClassKeys } from "../../../types/RuntimeNames.ts";
+import type { StringMethods } from "./StringMethods.ts";
+
+/** StringMethods in generated code, see StringClass.methods */
+const stringMethods = `__t.classes["${SystemClassKeys.String}"].methods`;
 
 export type ObjectClassOrNull = ObjectClass | null;
 
@@ -124,13 +128,13 @@ export class StringClass extends ObjectClass implements IPrimitiveTypeWrapper {
         { type: "method", signature: "public final char charAt(int index)", native: StringClass.prototype._nCharAt, template: `(§1.value.charAt(§2) || __t.IOBE("String charAt: ${JCM.charIndexOutOfBounds()}."))`, comment: JRC.stringCharAtComment },
         { type: "method", signature: "public final int compareTo(String otherString)", java: StringClass.prototype._mj$compareTo$int$T, comment: JRC.comparableCompareToComment },
         { type: "method", signature: "public final int compareToIgnoreCase(String otherString)", java: StringClass.prototype._mj$compareToIgnoreCase$int$T, comment: JRC.compareToIgnoreCaseComment },
-        { type: "method", signature: "public final string concat(string otherString)", native: StringClass.prototype._nConcat, template: "§1.value.concat(§2)", comment: JRC.stringConcatComment },
-        { type: "method", signature: "public final boolean contains(string otherString)", native: StringClass.prototype._nContains, template: "(§1.value.indexOf(§2) >= 0)", comment: JRC.stringContainsComment },
+        { type: "method", signature: "public final string concat(string otherString)", native: StringClass.prototype._nConcat, template: `${stringMethods}.concat(§1.value, §2)`, comment: JRC.stringConcatComment },
+        { type: "method", signature: "public final boolean contains(string otherString)", native: StringClass.prototype._nContains, template: `${stringMethods}.contains(§1.value, §2)`, comment: JRC.stringContainsComment },
         { type: "method", signature: "public final boolean endsWith(string otherString)", native: StringClass.prototype._nEndsWith, template: "§1.value.endsWith(§2)", comment: JRC.stringEndsWithComment },
         { type: "method", signature: "public final boolean startsWith(string otherString)", native: StringClass.prototype._nStartsWith, template: "§1.value.startsWith(§2)", comment: JRC.stringStartsWithComment },
         { type: "method", signature: "public boolean equals(Object otherObject)", java: StringClass.prototype._mj$equals$boolean$Object, comment: JRC.objectEqualsComment },
         { type: "method", signature: "public boolean equals(String otherObject)", java: StringClass.prototype._mj$equals$boolean$Object, comment: JRC.objectEqualsComment },
-        { type: "method", signature: "public final boolean equalsIgnoreCase(string otherString)", native: StringClass.prototype._nEqualsIgnoreCase, template: "§1.value.toLocaleUpperCase() == §2.toLocaleUpperCase()", comment: JRC.stringEqualsIgnoreCaseComment },
+        { type: "method", signature: "public final boolean equalsIgnoreCase(string otherString)", native: StringClass.prototype._nEqualsIgnoreCase, template: `${stringMethods}.equalsIgnoreCase(§1.value, §2)`, comment: JRC.stringEqualsIgnoreCaseComment },
         { type: "method", signature: "public final boolean isEmpty()", native: StringClass.prototype._nIsEmpty, template: "(§1.value.length == 0)", comment: JRC.stringIsEmptyComment },
         { type: "method", signature: "public final int lastIndexOf(string str)", native: StringClass.prototype._nLastIndexOf1, template: "§1.value.lastIndexOf(§2)", comment: JRC.stringLastIndexOfComment1 },
         { type: "method", signature: "public final int lastIndexOf(string str, int fromIndex)", native: StringClass.prototype._nLastIndexOf2, template: "§1.value.lastIndexOf(§2, §3)", comment: JRC.stringLastIndexOfComment2 },
@@ -138,16 +142,16 @@ export class StringClass extends ObjectClass implements IPrimitiveTypeWrapper {
         { type: "method", signature: "public final int lastIndexOf(char c, int fromIndex)", native: StringClass.prototype._nLastIndexOf2, template: "§1.value.lastIndexOf(§2, §3)", comment: JRC.stringLastIndexOfComment4 },
         { type: "method", signature: "public final string toLowerCase()", native: StringClass.prototype._nToLowerCase, template: "§1.value.toLocaleLowerCase()", comment: JRC.stringToLowerCaseComment },
         { type: "method", signature: "public final string toUpperCase()", native: StringClass.prototype._nToUpperCase, template: "§1.value.toLocaleUpperCase()", comment: JRC.stringToUpperCaseComment },
-        { type: "method", signature: "public final string substring(int beginIndex)", native: StringClass.prototype._nSubstring1, template: "§1.value.substring(§2)", comment: JRC.stringSubstringComment1 },
-        { type: "method", signature: "public final string substring(int beginIndex, int endIndex)", native: StringClass.prototype._nSubstring2, template: "§1.value.substring(§2, §3)", comment: JRC.stringSubstringComment2 },
+        { type: "method", signature: "public final string substring(int beginIndex)", native: StringClass.prototype._nSubstring1, template: `${stringMethods}.substring(§1.value, §2)`, comment: JRC.stringSubstringComment1 },
+        { type: "method", signature: "public final string substring(int beginIndex, int endIndex)", native: StringClass.prototype._nSubstring2, template: `${stringMethods}.substring(§1.value, §2, §3)`, comment: JRC.stringSubstringComment2 },
         { type: "method", signature: "public final string trim()", native: StringClass.prototype._nTrim, template: "§1.value.trim()", comment: JRC.stringTrimComment },
-        { type: "method", signature: "public final string replace(string target, string replacement)", native: StringClass.prototype._nReplace, template: "§1.value.replace(§2, §3)", comment: JRC.stringReplaceComment },
-        { type: "method", signature: "public final string replaceAll(string regex, string replacement)", native: StringClass.prototype._nReplaceAll, template: "§1.value.replace(new RegExp(§2, 'g'), §3)", comment: JRC.stringReplaceAllComment },
+        { type: "method", signature: "public final string replace(string target, string replacement)", native: StringClass.prototype._nReplace, template: `${stringMethods}.replace(§1.value, §2, §3)`, comment: JRC.stringReplaceComment },
+        { type: "method", signature: "public final string replaceAll(string regex, string replacement)", native: StringClass.prototype._nReplaceAll, template: `${stringMethods}.replaceAll(§1.value, §2, §3)`, comment: JRC.stringReplaceAllComment },
         { type: "method", signature: "public final boolean matches(string regex)", native: StringClass.prototype._nMatches, comment: JRC.stringMatchesComment },
-        { type: "method", signature: "public final string replaceFirst(string regex, string replacement)", native: StringClass.prototype._nReplaceFirst, template: "§1.value.replace(new RegExp(§2, ''), §3)", comment: JRC.stringReplaceFirstComment },
-        { type: "method", signature: "public final string[] split(string regex)", native: StringClass.prototype._nSplit, comment: JRC.stringSplitComment },
-        { type: "method", signature: "public final int hashCode()", native: StringClass.prototype._nHashCode, template: `Array.from(§1.value).reduce((s, c) => Math.imul(31, s) + c.charCodeAt(0) | 0, 0)`, comment: JRC.hashCodeComment },
-        { type: "method", signature: "public final char[] toCharArray()", native: StringClass.prototype._nToCharArray, template: `Array.from(§1.value)`, comment: JRC.stringToCharArrayComment },
+        { type: "method", signature: "public final string replaceFirst(string regex, string replacement)", native: StringClass.prototype._nReplaceFirst, template: `${stringMethods}.replaceFirst(§1.value, §2, §3)`, comment: JRC.stringReplaceFirstComment },
+        { type: "method", signature: "public final string[] split(string regex)", native: StringClass.prototype._nSplit, template: `${stringMethods}.split(§1.value, §2)`, comment: JRC.stringSplitComment },
+        { type: "method", signature: "public final int hashCode()", native: StringClass.prototype._nHashCode, template: `${stringMethods}.hashCode(§1.value)`, comment: JRC.hashCodeComment },
+        { type: "method", signature: "public final char[] toCharArray()", native: StringClass.prototype._nToCharArray, template: `${stringMethods}.toCharArray(§1.value)`, comment: JRC.stringToCharArrayComment },
         { type: "method", signature: `public static string valueOf(boolean b)`, native: StringClass.prototype._valueOf, template: `("" + §1)`, comment: JRC.stringValueOfComment },
         { type: "method", signature: `public static string valueOf(char c)`, native: StringClass.prototype._valueOf, template: `("" + §1)`, comment: JRC.stringValueOfComment },
         { type: "method", signature: `public static string valueOf(int i)`, native: StringClass.prototype._valueOf, template: `("" + §1)`, comment: JRC.stringValueOfComment },
@@ -166,6 +170,12 @@ export class StringClass extends ObjectClass implements IPrimitiveTypeWrapper {
      * ObjectClass -> Formatter -> exception classes -> ObjectClass.
      */
     static formatImplementation: (t: Thread, format: string, args: any[] | null | undefined, callback: (result: string) => void) => void;
+
+    /**
+     * Implementations of String methods, injected by SystemModule (they throw exceptions, so a direct import would
+     * create an import cycle, see formatImplementation). Templates call them via __t.classes["java.lang.String"].methods.
+     */
+    static methods: typeof StringMethods;
 
     public value: string;
 
@@ -201,7 +211,7 @@ export class StringClass extends ObjectClass implements IPrimitiveTypeWrapper {
     }
 
     _nSplit(regEx: string): string[] {
-        return this.value.split(new RegExp(regEx, ''));
+        return StringClass.methods.split(this.value, regEx);
     }
 
     _nToString() {
@@ -237,11 +247,11 @@ export class StringClass extends ObjectClass implements IPrimitiveTypeWrapper {
     }
 
     _nConcat(otherString: string) {
-        return this.value.concat(otherString);
+        return StringClass.methods.concat(this.value, otherString);
     }
 
     _nContains(otherString: string): boolean {
-        return this.value.indexOf(otherString) >= 0;
+        return StringClass.methods.contains(this.value, otherString);
     }
 
     _nEndsWith(otherString: string): boolean {
@@ -253,8 +263,7 @@ export class StringClass extends ObjectClass implements IPrimitiveTypeWrapper {
     }
 
     _nEqualsIgnoreCase(otherString: string): boolean {
-        if (otherString == null) return false;
-        return this.value.toLocaleUpperCase() == otherString.toLocaleUpperCase();
+        return StringClass.methods.equalsIgnoreCase(this.value, otherString);
     }
 
     _nIsEmpty(): boolean {
@@ -270,11 +279,11 @@ export class StringClass extends ObjectClass implements IPrimitiveTypeWrapper {
     }
 
     _nSubstring1(beginIndex: number): string {
-        return this.value.substring(beginIndex);
+        return StringClass.methods.substring(this.value, beginIndex);
     }
 
     _nSubstring2(beginIndex: number, endIndex: number): string {
-        return this.value.substring(beginIndex, endIndex);
+        return StringClass.methods.substring(this.value, beginIndex, endIndex);
     }
 
     _nTrim(): string {
@@ -282,15 +291,15 @@ export class StringClass extends ObjectClass implements IPrimitiveTypeWrapper {
     }
 
     _nReplace(target: string, replacement: string): string {
-        return this.value.replace(target, () => replacement);
+        return StringClass.methods.replace(this.value, target, replacement);
     }
 
     _nReplaceAll(regEx: string, replacement: string): string {
-        return this.value.replace(new RegExp(regEx, 'g'), () => replacement);
+        return StringClass.methods.replaceAll(this.value, regEx, replacement);
     }
 
     _nReplaceFirst(regEx: string, replacement: string): string {
-        return this.value.replace(new RegExp(regEx, ''), () => replacement);
+        return StringClass.methods.replaceFirst(this.value, regEx, replacement);
     }
 
     _nMatches(regEx: string) {
@@ -298,8 +307,9 @@ export class StringClass extends ObjectClass implements IPrimitiveTypeWrapper {
         return  new RegExp("^(?:" + regEx + ")$").test(this.value);
     }
 
-    add(secondString: string): StringClass {
-        return new StringClass(this.value + secondString);
+    /** s += x for a String object s (generated code, see BinopCastCodeGenerator.compileStringObjectAppend) */
+    static append(s: StringClass | null, appended: string): StringClass {
+        return new StringClass((s == null ? "null" : s.value) + appended);
     }
 
     _mj$equals$boolean$Object(t: Thread, callback: CallbackFunction, otherString: StringClass) {
@@ -350,12 +360,11 @@ export class StringClass extends ObjectClass implements IPrimitiveTypeWrapper {
     }
 
     _nHashCode() {
-        // taken from https://gist.github.com/hyamamoto/fd435505d29ebfa3d9716fd2be8d42f0
-        return Array.from(this.value).reduce((s, c) => Math.imul(31, s) + c.charCodeAt(0) | 0, 0)
+        return StringClass.methods.hashCode(this.value);
     }
 
     _nToCharArray() {
-        return Array.from(this.value);
+        return StringClass.methods.toCharArray(this.value);
     }
 
     _valueOf(v: any) {

@@ -59,16 +59,18 @@ assertEquals("Anton", list3.removeFirst(), "LinkedList.removeFirst");
 assertEquals("Emma", list3.removeLast(), "LinkedList.removeLast");
 assertEquals("[Bonny, Dennis]", list3.toString(), "LinkedList.removeFirst/removeLast not working.");
 
-assertEquals("Dennis", list3.pop(), "LinkedList.pop");
-assertEquals("[Bonny]", list3.toString(), "LinkedList.pop not working.");
+// as in java, push and pop work at the beginning of the list
+assertEquals("Bonny", list3.pop(), "LinkedList.pop");
+assertEquals("[Dennis]", list3.toString(), "LinkedList.pop not working.");
 
 list3.push("Martin");
 list3.push("Claudia");
 list3.push("Martin");
-assertEquals("[Bonny, Martin, Claudia, Martin]", list3.toString(), "LinkedList.push not working.");
+assertEquals("[Martin, Claudia, Martin, Dennis]", list3.toString(), "LinkedList.push not working.");
+assertEquals("Martin", list3.peek(), "LinkedList.peek after push not working.");
 
 assertTrue(list3.removeFirstOccurrence("Martin"), "LinkedList.removeFirstOccurrence");
-assertEquals("[Bonny, Claudia, Martin]", list3.toString(), "LinkedList.push not working.");
+assertEquals("[Claudia, Martin, Dennis]", list3.toString(), "LinkedList.removeFirstOccurrence not working.");
 
 assertFalse(list3.removeFirstOccurrence("Edith"), "LinkedList.removeFirstOccurrence");
 
@@ -76,9 +78,15 @@ list3.push("Veronika");
 list3.push("Martin");
 
 assertTrue(list3.removeLastOccurrence("Martin"), "LinkedList.removeLastOccurrence");
-assertEquals("[Bonny, Claudia, Martin, Veronika]", list3.toString(), "LinkedList.removeLastOccurrence not working.");
+assertEquals("[Martin, Veronika, Claudia, Dennis]", list3.toString(), "LinkedList.removeLastOccurrence not working.");
 
 assertFalse(list3.removeLastOccurrence("Edith"), "LinkedList.removeLastOccurrence");
+
+list3.clear();
+list3.add("Bonny");
+list3.add("Claudia");
+list3.add("Martin");
+list3.add("Veronika");
 
 Iterator<String> it = list3.descendingIterator();
 String text = "";
@@ -121,7 +129,9 @@ stack.push("Dennis");
 stack.push("Emma");
 
 assertEquals(2, stack.indexOf("Charlie"), "Stack.indexOf not working.");
-assertEquals(2, stack.search("Charlie"), "Stack.search not working.");
+assertEquals(3, stack.search("Charlie"), "Stack.search not working.");      // 1-based distance from the top
+assertEquals(1, stack.search("Emma"), "Stack.search not working.");
+assertEquals(-1, stack.search("Xaver"), "Stack.search not working.");
 
 stack.remove("Charlie");
 
@@ -243,3 +253,81 @@ List<int[]> arrays = new ArrayList<>();
 arrays.add(new int[]{1, 2});
 println(arrays);
 println("x" + list);
+
+/**::
+ * NoSuchElementException of empty lists and of iterators after the last element
+ * { "expectedOutput": "1 2 3 4 5 6 7 8 9 " }
+ */
+try { new LinkedList<Integer>().removeFirst(); } catch (NoSuchElementException e) { System.out.print("1 "); }
+try { new LinkedList<Integer>().remove(); } catch (NoSuchElementException e) { System.out.print("2 "); }
+try { new LinkedList<Integer>().pop(); } catch (NoSuchElementException e) { System.out.print("3 "); }
+try { new LinkedList<Integer>().removeLast(); } catch (NoSuchElementException e) { System.out.print("4 "); }
+try { new ArrayList<Integer>().iterator().next(); } catch (NoSuchElementException e) { System.out.print("5 "); }
+try { new HashSet<Integer>().iterator().next(); } catch (NoSuchElementException e) { System.out.print("6 "); }
+try { new LinkedList<Integer>().iterator().next(); } catch (NoSuchElementException e) { System.out.print("7 "); }
+try { new PriorityQueue<Integer>().iterator().next(); } catch (NoSuchElementException e) { System.out.print("8 "); }
+try { new LinkedList<Integer>().descendingIterator().next(); } catch (RuntimeException e) { System.out.print("9 "); }
+
+/**::
+ * ConcurrentModificationException when a collection is changed in an enhanced for loop over it
+ * { "expectedOutput": "cme1 cme2 cme3 cme4 cme5 [1, 3] cow [1, 2, 3, 4] " }
+ */
+ArrayList<Integer> list = new ArrayList<>();
+list.add(1); list.add(2); list.add(3);
+try { for (Integer i : list) { list.add(5); } } catch (ConcurrentModificationException e) { System.out.print("cme1 "); }
+
+List<String> names = new ArrayList<>();
+names.add("a"); names.add("b"); names.add("c");
+try { for (String s : names) { if (s.equals("a")) names.remove(s); } } catch (ConcurrentModificationException e) { System.out.print("cme2 "); }
+
+LinkedList<String> linked = new LinkedList<>();
+linked.add("a"); linked.add("b"); linked.add("c");
+try { for (String s : linked) { linked.addFirst("x"); } } catch (ConcurrentModificationException e) { System.out.print("cme3 "); }
+
+HashMap<String, Integer> hm = new HashMap<>();
+hm.put("a", 1); hm.put("b", 2);
+try { for (String k : hm.keySet()) { hm.put("c" + k, 3); } } catch (ConcurrentModificationException e) { System.out.print("cme4 "); }
+
+ArrayList<Integer> other = new ArrayList<>();
+other.add(1); other.add(2);
+try { for (Integer i : other) { other.addAll(list); } } catch (ConcurrentModificationException e) { System.out.print("cme5 "); }
+
+// as in java: removing the second to last element ends the loop without exception
+ArrayList<String> numbers = new ArrayList<>();
+numbers.add("1"); numbers.add("2"); numbers.add("3");
+for (String i : numbers) { if (i.equals("2")) numbers.remove(i); }
+System.out.print(numbers + " ");
+
+CopyOnWriteArrayList<Integer> cow = new CopyOnWriteArrayList<>();
+cow.add(1); cow.add(2);
+for (Integer i : cow) { cow.add(i + 2); }
+System.out.print("cow ");
+Iterator<Integer> it = cow.iterator();
+cow.add(5);
+String s = "[";
+while (it.hasNext()) { s += it.next(); if (it.hasNext()) s += ", "; }
+System.out.print(s + "] ");
+
+/**::
+ * LinkedList: push and pop work at the beginning, addAll(this) and Stack.search
+ */
+LinkedList<String> l = new LinkedList<>();
+l.push("a");
+l.push("b");
+assertEquals("b", l.peek(), "peek returns the element pushed last");
+assertEquals("b", l.pop(), "pop returns the element pushed last");
+l.addAll(l);
+assertEquals("[a, a]", l.toString(), "addAll(this)");
+Stack<P> stack = new Stack<>();
+stack.push(new P(1)); stack.push(new P(2)); stack.push(new P(3));
+assertEquals(3, stack.search(new P(1)), "Stack.search calls equals");
+assertEquals(1, stack.search(new P(3)), "Stack.search calls equals");
+assertEquals(-1, stack.search(new P(4)), "Stack.search calls equals");
+
+class P {
+    int x;
+    P(int x) { this.x = x; }
+    public boolean equals(Object o) {
+        return o instanceof P && ((P) o).x == x;
+    }
+}

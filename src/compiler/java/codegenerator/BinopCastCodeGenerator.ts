@@ -24,6 +24,7 @@ import type { InferenceContext } from "../types/generics/InferenceContext.ts";
 import { jump, Label, STEP } from "./Code";
 import { apply, Build, combine, compoundAssignment, ConstantValue, Expr, frame, isConstant, isPure, javaCall, template, term, toStack } from "./Expr";
 import { Helpers } from "./Helpers.ts";
+import { SystemClassKeys } from "../types/RuntimeNames.ts";
 import { JavaLocalVariable } from "./JavaLocalVariable.ts";
 import { JavaSymbolTable } from "./JavaSymbolTable.ts";
 import { classObject } from "./GeneratedCode.ts";
@@ -626,10 +627,11 @@ export abstract class BinopCastCodeGenerator {
             right = this.wrapWithToStringCall(right);
         }
 
-        let leftRange = left.range!;
+        // as s = s + x: if s is null, the result is "null" + x
+        let append = `${Helpers.classes}["${SystemClassKeys.String}"].append`;
         return this.compoundAssign(left, right, left.type!, range,
-            (l, r) => `${l} = ${Helpers.checkNPE(l, leftRange)}.add(${r})`,
-            (old, r) => `${Helpers.checkNPE(old, leftRange)}.add(${r})`);
+            (l, r) => `${l} = ${append}(${l}, ${r})`,
+            (old, r) => `${append}(${old}, ${r})`);
     }
 
     /**

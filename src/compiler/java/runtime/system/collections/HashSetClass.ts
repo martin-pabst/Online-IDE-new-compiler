@@ -11,6 +11,8 @@ import { CollectionInterface } from "./CollectionInterface.ts";
 import { IteratorInterface } from "./IteratorInterface.ts";
 import { SystemCollection } from "./SystemCollection.ts";
 import { SystemStreamClass } from "./SystemStreamClass.ts";
+import { ConcurrentModificationExceptionClass } from "../javalang/ConcurrentModificationException.ts";
+import { NoSuchElementExceptionClass } from "../javalang/NoSuchElementException.ts";
 
 
 export class HashSetClass extends ObjectClass {
@@ -220,6 +222,7 @@ export class HashSetClass extends ObjectClass {
 
     _mj$clear$void$(t: Thread, callback: CallbackFunction) {
         this.map.clear();
+        if (callback) callback();
     }
 
     _mj$iterator$Iterator$(t: Thread, callback: CallbackFunction) {
@@ -235,10 +238,15 @@ export class HashSetClass extends ObjectClass {
             if (callback) callback();
         }
 
+        // as in java: ConcurrentModificationException if elements have been added or removed since the iterator was
+        // created (e.g. in an enhanced for loop over the set)
+        let size = this.map.size;
+
         //@ts-ignore
         iterator["_mj$next$E$"] = (t: Thread, callback: CallbackFunction) => {
-            if (nextIndex < elements.length) nextIndex++;
-            t.s.push(elements[nextIndex - 1]);
+            if (this.map.size != size) throw new ConcurrentModificationExceptionClass();
+            if (nextIndex >= elements.length) throw new NoSuchElementExceptionClass();
+            t.s.push(elements[nextIndex++]);
             if (callback) callback();
         }
 

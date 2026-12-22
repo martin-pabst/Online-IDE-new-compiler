@@ -23,8 +23,8 @@ export class BooleanClass extends ObjectClass implements IPrimitiveTypeWrapper {
         { type: "method", signature: "public final boolean booleanValue()", template: "§1.value" },
         // java-implementation is needed for calls via interface Comparable (method identifier _mj$compareTo$int$T)
         { type: "method", signature: "public int compareTo(Boolean otherBoolean)", native: BooleanClass.prototype._compareTo, java: BooleanClass.prototype._mj$compareTo$int$T },
-        { type: "method", signature: "public static boolean getBoolean(String name)", template: '§1 == "true"' },
-        { type: "method", signature: "public static boolean parseBoolean(String name)", template: '§1 == "true"' },
+        { type: "method", signature: "public static boolean getBoolean(String name)", template: '(§1?.value.toLowerCase() == "true")' },
+        { type: "method", signature: "public static boolean parseBoolean(String name)", template: '(§1?.value.toLowerCase() == "true")' },
     ]
 
     static type: NonPrimitiveType;

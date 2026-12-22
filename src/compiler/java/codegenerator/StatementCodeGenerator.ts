@@ -1,5 +1,5 @@
 import { SettingsStore } from "../../../client/settings/SettingsStore.ts";
-import { FOR_EACH_VIA_GET_ELEMENTS } from "../../common/BaseType.ts";
+import { CHECK_CONCURRENT_MODIFICATION, FOR_EACH_VIA_GET_ELEMENTS } from "../../common/BaseType.ts";
 import { ErrorLevel } from "../../common/Error.ts";
 import { StepParams } from "../../common/interpreter/StepFunction";
 import { EmptyRange, IRange, Range } from "../../common/range/Range.ts";
@@ -414,9 +414,19 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
             let stackIndexForLoopIndex = forLoopSymbolTable.getStackFrame()!.insertInvisibleLocalVariableAndGetItsIndex();
             let loopIndex = Helpers.elementRelativeToStackbase(stackIndexForLoopIndex);
             let collection = Helpers.elementRelativeToStackbase(stackIndexForCollection);
+
+            // as in java: ConcurrentModificationException if the collection has been changed, unless the loop ends
+            // anyway because the next index is the new size (see CHECK_CONCURRENT_MODIFICATION)
+            let checkModification = "";
+            if (collectionType.runtimeClass![CHECK_CONCURRENT_MODIFICATION] === true) {
+                let size = Helpers.elementRelativeToStackbase(forLoopSymbolTable.getStackFrame()!.insertInvisibleLocalVariableAndGetItsIndex());
+                code.push(`${size} = ${collection}.length;\n`);
+                checkModification = `if(${collection}.length != ${size} && ${loopIndex} != ${collection}.length) ${Helpers.throwConcurrentModificationException}();\n`;
+            }
+
             code.push(`${loopIndex} = -1;\n`, ...at(collectionRange), STEP,
                 continueLabel,
-                `${loopIndex}++;\nif(${loopIndex} >= ${collection}.length){\n   `, ...at(collectionRange), jump(breakLabel), `}\n`,
+                `${loopIndex}++;\n${checkModification}if(${loopIndex} >= ${collection}.length){\n   `, ...at(collectionRange), jump(breakLabel), `}\n`,
                 `${Helpers.elementRelativeToStackbase(elementVariable.stackframePosition!)} = ${collection}[${loopIndex}];\n`);
             if (loopVariableNeedsConversion) {
                 code.push(...this.compileForEachLoopVariableConversion(elementVariable, collectionElementType, node.elementIdentifierPosition) ?? []);
@@ -857,7 +867,8 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
         let enumType = type instanceof JavaEnum ? type as JavaEnum : undefined;
 
         if (enumType) {
-            term = frame(term, "§1.ordinal");
+            // as in java: NullPointerException if the value is null
+            term = frame(term, Helpers.checkNPE("§1", node.term.range) + ".ordinal");
         }
 
         // switch on wrapper types: unboxing (throws NullPointerException if value is null, like in java)
@@ -1159,7 +1170,9 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
             }
         }
 
-        return statement(exceptionSnippet, throwOp, node.range);
+        // as in java, throw null throws a NullPointerException
+        let range = node.exception.range;
+        return statement(exceptionSnippet, value => throwOp(Helpers.checkNPE(value, range)), node.range);
     }
 
     /**

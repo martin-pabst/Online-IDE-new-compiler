@@ -162,3 +162,34 @@ int now = System.currentTimeMillis();
 assertTrue(now >= 0, "currentTimeMillis is not negative");
 assertTrue(System.currentTimeMillis() - lastTime >= 0, "difference to an earlier time is not negative");
 assertTrue(System.currentTimeMillis() - now >= 0, "time doesn't go backwards");
+
+/**::
+ * System.out.print and println format values as java does
+ * { "expectedOutput": "100.0\n1.0\n1.0E7\n-0.0\n1.7976931348623157E308\n2.0|1.1\n0.1\n12345678901\nhi\nnull\nnull\nnullnull\n3\nc\n2.0\n2.5\n" }
+ */
+System.out.println(100.0);
+System.out.println(1.0 / 3 * 3);
+System.out.println(1e7);
+System.out.println(-0.0);
+System.out.println(Double.MAX_VALUE);
+System.out.print(2.0);
+System.out.print("|");
+System.out.println(1.1f);
+System.out.println((float) 0.1);
+long l = 12345678901L;
+System.out.println(l);
+System.out.println(new char[]{'h', 'i'});
+String s = null;
+System.out.println(s);
+String[] a = {null};
+System.out.println(a[0]);
+System.out.print(s);
+System.out.print(a[0]);
+System.out.println();
+byte b = 3;
+System.out.println(b);
+System.out.println('c');
+Double d = 2.0;
+System.out.println(d);
+Float f = 2.5f;
+System.out.println(f);

@@ -4,6 +4,9 @@ import { NonPrimitiveType } from "../../../types/NonPrimitiveType";
 import { ObjectClassOrNull } from "../javalang/ObjectClassStringClass";
 import { EmptyStackExceptionClass } from "./EmptyStackException";
 import { VectorClass } from "./VectorClass";
+import { CallbackFunction } from "../../../../common/interpreter/StepFunction";
+import { Thread } from "../../../../common/interpreter/Thread";
+import { lastIndexOfEqualElement } from "./EqualElementSearch";
 
 export class StackClass extends VectorClass {
     static __javaDeclarations: LibraryDeclarations = [
@@ -13,7 +16,7 @@ export class StackClass extends VectorClass {
         {type: "method", signature: "E pop()", native: StackClass.prototype._pop, comment: JRC.stackPopComment},
         {type: "method", signature: "E peek()", native: StackClass.prototype._peek, comment: JRC.stackPeekComment},
         {type: "method", signature: "boolean empty()", native: StackClass.prototype._empty, comment: JRC.stackEmptyComment},
-        {type: "method", signature: "int search(E element)", java: StackClass.prototype._mj$indexOf$int$E, comment: JRC.stackSearchComment},
+        {type: "method", signature: "int search(E element)", java: StackClass.prototype._mj$search$int$E, comment: JRC.stackSearchComment},
     ];
 
     static type: NonPrimitiveType;
@@ -39,6 +42,17 @@ export class StackClass extends VectorClass {
 
     _empty(): boolean {
         return this.elements.length == 0;
+    }
+
+    /**
+     * As in java: 1-based position from the top of the stack of the topmost element which equals element, -1 if
+     * there is none
+     */
+    _mj$search$int$E(t: Thread, callback: CallbackFunction, element: ObjectClassOrNull) {
+        lastIndexOfEqualElement(t, this.elements, element, (index) => {
+            t.s.push(index < 0 ? -1 : this.elements.length - index);
+            if (callback) callback();
+        });
     }
 
 }

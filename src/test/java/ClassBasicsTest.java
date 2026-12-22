@@ -1482,3 +1482,39 @@ enum Level {
     public Level(int n) { this.n = n; }
     protected Level(String s) { n = 0; }
 }
+
+/**::
+ * Enums: switch on null, valueOf of unknown names, compareTo and Comparable
+ * { "expectedOutput": "npe\nNo enum constant Farbe.PINK\niae\nGRUEN\n-2\n2\n[ROT, GRUEN, BLAU]\n" }
+ */
+Farbe f = null;
+try {
+    switch (f) {
+        case ROT: System.out.println("rot"); break;
+    }
+} catch (NullPointerException e) {
+    System.out.println("npe");
+}
+try {
+    System.out.println(Farbe.valueOf("PINK"));
+} catch (IllegalArgumentException e) {
+    System.out.println(e.getMessage());
+}
+try {
+    System.out.println(Farbe.valueOf("zaehler"));
+} catch (IllegalArgumentException e) {
+    System.out.println("iae");
+}
+System.out.println(Farbe.valueOf("GRUEN"));
+System.out.println(Farbe.ROT.compareTo(Farbe.BLAU));
+Comparable<Farbe> c = Farbe.BLAU;
+System.out.println(c.compareTo(Farbe.ROT));
+ArrayList<Farbe> list = new ArrayList<>();
+list.add(Farbe.BLAU); list.add(Farbe.ROT); list.add(Farbe.GRUEN);
+Collections.sort(list);
+System.out.println(list);
+
+enum Farbe {
+    ROT, GRUEN, BLAU;
+    static int zaehler = 3;
+}

@@ -364,3 +364,32 @@ println("still works " + sum(4));
  */
 int depth(int n) { return n == 0 ? 0 : 1 + depth(n - 1); }
 assertEquals(500000, depth(500000), "recursion with 500000 calls inside each other");
+
+/**::
+ * IllegalStateException is a RuntimeException
+ * { "expectedOutput": "caught\n1\n" }
+ */
+try {
+    throw new IllegalStateException();
+} catch (RuntimeException e) {
+    System.out.println("caught");
+}
+RuntimeException[] a = { new IllegalStateException() };
+System.out.println(a.length);
+
+/**::
+ * toString and getMessage of exceptions, throw null
+ * { "expectedOutput": "java.lang.RuntimeException: m\njava.lang.RuntimeException\nnull\nx\n\njava.lang.IllegalArgumentException: x\nnpe\n" }
+ */
+System.out.println(new RuntimeException("m"));
+System.out.println(new RuntimeException());
+System.out.println(new Exception().getMessage());
+System.out.println(new Exception("x").getMessage());
+System.out.println(new Exception("").getMessage());
+System.out.println("" + new IllegalArgumentException("x"));
+try {
+    RuntimeException e = null;
+    throw e;
+} catch (NullPointerException e) {
+    System.out.println("npe");
+}

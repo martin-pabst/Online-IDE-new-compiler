@@ -1,5 +1,5 @@
 import type { JavaThread } from "../../JavaThread";
-import { BaseListType } from "../../../../common/BaseType.ts";
+import { BaseListType, CHECK_CONCURRENT_MODIFICATION } from "../../../../common/BaseType.ts";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
 import { Thread } from "../../../../common/interpreter/Thread.ts";
 import { JRC } from "../../../language/JavaRuntimeLibraryComments";
@@ -13,6 +13,7 @@ import { CollectionInterface } from "./CollectionInterface.ts";
 import { ComparatorInterface } from "./ComparatorInterface.ts";
 import { SystemCollection } from "./SystemCollection.ts";
 import { SystemStreamClass } from "./SystemStreamClass.ts";
+import { createListIterator } from "./ListIterator.ts";
 
 export class ArrayListClass extends SystemCollection implements BaseListType {
     static __javaDeclarations: LibraryDeclarations = [
@@ -56,6 +57,8 @@ export class ArrayListClass extends SystemCollection implements BaseListType {
 
     static type: NonPrimitiveType;
 
+    static [CHECK_CONCURRENT_MODIFICATION] = true;
+
     protected elements: ObjectClassOrNull[] = [];
 
     constructor(elements?: ObjectClassOrNull[]) {
@@ -88,25 +91,12 @@ export class ArrayListClass extends SystemCollection implements BaseListType {
     }
 
     _iterator() {
-
-        let iterator = new ObjectClass();
-
-        let nextIndex = 0;
-
-        //@ts-ignore
-        iterator["_mj$hasNext$boolean$"] = (t: Thread, callback: CallbackFunction) => {
-            t.s.push(nextIndex < this.elements.length);
-            if (callback) callback();
+        // lists without check (CopyOnWriteArrayList) iterate over a copy, as in java
+        if ((<any>this.constructor)[CHECK_CONCURRENT_MODIFICATION] !== true) {
+            let elements = this.elements.slice();
+            return createListIterator(() => elements, false);
         }
-
-        //@ts-ignore
-        iterator["_mj$next$E$"] = (t: Thread, callback: CallbackFunction) => {
-            if (nextIndex < this.elements.length) nextIndex++;
-            t.s.push(this.elements[nextIndex - 1]);
-            if (callback) callback();
-        }
-
-        return iterator;
+        return createListIterator(() => this.elements, true);
     }
 
     getElements(): any[] {
@@ -159,7 +149,7 @@ export class ArrayListClass extends SystemCollection implements BaseListType {
         }
 
         if (collection instanceof SystemCollection) {
-            this.elements = this.elements.concat(collection.getElements());
+            for (let element of collection.getElements().slice()) this.elements.push(element);      // copy: list.addAll(list)
             t.s.push(this);
             if (callback) callback();
             return;
@@ -168,7 +158,7 @@ export class ArrayListClass extends SystemCollection implements BaseListType {
         collection._mj$toArray$Object_I$(t, () => {
             let newElements = t.s.pop();
             if (newElements != null && Array.isArray(newElements)) {
-                this.elements = this.elements.concat(newElements);
+                for (let element of newElements) this.elements.push(element);
                 t.s.push(this);
                 if (callback) callback();
             }
@@ -183,7 +173,7 @@ export class ArrayListClass extends SystemCollection implements BaseListType {
         }
 
         if (collection instanceof SystemCollection) {
-            this.elements = this.elements.concat(collection.getElements());
+            for (let element of collection.getElements().slice()) this.elements.push(element);      // copy: list.addAll(list)
             t.s.push(true);
             if (callback) callback();
             return;
@@ -192,7 +182,7 @@ export class ArrayListClass extends SystemCollection implements BaseListType {
         collection._mj$toArray$Object_I$(t, () => {
             let newElements = t.s.pop();
             if (newElements != null && Array.isArray(newElements)) {
-                this.elements = this.elements.concat(newElements);
+                for (let element of newElements) this.elements.push(element);
                 t.s.push(true);
                 if (callback) callback();
             }

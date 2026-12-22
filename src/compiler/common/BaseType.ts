@@ -39,3 +39,12 @@ export interface BaseListType {
 }
 
 export const FOR_EACH_VIA_GET_ELEMENTS = "forEachViaGetElements";
+
+/**
+ * Runtime classes of collections whose structure must not change while an enhanced for loop iterates over them
+ * via getElements() declare a static property with this name and value true: as in java, the loop throws a
+ * ConcurrentModificationException when the number of elements has changed (unless the loop would end anyway because
+ * the next index is the new size). Methods of such classes have to change the array which getElements() returns
+ * instead of replacing it.
+ */
+export const CHECK_CONCURRENT_MODIFICATION = "checkConcurrentModification";

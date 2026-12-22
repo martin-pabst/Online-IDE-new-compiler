@@ -2,9 +2,10 @@ import { Stacktrace } from "../../../../common/interpreter/ThrowableType.ts";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType.ts";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
 import { ExceptionClass } from "./ExceptionClass.ts";
+import { RuntimeExceptionClass } from "./RuntimeException.ts";
 import { ThrowableClass } from "./ThrowableClass.ts";
 
-export class NoSuchElementExceptionClass extends ExceptionClass {
+export class NoSuchElementExceptionClass extends RuntimeExceptionClass {
 
     stacktrace: Stacktrace = [];
 

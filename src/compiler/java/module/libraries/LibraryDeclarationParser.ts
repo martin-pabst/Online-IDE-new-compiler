@@ -124,7 +124,8 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
                 npt2.visibility = modifiersAndType.visibility;
                 npt2.baseEnumClass = <any>this.findType("Enum");
                 this.initEnumValues(npt2, klass, module);
-                npt2.addValuesMethod(klass, this.systemModule.types.find(type => type.identifier == "string") as PrimitiveType);
+                npt2.addValuesMethod(klass, this.systemModule.types.find(type => type.identifier == "string") as PrimitiveType,
+                    this.systemModule.types.find(type => type.identifier == "int") as PrimitiveType, <JavaInterface>this.findType("Comparable"));
                 break;
         }
 

@@ -124,6 +124,8 @@ import { EnumClass } from "./javalang/EnumClass.ts";
 import { ExceptionClass } from "./javalang/ExceptionClass.ts";
 import { IllegalMonitorStateExceptionClass } from "./javalang/IllegalMonitorSateExceptionClass.ts";
 import { IndexOutOfBoundsExceptionClass } from "./javalang/IndexOutOfBoundsExceptionClass.ts";
+import { StringIndexOutOfBoundsExceptionClass } from "./javalang/StringIndexOutOfBoundsExceptionClass.ts";
+import { StringMethods } from "./javalang/StringMethods.ts";
 import { LocalDateTimeClass } from "./javalang/LocalDateTimeClass.ts";
 import { DateTimeFormatterClass } from "./javalang/DateTimeFormatterClass.ts";
 import { MathClass } from "./javalang/MathClass.ts";
@@ -211,6 +213,7 @@ export class SystemModule extends JavaLibraryModule {
         // String.format/formatted delegate to StringFormatHelper; injected here to avoid an import cycle
         // ObjectClassStringClass -> Formatter -> exception classes -> ObjectClassStringClass
         StringClass.formatImplementation = StringFormatHelper.format;
+        StringClass.methods = StringMethods;
 
         this.classesInterfacesEnums.push(
             ComparableInterface, ComparatorInterface,
@@ -234,7 +237,7 @@ export class SystemModule extends JavaLibraryModule {
 
             MathClass, RandomClass, DecimalFormatClass,
             ThrowableClass, StackOverflowErrorClass, ExceptionClass, RuntimeExceptionClass, IllegalArgumentExceptionClass, IllegalFormatExceptionClass, NumberFormatExceptionClass, ArithmeticExceptionClass, NullPointerExceptionClass,
-            ClassCastExceptionClass, IndexOutOfBoundsExceptionClass, IllegalMonitorStateExceptionClass,
+            ClassCastExceptionClass, IndexOutOfBoundsExceptionClass, StringIndexOutOfBoundsExceptionClass, IllegalMonitorStateExceptionClass,
             EmptyStackExceptionClass, IllegalStateExceptionClass,
             CloneNotSupportedExceptionClass, NoSuchElementExceptionClass, ConcurrentModificationExceptionClass, UnsupportedOperationExceptionClass,
 
@@ -335,7 +338,7 @@ export class SystemModule extends JavaLibraryModule {
             ThrowableClass, ExceptionClass, RuntimeExceptionClass, StackOverflowErrorClass, ArithmeticExceptionClass,
             ClassCastExceptionClass, CloneNotSupportedExceptionClass, IllegalArgumentExceptionClass,
             IllegalMonitorStateExceptionClass, IllegalStateExceptionClass, IndexOutOfBoundsExceptionClass,
-            NullPointerExceptionClass, NumberFormatExceptionClass, UnsupportedOperationExceptionClass
+            StringIndexOutOfBoundsExceptionClass, NullPointerExceptionClass, NumberFormatExceptionClass, UnsupportedOperationExceptionClass
         );
         this.setPackage("java.io", PrintStreamClass);
         this.setPackage("java.util",

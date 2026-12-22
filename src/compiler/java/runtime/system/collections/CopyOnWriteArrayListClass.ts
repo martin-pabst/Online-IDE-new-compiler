@@ -6,6 +6,7 @@ import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
 import { ObjectClassOrNull } from "../javalang/ObjectClassStringClass.ts";
 import { ArrayListClass } from "./ArrayListClass.ts";
 import { SystemStreamClass } from "./SystemStreamClass.ts";
+import { CHECK_CONCURRENT_MODIFICATION, FOR_EACH_VIA_GET_ELEMENTS } from "../../../../common/BaseType.ts";
 
 export class CopyOnWriteArrayListClass extends ArrayListClass {
     static __javaDeclarations: LibraryDeclarations = [
@@ -46,6 +47,11 @@ export class CopyOnWriteArrayListClass extends ArrayListClass {
     ]
 
     static type: NonPrimitiveType;
+
+    // as in java, enhanced for loops and iterators see the elements as they were at their beginning, changes
+    // during the iteration don't throw a ConcurrentModificationException (see ArrayListClass._iterator)
+    static [CHECK_CONCURRENT_MODIFICATION] = false;
+    static [FOR_EACH_VIA_GET_ELEMENTS] = false;
 
     constructor(elements?: ObjectClassOrNull[]) {
         super(elements);
