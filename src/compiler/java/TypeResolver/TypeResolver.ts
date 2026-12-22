@@ -2,6 +2,7 @@ import { JavaModuleManager } from "../module/JavaModuleManager";
 import { JavaLibraryModuleManager } from "../module/libraries/JavaLibraryModuleManager";
 import { JavaReplCompiledModule } from "../parser/repl/JavaReplCompiledModule.ts";
 import { JavaClass } from "../types/JavaClass";
+import { JavaEnum } from "../types/JavaEnum";
 import { CycleFinder } from "./CycleFinder";
 import { DeclarationCollector } from "./DeclarationCollector.ts";
 import { DIValidator as DependencyInjectionValidator } from "./DIValidator.ts";
@@ -55,7 +56,8 @@ export class TypeResolver {
 
         let classes: JavaClass[] = declarations.classes.filter(cn => cn.resolvedType).map(cn => cn.resolvedType!);
         this.moduleManager.overriddenOrImplementedMethodPaths = {};
-        new InheritanceChecker().run(classes, this.moduleManager.overriddenOrImplementedMethodPaths);
+        let enums: JavaEnum[] = declarations.enums.filter(en => en.resolvedType).map(en => en.resolvedType!);
+        new InheritanceChecker().run(classes, enums, this.moduleManager.overriddenOrImplementedMethodPaths);
 
         new WellFormednessChecker(ctx).run();
 

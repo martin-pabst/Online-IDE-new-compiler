@@ -226,6 +226,13 @@ export class JCM {
         "fr": `Les références de méthode (p.ex. String::length) ne peuvent être utilisées qu'aux endroits où une interface fonctionnelle (c'est-à-dire une interface avec une seule méthode) est attendue.`,
     })
 
+    static arrayConstructorReferenceNeedsOneParameter = (methodIdentifier: string, parameterCount: number) => le({
+        "id": "arrayConstructorReferenceNeedsOneParameter",
+        "de": `Eine Array-Konstruktor-Referenz (z.B. int[]::new) braucht ein functional interface, dessen Methode genau einen Parameter (die Länge des Arrays) hat. Die Methode ${methodIdentifier} hat ${parameterCount} Parameter.`,
+        "en": `An array constructor reference (e.g. int[]::new) needs a functional interface whose method has exactly one parameter (the length of the array). Method ${methodIdentifier} has ${parameterCount} parameters.`,
+        "fr": `Une référence de constructeur de tableau (p.ex. int[]::new) nécessite une interface fonctionnelle dont la méthode a exactement un paramètre (la longueur du tableau). La méthode ${methodIdentifier} a ${parameterCount} paramètres.`,
+    })
+
     static constructorReferenceNeedsClass = () => le({
         "id": "constructorReferenceNeedsClass",
         "de": "Vor ::new muss der Bezeichner einer Klasse stehen, z.B. ArrayList::new.",
@@ -1391,6 +1398,13 @@ export class JCM {
         "de":"Die Klasse " + identifier + " muss noch folgende Methoden ihrer abstrakten Oberklassen implementieren: " + methods,
         "en": "Class " + identifier + " has to implement methods of it's abstract base class: " + methods,
         "fr": `La classe ${identifier} doit encore implémenter les méthodes suivantes de ses classes de base abstraites : ${methods}.`,
+    })
+
+    static enumConstantMustImplementAbstractMethods = (constant: string, methods: string) => le({
+        "id": "enumConstantMustImplementAbstractMethods",
+        "de": `Die Enum-Konstante ${constant} muss in ihrem Rumpf { ... } folgende abstrakte Methoden implementieren: ${methods}`,
+        "en": `Enum constant ${constant} has to implement these abstract methods in its body { ... }: ${methods}`,
+        "fr": `La constante d'énumération ${constant} doit implémenter les méthodes abstraites suivantes dans son corps { ... } : ${methods}`,
     })
 
     static interfaceMethodsNotImplemented = (identifier: string, interf: string, methods: string) => le({

@@ -14,6 +14,7 @@ import { JavaType } from "./JavaType";
 import { JavaTypeWithInstanceInitializer } from "./JavaTypeWithInstanceInitializer.ts";
 import { NonPrimitiveType } from "./NonPrimitiveType";
 import type { StaticNonPrimitiveType } from "./StaticNonPrimitiveType.ts";
+import type { JavaEnum } from "./JavaEnum.ts";
 import { Visibility } from "./Visibility";
 import { Substitution } from "./generics/Substitution.ts";
 import { MemberTypes } from "./generics/MemberTypes.ts";
@@ -88,40 +89,47 @@ export abstract class IJavaClass extends JavaTypeWithInstanceInitializer {
     }
 
     findMethodWithSignature(otherMethod: JavaMethod): JavaMethod | undefined {
-        let otherMethodsIdentifier = otherMethod.identifier;
-        let otherMethodsParameterCount = otherMethod.parameters.length;
-        for (let method of this.getOwnMethods()) {
-            if (method.identifier == otherMethodsIdentifier && method.parameters.length == otherMethodsParameterCount) {
-                let parameterTypesCompatible: boolean = true;
-                let adaptation = MemberTypes.adaptTypeParameters(method, otherMethod);
-                for (let i = 0; i < otherMethodsParameterCount; i++) {
-                    let methodsParameterType = method.parameters[i].type;
-                    let otherMethodsParameterType = otherMethod.parameters[i].type;
-                    if (methodsParameterType && otherMethodsParameterType) {
-                        otherMethodsParameterType = adaptation.applyWrite(otherMethodsParameterType);
-                        if (!TypeRelations.isSameType(methodsParameterType, otherMethodsParameterType)) {
-                            if (!(otherMethodsParameterType instanceof NonPrimitiveType && methodsParameterType instanceof NonPrimitiveType)) {
+        return findMethodWithSignature(this, otherMethod);
+    }
+
+}
+
+/**
+ * Method of type or of one of its base classes which has the signature of otherMethod (used for classes and enums)
+ */
+export function findMethodWithSignature(type: IJavaClass | JavaEnum, otherMethod: JavaMethod): JavaMethod | undefined {
+    let otherMethodsIdentifier = otherMethod.identifier;
+    let otherMethodsParameterCount = otherMethod.parameters.length;
+    for (let method of type.getOwnMethods()) {
+        if (method.identifier == otherMethodsIdentifier && method.parameters.length == otherMethodsParameterCount) {
+            let parameterTypesCompatible: boolean = true;
+            let adaptation = MemberTypes.adaptTypeParameters(method, otherMethod);
+            for (let i = 0; i < otherMethodsParameterCount; i++) {
+                let methodsParameterType = method.parameters[i].type;
+                let otherMethodsParameterType = otherMethod.parameters[i].type;
+                if (methodsParameterType && otherMethodsParameterType) {
+                    otherMethodsParameterType = adaptation.applyWrite(otherMethodsParameterType);
+                    if (!TypeRelations.isSameType(methodsParameterType, otherMethodsParameterType)) {
+                        if (!(otherMethodsParameterType instanceof NonPrimitiveType && methodsParameterType instanceof NonPrimitiveType)) {
+                            parameterTypesCompatible = false;
+                            break;
+                        } else {
+                            if (!methodsParameterType.canImplicitlyCastTo(otherMethodsParameterType)) {
                                 parameterTypesCompatible = false;
                                 break;
-                            } else {
-                                if (!methodsParameterType.canImplicitlyCastTo(otherMethodsParameterType)) {
-                                    parameterTypesCompatible = false;
-                                    break;
-                                }
                             }
                         }
                     }
                 }
-                if (parameterTypesCompatible) return method;
             }
+            if (parameterTypesCompatible) return method;
         }
-        if (this.getExtends()) {
-            return (<IJavaClass>this.getExtends()).findMethodWithSignature(otherMethod);
-        }
-
-        return undefined;
+    }
+    if (type.getExtends()) {
+        return (<IJavaClass>type.getExtends()).findMethodWithSignature(otherMethod);
     }
 
+    return undefined;
 }
 
 
@@ -135,6 +143,14 @@ export class JavaClass extends IJavaClass {
     // class built for a lambda function: inside the lambda function, this denotes the enclosing object
     isLambdaClass: boolean = false;
 
+    /**
+     * Class of the body of an enum constant, e.g. PLUS { int apply(int a, int b) {...} }: identifier of the constant.
+     * Like an anonymous class it extends the enum (getExtends() returns the JavaEnum, which offers what this class
+     * needs of a base class). The object of the constant is created by the static initializer of the enum (see
+     * CodeGenerator.compileEnumValueConstruction).
+     */
+    enumConstantIdentifier?: string;
+
     fields: JavaField[] = [];
     methods: JavaMethod[] = [];
 
@@ -145,6 +161,19 @@ export class JavaClass extends IJavaClass {
     constructor(identifier: string, identifierRange: IRange, path: string, module: JavaBaseModule, public range?: IRange) {
         super(identifier, identifierRange, path, module);
         this.genericTypeParameters = [];
+    }
+
+    /**
+     * Runtime class of the body of an enum constant: like the enum's runtime class, its constructor gets name and ordinal
+     */
+    initRuntimeClassOfEnumConstantBody(enumRuntimeClass: Klass) {
+        let that = this;
+        this.runtimeClass = class extends enumRuntimeClass {
+            static type = that;
+            constructor(name: string, ordinal: number) {
+                super(name, ordinal);
+            }
+        };
     }
 
     setExtends(ext: IJavaClass) {

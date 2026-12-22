@@ -219,13 +219,15 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
      * Call of the instance initializer of classContext: the initializers of its instance fields and its instance
      * initializer blocks, compiled into a program of its own (see MemberCodeGenerator.compileInstanceInitializer).
      * Constructors call it after the constructor of the base class.
+     * @param object javascript expression of the object to initialize (the static initializer of an enum initializes
+     *        the objects of its constants with class bodies, see CodeGenerator.compileEnumValueConstruction)
      */
-    instanceInitializerCall(classContext: JavaClass | JavaEnum): Code {
+    instanceInitializerCall(classContext: JavaClass | JavaEnum, object: string = THIS): Code {
         let initializer = classContext.instanceInitializer;
         if (!initializer) return [];
 
         let program = this.stepConstant("instanceInitializer", () => initializer);
-        return [program.hook, `${StepParams.stack}.push(${THIS});\n${Helpers.pushProgram}(${program.value});\n`, CALL_STEP];
+        return [program.hook, `${StepParams.stack}.push(${object});\n${Helpers.pushProgram}(${program.value});\n`, CALL_STEP];
     }
 
     /**
@@ -573,7 +575,7 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
         */
         this.pushAndGetNewSymbolTable(node.range, false);
 
-        let firstStatement = this.compileStatementOrTerm(node.firstStatement);
+        let firstStatements = this.compileStatementsOrTerms(node.firstStatements);
 
 
         let conditionNode = node.condition;
@@ -603,7 +605,7 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
 
         // the last statement (e.g. i++) is executed after the body and after continue statements
         this.flow.joinJumpsTo(labelBeforeLastStatement);
-        let lastStatement = this.compileStatementOrTerm(node.lastStatement);
+        let lastStatements = this.compileStatementsOrTerms(node.lastStatements);
 
         this.continueStack.pop();
         this.breakStack.pop();
@@ -619,8 +621,8 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
         }
         let code: Code = [];
 
-        if (firstStatement) {
-            code.push(...firstStatement, STEP);
+        if (firstStatements) {
+            code.push(...firstStatements, STEP);
         }
         code.push(labelBeforeCheckingCondition);
         if (conditionExpr) {
@@ -631,8 +633,8 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
         code.push(...statementsToRepeat, STEP, labelBeforeLastStatement);
 
         let rangeOfJumpBack: IRange | undefined;
-        if (lastStatement) {
-            code.push(...lastStatement);
+        if (lastStatements) {
+            code.push(...lastStatements);
         } else {
             rangeOfJumpBack = {
                 startLineNumber: node.range.endLineNumber,
@@ -648,6 +650,15 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
         return code;
     }
 
+
+    /**
+     * Statements in the head of a for statement, e.g. i++, j-- (undefined if there are none or none could be compiled)
+     */
+    private compileStatementsOrTerms(nodes: ASTStatementNode[]): Code | undefined {
+        let code: Code = [];
+        for (let node of nodes) code.push(...this.compileStatementOrTerm(node) ?? []);
+        return code.length > 0 ? code : undefined;
+    }
 
     compileDoStatement(node: ASTDoWhileNode): Code | undefined {
         let labelBeforeEvaluatingCondition = new Label();

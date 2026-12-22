@@ -497,3 +497,34 @@ int[] a = {1};
 for (char c : a) {
    print(c);
 }
+
+
+/**::
+ * for statement with several variables and several update expressions
+ * { "expectedOutput": "0-10 1-9 2-8 3-7 4-6 \n0 5\n1 3\nsum 10 3\n2\n" }
+ */
+String s = "";
+for (int i = 0, j = 10; i < j; i++, j--) {
+   s += i + "-" + j + " ";
+}
+println(s);
+
+int k, m;
+for (k = 0, m = 5; k < m; k++, m -= 2) println(k + " " + m);
+
+// continue executes all update expressions
+int sum = 0;
+int n = 0;
+for (int i = 0, j = 0; i < 4; i++, j += 2) {
+   if (i == 1) continue;
+   sum += j;
+   n++;
+}
+println("sum " + sum + " " + n);
+println(count());
+
+int count() {
+   int c = 0;
+   for (int a = 0, b = 3; a < b; a++, b--) c++;
+   return c;
+}

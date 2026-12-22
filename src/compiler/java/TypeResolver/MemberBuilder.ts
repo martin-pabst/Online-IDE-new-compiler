@@ -166,6 +166,7 @@ export class MemberBuilder {
             }
 
             // each enum value gets compiled to a public static final field
+            javaEnum.constantsWithoutBody = [];
             enumNode.valueNodes.forEach((enumValue, ordinal) => {
                 let f: JavaField = new JavaField(enumValue.identifier, enumValue.identifierRange, javaEnum.module, javaEnum, TokenType.keywordPublic);
                 f._isStatic = true;
@@ -174,6 +175,7 @@ export class MemberBuilder {
                 f.classEnum = javaEnum;
                 f.documentation = enumValue.documentation;
                 javaEnum.fields.push(f);
+                if (!enumValue.body) javaEnum.constantsWithoutBody.push(f);
             });
 
             javaEnum.fields.push(javaEnum.createClassField(<any>typestore.getType("Class")));
@@ -211,7 +213,11 @@ export class MemberBuilder {
                     let baseClass = javaClass.getExtends();
                     if (!baseClass) baseClass = objectClass;
                     if (baseClass.runtimeClass) {
-                        javaClass.initRuntimeClass(baseClass.runtimeClass);
+                        if (javaClass.enumConstantIdentifier) {
+                            javaClass.initRuntimeClassOfEnumConstantBody(baseClass.runtimeClass);
+                        } else {
+                            javaClass.initRuntimeClass(baseClass.runtimeClass);
+                        }
                         const fieldIdentifiers: Map<string, ASTFieldDeclarationNode> = new Map();
                         const staticFieldIdentifiers: Map<string, ASTFieldDeclarationNode> = new Map();
 
@@ -259,7 +265,9 @@ export class MemberBuilder {
      * before those of its subclasses.
      */
     private buildStandardConstructors(declarations: Declarations) {
-        let pending = declarations.classes.filter(node => !node.resolvedType!.methods.some(m => m.isConstructor));
+        // The classes of the bodies of enum constants have no constructors: the static initializer of the enum calls
+        // the enum's constructor and their instance initializer (see CodeGenerator.compileEnumValueConstruction).
+        let pending = declarations.classes.filter(node => !node.enumConstantIdentifier && !node.resolvedType!.methods.some(m => m.isConstructor));
 
         while (pending.length > 0) {
             const isPending = (type: NonPrimitiveType) => pending.some(node => node.resolvedType === type);

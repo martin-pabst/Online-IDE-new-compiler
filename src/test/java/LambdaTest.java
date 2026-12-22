@@ -633,3 +633,34 @@ println(" " + (o instanceof Runnable));
 println();
 Function<Integer, Integer> g = (Function<Integer, Integer>) o;
 println(g.apply(4));
+
+
+/**::
+ * Array constructor references: int[]::new, String[]::new, int[][]::new
+ * { "expectedOutput": "3 0\n4 x null\n2 null\n5\n" }
+ */
+Function<Integer, int[]> f = int[]::new;
+int[] a = f.apply(3);
+println(a.length + " " + a[0]);
+
+Function<Integer, String[]> g = String[]::new;
+String[] sa = g.apply(4);
+sa[0] = "x";
+println(sa.length + " " + sa[0] + " " + sa[1]);
+
+IntArrayMaker mk = int[][]::new;
+int[][] m = mk.make(2);
+println(m.length + " " + m[0]);
+
+Function<Integer, java.lang.String[]> h = java.lang.String[]::new;
+println(h.apply(5).length);
+
+interface IntArrayMaker { int[][] make(int n); }
+
+
+/**::
+ * An array constructor reference needs a functional interface whose method has one parameter
+ * { "expectedCompilationErrors": [{"id": "arrayConstructorReferenceNeedsOneParameter", "line": 5}] }
+ */
+Maker m = int[]::new;
+interface Maker { int[] make(); }

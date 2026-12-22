@@ -43,10 +43,15 @@ export class CodeGenerator extends InnerClassCodeGenerator {
         const declarations = this.collectTypeDeclarations(this.module.ast, undefined, []);
 
         // Phases over all types of the module. The instance initializer of a class has to exist before its
-        // constructors are compiled.
+        // constructors are compiled, those of the bodies of enum constants before the static initializer of their
+        // enum, which creates the constants' objects (see compileEnumValueConstruction).
+        const isEnumConstantBody = (d: TypeDeclaration) => d.type instanceof JavaClass && !!d.type.enumConstantIdentifier;
+
+        for (const d of declarations) if (isEnumConstantBody(d)) this.inScopeOf(d, () => this.compileInstancePart(d));
+
         for (const d of declarations) this.inScopeOf(d, () => this.compileStaticPart(d));
 
-        for (const d of declarations) this.inScopeOf(d, () => this.compileInstancePart(d));
+        for (const d of declarations) if (!isEnumConstantBody(d)) this.inScopeOf(d, () => this.compileInstancePart(d));
 
         for (const d of declarations) {
             for (const methodNode of d.node.methods) {
@@ -65,15 +70,16 @@ export class CodeGenerator extends InnerClassCodeGenerator {
     /**
      * Declarations of the classes, interfaces and enums of a type scope and of the types nested in them (outer types
      * before inner types). Each of them gets its symbol table, whose parent is the one of the enclosing type.
-     * Anonymous classes are compiled where they are instantiated (see compileAnonymousInnerClass). Declarations
-     * without type (e.g. duplicates, the error has been reported) are skipped together with the types nested in them.
+     * Anonymous classes are compiled where they are instantiated (see compileAnonymousInnerClass), except for the
+     * bodies of enum constants (nested in their enum). Declarations without type (e.g. duplicates, the error has been
+     * reported) are skipped together with the types nested in them.
      */
     private collectTypeDeclarations(scope: TypeScope | undefined, parentSymbolTable: JavaSymbolTable | undefined,
         declarations: TypeDeclaration[]): TypeDeclaration[] {
 
         for (const node of scope?.innerTypes ?? []) {
             const type = node.resolvedType;
-            if (node.isAnonymousInnerType || !type) continue;
+            if (node.isAnonymousInnerType && !(node.kind == TokenType.keywordClass && node.enumConstantIdentifier) || !type) continue;
 
             node.symbolTable = new JavaSymbolTable(this.module, node.range, false, parentSymbolTable, type);
             // main class of a module with main program: the debugger shows its fields as variables of the main program
@@ -150,6 +156,11 @@ export class CodeGenerator extends InnerClassCodeGenerator {
             let field = javaEnum.fields.find(f => f.identifier == valueNode.identifier);
             if (!field) return;
 
+            // constant with body: its object is an instance of the body's class (see JavaClass.enumConstantIdentifier)
+            let bodyClass = valueNode.body?.resolvedType;
+            let newObjectSnippet: Expr | undefined = bodyClass ?
+                term(`new ${classObject(bodyClass)}("${valueNode.identifier}", ${ordinal})`, javaEnum, valueNode.range) : undefined;
+
             // find suitable constructor and invoke it!
             let callConstructorSnippet: Expr;
             if (valueNode.parameterValues.length > 0 || parameterlessConstructor) {
@@ -163,12 +174,17 @@ export class CodeGenerator extends InnerClassCodeGenerator {
                     return;
                 }
 
-                callConstructorSnippet = this.invokeConstructor(parameterSnippets, constructor, javaEnum, valueNode, undefined, valueNode.identifier, ordinal);
+                callConstructorSnippet = this.invokeConstructor(parameterSnippets, constructor, javaEnum, valueNode, newObjectSnippet, valueNode.identifier, ordinal);
             } else {
-                callConstructorSnippet = term(`new ${enumClass}("${valueNode.identifier}", ${ordinal})`);
+                callConstructorSnippet = newObjectSnippet ?? term(`new ${enumClass}("${valueNode.identifier}", ${ordinal})`);
             }
+            let constant = `${enumClass}["${field.getInternalName()}"]`;
             code.push(...statement(callConstructorSnippet,
-                value => `${enumClass}.values.push(${enumClass}["${field.getInternalName()}"] = ${value});\n`, valueNode.range));
+                value => `${enumClass}.values.push(${constant} = ${value});\n`, valueNode.range));
+
+            // as in the constructor of an anonymous class: the instance initializer of the body runs after the
+            // constructor of the enum
+            if (bodyClass) code.push(...this.instanceInitializerCall(bodyClass, constant));
         });
 
         return code;

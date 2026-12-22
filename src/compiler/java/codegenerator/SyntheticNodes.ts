@@ -1,6 +1,7 @@
 import type { IRange } from "../../common/range/Range";
 import { TokenType } from "../TokenType";
-import type { ASTBaseTypeNode, ASTCastNode, ASTGenericTypeInstantiationNode, ASTLambdaFunctionDeclarationNode, ASTMethodCallNode, ASTNewObjectNode, ASTParameterNode, ASTReturnNode, ASTStatementNode, ASTSymbolNode, ASTTermNode, ASTTypeNode } from "../parser/AST";
+import type { ASTBaseTypeNode, ASTCastNode, ASTGenericTypeInstantiationNode, ASTLambdaFunctionDeclarationNode, ASTMethodCallNode, ASTNewArrayNode, ASTNewObjectNode, ASTParameterNode, ASTReturnNode, ASTStatementNode, ASTSymbolNode, ASTTermNode, ASTTypeNode } from "../parser/AST";
+import type { JavaType } from "../types/JavaType";
 import type { NonPrimitiveType } from "../types/NonPrimitiveType";
 
 /**
@@ -34,7 +35,7 @@ export class SyntheticNodes {
     }
 
     /** type node which is already resolved */
-    static type(type: NonPrimitiveType, range: IRange): ASTBaseTypeNode {
+    static type(type: JavaType, range: IRange): ASTBaseTypeNode {
         return {
             kind: TokenType.baseType, range, resolvedType: type,
             identifiers: [{ identifier: type.identifier, identifierRange: range }]
@@ -54,6 +55,11 @@ export class SyntheticNodes {
             kind: TokenType.newObject, range, klassIdentifierRange: range, type,
             parameterValues, commaPositions: []
         };
+    }
+
+    /** new elementType[length] */
+    static newArray(elementType: JavaType, length: ASTTermNode, range: IRange): ASTNewArrayNode {
+        return { kind: TokenType.newArray, range, arrayType: SyntheticNodes.type(elementType, range), dimensions: [length] };
     }
 
     static returnStatement(term: ASTTermNode, range: IRange): ASTReturnNode {

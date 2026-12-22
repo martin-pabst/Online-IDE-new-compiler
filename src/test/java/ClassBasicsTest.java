@@ -1599,3 +1599,169 @@ enum F { A, B, C;
    int count() { return values().length; }
    F byName(String n) { return valueOf(n); }
 }
+
+
+/**::
+ * Enum implementing interfaces
+ * { "expectedOutput": "9.0 4.0\nshape b\ntrue true\n4.0\n13.0\n" }
+ */
+Shape sh = Sq.B;
+println(sh.area() + " " + Sq.A.area());
+Named n = Sq.B;
+println(n.describe());
+Object o = Sq.A;
+println((o instanceof Shape) + " " + (o instanceof Named));
+println(((Shape) o).area());
+List<Shape> shapes = new ArrayList<>();
+shapes.add(Sq.A);
+shapes.add(Sq.B);
+double total = 0;
+for (Shape s : shapes) total += s.area();
+println(total);
+
+interface Shape { double area(); }
+interface Named {
+   String label();
+   default String describe() { return "shape " + label(); }
+}
+enum Sq implements Shape, Named {
+   A(2), B(3);
+   private double side;
+   Sq(double side) { this.side = side; }
+   public double area() { return side * side; }
+   public String label() { return name().toLowerCase(); }
+}
+
+
+/**::
+ * An enum has to implement the methods of its interfaces (or the bodies of all its constants)
+ * { "expectedCompilationErrors": [{"id": "enumConstantMustImplementAbstractMethods", "line": 7}, {"id": "onlyInterfacesAfterImplements", "line": 9}] }
+ */
+interface Shape { double area(); }
+enum Sq implements Shape {
+   A, B
+}
+enum T implements Object { X }
+
+
+/**::
+ * Enum constants with class bodies
+ * { "expectedOutput": "PLUS + 7 0 [+]\ntimes * 12 1 [*]\n2 0\ntimes!\ntrue false\nwoof meow ... \nHello Hallo\n" }
+ */
+for (Op o : Op.values()) {
+   println(o + " " + o.symbol + " " + o.apply(3, 4) + " " + o.ordinal() + " " + o.sym());
+}
+Op.TIMES.apply(2, 2);
+println(Op.TIMES.count() + " " + Op.PLUS.count());
+
+Op op = Op.valueOf("TIMES");
+switch (op) {
+   case PLUS -> println("plus");
+   case TIMES -> println("times!");
+}
+println((op == Op.TIMES) + " " + (Op.PLUS.getClass() == Op.TIMES.getClass()));
+
+for (Animal a : Animal.values()) print(a.sound() + " ");
+println();
+
+Greeter gr = Lang.EN;
+println(gr.greet() + " " + Lang.DE.greet());
+
+enum Op {
+   PLUS("+") {
+      int apply(int a, int b) { return a + b; }
+   },
+   TIMES("*") {
+      int calls = 0;
+      int apply(int a, int b) { calls++; return helper(a) * b; }
+      int helper(int a) { return a; }
+      int count() { return calls; }
+      public String toString() { return "times"; }
+   };
+   final String symbol;
+   Op(String symbol) { this.symbol = symbol; }
+   abstract int apply(int a, int b);
+   int count() { return 0; }
+   String sym() { return "[" + symbol + "]"; }
+}
+
+enum Animal {
+   DOG { String sound() { return "woof"; } },
+   CAT { String sound() { return "meow"; } },
+   FISH;
+   String sound() { return "..."; }
+}
+
+interface Greeter { String greet(); }
+enum Lang implements Greeter {
+   DE { public String greet() { return "Hallo"; } },
+   EN { public String greet() { return "Hello"; } };
+}
+
+
+/**::
+ * Enum constants have to implement the abstract methods of their enum
+ * { "expectedCompilationErrors": [{"id": "enumConstantMustImplementAbstractMethods", "line": 6}, {"id": "enumConstantMustImplementAbstractMethods", "line": 7}] }
+ */
+enum Op {
+   PLUS,
+   MINUS { int f() { return 1; } },
+   TIMES { int apply(int a) { return a; } };
+   abstract int apply(int a);
+}
+
+
+/**::
+ * Enums implementing generic interfaces, super and this in the bodies of enum constants
+ * { "expectedOutput": "5 6\n[c, b, a]\n7\ndog: woof DOG\nX1 Y\n" }
+ */
+Conv<Integer> c = IntConv.I;
+Conv<Integer> d = IntConv.J;
+println(c.conv("5") + " " + d.conv("5"));
+List<String> l = new ArrayList<>();
+l.add("b"); l.add("a"); l.add("c");
+l.sort(Cmp.REVERSE);
+println(l);
+Function<Integer, Integer> f = Fn.INC;
+println(f.apply(6));
+println(Animal.DOG.sound() + " " + Animal.DOG.self());
+println(Outer.E.X.f() + " " + Outer.E.Y.f());
+
+interface Conv<T> { T conv(String s); }
+enum IntConv implements Conv<Integer> {
+   I, J { public Integer conv(String s) { return super.conv(s) + 1; } };
+   public Integer conv(String s) { return Integer.parseInt(s); }
+}
+enum Cmp implements Comparator<String> {
+   REVERSE { public int compare(String a, String b) { return b.compareTo(a); } };
+}
+enum Fn implements Function<Integer, Integer> {
+   INC { public Integer apply(Integer x) { return x + 1; } };
+}
+enum Animal {
+   DOG {
+      String sound() { return "dog: " + super.sound(); }
+      Animal self() { return this; }
+   },
+   CAT;
+   String sound() { return "woof"; }
+   Animal self() { return null; }
+}
+class Outer {
+   enum E {
+      X { String f() { Function<Integer, String> g = i -> name() + i; return g.apply(1); } },
+      Y;
+      String f() { return name(); }
+   }
+}
+
+
+/**::
+ * Private members of an enum aren't inherited by the bodies of its constants
+ * { "expectedCompilationErrors": [{"id": "nonStaticFieldInStaticContext", "line": 6}] }
+ */
+enum P {
+   A { int g() { return v; } };
+   private int v = 1;
+   int g() { return 0; }
+}

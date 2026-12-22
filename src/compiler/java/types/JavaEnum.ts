@@ -4,7 +4,7 @@ import { TokenType, TokenTypeReadable } from "../TokenType.ts";
 import { JavaBaseModule } from "../module/JavaBaseModule";
 import { JavaField } from "./JavaField";
 import { TypeVariable } from "./TypeVariable";
-import { JavaClass } from "./JavaClass";
+import { findMethodWithSignature, JavaClass } from "./JavaClass";
 import { JavaTypeWithInstanceInitializer } from "./JavaTypeWithInstanceInitializer.ts";
 import { IJavaInterface, JavaInterface } from "./JavaInterface";
 import { JavaType } from "./JavaType";
@@ -32,6 +32,12 @@ export class JavaEnum extends JavaTypeWithInstanceInitializer {
     id: number;
 
     private implements: IJavaInterface[] = [];
+
+    /**
+     * Fields of the enum constants which have no class body (see MemberBuilder). If the enum has abstract methods (own
+     * ones or methods of its interfaces which it doesn't implement), each of them is an error.
+     */
+    constantsWithoutBody: JavaField[] = [];
 
 
 
@@ -78,6 +84,46 @@ export class JavaEnum extends JavaTypeWithInstanceInitializer {
 
     getImplements(): IJavaInterface[] {
         return this.implements;
+    }
+
+    addImplements(impl: IJavaInterface) {
+        this.implements.push(impl);
+    }
+
+    getAllImplementedInterfaces(): IJavaInterface[] {
+        let interfaces: IJavaInterface[] = [];
+        for (let intf of this.implements) interfaces.push(intf, ...intf.getAllImplementedInterfaces());
+        return interfaces;
+    }
+
+    /**
+     * The classes of the bodies of enum constants extend the enum (see JavaClass.enumConstantIdentifier), so the enum
+     * offers what a JavaClass expects of its base class.
+     */
+    getOwnAndInheritedFields(): JavaField[] {
+        return this.getFields().concat(this.baseEnumClass.getOwnAndInheritedFields());
+    }
+
+    hasAncestorOrIs(objectType: NonPrimitiveType): boolean {
+        return this == objectType || this.baseEnumClass.hasAncestorOrIs(objectType);
+    }
+
+    findMethodWithSignature(otherMethod: JavaMethod): JavaMethod | undefined {
+        return findMethodWithSignature(this, otherMethod);
+    }
+
+    isAbstract(): boolean {
+        return false;
+    }
+
+    public registerExtendsImplementsOnAncestors(type?: NonPrimitiveType) {
+        if (type) this.registerChildType(type);
+        type = type || this;
+
+        this.baseEnumClass.registerExtendsImplementsOnAncestors(type);
+        for (let impl of this.implements) {
+            (<JavaInterface>impl).registerExtendsImplementsOnAncestors(type);
+        }
     }
 
     public getFields(): JavaField[] {
@@ -147,6 +193,7 @@ export class JavaEnum extends JavaTypeWithInstanceInitializer {
      */
     private addCompareToMethod(klass: Klass, intType: PrimitiveType, comparableInterface: JavaInterface) {
         this.implements.push(TypeFactory.parameterize(comparableInterface, [this]));
+        comparableInterface.registerExtendsImplementsOnAncestors(this);     // instanceof Comparable
 
         let compareToMethod = new JavaMethod("compareTo", EmptyRange.instance, this.module, TokenType.keywordPublic);
         compareToMethod.returnParameterType = intType;

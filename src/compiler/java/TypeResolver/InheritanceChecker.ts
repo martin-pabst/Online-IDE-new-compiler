@@ -5,6 +5,7 @@ import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
 import { ImplementInterfaceOrAbstractClassQuickfix } from "../monacoproviders/quickfix/ImplementInterfaceOrAbstractClassQuickfix.ts";
 import { ParameterizedClassType, IJavaClass, JavaClass } from "../types/JavaClass";
 import { ParameterizedInterfaceType, IJavaInterface } from "../types/JavaInterface";
+import { JavaEnum } from "../types/JavaEnum";
 import { JavaMethod } from "../types/JavaMethod";
 import { NonPrimitiveType } from "../types/NonPrimitiveType";
 import { MemberTypes } from "../types/generics/MemberTypes.ts";
@@ -25,7 +26,12 @@ export class InheritanceChecker {
      * @param overriddenOrImplementedMethodPaths gets the paths of all overridden or implemented methods
      *        (see JavaModuleManager.overriddenOrImplementedMethodPaths)
      */
-    run(classes: JavaClass[], overriddenOrImplementedMethodPaths: Record<string, boolean>) {
+    run(classes: JavaClass[], enums: JavaEnum[], overriddenOrImplementedMethodPaths: Record<string, boolean>) {
+        // Enums before classes: the classes of the bodies of enum constants extend them.
+        for (let javaEnum of enums) {
+            this.checkEnum(javaEnum);
+        }
+
         // Base classes first: the loop below adds methods to classes (default methods of interfaces, abstract copies
         // of interface methods in abstract classes) which subclasses need to see.
         for (let javaClass of this.sortBaseClassesFirst(classes)) {
@@ -55,6 +61,24 @@ export class InheritanceChecker {
 
         classes.forEach(visit);
         return sorted;
+    }
+
+    /**
+     * Like an abstract class, an enum doesn't have to implement the methods of its interfaces itself: the bodies of
+     * its constants may implement them as well as its own abstract methods (JLS §8.9). Then each constant needs a
+     * body which implements them (checked for the classes of the bodies by checkIfAbstractParentsAreImplemented).
+     */
+    private checkEnum(javaEnum: JavaEnum) {
+        this.checkIfInterfacesAreImplementedAndSupplementDefaultMethods(javaEnum);
+
+        let abstractMethods = javaEnum.methods.filter(m => m.isAbstract);
+        if (abstractMethods.length == 0) return;
+        let signatures = abstractMethods.map(m => m.getSignature()).join(", ");
+
+        for (let constant of javaEnum.constantsWithoutBody) {
+            let jc = JCM.enumConstantMustImplementAbstractMethods(constant.identifier, signatures);
+            javaEnum.module.errors.push({ message: jc.message, id: jc.id, level: "error", range: constant.identifierRange });
+        }
     }
 
     getAbstractMethodsNotYetImplemented(klass: JavaClass): JavaMethod[] {
@@ -120,7 +144,9 @@ export class InheritanceChecker {
 
         let abstractMethodsNotYetImplemented: JavaMethod[] = this.getAbstractMethodsNotYetImplemented(klass);
         if (abstractMethodsNotYetImplemented.length > 0) {
-            let jc = JCM.abstractMethodsNotImplemented(klass.identifier, abstractMethodsNotYetImplemented.map(m => m.getSignature()).join(", "));
+            let signatures = abstractMethodsNotYetImplemented.map(m => m.getSignature()).join(", ");
+            let jc = klass.enumConstantIdentifier ? JCM.enumConstantMustImplementAbstractMethods(klass.enumConstantIdentifier, signatures)
+                : JCM.abstractMethodsNotImplemented(klass.identifier, signatures);
             let error: Error = {
                 message: jc.message,
                 id: jc.id,
@@ -234,7 +260,7 @@ export class InheritanceChecker {
      * Library classes: only the directly implemented interfaces, as before. For them this check takes over the
      * internal names of interface methods, which could rename the TypeScript methods of library classes.
      */
-    private getInterfacesToCheck(klass: JavaClass): IJavaInterface[] {
+    private getInterfacesToCheck(klass: JavaClass | JavaEnum): IJavaInterface[] {
         let directlyImplemented = klass.getImplements();
         if (klass.isLibraryType) return directlyImplemented;
 
@@ -254,7 +280,10 @@ export class InheritanceChecker {
         return postOrder.reverse();
     }
 
-    checkIfInterfacesAreImplementedAndSupplementDefaultMethods(klass: JavaClass) {
+    checkIfInterfacesAreImplementedAndSupplementDefaultMethods(klass: JavaClass | JavaEnum) {
+        // enums: see checkEnum
+        let inheritsMethodsAsAbstract = klass instanceof JavaEnum || klass._isAbstract;
+
         for (let javaInterface of this.getInterfacesToCheck(klass)) {
             let notImplementedMethods: JavaMethod[] = [];
             for (let method of javaInterface.getOwnMethods()) {
@@ -294,7 +323,7 @@ export class InheritanceChecker {
                             method.declaration.callbackAfterCodeGeneration.push(f);
                         }
 
-                    } else if (klass._isAbstract) {
+                    } else if (inheritsMethodsAsAbstract) {
                         // As in Java, an abstract class doesn't have to implement the methods of its interfaces: it
                         // inherits them as abstract methods. The copy makes them callable on the abstract class
                         // (e.g. from its own methods), and checkIfAbstractParentsAreImplemented reports them
@@ -330,7 +359,7 @@ export class InheritanceChecker {
                 klass.module.errors.push(error);
 
                 if (klass.module instanceof JavaCompiledModule) {
-                    klass.module.quickfixes.push(new ImplementInterfaceOrAbstractClassQuickfix(klass, notImplementedMethods, javaInterface, error))
+                    klass.module.quickfixes.push(new ImplementInterfaceOrAbstractClassQuickfix(<JavaClass>klass, notImplementedMethods, javaInterface, error))
                 }
             }
         }

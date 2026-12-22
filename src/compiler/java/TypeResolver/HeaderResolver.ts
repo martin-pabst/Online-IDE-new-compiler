@@ -1,6 +1,7 @@
 import { JCM } from "../language/JavaCompilerMessages.ts";
 import { JavaBaseModule } from "../module/JavaBaseModule";
-import { ASTClassDefinitionNode, ASTInterfaceDefinitionNode, ASTMethodDeclarationNode, ASTTypeDefinitionWithGenerics } from "../parser/AST";
+import { ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTInterfaceDefinitionNode, ASTMethodDeclarationNode, ASTTypeDefinitionWithGenerics } from "../parser/AST";
+import { JavaEnum } from "../types/JavaEnum";
 import { TypeVariable } from "../types/TypeVariable";
 import { IJavaClass, JavaClass } from "../types/JavaClass";
 import { IJavaInterface, JavaInterface } from "../types/JavaInterface";
@@ -47,6 +48,9 @@ export class HeaderResolver {
         }
 
         for (let enumNode of declarations.enums) {
+            let javaEnum = enumNode.resolvedType;
+            if (!javaEnum) continue;
+            this.resolveEnumImplements(enumNode, javaEnum, enumNode.module);
             this.resolveMethodTypeParameters(enumNode.methods, enumNode.module);
         }
 
@@ -109,6 +113,10 @@ export class HeaderResolver {
     }
 
     private resolveClassExtendsImplements(declNode: ASTClassDefinitionNode, klass: JavaClass, module: JavaBaseModule) {
+        // body of an enum constant: its base type is the enum (see JavaClass.enumConstantIdentifier)
+        let enumOfConstant = declNode.enumConstantIdentifier ? (<ASTEnumDefinitionNode>declNode.parent).resolvedType : undefined;
+        if (enumOfConstant) klass.setExtends(<IJavaClass><unknown>enumOfConstant);
+
         if (declNode.extends) {
             let extType = this.types.resolve(declNode.extends, module);
 
@@ -134,6 +142,17 @@ export class HeaderResolver {
             let implType = this.types.resolve(implNode, module);
             if (implType instanceof IJavaInterface) {
                 klass.addImplements(implType);
+            } else {
+                this.ctx.pushError(JCM.onlyInterfacesAfterImplements(), implNode.range, module);
+            }
+        }
+    }
+
+    private resolveEnumImplements(declNode: ASTEnumDefinitionNode, javaEnum: JavaEnum, module: JavaBaseModule) {
+        for (let implNode of declNode.implements) {
+            let implType = this.types.resolve(implNode, module);
+            if (implType instanceof IJavaInterface) {
+                javaEnum.addImplements(implType);
             } else {
                 this.ctx.pushError(JCM.onlyInterfacesAfterImplements(), implNode.range, module);
             }

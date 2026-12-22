@@ -220,6 +220,7 @@ export class ASTNodeFactory {
             methods: [],
             annotations: [],
             valueNodes: [],
+            implements: [],
             isAbstract: false,
             isFinal: false,
             isStatic: false,
@@ -552,16 +553,16 @@ export class ASTNodeFactory {
         }
     }
 
-    buildForLoopNode(forToken: Token, firstStatement: ASTStatementNode | undefined, condition: ASTTermNode | undefined,
-        lastStatement: ASTStatementNode | undefined,
+    buildForLoopNode(forToken: Token, firstStatements: ASTStatementNode[], condition: ASTTermNode | undefined,
+        lastStatements: ASTTermNode[],
         statementToRepeat: ASTStatementNode, endRange?: IRange): ASTForLoopNode {
         endRange = endRange || statementToRepeat?.range || EmptyRange.instance;
         return {
             kind: TokenType.keywordFor,
             range: { startLineNumber: forToken.range.startLineNumber, startColumn: forToken.range.startColumn, endLineNumber: endRange.endLineNumber, endColumn: endRange.endColumn },
-            firstStatement: firstStatement,
+            firstStatements: firstStatements,
             condition: condition,
-            lastStatement: lastStatement,
+            lastStatements: lastStatements,
             statementToRepeat: statementToRepeat
         }
     }
@@ -612,12 +613,13 @@ export class ASTNodeFactory {
         }
     }
 
-    // e.g. String::length, list::add, ArrayList::new
-    buildMethodReferenceNode(objectOrType: ASTTermNode, identifier: Token): ASTMethodReferenceNode {
+    // e.g. String::length, list::add, ArrayList::new, int[]::new (arrayType instead of objectOrType)
+    buildMethodReferenceNode(objectOrType: ASTTermNode | undefined, identifier: Token, arrayType?: ASTTypeNode): ASTMethodReferenceNode {
         return {
             kind: TokenType.methodReference,
-            range: Range.plusRange(objectOrType.range, identifier.range),
+            range: Range.plusRange((objectOrType ?? arrayType)!.range, identifier.range),
             objectOrType: objectOrType,
+            arrayType: arrayType,
             identifier: <string>identifier.value,
             identifierRange: identifier.range
         }

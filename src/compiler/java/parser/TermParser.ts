@@ -4,7 +4,7 @@ import { JCM } from "../language/JavaCompilerMessages.ts";
 import { Token } from "../lexer/Token.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
 import { ReplaceTokenQuickfix } from "../monacoproviders/quickfix/ReplaceTokenQuickfix.ts";
-import { ASTCastNode, ASTClassDefinitionNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTNewObjectNode, ASTSelectArrayElementNode, ASTStatementNode, ASTTermNode, ASTTypeNode, ASTSymbolNode, BinaryOperator, ASTAnonymousClassNode, ASTReturnNode, ASTMethodDeclarationNode, ASTGenericTypeInstantiationNode, ASTArrayTypeNode, ASTArrayLiteralNode, ASTMethodCallNode, ASTBaseTypeNode, ASTThisNode, ASTNodeWithIdentifier, ASTAttributeDereferencingNode, ASTMethodReferenceNode, ASTUnaryPrefixNode, ASTBinaryNode, ASTSwitchCaseNode } from "./AST.ts";
+import { ASTCastNode, ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTNewObjectNode, ASTSelectArrayElementNode, ASTStatementNode, ASTTermNode, ASTTypeNode, ASTSymbolNode, BinaryOperator, ASTAnonymousClassNode, ASTReturnNode, ASTMethodDeclarationNode, ASTGenericTypeInstantiationNode, ASTArrayTypeNode, ASTArrayLiteralNode, ASTMethodCallNode, ASTBaseTypeNode, ASTThisNode, ASTNodeWithIdentifier, ASTAttributeDereferencingNode, ASTMethodReferenceNode, ASTUnaryPrefixNode, ASTBinaryNode, ASTSwitchCaseNode } from "./AST.ts";
 import { ASTNodeFactory } from "./ASTNodeFactory.ts";
 import { TokenIterator } from "./TokenIterator.ts";
 
@@ -73,7 +73,7 @@ export abstract class TermParser extends TokenIterator {
 
     nodeFactory!: ASTNodeFactory;
 
-    currentClassOrInterface?: ASTClassDefinitionNode | ASTInterfaceDefinitionNode;
+    currentClassOrInterface?: ASTClassDefinitionNode | ASTInterfaceDefinitionNode | ASTEnumDefinitionNode;
     currentMethod?: ASTMethodDeclarationNode;
 
     // true while parsing static fields, static methods and static initializers
@@ -249,6 +249,10 @@ export abstract class TermParser extends TokenIterator {
                 }
                 break;
             case TokenType.identifier:
+                if (this.isArrayTypeFollowedByDoubleColon()) {
+                    node = this.parseArrayConstructorReference();
+                    break;
+                }
                 switch (this.lookahead(1).tt) {
                     case TokenType.leftBracket:
                         node = this.parseMethodCall(undefined);
@@ -379,6 +383,30 @@ export abstract class TermParser extends TokenIterator {
         return this.nodeFactory.buildMethodReferenceNode(objectOrType, identifier);
     }
 
+
+    /**
+     * Current token is an identifier. Is it the beginning of an array type followed by ::, e.g. int[]::new,
+     * java.lang.String[][]::new?
+     */
+    isArrayTypeFollowedByDoubleColon(): boolean {
+        let i = 1;
+        while (this.lookahead(i).tt == TokenType.dot && this.lookahead(i + 1).tt == TokenType.identifier) i += 2;
+        if (this.lookahead(i).tt != TokenType.leftRightSquareBracket) return false;
+        while (this.lookahead(i).tt == TokenType.leftRightSquareBracket) i++;
+        return this.lookahead(i).tt == TokenType.doubleColon;
+    }
+
+    /**
+     * Array constructor reference, e.g. int[]::new (JLS §15.13). Current token is the first identifier of the type.
+     */
+    parseArrayConstructorReference(): ASTMethodReferenceNode | undefined {
+        // like new String[n]: elements of String arrays are javascript strings
+        let arrayType = this.parseType(true);
+        this.nextToken(); // skip ::
+        let newToken = this.cct;
+        if (!arrayType || !this.expect(TokenType.keywordNew, true)) return undefined;
+        return this.nodeFactory.buildMethodReferenceNode(undefined, newToken, arrayType);
+    }
 
     parseAttributeOrMethodCall(node: ASTTermNode | undefined): ASTTermNode | undefined {
         if (!node) {

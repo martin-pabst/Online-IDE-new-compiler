@@ -11,6 +11,7 @@ import { InheritanceChecker } from "../TypeResolver/InheritanceChecker.ts";
 import type { InferenceContext } from "../types/generics/InferenceContext.ts";
 import { MemberTypes } from "../types/generics/MemberTypes.ts";
 import { TypeFactory } from "../types/generics/TypeFactory.ts";
+import { JavaArrayType } from "../types/JavaArrayType.ts";
 import { JavaClass } from "../types/JavaClass.ts";
 import { JavaType } from "../types/JavaType.ts";
 import { NonPrimitiveType } from "../types/NonPrimitiveType.ts";
@@ -111,6 +112,7 @@ export class InnerClassCodeGenerator extends MemberCodeGenerator {
      *   String::length      =>  (p0) -> p0.length()              instance method of the first parameter
      *   ArrayList::new      =>  () -> new ArrayList<>()          constructor
      *   list::add, this::m  =>  (p0) -> list.add(p0)             instance method of the given object
+     *   int[]::new          =>  (p0) -> new int[p0]              array constructor
      * As in Java, the object in front of :: is evaluated only once, when the method reference is evaluated:
      * it is stored in an invisible local variable which the lambda function captures.
      */
@@ -134,7 +136,19 @@ export class InnerClassCodeGenerator extends MemberCodeGenerator {
             parameterValues.push(SyntheticNodes.symbol(identifier, range));
         }
 
-        let objectOrType = node.objectOrType;
+        if (node.arrayType) {
+            let arrayType = node.arrayType.resolvedType;
+            if (!(arrayType instanceof JavaArrayType)) return undefined;    // the error has been reported
+            if (parameterTypes.length != 1) {
+                this.pushError(JCM.arrayConstructorReferenceNeedsOneParameter(functionType.method.identifier, parameterTypes.length), "error", node.range);
+                return undefined;
+            }
+            let newArray = SyntheticNodes.newArray(arrayType.getElementType(), parameterValues[0], range);
+            let lambdaNode = SyntheticNodes.lambdaFromMethodReference(parameters, SyntheticNodes.returnStatement(newArray, range), node.range);
+            return this.compileLambdaFunction(lambdaNode, expectedType, inference);
+        }
+
+        let objectOrType = node.objectOrType!;
         let body: ASTTermNode;
         let storeObjectCode: Code = [];
 

@@ -207,10 +207,11 @@ export interface ASTLambdaFunctionDeclarationNode extends ASTNode {
     builtFromMethodReference?: boolean     // see TermCodeGenerator.buildLambdaFunctionForMethodReference
 }
 
-// e.g. String::length, list::add, this::draw, Math::max, ArrayList::new
+// e.g. String::length, list::add, this::draw, Math::max, ArrayList::new, int[]::new
 export interface ASTMethodReferenceNode extends ASTTermNode {
     kind: TokenType.methodReference,
-    objectOrType: ASTTermNode,          // term or class identifier in front of ::
+    objectOrType?: ASTTermNode,         // term or class identifier in front of ::, undefined if arrayType is given
+    arrayType?: ASTTypeNode,            // array constructor reference: type in front of ::new, e.g. int[]
     identifier: string,                 // method identifier or "new" for a constructor reference
     identifierRange: IRange
 }
@@ -252,6 +253,9 @@ export interface ASTClassDefinitionNode
     // Its generic type parameters are visible inside the anonymous class.
     enclosingMethod?: ASTMethodDeclarationNode;
 
+    // Body of an enum constant (anonymous class whose base type is the enum, parent is the enum): identifier of the constant
+    enumConstantIdentifier?: string;
+
     isMainClass: boolean;
 
     staticInitializer?: Program;       // only for debugging purposes,
@@ -276,6 +280,8 @@ export interface ASTEnumValueNode extends ASTNode {
     identifierRange: IRange;
     parameterValues: ASTTermNode[];
     documentation?: string;
+    /** class body of the constant, e.g. PLUS { int apply(int a, int b) { return a + b; } } */
+    body?: ASTClassDefinitionNode;
 }
 
 export interface ASTEnumDefinitionNode
@@ -284,6 +290,7 @@ export interface ASTEnumDefinitionNode
     AnnotatedNode, TypeDefinition, TypeScope {
     kind: TokenType.keywordEnum;
     valueNodes: ASTEnumValueNode[];
+    implements: ASTTypeNode[];
     resolvedType: JavaEnum | undefined;
     isAnonymousInnerType: boolean;
 
@@ -515,9 +522,11 @@ export interface ASTIfNode extends ASTStatementNode {
 
 export interface ASTForLoopNode extends ASTStatementNode {
     kind: TokenType.keywordFor;
-    firstStatement: ASTStatementNode | undefined;
+    /** declaration of local variables (int i = 0, j = 10) or statement expressions (i = 0, j = 10) */
+    firstStatements: ASTStatementNode[];
     condition: ASTTermNode | undefined;
-    lastStatement: ASTStatementNode | undefined;
+    /** statement expressions (i++, j--) */
+    lastStatements: ASTTermNode[];
     statementToRepeat: ASTStatementNode;
 }
 

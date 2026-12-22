@@ -601,11 +601,33 @@ Language features that don't compile:
 - **8.5** static interface methods
 - **8.6** `Interface.super.m()`
 - **8.7** enum constants with class bodies
+  **Implemented 2026-12-22** (together with 8.8): a body is an anonymous class nested in the enum (static context, no
+  enclosing object) whose base type is the enum (`JavaClass.enumConstantIdentifier`; `JavaEnum` offers what a
+  `JavaClass` needs of its base class). The static initializer of the enum creates the constant as object of the
+  body's class, calls the enum's constructor and then the body's instance initializer
+  (`CodeGenerator.compileEnumValueConstruction`), so the instance initializers of bodies are compiled before the
+  static parts. Abstract methods of the enum (own ones or interface methods the enum doesn't implement) have to be
+  implemented by the bodies of all constants (error `enumConstantMustImplementAbstractMethods`, also for constants
+  without body). As in java, private members of the enum aren't inherited by the bodies. Deviation: the bodies'
+  classes are named `$AnonymousInnerClass<n>` (`getClass().getName()`: `Op$$AnonymousInnerClass0`, java: `Op$1`).
+  Found on the way: methods and anonymous classes inside enums had the enclosing class (not the enum) as scope;
+  `enum E { ; ... }` (no constants) didn't parse.
 - **8.8** `enum ... implements`
+  **Implemented 2026-12-22:** `HeaderResolver.resolveEnumImplements`; the InheritanceChecker checks enums before the
+  classes (`checkEnum`: default methods, runtime names of implementing methods, abstract copies of interface methods
+  the enum doesn't implement). Enums are now registered as subtypes of their interfaces and of `Comparable` at runtime
+  (`instanceof`, casts).
 - **8.9** local classes
 - **8.10** several variables in the for-init (`for (int i = 0, j = 10; ...)`) and several update expressions
   (`i++, j--`)
+  **Implemented 2026-12-22:** declarations of several variables already worked; lists of statement expressions in the
+  for-init (`for (i = 0, j = 10; ...)`) and in the update part are parsed (`ASTForLoopNode.firstStatements`,
+  `lastStatements`).
 - **8.11** `int[]::new`
+  **Implemented 2026-12-22:** array constructor references of any dimension and element type (`int[][]::new`,
+  `String[]::new`) are compiled like `n -> new T[n]` (`ASTMethodReferenceNode.arrayType`,
+  `InnerClassCodeGenerator.compileMethodReference`); a functional interface whose method doesn't have exactly one
+  parameter is the error `arrayConstructorReferenceNeedsOneParameter`. (`IntFunction` doesn't exist yet, see 8.18.)
 - **8.12** `instanceof ArrayList<?>`
 
 Frequently used API that is missing:

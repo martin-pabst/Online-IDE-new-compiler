@@ -410,9 +410,17 @@ export abstract class StatementParser extends TermParser {
         let colonFound = this.lookForTokenTillOtherToken(TokenType.colon, [TokenType.rightBracket, TokenType.leftCurlyBracket, TokenType.rightCurlyBracket]);
         if (colonFound) return this.parseEnhancedForLoop(tokenFor);
 
-        let firstStatement: ASTStatementNode | undefined = undefined;
+        // for(int i = 0, j = 10; ...) is one declaration, for(i = 0, j = 10; ...) a list of statement expressions
+        let firstStatements: ASTStatementNode[] = [];
         if (!this.comesToken(TokenType.semicolon, false)) {
-            firstStatement = this.parseStatementOrExpression(false);
+            let firstStatement = this.parseStatementOrExpression(false);
+            if (firstStatement) firstStatements.push(firstStatement);
+            if (firstStatement?.kind != TokenType.localVariableDeclarations) {
+                while (this.comesToken(TokenType.comma, true)) {
+                    let statement = this.parseTerm();
+                    if (statement) firstStatements.push(statement);
+                }
+            }
         }
         semicolonPositions.push(Range.getStartPosition(this.cct.range));
         this.expect(TokenType.semicolon, true);
@@ -430,7 +438,13 @@ export abstract class StatementParser extends TermParser {
         // }
         semicolonPositions.push(Range.getStartPosition(this.cct.range));
         this.expect(TokenType.semicolon, true);
-        let lastStatement = this.parseTerm();
+        let lastStatements: ASTTermNode[] = [];
+        if (!this.comesToken(TokenType.rightBracket, false)) {
+            do {
+                let lastStatement = this.parseTerm();
+                if (lastStatement) lastStatements.push(lastStatement);
+            } while (this.comesToken(TokenType.comma, true));
+        }
         let rightBracketPosition = Range.getStartPosition(this.cct.range);
         this.expect(TokenType.rightBracket, true);
 
@@ -444,7 +458,7 @@ export abstract class StatementParser extends TermParser {
 
         let endRange: IRange = statementToRepeat ? statementToRepeat.range : this.cct.range;
 
-        return this.nodeFactory.buildForLoopNode(tokenFor, firstStatement, condition, lastStatement, statementToRepeat, endRange);
+        return this.nodeFactory.buildForLoopNode(tokenFor, firstStatements, condition, lastStatements, statementToRepeat, endRange);
 
     }
 

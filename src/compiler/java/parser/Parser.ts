@@ -632,13 +632,18 @@ export class Parser extends StatementParser {
     parseEnumDeclaration(modifiers: ASTNodeWithModifiers, identifier: Token, parent: TypeScope, documentation: string | undefined) {
         let enumNode = this.nodeFactory.buildEnumNode(modifiers, identifier, parent, this.collectedAnnotations, this.javaCompiledModule);
         enumNode.documentation = documentation;
+        this.currentClassOrInterface = enumNode;
+
+        if (this.comesToken(TokenType.keywordImplements, true)) this.parseImplements(enumNode);
 
         if (this.expect(TokenType.leftCurlyBracket, true)) {
 
-            do {
-                let enumValue: ASTEnumValueNode | undefined = this.parseEnumValue(<string>this.cct.commentBefore?.value);
+            // enum E { A, B, } and enum E { ; void m() {...} } are allowed
+            while (this.tt == TokenType.identifier) {
+                let enumValue: ASTEnumValueNode | undefined = this.parseEnumValue(<string>this.cct.commentBefore?.value, enumNode);
                 if (enumValue) enumNode.valueNodes.push(enumValue);
-            } while (this.comesToken(TokenType.comma, true));
+                if (!this.comesToken(TokenType.comma, true)) break;
+            }
 
             this.comesToken(TokenType.semicolon, true); // skip if present
 
@@ -683,11 +688,12 @@ export class Parser extends StatementParser {
         this.setEndOfRange(enumNode);
     }
 
-    parseEnumValue(documentation: string | undefined): ASTEnumValueNode | undefined {
+    parseEnumValue(documentation: string | undefined, enumNode: ASTEnumDefinitionNode): ASTEnumValueNode | undefined {
         let identifier = this.expectAndSkipIdentifierAsToken();
         if (!identifier) return undefined;
 
         let node = this.nodeFactory.buildEnumValueNode(identifier);
+        node.documentation = documentation;
         if (this.comesToken(TokenType.leftBracket, true)) {
             if (!this.comesToken(TokenType.rightBracket, false)) {
                 do {
@@ -698,8 +704,40 @@ export class Parser extends StatementParser {
             this.expect(TokenType.rightBracket, true);
         }
 
+        if (this.comesToken(TokenType.leftCurlyBracket, false)) {
+            node.body = this.parseEnumConstantBody(node, enumNode);
+        }
+
         return node;
 
+    }
+
+    /**
+     * Class body of an enum constant, e.g. PLUS { int apply(int a, int b) { return a + b; } } (JLS §8.9.1): an
+     * anonymous class whose base type is the enum. Like the enum constants themselves it is in a static context,
+     * so it has no enclosing object. Current token is {.
+     */
+    private parseEnumConstantBody(valueNode: ASTEnumValueNode, enumNode: ASTEnumDefinitionNode): ASTClassDefinitionNode {
+        let classNode = this.nodeFactory.buildClassNode(this.nodeFactory.buildNodeWithModifiers(this.cct.range), undefined, enumNode, [], this.javaCompiledModule);
+        classNode.identifier = "$AnonymousInnerClass" + (this.anonymousInnerClassCounter++);
+        classNode.identifierRange = valueNode.identifierRange;
+        classNode.path = enumNode.path + "." + classNode.identifier;
+        classNode.range = { ...valueNode.range };
+        classNode.isAnonymousInnerType = true;
+        classNode.enumConstantIdentifier = valueNode.identifier;
+        classNode.isStatic = true;
+
+        let enclosingClassOrInterface = this.currentClassOrInterface;
+        let enclosingMethod = this.currentMethod;
+        this.currentClassOrInterface = classNode;
+        this.currentMethod = undefined;
+
+        this.parseClassBody(classNode);
+
+        this.currentClassOrInterface = enclosingClassOrInterface;
+        this.currentMethod = enclosingMethod;
+
+        return classNode;
     }
 
     parseInterfaceDeclaration(modifiers: ASTNodeWithModifiers, identifier: Token, parent: TypeScope, documentation: string | undefined) {
@@ -748,7 +786,7 @@ export class Parser extends StatementParser {
         this.setEndOfRange(interfaceNode);
     }
 
-    parseImplements(node: ASTInterfaceDefinitionNode | ASTClassDefinitionNode) {
+    parseImplements(node: ASTInterfaceDefinitionNode | ASTClassDefinitionNode | ASTEnumDefinitionNode) {
         do {
             let type = this.parseType(false);
             if (type) {
