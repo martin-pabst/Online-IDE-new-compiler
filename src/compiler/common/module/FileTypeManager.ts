@@ -1,5 +1,6 @@
 import { ProgrammingLanguage } from "../programminglanguage/ProgrammingLanguage";
 import { ProgrammingLanguageData } from "../programminglanguage/ProgrammingLanguageData";
+import { lm } from "../../../tools/language/LanguageManager";
 
 type FileType = {
     name: string,
@@ -35,6 +36,40 @@ export class FileTypeManager {
     //     }
     //     return this.filetypes[0];
     // }
+
+    /**
+     * A source file of programming language X in a workspace of programming language Y is displayed
+     * with its own icon, but is neither compiled nor executed.
+     */
+    static isInactiveFile(filename: string, currentLanguage: ProgrammingLanguage): boolean {
+        if (!currentLanguage) return false;
+        let ft = this.filenameToFileType(filename, currentLanguage);
+        return ft.file_type == 0 && ft.suffix != "." + currentLanguage.fileEndingWithOutDot;
+    }
+
+    private static shortLanguageName(suffix: string): string {
+        if (suffix == "." + ProgrammingLanguageData.ByAssembly.fileEndingWithOutDot) return lm({ "de": "Assembler", "en": "assembly" });
+        if (suffix == "." + ProgrammingLanguageData.Python.fileEndingWithOutDot) return "Python";
+        return "Java";
+    }
+
+    /** Explanation for inactive files (see isInactiveFile): tooltip and info bar of the editor. */
+    static inactiveFileMessage(filename: string, currentLanguage: ProgrammingLanguage): string {
+        let fileLanguage = this.shortLanguageName(this.filenameToFileType(filename, currentLanguage).suffix);
+        let workspaceLanguage = this.shortLanguageName("." + currentLanguage.fileEndingWithOutDot);
+        return lm({
+            "de": `${fileLanguage}-Datei – wird in einem ${workspaceLanguage}-Workspace nicht kompiliert oder ausgeführt.`,
+            "en": `${fileLanguage} file – is not compiled or run in a ${workspaceLanguage} workspace.`
+        });
+    }
+
+    /** Sets icon, dimming and tooltip of the node of a file in a treeview. */
+    static applyToNode(node: { iconClass: string, iconInactive: boolean, iconTooltip: string }, filename: string, currentLanguage: ProgrammingLanguage): void {
+        node.iconClass = this.filenameToFileType(filename, currentLanguage).iconclass;
+        let inactive = this.isInactiveFile(filename, currentLanguage);
+        node.iconInactive = inactive;
+        node.iconTooltip = inactive ? this.inactiveFileMessage(filename, currentLanguage) : "";
+    }
 
     static filenameToFileType(filename: string, currentLanguage: ProgrammingLanguage): FileType {
         for (let ft of this.filetypes) {

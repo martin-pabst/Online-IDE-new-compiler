@@ -46,6 +46,39 @@ export class Editor {
     }
 
 
+    #inactiveFileZoneId: string | undefined;
+
+    /**
+     * Shows an info bar above the first line if the edited file belongs to another programming language
+     * than the workspace (such files are neither compiled nor executed, see FileTypeManager.isInactiveFile).
+     */
+    updateInactiveFileNotice() {
+        if (!this.editor) return;
+
+        let file = <GUIFile | undefined>this.main.getCurrentWorkspace()?.getCurrentlyEditedFile();
+        let language = this.main.getCurrentProgrammingLanguage();
+        let message = file && !file.isFolder && FileTypeManager.isInactiveFile(file.name, language)
+            ? FileTypeManager.inactiveFileMessage(file.name, language) : undefined;
+
+        this.editor.changeViewZones(accessor => {
+            if (this.#inactiveFileZoneId !== undefined) {
+                accessor.removeZone(this.#inactiveFileZoneId);
+                this.#inactiveFileZoneId = undefined;
+            }
+            if (!message) return;
+
+            let div = document.createElement("div");
+            div.classList.add("jo_inactiveFileNotice");
+            div.textContent = "\u24D8 " + message;
+            this.#inactiveFileZoneId = accessor.addZone({
+                afterLineNumber: 0,
+                heightInPx: 24,
+                domNode: div,
+                suppressMouseDown: true
+            });
+        });
+    }
+
     #lastLine: number = -1;
     initGUI($element: JQuery<HTMLElement>) {
 
@@ -242,6 +275,8 @@ export class Editor {
 
         // We need this to set our model after user uses Strg+click on identifier
         this.editor.onDidChangeModel((event) => {
+
+            this.updateInactiveFileNotice();
 
             if (this.main.getCurrentWorkspace() == null) return;
 
