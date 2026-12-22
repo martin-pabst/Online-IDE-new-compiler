@@ -3,6 +3,8 @@ import * as monaco from 'monaco-editor'
 
 export type FileContentChangedListener = (changedfile: CompilerFile) => void;
 
+export type FileStateToSave = { localVersion: number, unsavedChangesCounter: number };
+
 export class CompilerFile {
 
     /**
@@ -24,6 +26,8 @@ export class CompilerFile {
    private __textWhenMonacoModelAbsent: string = "";
    private lastSavedVersion: number = 0;
    protected localVersion: number = this.lastSavedVersion;
+   // increased by setSaved(false): changes of data other than the text (name, submitted_date, ...)
+   private unsavedChangesCounter: number = 0;
 
 
     constructor(name?: string) {
@@ -54,6 +58,26 @@ export class CompilerFile {
             this.lastSavedVersion = this.getLocalVersion();
         } else {
             this.lastSavedVersion = -1;
+            this.unsavedChangesCounter++;
+        }
+    }
+
+    /**
+     * Describes the state of the file when its data is sent to the server. After the server has answered,
+     * pass it to setSavedIfUnchangedSince: changes made while the request was underway are not in the
+     * request, so the file must stay unsaved then.
+     */
+    getStateToSave(): FileStateToSave {
+        return { localVersion: this.getLocalVersion(), unsavedChangesCounter: this.unsavedChangesCounter };
+    }
+
+    /**
+     * Marks the file as saved if neither its text (local version) nor other data (setSaved(false)) has changed
+     * since getStateToSave was called.
+     */
+    setSavedIfUnchangedSince(state: FileStateToSave) {
+        if (this.getLocalVersion() == state.localVersion && this.unsavedChangesCounter == state.unsavedChangesCounter) {
+            this.setSaved(true);
         }
     }
 

@@ -6,6 +6,7 @@ import { ajax, ajaxAsync, csrfToken, PerformanceCollector } from "./AjaxHelper.j
 import { BaseResponse, ClassData, CreateOrDeleteFileOrWorkspaceRequest, CRUDResponse, DatabaseData, DistributeWorkspaceRequest, DistributeWorkspaceResponse, DuplicateWorkspaceRequest, DuplicateWorkspaceResponse, FileData, GetDatabaseRequest, getDatabaseResponse, GetTemplateRequest, JAddStatementRequest, JAddStatementResponse, JRollbackStatementRequest, JRollbackStatementResponse, MoveFileRequest, ObtainSqlTokenRequest, ObtainSqlTokenResponse, SendUpdatesRequest, SendUpdatesResponse, SetRepositorySecretRequest, SetRepositorySecretResponse, UpdateFileOrderRequest, UpdateGuiStateRequest, UpdateGuiStateResponse, UpdateWorkspaceOrderRequest, WorkspaceData, type CreateOrUpdateGradeRequest, type GetGradeRequest, type GetGradeResponse, type GradeData } from "./Data.js";
 import { PushClientManager } from "./pushclient/PushClientManager.js";
 import { GUIFile } from '../workspace/File.js';
+import type { FileStateToSave } from '../../compiler/common/module/CompilerFile.js';
 import pako from 'pako'
 import { FileTypeManager } from '../../compiler/common/module/FileTypeManager.js';
 import { SecureJSON } from '../../tools/SecureJSON.js';
@@ -153,7 +154,9 @@ export class NetworkManager {
         let fdList: FileData[] = [];
 
         let workspacesToUpdate: Workspace[] = [];
-        let filesToUpdate: GUIFile[] = [];
+        // state of each file when its data is put into the request: edits made while the request is underway
+        // aren't sent, so these files must stay unsaved
+        let filesToUpdate: Map<GUIFile, FileStateToSave> = new Map();
 
         for (let ws of this.main.workspaceList) {
 
@@ -166,9 +169,9 @@ export class NetworkManager {
             for (let file of ws.getFiles()) {
                 if (!file.isSaved()) {
                     this.forcedUpdatesInARow = 0;
+                    filesToUpdate.set(file, file.getStateToSave());
                     fdList.push(file.getFileData(ws));
                     // console.log("Save file " + file.name);
-                    filesToUpdate.push(file);
                 }
             }
         }
@@ -197,7 +200,7 @@ export class NetworkManager {
                 that.errorHappened = !response.success;
                 if (!that.errorHappened) {
 
-                    filesToUpdate.forEach(file => file.setSaved(true));
+                    filesToUpdate.forEach((stateToSave, file) => file.setSavedIfUnchangedSince(stateToSave));
                     workspacesToUpdate.forEach(ws => ws.saved = true);
 
                     if (response.workspaces != null) {
@@ -474,16 +477,20 @@ export class NetworkManager {
                 remoteWorkspace.files.forEach(fd => idToRemoteFileDataMap.set(fd.id, fd));
 
                 let idToFileMap: Map<number, GUIFile> = new Map();
-                // update/delete files if necessary
-                for (let file of workspace.getFiles()) {
+                // update/delete files if necessary (iterate over a copy: removeFile changes the list)
+                for (let file of workspace.getFiles().slice()) {
                     let fileId = file.id;
                     idToFileMap.set(fileId, file);
                     let remoteFileData = idToRemoteFileDataMap.get(fileId);
                     if (remoteFileData == null) {
-                        this.main.projectExplorer.fileTreeview.removeElementAndItsFolderContents(file);
-                        this.main.getCurrentWorkspace()?.removeFile(file);
+                        if (workspace == this.main.getCurrentWorkspace()) {
+                            this.main.projectExplorer.fileTreeview.removeElementAndItsFolderContents(file);
+                        }
+                        workspace.removeFile(file);
                     } else {
-                        if (fileIdsSended.indexOf(fileId) < 0 && file.getText() != remoteFileData.text) {
+                        // Files changed since the request was sent (not saved) keep their local text: it is newer
+                        // than the text on the server and will be sent with the next request.
+                        if (fileIdsSended.indexOf(fileId) < 0 && file.isSaved() && file.getText() != remoteFileData.text) {
                             file.setText(remoteFileData.text);
                             file.setSaved(true);
                         }
