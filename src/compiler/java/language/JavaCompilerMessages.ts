@@ -829,9 +829,51 @@ export class JCM {
 
     static wrongFloatConstantBegin = () => le({
         "id": "wrongFloatConstantBegin",
-        "de": "Eine float/double-Konstante darf nicht mit 0, 0b oder 0x beginnen.",
-        "en": `Float literals must not start with 0, 0b or 0x.`,
-        "fr": `Les littéraux float ne doivent pas commencer par 0, 0b ou 0x.`,
+        "de": "Eine float/double-Konstante darf nicht mit 0b oder 0x beginnen.",
+        "en": `Float literals must not start with 0b or 0x.`,
+        "fr": `Les littéraux float ne doivent pas commencer par 0b ou 0x.`,
+    })
+
+    static integerLiteralTooLarge = (literal: string, type: string) => le({
+        "id": "integerLiteralTooLarge",
+        "de": `Die Zahl ${literal} ist zu groß für den Datentyp ${type}.` + (type == "int" ? " Für long-Konstanten hängt man ein L an (z.B. 3000000000L)." : ""),
+        "en": `Integer number too large for type ${type}: ${literal}` + (type == "int" ? ". Append L for a long literal (e.g. 3000000000L)." : ""),
+        "fr": `Le nombre ${literal} est trop grand pour le type ${type}.` + (type == "int" ? " Ajoutez L pour un littéral long (p. ex. 3000000000L)." : ""),
+    })
+
+    static longLiteralNotExact = (literal: string) => le({
+        "id": "longLiteralNotExact",
+        "de": `Die Zahl ${literal} kann nicht exakt gespeichert werden: long-Werte sind in der Online-IDE nur bis 2^53 (ca. 9 * 10^15) genau.`,
+        "en": `The number ${literal} can't be stored exactly: in the Online-IDE long values are exact only up to 2^53 (about 9 * 10^15).`,
+        "fr": `Le nombre ${literal} ne peut pas être stocké exactement : dans l'Online-IDE, les valeurs long ne sont exactes que jusqu'à 2^53 (environ 9 * 10^15).`,
+    })
+
+    static floatingPointLiteralOutOfRange = (literal: string, type: string, tooLarge: boolean) => le({
+        "id": "floatingPointLiteralOutOfRange",
+        "de": `Die Zahl ${literal} ist ${tooLarge ? "zu groß" : "zu nahe bei 0"} für den Datentyp ${type}.`,
+        "en": `Floating-point number too ${tooLarge ? "large" : "small"} for type ${type}: ${literal}`,
+        "fr": `Le nombre ${literal} est ${tooLarge ? "trop grand" : "trop proche de 0"} pour le type ${type}.`,
+    })
+
+    static illegalDigitInNumberLiteral = (digit: string, kind: "octal" | "binary") => le({
+        "id": "illegalDigitInNumberLiteral",
+        "de": kind == "octal" ? `Eine Zahl, die mit 0 beginnt, ist eine Oktalzahl und darf die Ziffer ${digit} nicht enthalten.` : `Eine Binärzahl (0b...) darf die Ziffer ${digit} nicht enthalten.`,
+        "en": kind == "octal" ? `A number starting with 0 is an octal literal and must not contain the digit ${digit}.` : `A binary literal (0b...) must not contain the digit ${digit}.`,
+        "fr": kind == "octal" ? `Un nombre commençant par 0 est un littéral octal et ne doit pas contenir le chiffre ${digit}.` : `Un littéral binaire (0b...) ne doit pas contenir le chiffre ${digit}.`,
+    })
+
+    static digitsExpectedInNumberLiteral = () => le({
+        "id": "digitsExpectedInNumberLiteral",
+        "de": "Hier fehlen Ziffern (z.B. nach 0x, 0b oder nach dem e des Exponenten).",
+        "en": `Digits expected (e.g. after 0x, 0b or after the e of the exponent).`,
+        "fr": `Chiffres attendus (p. ex. après 0x, 0b ou après le e de l'exposant).`,
+    })
+
+    static illegalUnderscoreInNumberLiteral = () => le({
+        "id": "illegalUnderscoreInNumberLiteral",
+        "de": "In Zahlen dürfen Unterstriche nur zwischen zwei Ziffern stehen (z.B. 1_000_000).",
+        "en": `Underscores in numbers are only allowed between digits (e.g. 1_000_000).`,
+        "fr": `Dans les nombres, les traits de soulignement ne sont autorisés qu'entre deux chiffres (p. ex. 1_000_000).`,
     })
 
     /**

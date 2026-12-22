@@ -36,6 +36,12 @@ export abstract class TermParser extends TokenIterator {
         return false;
     }
 
+    /**
+     * Token directly after the last unary minus: the literals 2147483648 and 9223372036854775808L are only allowed
+     * there (Token.isMinValueMagnitude)
+     */
+    private tokenAfterUnaryMinus?: Token;
+
     static unaryPrefixOperators: TokenType[] = [
         TokenType.plus, TokenType.minus, TokenType.not, TokenType.tilde, TokenType.plusPlus, TokenType.minusMinus
     ];
@@ -164,6 +170,7 @@ export abstract class TermParser extends TokenIterator {
     parsePraefixSuffix(): ASTTermNode | undefined {
         if (TermParser.unaryPrefixOperators.includes(this.tt)) {
             let prefix = this.getAndSkipToken();
+            if (prefix.tt == TokenType.minus) this.tokenAfterUnaryMinus = this.cct;
             let operand = this.parsePraefixSuffix();
             return operand && this.nodeFactory.buildUnaryPrefixNode(prefix, operand);
         }
@@ -276,7 +283,12 @@ export abstract class TermParser extends TokenIterator {
             case TokenType.stringLiteral:
             case TokenType.booleanLiteral:
             case TokenType.keywordNull:
-                node = this.nodeFactory.buildConstantNode(this.getAndSkipToken());
+                let constantToken = this.getAndSkipToken();
+                if (constantToken.isMinValueMagnitude && constantToken !== this.tokenAfterUnaryMinus) {
+                    let isLong = constantToken.tt == TokenType.longConstant;
+                    this.pushError(JCM.integerLiteralTooLarge(isLong ? "9223372036854775808L" : "2147483648", isLong ? "long" : "int"), "error", constantToken.range);
+                }
+                node = this.nodeFactory.buildConstantNode(constantToken);
                 break;
             case TokenType.keywordThis:
                 let thisToken = this.getAndSkipToken();

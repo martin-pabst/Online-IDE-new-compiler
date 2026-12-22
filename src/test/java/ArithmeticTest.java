@@ -474,3 +474,37 @@ long l = -9223372036854775808L;
 byte b = -1;
 switch (i) { case -1: System.out.print("no"); break; case +3: System.out.print(""); }
 System.out.println(x + " " + s + " " + s2 + " " + b + " " + y + " " + z + " " + m + " " + -2147483648 + " " + -1.5 + " " + -0.0 + " " + (int)-3.5 * -1 + " " + (i - -2 - 4));
+
+/**::
+ * Integer literals: hexadecimal, octal and binary literals are two's complement values, underscores, leading zeros
+ * { "expectedOutput": "255 5 15 -1 -2147483648 1000000 255 7 7.5 9.5 -1 4294967295 1500.5 1.0E10 240 1.0 2.0 8.0 -2147483648\n", "expectedWarnings": [] }
+ */
+System.out.println(0xFFL + " " + 0b101L + " " + 017L + " " + 0xFFFFFFFF + " " + 0x80000000 + " " + 1_000_000 + " " + 0xF_F + " " + 0_7 + " " + 07.5 + " " + 09.5 + " " + 0xFFFFFFFFFFFFFFFFL + " " + 0xFFFFFFFFL + " " + 1_500.5 + " " + 1e1_0 + " " + 0b1111_0000 + " " + 1.f + " " + 2. + " " + 08d + " " + - 2147483648);
+
+/**::
+ * Literals outside the range of their type, illegal digits and underscores
+ * { "expectedCompilationErrors": [{"id": "integerLiteralTooLarge", "line": 5}, {"id": "illegalDigitInNumberLiteral", "line": 6}, {"id": "integerLiteralTooLarge", "line": 7}, {"id": "integerLiteralTooLarge", "line": 8}, {"id": "integerLiteralTooLarge", "line": 9}, {"id": "integerLiteralTooLarge", "line": 10}, {"id": "integerLiteralTooLarge", "line": 11}, {"id": "illegalUnderscoreInNumberLiteral", "line": 12}, {"id": "illegalUnderscoreInNumberLiteral", "line": 13}, {"id": "digitsExpectedInNumberLiteral", "line": 14}, {"id": "digitsExpectedInNumberLiteral", "line": 15}, {"id": "floatingPointLiteralOutOfRange", "line": 16}, {"id": "floatingPointLiteralOutOfRange", "line": 17}, {"id": "illegalDigitInNumberLiteral", "line": 18}, {"id": "integerLiteralTooLarge", "line": 19}] }
+ */
+int a = 2147483648;
+int b = 08;
+long c = 9223372036854775808L;
+long d = -9223372036854775809L;
+int e = 0x1_0000_0000;
+int f = -(2147483648);
+int g = 5 - 2147483648;
+int h = 1_;
+double i = 1._5;
+int j = 0x;
+double k = 1e;
+double l = 1e400;
+float m = 1e-50f;
+int n = 0b102;
+long o = 0x1_0000_0000_0000_0000L;
+
+/**::
+ * long literals that can't be stored exactly as javascript numbers are a warning
+ * { "expectedWarnings": [{"id": "longLiteralNotExact", "line": 5}, {"id": "longLiteralNotExact", "line": 7}] }
+ */
+long a = 9007199254740993L;
+long b = 9007199254740992L;
+long c = 0x7FFFFFFFFFFFFFFFL;

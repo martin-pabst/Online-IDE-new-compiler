@@ -470,6 +470,17 @@ minus plus constant folding gives the same value (special case: `-2147483648` an
 
 ### 4.2 Integer literals (medium)
 
+**Fixed 2026-12-22:** `Lexer.lexNumber` computes integer values with `BigInt`: hexadecimal, octal and binary literals
+are two's complement values of 32/64 bits (`0xFFFFFFFF` is `-1`, `0xFFFFFFFFFFFFFFFFL` is `-1L`), larger ones and
+decimal literals above 2147483647 / 2^63-1 are the error `integerLiteralTooLarge`. `2147483648` and
+`9223372036854775808L` are only allowed as operand of unary minus (`Token.isMinValueMagnitude`, checked in
+`TermParser`). `08`/`0b12` are the error `illegalDigitInNumberLiteral`, but `08.5`, `07.5` are decimal doubles as in
+java. Underscores between digits work (`illegalUnderscoreInNumberLiteral` otherwise), as does `1.` (a double).
+Further errors: missing digits (`0x`, `1e`), floating point literals that are infinite or round to 0 (`1e400`,
+`1e-50f`). A `long` literal that a javascript number can't hold exactly (above 2^53) is the warning
+`longLiteralNotExact`. (Still: `long` values above 2^53 are converted to strings like javascript numbers,
+`-9223372036854775808L` prints as `-9223372036854776000`.)
+
 ```java
 System.out.println(0xFFL);         // IDE: NaN    Java: 255
 System.out.println(0b101L);        // IDE: 101    Java: 5
@@ -554,7 +565,7 @@ Most of them are lenient on purpose or reported as warnings; listed so that the 
 | lambda reading a local variable that is not effectively final | accepted |
 | `s instanceof Integer`, `(Integer) s` with `String s` | accepted, ClassCastException at runtime |
 | static method reading an instance field | error since 3.4 was fixed |
-| `int x = 2147483648;`, `int y = 08;` | accepted (see 4.2) |
+| `int x = 2147483648;`, `int y = 08;` | error since 4.2 was fixed |
 | `int r = Math.round(3.6);`, `int f = Math.floor(d);` | accepted (see 2.5) |
 
 ---

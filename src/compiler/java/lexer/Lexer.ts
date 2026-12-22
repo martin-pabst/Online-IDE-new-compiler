@@ -571,6 +571,7 @@ export class Lexer {
         }
 
         this.tokens.push(t);
+        return t;
     }
 
     pushError(messageWithId: ErrormessageWithId, length: number, errorLevel: ErrorLevel = "error",
@@ -594,6 +595,16 @@ export class Lexer {
     }
 
 
+
+    /**
+     * Digits of the given radix and underscores; underscores are only allowed between digits.
+     */
+    lexDigits(radix: number): { digits: string, misplacedUnderscore: boolean } {
+        let start = this.pos;
+        while (this.isDigit(this.currentChar, radix) || this.currentChar == '_') this.next();
+        let text = this.input.substring(start, this.pos);
+        return { digits: text.replace(/_/g, ""), misplacedUnderscore: text.startsWith("_") || text.endsWith("_") };
+    }
 
     isDigit(a: string, base: number) {
         var charCode = a.charCodeAt(0);
@@ -875,109 +886,139 @@ export class Lexer {
     }
 
 
+    /**
+     * Number literals as in java (JLS 3.10.1, 3.10.2): decimal, hexadecimal (0x), octal (leading 0) and binary (0b)
+     * integer literals with optional suffix L, decimal floating point literals (1.5, 1., 1e10, 07.5, suffixes f/F/d/D),
+     * underscores between digits (1_000_000). A sign is never part of the literal: -5 is unary minus applied to 5.
+     * Hexadecimal, octal and binary literals are two's complement values (0xFFFFFFFF == -1). The decimal literals
+     * 2147483648 and 9223372036854775808L are only allowed as operand of unary minus: the token gets
+     * isMinValueMagnitude, the parser checks it.
+     */
     lexNumber() {
         let line = this.line;
         let column = this.column;
-
-        let sign: number = 1;
-        if (this.currentChar == '-') {
-            sign = -1;
-            this.next();
-        } else if (this.currentChar == '+') {
-            this.next();
-        }
-
         let posStart = this.pos;
 
-        let firstChar = this.currentChar;
-
-        this.next();
+        let errors: { message: ErrormessageWithId, level: ErrorLevel }[] = [];
+        let error = (message: ErrormessageWithId, level: ErrorLevel = "error") => errors.push({ message, level });
 
         let radix: number = 10;
-
-        if (firstChar == '0' && (['b', 'x', '0', '1', '2', '3', '4', '5', '6', '7'].indexOf(this.currentChar) >= 0)) {
-            if (this.currentChar == 'x') {
-                radix = 16;
-                this.next();
-            } else if (this.currentChar == 'b') {
-                radix = 2;
-                this.next();
-            } else radix = 8;
-            posStart = this.pos;
-        }
-
-        while (this.isDigit(this.currentChar, radix)) {
+        if (this.currentChar == '0' && ['x', 'X', 'b', 'B'].includes(this.nextChar)) {
+            radix = (this.nextChar == 'x' || this.nextChar == 'X') ? 16 : 2;
+            this.next();
             this.next();
         }
 
-        let tt = TokenType.integerLiteral;
+        // binary literals are lexed like decimal ones, so 0b102 is one literal with an illegal digit
+        let integerPart = this.lexDigits(radix == 16 ? 16 : 10);
+        let misplacedUnderscore = integerPart.misplacedUnderscore;
+        let missingDigits = integerPart.digits == "";
 
-        let exponent: number = 0;
-        let base: string = "";
+        let tt = TokenType.integerLiteral;
+        let floatingPointText: string = integerPart.digits;
+        let isFloatingPoint = false;
 
         if (this.currentChar == "L" || this.currentChar == "l") {
-            base = this.input.substring(posStart, this.pos);
             tt = TokenType.longConstant;
             this.next();
         } else {
 
             // as in java, floating point literals without suffix (1.5, 1e10) are double values, 1.5f is a float value
             if (this.currentChar == ".") {
-                tt = TokenType.doubleConstant;
-
+                isFloatingPoint = true;
                 this.next();
-                while (this.isDigit(this.currentChar, 10)) {
-                    this.next();
-                }
-
-
-                if (radix != 10) {
-                    this.pushError(JCM.wrongFloatConstantBegin(), this.pos - posStart, "error", this.line, this.column - (this.pos - posStart));
-                }
-
+                let fraction = this.lexDigits(10);
+                if (fraction.misplacedUnderscore) misplacedUnderscore = true;
+                floatingPointText += "." + fraction.digits;
             }
 
-            base = this.input.substring(posStart, this.pos);
-
-            posStart = this.pos;
-
-            //@ts-ignore
-            if (radix == 10 && (this.currentChar == "e" || this.currentChar == "E")) {
+            if (radix != 16 && (this.currentChar == "e" || this.currentChar == "E")) {
                 // literal with exponent is a floating point literal (e.g. 1e10 is a double value)
-                tt = TokenType.doubleConstant;
+                isFloatingPoint = true;
                 this.next();
-                let posExponentStart: number = this.pos;
-
+                let sign = "";
                 //@ts-ignore
                 if (this.currentChar == '-' || this.currentChar == '+') {
+                    sign = this.currentChar;
                     this.next();
                 }
-
-                while (this.isDigit(this.currentChar, 10)) {
-                    this.next();
-                }
-                if (radix != 10) {
-                    this.pushError(JCM.wrongFloatConstantBegin(), this.pos - posStart, "error", this.line, this.column - (this.pos - posStart));
-                }
-                let exponentString = this.input.substring(posExponentStart, this.pos);
-                exponent = Number.parseInt(exponentString);
+                let exponent = this.lexDigits(10);
+                if (exponent.digits == "") missingDigits = true;
+                if (exponent.misplacedUnderscore) misplacedUnderscore = true;
+                floatingPointText += "e" + sign + exponent.digits;
             }
 
-            if (this.currentChar == 'd' || this.currentChar == 'D' || this.currentChar == 'f' || this.currentChar == 'F') {
-                tt = (this.currentChar == 'f' || this.currentChar == 'F') ? TokenType.floatLiteral : TokenType.doubleConstant;
+            if (radix != 16 && ['d', 'D', 'f', 'F'].includes(this.currentChar)) {
+                isFloatingPoint = true;
                 this.next();
-                if (radix != 10) {
-                    this.pushError(JCM.wrongFloatConstantBegin(), this.pos - posStart, "error", this.line, this.column - (this.pos - posStart));
-                }
+            }
+
+            if (isFloatingPoint) {
+                let lastChar = this.input[this.pos - 1];
+                tt = (lastChar == 'f' || lastChar == 'F') ? TokenType.floatLiteral : TokenType.doubleConstant;
+                if (radix != 10) error(JCM.wrongFloatConstantBegin());
             }
         }
 
+        let literalText = this.input.substring(posStart, this.pos);
+        if (missingDigits) error(JCM.digitsExpectedInNumberLiteral());
+        if (misplacedUnderscore) error(JCM.illegalUnderscoreInNumberLiteral());
 
-        let value: number = (tt == TokenType.integerLiteral) ? Number.parseInt(base, radix) : Number.parseFloat(exponent != 0 ? base + "e" + exponent : base);
-        value *= sign;
-        if (tt == TokenType.floatLiteral) value = Math.fround(value);
+        let value: number = 0;
+        let isMinValueMagnitude: boolean = false;
 
-        this.pushToken(tt, value, line, column, this.line, this.column);
+        if (isFloatingPoint) {
+            // hexadecimal floating point literals (0x1p3) aren't supported, see wrongFloatConstantBegin
+            if (radix == 10 && errors.length == 0) {
+                value = Number.parseFloat(floatingPointText);
+                if (tt == TokenType.floatLiteral) value = Math.fround(value);
+                let typeName = tt == TokenType.floatLiteral ? "float" : "double";
+                if (!Number.isFinite(value)) {
+                    error(JCM.floatingPointLiteralOutOfRange(literalText, typeName, true));
+                    value = 0;
+                } else if (value == 0 && /[1-9]/.test(floatingPointText.split("e")[0])) {
+                    error(JCM.floatingPointLiteralOutOfRange(literalText, typeName, false));
+                }
+            }
+        } else if (errors.length == 0) {
+            let digits = integerPart.digits;
+            if (radix == 10 && digits.length > 1 && digits[0] == "0") radix = 8;
+            let illegalDigit = radix == 8 ? digits.match(/[89]/) : radix == 2 ? digits.match(/[2-9]/) : null;
+            if (illegalDigit) {
+                error(JCM.illegalDigitInNumberLiteral(illegalDigit[0], radix == 8 ? "octal" : "binary"));
+            } else {
+                let bigValue = BigInt({ 2: "0b", 8: "0o", 10: "", 16: "0x" }[radix] + digits);
+                let bits = tt == TokenType.longConstant ? 64 : 32;
+                let typeName = tt == TokenType.longConstant ? "long" : "int";
+                if (radix == 10) {
+                    // decimal literals: 0 ... 2^(bits - 1) - 1, 2^(bits - 1) only as operand of unary minus
+                    let minValueMagnitude = 1n << BigInt(bits - 1);
+                    if (bigValue == minValueMagnitude) {
+                        isMinValueMagnitude = true;
+                    } else if (bigValue > minValueMagnitude) {
+                        error(JCM.integerLiteralTooLarge(literalText, typeName));
+                        bigValue = 0n;
+                    }
+                } else {
+                    // hexadecimal, octal and binary literals: any bit pattern of the type's size
+                    if (bigValue >= 1n << BigInt(bits)) {
+                        error(JCM.integerLiteralTooLarge(literalText, typeName));
+                        bigValue = 0n;
+                    } else {
+                        bigValue = BigInt.asIntN(bits, bigValue);
+                    }
+                }
+                value = Number(bigValue);
+                if (BigInt(value) != bigValue) error(JCM.longLiteralNotExact(literalText), "warning");
+            }
+        }
+
+        for (let e of errors) {
+            this.pushError(e.message, this.pos - posStart, e.level, line, column);
+        }
+
+        let token = this.pushToken(tt, value, line, column, this.line, this.column);
+        if (isMinValueMagnitude) token.isMinValueMagnitude = true;
 
         if (radix == 16 && this.column - column == 8) {
             this.colorInformation.push({

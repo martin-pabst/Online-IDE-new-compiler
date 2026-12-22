@@ -6,7 +6,12 @@ export type Token = {
     value: string|number|boolean,
     range: IRange,
     commentBefore?: Token,
-    spaceBefore?: Token
+    spaceBefore?: Token,
+    /**
+     * Decimal literal 2147483648 or 9223372036854775808L: only allowed as operand of unary minus (JLS 3.10.1),
+     * checked by the parser.
+     */
+    isMinValueMagnitude?: boolean
 }
 
 export type TokenList = Token[];
