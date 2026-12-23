@@ -41,6 +41,19 @@ export class TreeviewNode<E, K> {
         }
     }
 
+    private _deletable: boolean = true;
+    private deleteButton?: IconButtonComponent;
+
+    /** false: no delete button, even if the treeview has delete buttons */
+    public get deletable(): boolean {
+        return this._deletable;
+    }
+
+    public set deletable(value: boolean) {
+        this._deletable = value;
+        this.deleteButton?.setVisible(value);
+    }
+
     private _readOnly: boolean = false;
 
     public get readOnly(): boolean {
@@ -478,7 +491,7 @@ export class TreeviewNode<E, K> {
         }
 
         if (this.treeview.config.withDeleteButtons && !this.isRootNode() && !this.readOnly) {
-            this.addIconButton("img_delete", (_object, _node, ev) => {
+            this.deleteButton = this.addIconButton("img_delete", (_object, _node, ev) => {
 
                 let deleteAction = async () => {
                     if (this.treeview.deleteCallback) {
