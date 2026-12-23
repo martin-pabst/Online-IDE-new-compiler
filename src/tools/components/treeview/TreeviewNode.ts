@@ -323,10 +323,15 @@ export class TreeviewNode<E, K> {
     /**
      * Highlights all occurrences of lowerCaseFilterText (case insensitive) in the caption,
      * or removes the highlighting if lowerCaseFilterText is empty.
-     * Html captions aren't highlighted.
+     * Html captions are highlighted inside their text nodes (a match across several elements isn't marked).
      */
     highlightFilterText(lowerCaseFilterText: string | undefined) {
-        if (this.isRootNode() || this._renderCaptionAsHtml || !this.captionDiv) return;
+        if (this.isRootNode() || !this.captionDiv) return;
+
+        if (this._renderCaptionAsHtml) {
+            this.highlightFilterTextInHtml(lowerCaseFilterText);
+            return;
+        }
 
         let caption = this._caption ?? "";
         let lowerCaseCaption = caption.toLocaleLowerCase();
@@ -351,6 +356,42 @@ export class TreeviewNode<E, K> {
         }
         if (start < caption.length) this.captionDiv.append(caption.substring(start));
         this.captionHighlightsFilterText = true;
+    }
+
+    private highlightFilterTextInHtml(lowerCaseFilterText: string | undefined) {
+        if (!lowerCaseFilterText && !this.captionHighlightsFilterText) return;
+
+        // start from the original html, so that old highlighting is gone
+        this.captionDiv.innerHTML = this._caption ?? "";
+        this.captionHighlightsFilterText = false;
+        if (!lowerCaseFilterText) return;
+
+        let textNodes: Text[] = [];
+        let walker = document.createTreeWalker(this.captionDiv, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) textNodes.push(<Text>walker.currentNode);
+
+        for (let textNode of textNodes) {
+            let text = textNode.data;
+            let lowerCaseText = text.toLocaleLowerCase();
+            if (lowerCaseText.length != text.length) continue;
+            let index = lowerCaseText.indexOf(lowerCaseFilterText);
+            if (index < 0) continue;
+
+            let fragment = document.createDocumentFragment();
+            let start = 0;
+            while (index >= 0) {
+                if (index > start) fragment.append(text.substring(start, index));
+                let matchSpan = document.createElement("span");
+                matchSpan.className = 'jo_treeview_filter_match';
+                matchSpan.textContent = text.substring(index, index + lowerCaseFilterText.length);
+                fragment.append(matchSpan);
+                start = index + lowerCaseFilterText.length;
+                index = lowerCaseText.indexOf(lowerCaseFilterText, start);
+            }
+            if (start < text.length) fragment.append(text.substring(start));
+            textNode.replaceWith(fragment);
+            this.captionHighlightsFilterText = true;
+        }
     }
 
     public get isFolder(): boolean {
