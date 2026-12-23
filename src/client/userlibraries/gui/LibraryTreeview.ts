@@ -16,6 +16,10 @@ type LibraryNode = {
     kind: LibraryNodeKind,
     caption: string,
     library?: UserLibrary,
+    /** system library id (kind systemLibrary, not for the standard library) */
+    systemId?: string,
+    /** version id of a user library (kinds userLibrary, missing) */
+    versionId?: number,
     file?: GUIFile,
     order: number
 }
@@ -44,12 +48,12 @@ export class LibraryTreeview {
             buttonAddFolders: false,
             buttonFilter: true,
             buttonCollapseAll: true,
-            withDeleteButtons: false,
+            withDeleteButtons: true,
             minHeight: 150,
             flexWeight: "1",
             keyExtractor: node => node.key,
             parentKeyExtractor: node => node.parentKey,
-            readOnlyExtractor: () => true,
+            readOnlyExtractor: () => this.#isReadOnly(),
             orderBy: "comparator",
             comparator: (a, b) => a.order - b.order
         });
@@ -58,10 +62,14 @@ export class LibraryTreeview {
             let workspace = this.main.getCurrentWorkspace();
             if (workspace) new UserLibrariesDialog(this.main, workspace).open();
         };
-        let settingsButton = this.treeview.captionLineAddIconButton("img_gear", "right", openLibrariesDialog, M.chooseLibrariesTooltip());
+        let settingsButton = this.treeview.captionLineAddIconButton("img_add", "right", openLibrariesDialog, M.chooseLibrariesTooltip());
         settingsButton.setVisible(true);
 
         // context menu of every entry
+        this.treeview.deleteCallback = async (node: LibraryNode) => {
+            await this.#remove(node);
+            return false;   // render() rebuilds the tree
+        };
         this.treeview.contextMenuProvider = () => [{ caption: M.chooseLibraries(), callback: openLibrariesDialog }];
 
         this.treeview.nodeClickedCallback = (node: LibraryNode) => {
@@ -94,7 +102,7 @@ export class LibraryTreeview {
             for (let id of systemLibraries) {
                 let data = JavaLibraryManager.libraries.find(l => l.id == id);
                 if (!data) continue;
-                this.#add({ key: "system/" + id, parentKey: "system", kind: "systemLibrary", caption: data.identifier, order: order++ });
+                this.#add({ key: "system/" + id, parentKey: "system", kind: "systemLibrary", caption: data.identifier, systemId: id, order: order++ });
             }
             this.#add({ key: "user", kind: "folder", caption: M.userLibraries(), order: order++ });
             userParent = "user";
@@ -109,7 +117,7 @@ export class LibraryTreeview {
             let key = "lib" + library.versionId;
             let caption = M.versionCaption(library.name, library.version);
             if (library.isNewerVersionAvailable()) caption += " – " + M.newerVersionAvailable(library.info.latest_version!);
-            this.#add({ key, parentKey: userParent, kind: "userLibrary", caption, library, order: order++ });
+            this.#add({ key, parentKey: userParent, kind: "userLibrary", caption, library, versionId: library.versionId, order: order++ });
 
             for (let file of library.files) {
                 this.#add({
@@ -123,13 +131,13 @@ export class LibraryTreeview {
         }
 
         for (let id of manager.missingVersionIds) {
-            this.#add({ key: "missing" + id, parentKey: userParent, kind: "missing", caption: M.libraryNotAvailable(), order: order++ });
+            this.#add({ key: "missing" + id, parentKey: userParent, kind: "missing", caption: M.libraryNotAvailable(), versionId: id, order: order++ });
         }
 
         // library files are many: show them collapsed, except the libraries themselves
         for (let node of this.treeview.nodes) {
             let kind = node.externalObject?.kind;
-            if (kind == "userLibrary" || kind == "libraryFolder") node.expandCollapseComponent?.setState("collapsed", false);
+            if (kind == "userLibrary" || kind == "libraryFolder") node.expandCollapseComponent?.setState("collapsed", true);
         }
     }
 
@@ -149,8 +157,42 @@ export class LibraryTreeview {
                 break;
         }
         let treeNode = this.treeview.addNode(isFolder, node.caption, iconClass, node, node.parentKey);
+        // only user libraries, optional system libraries and missing libraries can be removed from the workspace
+        treeNode.deletable = node.kind == "userLibrary" || node.kind == "missing"
+            || (node.kind == "systemLibrary" && node.systemId != null);
         // the two top level folders "Systembibliotheken" and "Benutzerbibliotheken"
         if (node.kind == "folder") treeNode.captionDiv.classList.add("jo_ul_treeSectionCaption");
+    }
+
+    #isReadOnly(): boolean {
+        // students can't change the libraries of exam workspaces
+        let user = this.main.user;
+        let workspace = this.#workspace;
+        let isStudent = !(user.is_teacher || user.is_admin || user.is_schooladmin);
+        return !workspace || (isStudent && (workspace.pruefung_id != null || workspace.readonly));
+    }
+
+    async #remove(node: LibraryNode) {
+        let workspace = this.#workspace;
+        if (!workspace) return;
+        try {
+            if (node.kind == "systemLibrary") {
+                workspace.settings.libraries = (workspace.settings.libraries ?? []).filter(id => id != node.systemId);
+                workspace.saved = false;
+                await this.main.networkManager.sendUpdatesAsync(true);
+                if (this.main.getCurrentWorkspace() === workspace) {
+                    this.main.userLibraryManager.activateForWorkspace(workspace);
+                    this.main.getCompiler()?.triggerCompile();
+                }
+            } else {
+                let versionId = node.versionId!;
+                await this.main.userLibraryManager.setWorkspaceLibraries(workspace,
+                    workspace.userLibraryVersionIds.filter(id => id != versionId));
+            }
+        } catch (e) {
+            console.error(e);
+        }
+        this.render();
     }
 
     /**
@@ -161,7 +203,7 @@ export class LibraryTreeview {
         if (!node) return;
         let parent = node.getParent();
         while (parent && !parent.isRootNode()) {
-            parent.expandCollapseComponent?.setState("expanded", false);
+            parent.expandCollapseComponent?.setState("expanded", true);
             parent = parent.getParent();
         }
         this.treeview.selectElement(node.externalObject, false);
