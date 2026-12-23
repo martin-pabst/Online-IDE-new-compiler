@@ -157,6 +157,8 @@ export enum TokenType {
     initialFieldAssignementInMainProgram,
     switchExpression,   // switch used as expression: int x = switch(a) { case 1 -> 10; default -> 0; };
     yieldStatement,     // yield value; inside a switch expression
+    typePattern,        // case Circle c, o instanceof String s, var x inside a record pattern
+    recordPattern,      // case Point(int x, var y), o instanceof Line(Point a, Point b)
 
     // additional AST node types
     global,

@@ -82,6 +82,16 @@ export class MonacoProviderLanguage {
     "en": `enum definition`,
     })
 
+    static recordDefinition = () => lm({
+    "de": `Definition eines Records (unveränderliche Klasse, deren Attribute in Klammern nach dem Bezeichner stehen)`,
+    "en": `record definition (immutable class whose fields are listed in brackets after its identifier)`,
+    })
+
+    static compactConstructorDefinition = () => lm({
+    "de": `Kompakter Konstruktor des Records: Er kann die Parameter prüfen und ändern; danach werden sie den Attributen zugewiesen.`,
+    "en": `compact constructor of the record: it may check and change the parameters, which are assigned to the fields afterwards.`,
+    })
+
     static whileLabel = () => lm({
     "de": `while(Bedingung){Anweisungen}`,
     "en": `while(condition){statements}`,

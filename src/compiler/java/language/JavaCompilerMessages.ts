@@ -1650,6 +1650,12 @@ export class JCM {
         "fr": "enum",
     })
 
+    static record = () => lm({
+        "de": "Record",
+        "en": "record",
+        "fr": "record",
+    })
+
     static interface = () => lm({
         "de": "Interface",
         "en": "interface",
@@ -1735,6 +1741,216 @@ export class JCM {
         "de": `Zirkuläre @Inject-Abhängigkeit erkannt: ${cycle}. Bitte entferne die zirkuläre Abhängigkeit.`,
         "en": `Circular @Inject dependency detected: ${cycle}. Please remove the circular dependency.`,
         "fr": `Dépendance circulaire @Inject détectée: ${cycle}. Veuillez supprimer la dépendance circulaire.`,
+    })
+
+    /**
+     * Records, record patterns, exhaustive switch (see documentation/claude-tasks/records.md)
+     */
+
+    static staticTopLevelType = () => le({
+        "id": "staticTopLevelType",
+        "de": "Eine Klasse, die nicht innerhalb einer anderen Klasse deklariert ist, kann nicht static sein.",
+        "en": "A class which isn't declared inside of another class can't be static.",
+        "fr": "Une classe qui n'est pas déclarée à l'intérieur d'une autre classe ne peut pas être static.",
+    })
+
+    static sealedTypesNotSupported = () => le({
+        "id": "sealedTypesNotSupported",
+        "de": "sealed, non-sealed und permits (versiegelte Klassen und Interfaces) werden von der Online-IDE noch nicht unterstützt. Lass sie einfach weg; eine switch-Anweisung über eine solche Klasse braucht dann einen default-Zweig.",
+        "en": "sealed, non-sealed and permits (sealed classes and interfaces) aren't supported by the Online-IDE yet. Just leave them out; a switch over such a type then needs a default label.",
+        "fr": "sealed, non-sealed et permits (classes et interfaces scellées) ne sont pas encore pris en charge par l'Online-IDE. Omettez-les simplement ; un switch sur un tel type nécessite alors une étiquette default.",
+    })
+
+    static localRecordNotSupported = () => le({
+        "id": "localRecordNotSupported",
+        "de": "Records innerhalb von Methoden (lokale Records) werden nicht unterstützt. Deklariere den Record außerhalb der Methode.",
+        "en": "Records inside of methods (local records) aren't supported. Declare the record outside of the method.",
+        "fr": "Les records à l'intérieur des méthodes (records locaux) ne sont pas pris en charge. Déclarez le record en dehors de la méthode.",
+    })
+
+    static localClassNotSupported = () => le({
+        "id": "localClassNotSupported",
+        "de": "Klassen, Interfaces und Enums innerhalb von Methoden (lokale Klassen) werden nicht unterstützt. Deklariere sie außerhalb der Methode.",
+        "en": "Classes, interfaces and enums inside of methods (local classes) aren't supported. Declare them outside of the method.",
+        "fr": "Les classes, interfaces et enums à l'intérieur des méthodes (classes locales) ne sont pas pris en charge. Déclarez-les en dehors de la méthode.",
+    })
+
+    static recordCantBeAbstract = () => le({
+        "id": "recordCantBeAbstract",
+        "de": "Ein Record kann nicht abstract sein.",
+        "en": "A record can't be abstract.",
+        "fr": "Un record ne peut pas être abstract.",
+    })
+
+    static recordCantExtend = () => le({
+        "id": "recordCantExtend",
+        "de": "Ein Record kann keine Klasse erweitern (extends). Seine Basisklasse ist immer java.lang.Record. Er kann aber Interfaces implementieren (implements).",
+        "en": "A record can't extend a class. Its base class is always java.lang.Record. It may implement interfaces, though.",
+        "fr": "Un record ne peut pas étendre une classe (extends). Sa classe de base est toujours java.lang.Record. Il peut cependant implémenter des interfaces.",
+    })
+
+    static recordVarargsNotLast = () => le({
+        "id": "recordVarargsNotLast",
+        "de": "Nur die letzte Komponente eines Records kann eine variable Anzahl von Werten haben (...).",
+        "en": "Only the last component of a record may be a variable arity component (...).",
+        "fr": "Seule la dernière composante d'un record peut avoir un nombre variable de valeurs (...).",
+    })
+
+    static duplicateRecordComponent = (identifier: string) => le({
+        "id": "duplicateRecordComponent",
+        "de": `Der Record hat schon eine Komponente mit dem Bezeichner ${identifier}.`,
+        "en": `The record already has a component with identifier ${identifier}.`,
+        "fr": `Le record a déjà une composante avec l'identifiant ${identifier}.`,
+    })
+
+    static recordComponentNameNotAllowed = (identifier: string) => le({
+        "id": "recordComponentNameNotAllowed",
+        "de": `Eine Record-Komponente kann nicht ${identifier} heißen, weil die Klasse Object schon eine Methode ${identifier}() hat.`,
+        "en": `A record component can't be named ${identifier}, because class Object already has a method ${identifier}().`,
+        "fr": `Une composante de record ne peut pas s'appeler ${identifier}, car la classe Object a déjà une méthode ${identifier}().`,
+    })
+
+    static recordComponentCantBeFinal = () => le({
+        "id": "recordComponentCantBeFinal",
+        "de": "Vor einer Record-Komponente darf final nicht stehen: Die Komponenten eines Records sind immer final.",
+        "en": "final isn't allowed in front of a record component: the components of a record are always final.",
+        "fr": "final n'est pas autorisé devant une composante de record : les composantes d'un record sont toujours final.",
+    })
+
+    static recordCantHaveInstanceFields = () => le({
+        "id": "recordCantHaveInstanceFields",
+        "de": "Ein Record kann keine Instanzattribute haben, nur seine Komponenten (in den Klammern nach dem Bezeichner). Statische Attribute (static) sind erlaubt.",
+        "en": "A record can't have instance fields besides its components (in brackets after its identifier). Static fields are allowed.",
+        "fr": "Un record ne peut pas avoir d'attributs d'instance, seulement ses composantes (entre parenthèses après l'identifiant). Les attributs statiques sont autorisés.",
+    })
+
+    static recordCantHaveInstanceInitializer = () => le({
+        "id": "recordCantHaveInstanceInitializer",
+        "de": "Ein Record kann keinen Instanz-Initialisierungsblock haben. Verwende stattdessen einen kompakten Konstruktor.",
+        "en": "A record can't have an instance initializer. Use a compact constructor instead.",
+        "fr": "Un record ne peut pas avoir de bloc d'initialisation d'instance. Utilisez plutôt un constructeur compact.",
+    })
+
+    static recordCanonicalConstructorParameterNames = (expected: string) => le({
+        "id": "recordCanonicalConstructorParameterNames",
+        "de": `Die Parameter des kanonischen Konstruktors eines Records müssen wie seine Komponenten heißen: ${expected}.`,
+        "en": `The parameters of the canonical constructor of a record have to be named like its components: ${expected}.`,
+        "fr": `Les paramètres du constructeur canonique d'un record doivent porter les noms de ses composantes : ${expected}.`,
+    })
+
+    static recordCanonicalConstructorVisibility = () => le({
+        "id": "recordCanonicalConstructorVisibility",
+        "de": "Der kanonische Konstruktor eines Records muss mindestens so sichtbar sein wie der Record selbst.",
+        "en": "The canonical constructor of a record has to be at least as visible as the record itself.",
+        "fr": "Le constructeur canonique d'un record doit être au moins aussi visible que le record lui-même.",
+    })
+
+    static recordCanonicalConstructorCallsConstructor = () => le({
+        "id": "recordCanonicalConstructorCallsConstructor",
+        "de": "Der kanonische Konstruktor eines Records kann keinen anderen Konstruktor aufrufen (this(...) oder super(...)).",
+        "en": "The canonical constructor of a record can't call another constructor (this(...) or super(...)).",
+        "fr": "Le constructeur canonique d'un record ne peut pas appeler un autre constructeur (this(...) ou super(...)).",
+    })
+
+    static recordConstructorMustCallThis = () => le({
+        "id": "recordConstructorMustCallThis",
+        "de": "Ein Konstruktor eines Records, der nicht der kanonische Konstruktor ist, muss als erste Anweisung einen anderen Konstruktor mit this(...) aufrufen.",
+        "en": "A constructor of a record which isn't the canonical constructor has to call another constructor with this(...) as its first statement.",
+        "fr": "Un constructeur d'un record qui n'est pas le constructeur canonique doit appeler un autre constructeur avec this(...) comme première instruction.",
+    })
+
+    static recordCompactConstructorAssignsField = (identifier: string) => le({
+        "id": "recordCompactConstructorAssignsField",
+        "de": `Ein kompakter Konstruktor kann dem Attribut ${identifier} nichts zuweisen: Das geschieht automatisch am Ende des Konstruktors. Du kannst aber dem Parameter einen neuen Wert geben (${identifier} = ...;).`,
+        "en": `A compact constructor can't assign field ${identifier}: this happens automatically at its end. You may assign a new value to the parameter, though (${identifier} = ...;).`,
+        "fr": `Un constructeur compact ne peut pas affecter l'attribut ${identifier} : cela se fait automatiquement à la fin du constructeur. Vous pouvez cependant donner une nouvelle valeur au paramètre (${identifier} = ...;).`,
+    })
+
+    static recordCompactConstructorReturn = () => le({
+        "id": "recordCompactConstructorReturn",
+        "de": "Ein kompakter Konstruktor kann keine return-Anweisung enthalten.",
+        "en": "A compact constructor can't contain a return statement.",
+        "fr": "Un constructeur compact ne peut pas contenir d'instruction return.",
+    })
+
+    static recordAccessorMustBePublic = (identifier: string) => le({
+        "id": "recordAccessorMustBePublic",
+        "de": `Die Zugriffsmethode ${identifier}() eines Records muss public sein.`,
+        "en": `The accessor method ${identifier}() of a record has to be public.`,
+        "fr": `La méthode d'accès ${identifier}() d'un record doit être public.`,
+    })
+
+    static recordAccessorReturnType = (identifier: string, type: string) => le({
+        "id": "recordAccessorReturnType",
+        "de": `Die Zugriffsmethode ${identifier}() muss den Datentyp der Record-Komponente haben: ${type}.`,
+        "en": `The accessor method ${identifier}() has to have the type of the record component: ${type}.`,
+        "fr": `La méthode d'accès ${identifier}() doit avoir le type de la composante du record : ${type}.`,
+    })
+
+    static recordAccessorNotStaticOrGeneric = (identifier: string) => le({
+        "id": "recordAccessorNotStaticOrGeneric",
+        "de": `Die Zugriffsmethode ${identifier}() eines Records kann weder static noch generisch sein.`,
+        "en": `The accessor method ${identifier}() of a record can be neither static nor generic.`,
+        "fr": `La méthode d'accès ${identifier}() d'un record ne peut être ni static ni générique.`,
+    })
+
+    static recordFieldNotInitialized = (identifier: string) => le({
+        "id": "recordFieldNotInitialized",
+        "de": `Der kanonische Konstruktor muss dem Attribut ${identifier} einen Wert zuweisen (this.${identifier} = ${identifier};).`,
+        "en": `The canonical constructor has to assign a value to field ${identifier} (this.${identifier} = ${identifier};).`,
+        "fr": `Le constructeur canonique doit affecter une valeur à l'attribut ${identifier} (this.${identifier} = ${identifier};).`,
+    })
+
+    static recordPatternNeedsRecord = (type: string) => le({
+        "id": "recordPatternNeedsRecord",
+        "de": `${type} ist kein Record. Nur bei Records kann ein Pattern die Komponenten in Klammern zerlegen.`,
+        "en": `${type} isn't a record. Only patterns of records can take apart components in brackets.`,
+        "fr": `${type} n'est pas un record. Seuls les motifs de records peuvent décomposer des composantes entre parenthèses.`,
+    })
+
+    static recordPatternWrongComponentCount = (record: string, expected: number, found: number) => le({
+        "id": "recordPatternWrongComponentCount",
+        "de": `Der Record ${record} hat ${expected} Komponente${expected == 1 ? "" : "n"}, das Pattern aber ${found}.`,
+        "en": `Record ${record} has ${expected} component${expected == 1 ? "" : "s"}, but the pattern has ${found}.`,
+        "fr": `Le record ${record} a ${expected} composante${expected == 1 ? "" : "s"}, mais le motif en a ${found}.`,
+    })
+
+    static instanceofTypeNotReifiable = (type: string) => le({
+        "id": "instanceofTypeNotReifiable",
+        "de": `Mit instanceof kann nicht auf den Typ ${type} geprüft werden, weil die Typargumente zur Laufzeit nicht bekannt sind. Verwende ? als Typargument (z.B. ArrayList<?>).`,
+        "en": `instanceof can't test for type ${type}, because its type arguments aren't known at runtime. Use ? as type argument (e.g. ArrayList<?>).`,
+        "fr": `instanceof ne peut pas tester le type ${type}, car ses arguments de type ne sont pas connus à l'exécution. Utilisez ? comme argument de type (p.ex. ArrayList<?>).`,
+    })
+
+    static switchNotExhaustiveMissing = (isExpression: boolean, missingConstants: string[]) => le({
+        "id": "switchNotExhaustiveMissing",
+        "de": `${isExpression ? "Der switch-Ausdruck" : "Diese switch-Anweisung"} deckt nicht alle möglichen Werte ab: Es fehlt ${missingConstants.length == 1 ? "der Zweig" : "z.B. der Zweig"} case ${missingConstants[0]}. Ergänze die fehlenden Zweige oder einen default-Zweig.`,
+        "en": `${isExpression ? "The switch expression" : "This switch statement"} does not cover all possible values: ${missingConstants.length == 1 ? "" : "e.g. "}case ${missingConstants[0]} is missing. Add the missing labels or a default label.`,
+        "fr": `${isExpression ? "L'expression switch" : "Cette instruction switch"} ne couvre pas toutes les valeurs possibles : ${missingConstants.length == 1 ? "" : "p.ex. "}case ${missingConstants[0]} manque. Ajoutez les étiquettes manquantes ou une étiquette default.`,
+    })
+
+    static recordAccessorDocumentation = (identifier: string) => lm({
+        "de": `Gibt den Wert der Record-Komponente ${identifier} zurück.`,
+        "en": `Returns the value of record component ${identifier}.`,
+        "fr": `Renvoie la valeur de la composante ${identifier} du record.`,
+    })
+
+    static recordCanonicalConstructorDocumentation = () => lm({
+        "de": "Kanonischer Konstruktor des Records: Er erhält für jede Komponente einen Wert.",
+        "en": "Canonical constructor of the record: it gets a value for each component.",
+        "fr": "Constructeur canonique du record : il reçoit une valeur pour chaque composante.",
+    })
+
+    static missingCasesQuickfix = () => lm({
+        "de": "Fehlende case-Zweige ergänzen",
+        "en": "Add missing case labels",
+        "fr": "Ajouter les étiquettes case manquantes",
+    })
+
+    static addDefaultQuickfix = () => lm({
+        "de": "default-Zweig ergänzen",
+        "en": "Add default label",
+        "fr": "Ajouter l'étiquette default",
     })
 
 }

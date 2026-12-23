@@ -149,6 +149,18 @@ describe("java console without running program", () => {
         expect(await t.text("c.n")).toBe("2");
     });
 
+    test("records: toString, accessors, record patterns; record declarations are errors", async () => {
+        const t = new ConsoleTest();
+        await t.compile("record Point(int x, int y) { }");
+        expect(await t.text("new Point(1, 2)")).toBe("Point[x=1, y=2]");
+        await t.text("Point p = new Point(3, 4);");
+        expect(await t.text("p.x() + p.y()")).toBe("7");
+        expect(await t.text("p.equals(new Point(3, 4))")).toBe("true");
+        expect(await t.text("p instanceof Point(var a, var b) && a < b")).toBe("true");
+        expect(await t.text("2 * switch (p) { case Point(int a, int b) -> a * b; }")).toBe("24");
+        expect(await t.error("record Q(int a) { }")).toBeDefined();
+    });
+
     test("anonymous classes are reported as error", async () => {
         const t = new ConsoleTest();
         await t.compile("int a = 1;");

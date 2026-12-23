@@ -47,6 +47,19 @@ public interface Shape {
         expect(names).toContain("  method area");
     });
 
+    test("records: components as properties, explicit members", () => {
+        let recordCode = `public record Point(int x, int y) implements Comparable<Point> {
+    public static final Point ORIGIN = new Point(0, 0);
+    public Point {
+    }
+    public int compareTo(Point other) { return 0; }
+    public record Inner(String s) { }
+}`;
+        expect(dump(buildJavaOutline(recordCode))).toEqual([
+            "record Point", "  property x", "  property y", "  constant ORIGIN", "  method Point", "  method compareTo",
+            "  record Inner", "    property s"]);
+    });
+
     test("method detail and positions", () => {
         let addNode = buildJavaOutline(code)[0].children.find(c => c.name == "addNode")!;
         expect(addNode.detail).toBe("(String name)");

@@ -8,7 +8,7 @@ import { isPrivateMemberAccessible } from "../types/VisibilityTools.ts";
 import { JCM } from "../language/JavaCompilerMessages.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { JavaTypeStore } from "../module/JavaTypeStore";
-import { ASTAnonymousClassNode, ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBaseTypeNode, ASTBinaryNode, ASTBracketNode, ASTCastNode, ASTEnumValueNode, ASTGenericTypeInstantiationNode, ASTLambdaFunctionDeclarationNode, ASTLiteralNode, ASTMethodCallNode, ASTMethodReferenceNode, ASTNode, ASTNewArrayNode, ASTNewObjectNode, ASTPlusPlusMinusMinusSuffixNode, ASTSelectArrayElementNode, ASTSuperNode, ASTSwitchCaseNode, ASTSymbolNode, ASTTermNode, ASTTernaryNode, ASTThisNode, ASTTypeNode, ASTUnaryPrefixNode } from "../parser/AST";
+import { ASTAnonymousClassNode, ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBaseTypeNode, ASTBinaryNode, ASTBracketNode, ASTCastNode, ASTEnumValueNode, ASTGenericTypeInstantiationNode, ASTLambdaFunctionDeclarationNode, ASTLiteralNode, ASTMethodCallNode, ASTMethodReferenceNode, ASTNode, ASTNewArrayNode, ASTNewObjectNode, ASTPlusPlusMinusMinusSuffixNode, ASTSelectArrayElementNode, ASTSuperNode, ASTSwitchCaseNode, ASTSymbolNode, ASTTermNode, ASTTernaryNode, ASTThisNode, ASTTypeNode, ASTUnaryPrefixNode, ASTInstanceofNode } from "../parser/AST";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType";
 import { CodeReachedAssertion } from "../runtime/unittests/CodeReachedAssertions.ts";
 import { JavaArrayType } from "../types/JavaArrayType";
@@ -156,6 +156,9 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
     /** switch expression: int x = switch(a) { case 1 -> 10; default -> 0; }; (see StatementCodeGenerator.compileSwitch) */
     abstract compileSwitchExpression(node: ASTSwitchCaseNode, context?: { targetType?: JavaType }): Expr | undefined;
 
+    /** o instanceof Type, o instanceof Type t, o instanceof R(p1, ...) (see PatternCodeGenerator) */
+    abstract compileInstanceof(node: ASTInstanceofNode): Expr | undefined;
+
     constantTypeToTypeMap: { [key: number]: JavaType } = {}
 
 
@@ -217,6 +220,8 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                 snippet = this.compileTernaryOperator(<ASTTernaryNode>ast); break;
             case TokenType.switchExpression:
                 snippet = this.compileSwitchExpression(<ASTSwitchCaseNode>ast, context); break;
+            case TokenType.keywordInstanceof:
+                snippet = this.compileInstanceof(<ASTInstanceofNode>ast); break;
             case TokenType.unaryPrefixOp:
                 snippet = this.compileUnaryPrefixOperator(<ASTUnaryPrefixNode>ast); break;
             case TokenType.plusPlusMinusMinusSuffix:
@@ -1257,9 +1262,22 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
      */
     isAssignable(field: JavaField): boolean {
         if (!field._isFinal) return true;
+        // the fields of a record are assigned at the end of its compact constructor (JLS §8.10.4.2)
+        if (field.isRecordComponent && this.currentSymbolTable.methodContext?.isCompactConstructor) return false;
         let classContext = this.currentSymbolTable.classContext;
         return !field._isStatic && !!this.currentSymbolTable.methodContext?.isConstructor
             && !!classContext && TypeRelations.declarationOf(<NonPrimitiveType>classContext) === field.classEnum;
+    }
+
+    /**
+     * lefty for a term which accesses field, and the message for assignments if they deserve a message of their own
+     */
+    fieldAssignability(field: JavaField): { lefty: boolean, assignmentError?: ErrormessageWithId } {
+        let lefty = this.isAssignable(field);
+        if (!lefty && field.isRecordComponent && this.currentSymbolTable.methodContext?.isCompactConstructor) {
+            return { lefty, assignmentError: JCM.recordCompactConstructorAssignsField(field.identifier) };
+        }
+        return { lefty };
     }
 
     /**
@@ -1312,7 +1330,7 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             }
 
         }
-        snippet.lefty = this.isAssignable(field);
+        Object.assign(snippet, this.fieldAssignability(field));
 
         snippet.isFinalField = field._isFinal;
 
@@ -1375,11 +1393,38 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             this.popSymbolTable();
         }
 
+        if (ast.operator == TokenType.assignment) this.trackRecordFieldWrite(ast.leftSide);
+
         if (leftOperand && rightOperand && leftOperand.type && rightOperand.type) {
             return this.compileBinaryOperation(leftOperand, rightOperand, ast);
         }
 
         return undefined;
+    }
+
+    /**
+     * Assignment in an explicit canonical constructor of a record: if it assigns the field of a component (this.x = ...
+     * or x = ... with x being the field), the flow analysis notes it (see StatementCodeGenerator.checkRecordFieldsAssigned)
+     */
+    private trackRecordFieldWrite(left: ASTTermNode | undefined) {
+        let method = this.currentSymbolTable.methodContext;
+        if (!left || !method?.isCanonicalConstructor || method.isCompactConstructor) return;
+        let klass = method.classEnumInterface;
+        if (!(klass instanceof JavaClass) || !klass.isRecord()) return;
+
+        let identifier: string | undefined;
+        if (left.kind == TokenType.dereferenceAttribute) {
+            let node = <ASTAttributeDereferencingNode>left;
+            if (node.nodeToGetObject?.kind == TokenType.keywordThis && !(<ASTThisNode>node.nodeToGetObject).qualifyingIdentifiers) {
+                identifier = node.attributeIdentifier;
+            }
+        } else if (left.kind == TokenType.symbol) {
+            let symbol = this.currentSymbolTable.findSymbol((<ASTSymbolNode>left).identifier)?.symbol;
+            if (symbol instanceof JavaField) identifier = symbol.identifier;
+        }
+
+        let field = identifier ? klass.getRecordComponents().find(f => f.identifier == identifier) : undefined;
+        if (field) this.flow.onWrite(field);
     }
 
     /**
@@ -1701,12 +1746,12 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                 let fieldTemplate = field.template;
                 let snippet = apply(field.type, range, fieldTemplate, apply(objectSnippet.type, objectSnippet.range!, objectTemplate, objectSnippet));
                 let location = (object: string) => template(fieldTemplate)(template(objectTemplate)(object));
-                return { ...snippet, lefty: this.isAssignable(field), isFinalField: field._isFinal, place: { parts: [objectSnippet], build: location } };
+                return { ...snippet, ...this.fieldAssignability(field), isFinalField: field._isFinal, place: { parts: [objectSnippet], build: location } };
             } else {
                 let fieldTemplate = `${objectTemplate}.${field.getInternalName()}`;
                 let snippet = apply(field.type, range, fieldTemplate, objectSnippet);
                 return {
-                    ...snippet, lefty: this.isAssignable(field), isFinalField: field._isFinal, place: { parts: [objectSnippet], build: template(fieldTemplate) },
+                    ...snippet, ...this.fieldAssignability(field), isFinalField: field._isFinal, place: { parts: [objectSnippet], build: template(fieldTemplate) },
                     variableRead: isVariableReadOrStable(objectSnippet)
                 };
             }

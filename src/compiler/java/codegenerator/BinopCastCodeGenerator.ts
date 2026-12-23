@@ -38,7 +38,7 @@ const identity: Conversion = snippet => snippet;
 
 type Fold = (left: any, right: any) => ConstantValue;
 
-type OperatorCategory = "assignment" | "compound" | "equality" | "relational" | "arithmetic" | "shift" | "bitwise" | "conditional" | "instanceof";
+type OperatorCategory = "assignment" | "compound" | "equality" | "relational" | "arithmetic" | "shift" | "bitwise" | "conditional";
 
 /**
  * a op= b means a = (T)((a) op (b)), where T is the type of a and a is evaluated only once (JLS 15.26.2)
@@ -71,7 +71,6 @@ setCategory("arithmetic", TokenType.plus, TokenType.minus, TokenType.multiplicat
 setCategory("shift", TokenType.shiftLeft, TokenType.shiftRight, TokenType.shiftRightUnsigned);
 setCategory("bitwise", TokenType.ampersand, TokenType.OR, TokenType.XOR);
 setCategory("conditional", TokenType.and, TokenType.or);
-setCategory("instanceof", TokenType.keywordInstanceof);
 
 /**
  * Constant folding of operators whose javascript counterpart has java semantics for int, float and double values
@@ -220,8 +219,6 @@ export abstract class BinopCastCodeGenerator {
         }
 
         let operator = ast.operator;
-        if (operator == TokenType.keywordInstanceof) return this.compileInstanceOf(leftSnippet, rightSnippet, ast);
-
         if (this.anyOperandHasVoidType(leftSnippet.type, rightSnippet.type, operator, ast.operatorRange)) return undefined;
 
         switch (operatorCategories[operator]) {
@@ -429,41 +426,6 @@ export abstract class BinopCastCodeGenerator {
         }
     }
 
-    compileInstanceOf(leftSnippet: Expr, rightSnippet: Expr, ast: ASTBinaryNode): Expr | undefined {
-        let leftType = leftSnippet.type!;
-        let rightType = rightSnippet.type!;
-
-        if (!(rightType instanceof StaticNonPrimitiveType)) {
-            this.pushError(JCM.rightSideOfInstanceofError(), "error", ast.operatorRange);
-            return undefined;
-        }
-
-        if (!(leftType instanceof NonPrimitiveType)) {
-            this.pushError(JCM.leftSideOfInstanceofError(), "error", ast.operatorRange);
-            return undefined;
-        }
-
-        let type = `"${rightType.nonPrimitiveType.pathAndIdentifierAsDotSeparatedString}"`;
-
-        if (ast.instanceofPatternIdentifier) {
-            let patternVariable: JavaLocalVariable = new JavaLocalVariable(ast.instanceofPatternIdentifier, ast.instanceofPatternIdentifierRange, rightType.nonPrimitiveType, this.currentSymbolTable);
-            patternVariable.isFinal = true;
-            this.registerUsagePosition(patternVariable, ast.instanceofPatternIdentifierRange);
-
-            this.currentSymbolTable.getStackFrame().addSymbol(patternVariable, "localVariable");
-            if (!ast.instanceofVariables) {
-                ast.instanceofVariables = [];
-            }
-            ast.instanceofVariables.push(patternVariable)
-
-            let variable = Helpers.elementRelativeToStackbase(patternVariable.stackframePosition!);
-            return frame(leftSnippet, `((${variable} = ${Helpers.objectIfInstanceof}(§1, ${type})) !== null)`, this.booleanType);
-        }
-
-        return frame(leftSnippet, `${Helpers.instanceof}(§1, ${type})`, this.booleanType);
-
-    }
-
     /**
      * left op right with value build(left, right), folded to a constant if both operands are constant
      */
@@ -545,7 +507,7 @@ export abstract class BinopCastCodeGenerator {
      */
     compileAssignment(left: Expr, right: Expr, operatorRange: IRange, range: IRange): Expr | undefined {
         if (!left.lefty) {
-            this.pushError(JCM.cantAssignValueToTerm(), "error", operatorRange);
+            this.pushError(left.assignmentError ?? JCM.cantAssignValueToTerm(), "error", operatorRange);
             return undefined;
         }
 
@@ -572,7 +534,7 @@ export abstract class BinopCastCodeGenerator {
     compileCompoundAssignment(left: Expr, right: Expr, operator: AssignmentOperator, operatorRange: IRange, range: IRange): Expr | undefined {
         let operatorAsString = TokenTypeReadable[operator];
         if (!left.lefty) {
-            this.pushError(JCM.cantAssignValueToTerm(), "error", operatorRange);
+            this.pushError(left.assignmentError ?? JCM.cantAssignValueToTerm(), "error", operatorRange);
             return undefined;
         }
 
@@ -1183,7 +1145,7 @@ export abstract class BinopCastCodeGenerator {
      */
     compileIncrementOrDecrement(operand: Expr, operator: TokenType, isPrefix: boolean, range: IRange): Expr | undefined {
         if (!operand.lefty) {
-            this.pushError(JCM.plusPlusMinusMinusOnlyForVariables(), "error", range);
+            this.pushError(operand.assignmentError ?? JCM.plusPlusMinusMinusOnlyForVariables(), "error", range);
             return undefined;
         }
 

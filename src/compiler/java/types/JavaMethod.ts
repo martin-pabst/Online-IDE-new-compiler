@@ -14,6 +14,7 @@ import { IJavaInterface, JavaInterface } from "./JavaInterface";
 import { JavaType } from "./JavaType";
 import { NonPrimitiveType } from "./NonPrimitiveType";
 import { JavaParameter } from "./JavaParameter";
+import type { JavaField } from "./JavaField";
 import { Visibility } from "./Visibility";
 import { JavaAnnotation } from "./JavaAnnotation.ts";
 import { JavaCompilerStringConstants } from "../JavaCompilerStringConstants.ts";
@@ -39,6 +40,18 @@ export class JavaMethod extends BaseSymbol {
     isDefault: boolean = false;
 
     isSynchronized: boolean = false;
+
+    /** compact canonical constructor of a record, e.g. Point { ... } (see MemberCodeGenerator.compileMethodBody) */
+    isCompactConstructor?: boolean;
+    /** canonical constructor of a record: explicit, compact or implicit (see MemberBuilder.buildRecordMembers) */
+    isCanonicalConstructor?: boolean;
+    /**
+     * Implicit accessor or implicit canonical constructor of a record: no AST node, its code is compiled by
+     * MemberCodeGenerator.compileImplicitRecordMembers
+     */
+    isImplicit?: boolean;
+    /** implicit accessor of a record: the field of its component */
+    recordComponent?: JavaField;
 
     annotations: JavaAnnotation[] = [];
 

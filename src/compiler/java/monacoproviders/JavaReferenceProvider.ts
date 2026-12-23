@@ -4,6 +4,7 @@ import { BaseMonacoProvider } from "../../common/monacoproviders/BaseMonacoProvi
 import { UsagePosition } from "../../common/UsagePosition.ts";
 import { JavaLanguage } from "../JavaLanguage.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
+import { RecordComponentSymbols } from "./RecordComponentSymbols.ts";
 import * as monaco from 'monaco-editor'
 
 
@@ -31,9 +32,14 @@ export class JavaReferenceProvider extends BaseMonacoProvider implements monaco.
 
         let locations: monaco.languages.Location[] = [];
 
-        for(let module of main.getCompiler().getAllModules()){
+        // record component: usages of its field, accessor and canonical constructor parameter
+        let modules = <JavaCompiledModule[]>main.getCompiler().getAllModules();
+        let recordComponentUsages = RecordComponentSymbols.usagePositions(usagePosition.symbol, modules);
 
-            let allUsagePositions = (<JavaCompiledModule>module).getUsagePositionsForSymbol(usagePosition?.symbol);
+        for(let module of modules){
+
+            let allUsagePositions = recordComponentUsages?.filter(up => up.file === module.file)
+                ?? (<JavaCompiledModule>module).getUsagePositionsForSymbol(usagePosition?.symbol);
 
             if(!allUsagePositions) continue;
 

@@ -7,6 +7,7 @@ import { JavaBaseModule } from "../module/JavaBaseModule";
 import type { JavaClass } from "./JavaClass";
 import type { JavaEnum } from "./JavaEnum";
 import type { JavaInterface } from "./JavaInterface";
+import type { JavaMethod } from "./JavaMethod";
 import { JavaType } from "./JavaType";
 import { Visibility } from "./Visibility";
 
@@ -35,6 +36,16 @@ export class JavaField extends BaseField {
     initializedBeforeConstructor?: boolean;
 
     innerClassCopyOfOuterClassLocalVariable?: JavaLocalVariable;
+
+    /**
+     * Field of a record component (private final, built by MemberBuilder). Its type is the component's type, except
+     * String (string, as for all String fields) and varargs (array).
+     */
+    isRecordComponent?: boolean;
+    /** record component declared as varargs component, e.g. int... values */
+    isVarargsRecordComponent?: boolean;
+    /** record component: its accessor (implicit or explicit), see MemberBuilder.buildRecordMembers */
+    recordAccessor?: JavaMethod;
 
     constructor(identifier: string, identifierRange: IRange, public module: JavaBaseModule,
          public type: JavaType, public visibility: Visibility = TokenType.keywordPublic){
@@ -80,6 +91,16 @@ export class JavaField extends BaseField {
 
     toString(): string {
         return this.type?.toString() + " " + this.identifier;
+    }
+
+    /**
+     * Record component as written in the record header, e.g. String name or int... values
+     */
+    getRecordComponentDeclaration(): string {
+        let type = this.type?.toString() ?? "";
+        if (type == "string") type = "String";
+        if (this.isVarargsRecordComponent && type.endsWith("[]")) type = type.substring(0, type.length - 2) + "...";
+        return type.replace(/\bstring\b/g, "String") + " " + this.identifier;
     }
 
     getType(): BaseType {

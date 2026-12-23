@@ -36,6 +36,8 @@ export function stripLibraryKeyPrefix(runtimeKey: string): string {
 export const SystemClassKeys = {
     Object: "java.lang.Object",
     String: "java.lang.String",
+    Record: "java.lang.Record",
+    MatchException: "java.lang.MatchException",
     NullPointerException: "java.lang.NullPointerException",
     IllegalMonitorStateException: "java.lang.IllegalMonitorStateException",
     World: "graphics2d.World",

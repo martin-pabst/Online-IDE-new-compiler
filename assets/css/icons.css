@@ -229,6 +229,13 @@
       background-image: url('../icons/dark/symbol-constant.svg');
    }
 
+   .img_symbol-struct {
+      width: 16px;
+      height: 16px;
+      background-repeat: no-repeat;
+      background-image: url('../icons/dark/symbol-struct.svg');
+   }
+
    .img_constructordeclaration {
       width: 16px;
       height: 16px;
@@ -984,6 +991,7 @@
    .img_symbol-method { background-image: url('../icons/light/symbol-method.svg'); }
    .img_symbol-property { background-image: url('../icons/light/symbol-property.svg'); }
    .img_symbol-constant { background-image: url('../icons/light/symbol-constant.svg'); }
+   .img_symbol-struct { background-image: url('../icons/light/symbol-struct.svg'); }
    .img_constructordeclaration { background-image: url('../icons/light/constructordeclaration.svg'); }
    .img_copy { background-image: url('../icons/light/copy.svg'); }
    .img_delete { background-image: url('../icons/light/delete.svg'); }

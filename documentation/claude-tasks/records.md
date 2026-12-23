@@ -1,11 +1,12 @@
-# Records, sealed types, record patterns and exhaustive switch
+# Records, record patterns and exhaustive switch
 
 ## Summary
 
-This plan adds records, sealed classes and interfaces, record patterns in `instanceof` and `switch`, and exhaustive
-`switch`, all with Java 21 semantics. It is split into 10 phases (sections 3-13), each naming the files and lines to
-change. It also lists new compiler messages (section 14), deviations from Java (section 15) and the order of work
-(section 16).
+This plan adds records, record patterns in `instanceof` and `switch`, and exhaustive `switch` with them, all with
+Java 21 semantics. Sealed classes and interfaces are deferred (D6): they get a clear error message for now, and
+section 16 keeps what adding them later would take. The plan is split into phases 0-9 (sections 3-12), each naming
+the files and lines to change. It also lists new compiler messages (section 13), deviations from Java (section 14)
+and the order of work (section 15).
 
 Main design decisions (details in section 2):
 
@@ -18,25 +19,25 @@ Main design decisions (details in section 2):
 - **`equals`, `hashCode` and `toString` live in one runtime class `RecordClass`**, which works from the record's
   component list. Because `HashMap`/`HashSet` call `hashCode()`/`equals()` of classes which override them (bug 2.1,
   fixed 2026-12-23), records work as map keys without any special support in the collections.
-- **Sealed types get a new TypeResolver phase, `SealedChecker`.** It computes the permitted subtypes when there is no
-  `permits` clause and checks all the rules.
+- **No sealed types for now.** Students rarely use them, and records and record patterns don't depend on them.
+  Without them, a switch over an interface or abstract class needs `default`, and exhaustiveness reduces to a simple
+  rule (6.1). `sealed`, `non-sealed` and `permits` give one clear error (0.5) instead of confusing syntax errors.
 - **Patterns:** one pattern model for both `switch` and `instanceof`, a new `PatternCodeGenerator` in the code
-  generator chain, and a separate `Exhaustiveness.ts` using the same algorithm as javac. `instanceof` becomes its own
-  AST node, which also fixes `instanceof ArrayList<?>` (8.12).
+  generator chain, and a separate `Exhaustiveness.ts` whose interface already fits javac's algorithm for sealed
+  hierarchies (16.6). `instanceof` becomes its own AST node, which also fixes `instanceof ArrayList<?>` (bug 8.12).
 
 Problems in the existing code that the plan has to handle (details in section 1):
 
 - **Top-level `final class`, `public final class` and `static class` don't parse** in files with a main program.
-  Sealed hierarchies need `final` subclasses, so this is phase 0.
-- **The formatter would turn `non-sealed` into `non - sealed`.**
+  Records at the top level of such files need the same fix, so this is phase 0.
 - **Code completion would treat a record body as a method body.**
 - **An exhaustive enum switch expression without `default` silently yields `undefined`** if no case matches. The
   plan throws `MatchException` instead.
-- **Local records aren't possible yet,** because local classes aren't supported (8.9).
+- **Local records aren't possible yet,** because local classes aren't supported (bug 8.9).
 - **`java.util.Objects` doesn't exist.** The plan lists it as an optional prerequisite (0.4). `Object.hashCode()`
   exists since 2026-12-23 (0.3).
 
-Open questions (section 15):
+Open questions (section 14):
 
 - Should single-stepping skip the generated accessors and constructors?
 - Should the class diagram show the generated members?
@@ -44,17 +45,17 @@ Open questions (section 15):
 
 ---
 
-Plan of 2026-12-22. Target is the semantics of Java 21:
+Plan of 2026-12-22, revised 2026-12-23 (sealed types deferred). Target is the semantics of Java 21:
 
 - records (JEP 395, JLS §8.10),
-- sealed classes and interfaces (JEP 409, JLS §8.1.1.2, §8.1.6, §9.1.1.4, §9.1.4),
 - record patterns in `instanceof` and `switch` (JEP 440, JLS §14.30),
-- exhaustive `switch` over sealed hierarchies and record patterns, dominance of record patterns (JEP 441,
-  JLS §14.11.1, §14.11.1.1).
+- exhaustive `switch` with record patterns and enums, dominance of record patterns (JEP 441, JLS §14.11.1,
+  §14.11.1.1),
+- later: sealed classes and interfaces (JEP 409) and exhaustiveness over sealed hierarchies (section 16).
 
-Related entries in [compiler-bugs.md](compiler-bugs.md): 8.4 ("not supported: record patterns (no records),
-exhaustiveness by sealed types (no sealed classes)"), 8.9 (local classes), 8.12 (`instanceof ArrayList<?>`), 2.1 and
-8.29 (`hashCode`).
+Numbers like 2.3 refer to items of this plan, "bug 8.12" to entries of [compiler-bugs.md](compiler-bugs.md). Related
+entries there: 8.4 ("not supported: record patterns (no records), exhaustiveness by sealed types (no sealed
+classes)"), 8.9 (local classes), 8.12 (`instanceof ArrayList<?>`), 2.1 and 8.29 (`hashCode`).
 
 Contents:
 
@@ -64,16 +65,16 @@ Contents:
 4. Phase 1: records, parser and AST
 5. Phase 2: records, types and TypeResolver
 6. Phase 3: records, code generation and `java.lang.Record`
-7. Phase 4: sealed classes and interfaces
-8. Phase 5: patterns, AST and parser
-9. Phase 6: patterns, code generation
-10. Phase 7: exhaustiveness and dominance
-11. Phase 8: editor (highlighting, formatter, completion, hover, rename, outline, quickfixes)
-12. Phase 9: debugger, visual debugger, console, class diagram, JSON
-13. Phase 10: tests and documentation
-14. New compiler messages
-15. Deviations from Java, out of scope, open questions
-16. Order of work
+7. Phase 4: patterns, AST and parser
+8. Phase 5: patterns, code generation
+9. Phase 6: exhaustiveness and dominance
+10. Phase 7: editor (highlighting, formatter, completion, hover, rename, outline, quickfixes)
+11. Phase 8: debugger, visual debugger, console, class diagram, JSON
+12. Phase 9: tests and documentation
+13. New compiler messages
+14. Deviations from Java, out of scope, open questions
+15. Order of work
+16. Later: sealed classes and interfaces
 
 ---
 
@@ -98,17 +99,17 @@ Verified on 2026-12-22 by reading the code and by compiling small probe programs
   [TermParser.ts:157-168](../../src/compiler/java/parser/TermParser.ts#L157-L168)), and the code generator expects a
   `StaticNonPrimitiveType` there
   ([BinopCastCodeGenerator.ts:432](../../src/compiler/java/codegenerator/BinopCastCodeGenerator.ts#L432)). That's why
-  `o instanceof ArrayList<?>` doesn't parse (8.12), and `o instanceof Point(int x, int y)` would be parsed as a
+  `o instanceof ArrayList<?>` doesn't parse (bug 8.12), and `o instanceof Point(int x, int y)` would be parsed as a
   method call.
 - **Top-level type declarations in files with a main program**: `final class A {}`, `public final class A {}` and
   `static class A {}` give syntax errors (probe). `Parser.parse`
   ([Parser.ts:106-131](../../src/compiler/java/parser/Parser.ts#L106-L131)) only recognizes visibility modifiers,
   `abstract`, `class`, `interface` and `enum` at the start of a type declaration
   (`visibilityModifiersOrTopLevelTypeDeclaration`). A visibility modifier followed by anything else is taken as the
-  start of a method. Sealed hierarchies need `final`/`sealed`/`non-sealed` subclasses, so this has to be fixed first.
+  start of a method. Records need the same recognition (`public record Point(...)`), so this has to be fixed first.
   Inside class bodies `final class` works.
-- Local classes (classes in method bodies) aren't supported (8.9, probe: `unexpectedToken class`). So local records,
-  enums and interfaces aren't supported either.
+- Local classes (classes in method bodies) aren't supported (bug 8.9, probe: `unexpectedToken class`). So local
+  records, enums and interfaces aren't supported either.
 - MemberBuilder already builds members that have no source code: standard constructors, `toJson`/`fromJson`, and the
   enum methods `values()`/`valueOf()`/`compareTo()`
   ([MemberBuilder.ts](../../src/compiler/java/TypeResolver/MemberBuilder.ts)).
@@ -123,7 +124,7 @@ Verified on 2026-12-22 by reading the code and by compiling small probe programs
   (`StringClass` objects). Conversions between the two happen in `BinopCastCodeGenerator.conversion`.
 - `Object.hashCode()` exists (identity hash code, `identityHashCode` in
   [ObjectClassStringClass.ts](../../src/compiler/java/runtime/system/javalang/ObjectClassStringClass.ts)).
-  `HashMap`/`HashSet` (2.1, fixed 2026-12-23) key their entries by `__internalHashCode()` (the value for String,
+  `HashMap`/`HashSet` (bug 2.1, fixed 2026-12-23) key their entries by `__internalHashCode()` (the value for String,
   wrappers and BigInteger, the object itself for everything else) and don't call anything for those. For keys of a
   class which overrides `hashCode()` (`hasUserDefinedHash` in `collections/HashIndex.ts`) they call `hashCode()` and
   `equals()` with the Java calling convention and keep buckets (`HashIndex`); `HashMap.get/put/containsKey/remove`,
@@ -134,7 +135,8 @@ Verified on 2026-12-22 by reading the code and by compiling small probe programs
   `o._debugOutput()` if present, otherwise `ValueRenderer` (`{ x = 1, y = 2 }`). Its children are
   `getOwnAndInheritedFields()`.
 - The formatter puts one space before and after every binary operator, so `non-sealed` would become `non - sealed`
-  ([JavaFormatter.ts:339-382](../../src/compiler/java/monacoproviders/JavaFormatter.ts#L339-L382)).
+  ([JavaFormatter.ts:339-382](../../src/compiler/java/monacoproviders/JavaFormatter.ts#L339-L382)). This only
+  matters once sealed types are supported (16.7).
 - Completion: `CursorContextAnalyzer.blockKind`
   ([CursorContextAnalyzer.ts:440-472](../../src/compiler/java/monacoproviders/completion/CursorContextAnalyzer.ts#L440-L472))
   classifies `record P(int x) {` as a method body, because the token before `(` isn't `new`.
@@ -151,9 +153,10 @@ is no new type kind and no new `TokenType` for the declaration: `TypeScope`, Dec
 the code generator, the debugger and the class diagram already handle `keywordClass`/`JavaClass`. The AST node is an
 `ASTClassDefinitionNode` with `isRecord` and `recordComponents`.
 
-**D2 Contextual keywords.** `record`, `sealed` and `permits` stay identifiers, like `yield`/`when`. `non-sealed` is
-the three tokens `non`, `-`, `sealed` without whitespace between them. The parser recognizes all of them only where a
-declaration can start or continue (exact rules in phases 1 and 4). There are no lexer changes.
+**D2 Contextual keywords.** `record` stays an identifier, like `yield`/`when`; the parser recognizes a record header
+only where a type declaration can start (1.2). `sealed`, `non-sealed` (the three tokens `non`, `-`, `sealed` without
+whitespace between them) and `permits` stay identifiers as well; the parser recognizes them only in type
+declarations, and only to report that sealed types aren't supported (0.5). There are no lexer changes.
 
 **D3 The AST mirrors the source.** The parser doesn't invent fields, accessors or the canonical constructor.
 MemberBuilder builds them as `JavaField`/`JavaMethod` without AST nodes, like the standard constructors, and
@@ -181,38 +184,50 @@ Cost: each access calls `hashCode()` and usually `equals()`, which loop over the
 too slow, `hasUserDefinedHash` could treat records which don't override `hashCode`/`equals` as value-keyed through a
 synchronous key derived from the components (as an earlier version of this plan did); not planned.
 
-**D6 Sealed types.** Declarations get `isSealed`, `isNonSealed` and `permittedSubtypes`. HeaderResolver resolves the
-`permits` clause. A new TypeResolver phase `SealedChecker` (after CycleFinder) computes the implicitly permitted
-subtypes and checks all rules.
+**D6 No sealed types for now** (decided 2026-12-23). Students rarely use sealed classes and interfaces, and nothing
+in records or record patterns depends on them. Leaving them out saves the trickiest parts of the original plan: the
+`SealedChecker` phase, `permits` across files with incremental compilation, `non-sealed` in parser and formatter,
+the pattern matrix algorithm with witnesses, and about ten compiler messages. The price: a switch over an interface
+or abstract class needs `default` even if every implementation has a label, which makes record patterns somewhat
+less attractive. To keep adding them later cheap:
+
+- `Exhaustiveness.ts` has the interface javac's algorithm needs (6.1); adding sealed types replaces the function's
+  body, not its call site (16.6);
+- `sealed`, `non-sealed` and `permits` give one clear error (0.5). Programs from textbooks or the internet often use
+  them together with records, and today they would get confusing syntax errors.
+
+Section 16 keeps what the original plan said about sealed types.
 
 **D7 One pattern model** for `switch` and `instanceof`: `ASTPattern` = type pattern | record pattern. There is one
-pattern compiler (`compilePatternTest`), one exhaustiveness module (`Exhaustiveness.ts`, pure functions, the pattern
-matrix algorithm javac uses as well) and one dominance function.
+pattern compiler (`compilePatternTest`), one exhaustiveness module (`Exhaustiveness.ts`, pure functions) and one
+dominance function.
 
 **D8 `instanceof` becomes an AST node of its own** (`ASTInstanceofNode`: term, type, optional pattern). Its right
-side is parsed with `parseType`/`parsePattern`, which fixes 8.12 on the way.
+side is parsed with `parseType`/`parsePattern`, which fixes bug 8.12 on the way.
 
 **D9 Component values in record patterns.** For an implicit accessor the pattern reads the field directly: records
 are final, so nobody can override the accessor, and the read is synchronous and needs no step. For an explicitly
 declared accessor the pattern calls the accessor (Java calling convention), as JLS §14.30.2 demands.
 
 **D10 `MatchException`.** A switch which is exhaustive without `default` throws `MatchException` if no label matches
-(JLS §14.11.3, §15.28.2). This can't happen as long as all modules are compiled together, but it is cheap and
-replaces the silent `undefined` of today's enum switch expressions.
+(JLS §14.11.3, §15.28.2). This happens when a nested record pattern meets a `null` component:
+`case Line(Point(var x1, var y1), Point p2)` makes a switch over `Line` exhaustive, but doesn't match
+`new Line(null, p)` (such values are the "remainder" of JLS §14.11.1.1). It also replaces the silent `undefined` of
+today's enum switch expressions.
 
 ---
 
 ## 3. Phase 0: prerequisites
 
 **0.1 Top-level type declarations in main program files.** Add `Parser.isTypeDeclarationAhead()`. It skips modifiers
-(`public`, `protected`, `private`, `abstract`, `final`, `static`, `sealed`, `non-sealed`, annotations) and returns
-true if `class`, `interface`, `enum` or a record header follows (see 1.1).
+(`public`, `protected`, `private`, `abstract`, `final`, `static`, `sealed` and `non-sealed` (0.5), annotations) and
+returns true if `class`, `interface`, `enum` or a record header (1.2) follows.
 
 - Use it in `Parser.parse` *before* the branch for visibility modifiers, so that `public static void main(...)` stays
   a method and `final int x = 1;` stays a variable declaration.
 - Use it in the loop condition of `parseMainProgramFragment`
   ([Parser.ts:252](../../src/compiler/java/parser/Parser.ts#L252)), so the main program stops before
-  `final class`, `sealed interface` and `record`.
+  `final class`, `record` and `sealed interface` (0.5).
 - `parseClassOrInterfaceOrEnum` ([Parser.ts:269](../../src/compiler/java/parser/Parser.ts#L269)) has to accept a
   record header after the modifiers (today `expect(Parser.classOrInterfaceOrEnum)`).
 - `static` on a top-level type: Java forbids it. Report a clear error (`staticTopLevelType`) instead of today's
@@ -224,15 +239,36 @@ true if `class`, `interface`, `enum` or a record header follows (see 1.1).
 Register it in `SystemModule` next to `RuntimeExceptionClass`, add `SystemClassKeys.MatchException`, a JRC comment
 and a helper for generated code (`Helpers.throwMatchException`, like `throwArithmeticException`).
 
-**0.3 `Object.hashCode()` (8.29): done 2026-12-23** together with bug 2.1. `ObjectClass` declares `public int hashCode()`
-(Java calling convention, `_mj$hashCode$int$`), which returns `identityHashCode(o)`: a hidden field `__identityHash`
-assigned lazily from an LCG (no `WeakMap`). String, the wrappers and BigInteger compute Java's values.
-`Record.hashCode()` is an ordinary override as in Java.
+**0.3 `Object.hashCode()` (bug 8.29): done 2026-12-23** together with bug 2.1. `ObjectClass` declares
+`public int hashCode()` (Java calling convention, `_mj$hashCode$int$`), which returns `identityHashCode(o)`: a hidden
+field `__identityHash` assigned lazily from an LCG (no `WeakMap`). String, the wrappers and BigInteger compute Java's
+values. `Record.hashCode()` is an ordinary override as in Java.
 
 **0.4 (optional) `java.util.Objects`:** `equals`, `hash(Object...)`, `hashCode`, `toString(Object)`,
 `toString(Object, String)`, `requireNonNull(T)`, `requireNonNull(T, String)`, `isNull`, `nonNull`. Compact
 constructors typically use `Objects.requireNonNull`, and hand-written record `equals`/`hashCode` use
 `Objects.equals`/`Objects.hash`.
+
+**0.5 `sealed`, `non-sealed` and `permits`: one clear error** (D6). Without this, `sealed interface Shape permits
+Circle, Square {}` gives several syntax errors, and in a main program `non-sealed class Square ...` starts with the
+expression `non - sealed`.
+
+- `parseModifiers` ([Parser.ts:586](../../src/compiler/java/parser/Parser.ts#L586)) and `isTypeDeclarationAhead`
+  (0.1) take the identifier `sealed`, and the identifiers `non`, `sealed` with a `-` between them and no whitespace
+  (compare the ranges), as modifiers only if a type declaration follows: further modifiers, `class`, `interface`,
+  `enum`, `abstract`, `@`, or a record header. Otherwise they are identifiers (a field of type `sealed` in a class
+  body; `sealed = 4;` in the main program; `parseModifiers` isn't called for statements).
+- `parseModifiers` reports `sealedTypesNotSupported` at the modifier's range and goes on as if it weren't there.
+- `permits` in a class or interface header (the header loop of `parseClassDeclaration`,
+  `while comesToken([extends, implements])`, and after `extends` in `parseInterfaceDeclaration`): report
+  `sealedTypesNotSupported` at `permits`, then parse the list of types (`parseType`, separated by commas) and drop
+  it.
+- The declarations then compile as if the modifiers and the clause weren't there. A switch over the "sealed" type
+  without `default` additionally gets `switchNotExhaustive`; that's acceptable.
+- Tests (in `ClassBasicsTest.java`): `sealed interface Shape permits Circle, Square {}` with
+  `final class Circle implements Shape {}` and `non-sealed class Square implements Shape {}`, once at the top level of
+  a main program file and once nested in a class: only `sealedTypesNotSupported` errors (three). Unchanged:
+  `int sealed = 2, permits = 3, non = 5; println(non-sealed);` prints `3`, and `sealed = 4;` is an assignment.
 
 ---
 
@@ -268,7 +304,7 @@ Places where type declarations may start:
 - `parseClassBody`, the body loops of `parseEnumDeclaration` and `parseInterfaceDeclaration`: in
   `case TokenType.identifier:` check for a record header before `parseFieldOrMethodDeclaration`;
 - inside method bodies and blocks (`StatementParser.parseStatementOrExpression`): error `localRecordNotSupported`.
-  Skip to the matching `}` so that the rest of the method parses. Local records follow once local classes (8.9)
+  Skip to the matching `}` so that the rest of the method parses. Local records follow once local classes (bug 8.9)
   exist.
 
 Member records are implicitly static (JLS §8.10). Extend the rule in `parseClassOrInterfaceOrEnum`
@@ -277,8 +313,8 @@ Inside interfaces they are also public, as now.
 
 ### 1.3 `parseRecordDeclaration(modifiers, identifier, parent, documentation)`
 
-- `buildClassNode(...)`, `isRecord = true`, `isFinal = true`. An explicit `final` is redundant but allowed. Errors:
-  `abstract` (`recordCantBeAbstract`), `sealed`/`non-sealed` (`recordCantBeSealed`, phase 4).
+- `buildClassNode(...)`, `isRecord = true`, `isFinal = true`. An explicit `final` is redundant but allowed. Error
+  for `abstract` (`recordCantBeAbstract`). `sealed`/`non-sealed` already got `sealedTypesNotSupported` (0.5).
 - Type parameters: `parseGenericParameterDefinition()` (`record Pair<A, B>(A first, B second)`).
 - Components: `(` [component {`,` component}] `)`; component = [annotations, collected and ignored] type [`...`]
   identifier.
@@ -402,7 +438,7 @@ The components come from `(this.getType() as JavaClass).getRecordComponents()`. 
     types with `"" + v`;
   - `string` fields as is, `null` → `"null"`;
   - references with `javaToString` (may run a user-defined `toString`). Arrays come out like `Arrays.toString`, not
-    Java's `[I@1b6d3586` (deviation, as in 8.14).
+    Java's `[I@1b6d3586` (deviation, as in bug 8.14).
 - **`equals`**: false unless the runtime class is the same (`other?.constructor === this.constructor`). Then per
   component, stopping at the first difference:
   - `float`/`double` with `Object.is` (Java compares with `Double.compare`: `NaN` equals `NaN`, `0.0` doesn't equal
@@ -412,14 +448,14 @@ The components come from `(this.getType() as JavaClass).getRecordComponents()`. 
   - other references with `javaEquals` (null-safe; may call a user-defined `equals`).
 - **`hashCode`**: `h = 31 * h + componentHash | 0`. Component hashes:
   - `int`/`short`/`byte` → the value, `char` → its char code, `boolean` → 1231/1237;
-  - `long`/`double` → as `Long.hashCode`/`Double.hashCode` (already implemented in the wrappers, 8.23/8.24);
+  - `long`/`double` → as `Long.hashCode`/`Double.hashCode` (already implemented in the wrappers, bugs 8.23/8.24);
   - `string` → `String.hashCode`, `null` → 0;
   - references → their `hashCode()` (Java calling convention, `asyncLoop`; with 0.3 every object has one).
 - **No `__internalHashCode()` override:** `HashMap`/`HashSet` use `hashCode()` and `equals()` above (D5). Don't override
   `__internalHashCode` in `RecordClass`: `hasUserDefinedHash` only treats a class as hash-by-user-code while it
   inherits Object's `__internalHashCode`.
 - **`_debugOutput()`** (synchronous, no Java code runs): `Point[x=1, y=2.5]`. Nested records recursively, other
-  objects via `ValueRenderer`, cut at a maximum length. Used by the debugger (phase 9).
+  objects via `ValueRenderer`, cut at a maximum length. Used by the debugger (phase 8).
 
 ### 3.2 Implicit members (MemberCodeGenerator)
 
@@ -472,76 +508,9 @@ the start, call `onWrite` on assignments to `this.x` (or `x` resolving to the fi
 
 ---
 
-## 7. Phase 4: sealed classes and interfaces
+## 7. Phase 4: patterns, AST and parser
 
-### 4.1 Parser
-
-- `parseModifiers` ([Parser.ts:586](../../src/compiler/java/parser/Parser.ts#L586)):
-  - identifier `sealed` → `isSealed`;
-  - identifier `non` directly followed by `-` and identifier `sealed`, without whitespace (compare the ranges) →
-    `isNonSealed`.
-
-  Only take them as modifiers if a type declaration follows: further modifiers, `class`, `interface`, `abstract`,
-  `@`, or a record header. Otherwise they are identifiers (a field of type `sealed` in a class body, expressions in
-  the main program; `parseModifiers` isn't called for statements).
-- `permits`: in the header loop of `parseClassDeclaration` (`while comesToken([extends, implements])`) and after
-  `extends` in `parseInterfaceDeclaration`, the identifier `permits` starts a list of types (`parseType`) →
-  `node.permits`.
-- AST: `ASTNodeWithModifiers.isSealed/isNonSealed`; `permits?: ASTTypeNode[]` on class and interface nodes.
-- Errors at parse time: `sealed` together with `final` or `non-sealed`, `non-sealed` together with `final`
-  (`conflictingSealedModifiers`); `sealed`/`non-sealed` on enums and records; `permits` without `sealed`
-  (`permitsWithoutSealed`).
-
-### 4.2 Types
-
-`NonPrimitiveType` (relevant for `JavaClass` and `JavaInterface`): `isSealed`, `isNonSealed`,
-`permittedSubtypes: NonPrimitiveType[]` (declarations), `hasExplicitPermits`. Parameterized types answer via
-`TypeRelations.declarationOf`. `getDeclaration()` shows `sealed interface Shape permits Circle, Square`.
-
-### 4.3 HeaderResolver
-
-Resolve the `permits` type nodes like the `implements` nodes, store the declarations in `permittedSubtypes`. Error
-if one isn't a class or interface.
-
-### 4.4 New phase `SealedChecker`
-
-Called in `TypeResolver.resolve` ([TypeResolver.ts](../../src/compiler/java/TypeResolver/TypeResolver.ts)) after
-`CycleFinder` and `initFastExtendsImplementsLookup`. Add it to the phase list in the class comment there and in
-CLAUDE.md.
-
-1. For each class, interface, enum and record declaration S of this compilation (including anonymous classes and
-   enum constant bodies, which are in `declarations.classes`), and each direct supertype P (extends, implements)
-   with `P.isSealed`:
-   - S is an anonymous class: `anonymousClassCantExtendSealed`;
-   - P has a `permits` clause: S has to be in it, otherwise `notPermittedToExtendSealed(S, P)`;
-   - P has no `permits` clause: S has to be declared in the same file (`S.module === P.module`), otherwise
-     `sealedSubtypeInOtherFile(S, P)` (the message suggests a `permits` clause). Add S to `P.permittedSubtypes`;
-   - S has to be `final`, `sealed` or `non-sealed`; records and enums are implicitly final, interfaces can only be
-     `sealed`/`non-sealed`. Otherwise `subtypeOfSealedNeedsModifier`.
-2. For each sealed P: without permitted subtypes `sealedWithoutSubtypes`; every explicitly permitted subtype needs P
-   as direct supertype, otherwise `permittedSubtypeDoesntExtend(S, P)`.
-3. A `non-sealed` type without a sealed direct supertype: `nonSealedWithoutSealedSupertype`.
-
-Incremental compilation: implicitly permitted subtypes are always in P's module, so they are recomputed together
-with P (only types of dirty modules are new objects with empty lists). An explicit `permits` clause references the
-subtypes, so P's module depends on theirs and is recompiled with them. Verify with a test in
-`JavaCompilerIncremental.test.ts`.
-
-### 4.5 Functional interfaces
-
-`MemberTypes.isFunctionalInterface`: a sealed interface is no functional interface (JLS §9.8). A lambda or method
-reference targeting one gets the existing "no functional interface" error.
-
-### 4.6 (optional) Casts
-
-Java 17 refined the legality of casts with sealed types (JLS §5.1.6.1). This isn't needed for valid programs and
-can be added to `TypeRelations.isCastable` later.
-
----
-
-## 8. Phase 5: patterns, AST and parser
-
-### 5.1 AST
+### 4.1 AST
 
 ```ts
 export type ASTPattern = ASTTypePatternNode | ASTRecordPatternNode;
@@ -578,7 +547,7 @@ New `TokenType`s in the AST node part of the enum: `typePattern`, `recordPattern
 kind of the instanceof node. Its `instanceofVariables`/`negatedInstanceofVariables` work as for today's binary node:
 they are lists already, and a record pattern contributes several variables.
 
-### 5.2 Parser
+### 4.2 Parser
 
 - `parsePattern(nested: boolean)`: [`final`] type, then `(` → record pattern (components:
   `parsePattern(true)`, separated by commas, up to `)`), otherwise an identifier → type pattern. `var` is only
@@ -592,16 +561,16 @@ they are lists already, and a record pattern contributes several variables.
   parse the right side with `parseType(false)` instead of `parsePraefixSuffix()`. If `(` follows, it's a record
   pattern with this type; otherwise an optional identifier makes it a type pattern. Build an `ASTInstanceofNode`
   (`ASTNodeFactory.buildInstanceofNode`). `parseType` handles `ArrayList<?>`, arrays and qualified names, which fixes
-  8.12. Also allow `o instanceof final String s`. Check that `o instanceof String && b` and
+  bug 8.12. Also allow `o instanceof final String s`. Check that `o instanceof String && b` and
   `o instanceof Integer i ? 1 : 2` still parse.
 - Unnamed patterns `_` (Java 22) aren't part of Java 21, but are cheap to add later: a component pattern `_` matches
   everything and declares no variable.
 
 ---
 
-## 9. Phase 6: patterns, code generation
+## 8. Phase 5: patterns, code generation
 
-### 6.1 New class `PatternCodeGenerator`
+### 5.1 New class `PatternCodeGenerator`
 
 The inheritance chain becomes BinopCast → Term → **Pattern** → Statement → Member → InnerClass → CodeGenerator
 (update the class comment of CodeGenerator and CLAUDE.md). `hiddenLocalVariable`
@@ -622,7 +591,7 @@ compilePatternTest(pattern: ASTPattern, input: string, inputType: JavaType, fail
     { code: Code, variables: JavaLocalVariable[] } | undefined
 ```
 
-### 6.2 Rules
+### 5.2 Rules
 
 - **Type pattern T.**
   - T unconditional for `inputType` (erasure of `inputType` is a subtype of T's erasure, JLS §14.30.3): no test,
@@ -650,7 +619,7 @@ compilePatternTest(pattern: ASTPattern, input: string, inputType: JavaType, fail
   expression, e.g. `(t = oii(x, "R")) !== null && ((v1 = t.$f_x), true) && ...`. Then `instanceof` stays a pure
   `Expr` without steps.
 
-### 6.3 instanceof
+### 5.3 instanceof
 
 - The left side has to be of reference type (`leftSideOfInstanceofError`), the right side a reference type
   (`rightSideOfInstanceofError`).
@@ -662,21 +631,22 @@ compilePatternTest(pattern: ASTPattern, input: string, inputType: JavaType, fail
   `{ pre: [store left side in hidden variable, ...test, push true, jump end, fail:, push false, end:], value: __s.pop() }`,
   like the lazy `&&` in `compileConditional`.
 
-### 6.4 switch
+### 5.4 switch
 
 In `compileSwitch` ([StatementCodeGenerator.ts:1089-1149](../../src/compiler/java/codegenerator/StatementCodeGenerator.ts#L1089-L1149)),
 `compilePatternTest(caseNode.pattern, sel, selectorType, nextTest, true)` replaces the code that is specific to
 type patterns. Guards stay as they are. `patternVariables[index]` becomes a list, and the body's symbol table gets
-all of them. Exhaustiveness and dominance: phase 7.
+all of them. Exhaustiveness and dominance: phase 6.
 
 ---
 
-## 10. Phase 7: exhaustiveness and dominance
+## 9. Phase 6: exhaustiveness and dominance
 
-### 7.1 Module `codegenerator/Exhaustiveness.ts`
+### 6.1 Module `codegenerator/Exhaustiveness.ts`
 
 Pure functions, so they can be read and tested in isolation. Input: the selector type and the unguarded case
-labels, converted to simplified patterns:
+labels, converted to simplified patterns. The converter knows the type of each position (selector type, substituted
+component types), so it decides which type patterns are unconditional (5.2) and turns them into `any`:
 
 ```ts
 type P =
@@ -684,12 +654,344 @@ type P =
     | { kind: "type", type: NonPrimitiveType }                       // type pattern that isn't unconditional
     | { kind: "record", record: IJavaClass, components: P[] }        // record pattern
     | { kind: "enum", enumType: JavaEnum, ordinal: number };         // enum constant label
+
+/** Does every value of selectorType except null match at least one of the labels? */
+export function checkExhaustiveness(labels: P[], selectorType: JavaType):
+    { exhaustive: boolean, missingEnumConstants?: string[] }
 ```
 
 Labels with a guard don't count, unless the guard is the constant `true` (JLS §14.11.1). `case null` doesn't count.
-With `default` the switch is exhaustive anyway.
+With `default` the switch is exhaustive anyway, and `checkExhaustiveness` isn't called.
 
-Algorithm (pattern matrix, as in javac; each row is one label, each column one value to match):
+Rule (without sealed types):
+
+- A pattern p is **total** for a type t if p is `any`, or p is a record pattern of R, the erasure of t is R (for a type
+  variable: the erasure of its bound), and every component pattern is total for the corresponding component type of
+  t (substituted, e.g. `Box<String>`).
+- The labels are exhaustive for the selector type T if one of them is total for T, or T is an enum and every constant
+  has a label. Otherwise `missingEnumConstants` lists the constants without label (for enums).
+
+Why this gives the same result as javac's pattern matrix algorithm (16.6) for programs without sealed types: that
+algorithm only gains something by splitting a type into several parts. Without sealed types only an enum selector
+splits into several parts (Java 21 has no constant patterns, so enum constants occur only as top-level labels). A
+record splits into exactly one part, its components, so the record patterns cover a record type only if one of them
+covers every component. Type patterns that aren't unconditional (kind `type`) never help without sealed types; they
+are kept in `P` for 16.6.
+
+Remainder: a total record pattern doesn't match a `null` component where a nested record pattern stands
+(`case Line(Point(var x1, var y1), var b)` and `new Line(null, p)`). The switch is still exhaustive; at runtime it
+throws `MatchException` (D10, 6.2).
+
+### 6.2 Integration in `compileSwitch`
+
+- `exhaustive = defaultIndex >= 0 || checkExhaustiveness(labels, selectorType).exhaustive`. This replaces the enum
+  count ([StatementCodeGenerator.ts:1175](../../src/compiler/java/codegenerator/StatementCodeGenerator.ts#L1175)) and
+  the `isTotal` logic: enum constants become labels of kind `enum`.
+- Errors: keep `switchNotExhaustive`, add the variant `switchNotExhaustiveMissing(constants)` for enums ("e.g.
+  `case BLUE` is missing").
+- No-match code: if the switch is exhaustive without `default` (switch expressions and enhanced switch statements),
+  `noMatchLabel` leads to `Helpers.throwMatchException(...)`. Classic switch statements keep jumping to the end.
+  The flow analysis stays as it is.
+
+### 6.3 Dominance (JLS §14.11.1)
+
+`dominates(p, q)`:
+
+- type pattern p dominates type pattern q if the erasure of q's type is a subtype of p's;
+- type pattern p dominates record pattern q if q's record is a subtype of p's type;
+- record pattern p dominates record pattern q if both have the same record and every component of p dominates
+  q's component (`any`/`var`/unconditional components dominate everything);
+- a record pattern never dominates a type pattern.
+
+Only unguarded labels dominate (a guard that is the constant `true` counts as unguarded).
+`dominatingPatterns: { type, line }[]` becomes a list of earlier unguarded patterns. The checks for constant labels
+after type patterns and for patterns after `default` stay as they are.
+
+### 6.4 (optional) Qualified enum constants as case labels
+
+Java 21 allows qualified enum constants when the selector isn't the enum type, e.g. `case Color.RED ->` in a switch
+over `Object` (with `default`). `compileCaseConstants` only handles enum constants if the selector is the enum
+itself. This only needs `P.kind == "enum"` labels and an identity test (`sel === <constant>`). It matters most with
+sealed types (`case Coin.HEADS ->` in a switch over a sealed interface that `Coin` implements), so it can wait for
+section 16.
+
+---
+
+## 10. Phase 7: editor
+
+**7.1 Highlighting** ([JavaLanguage.ts:173](../../src/compiler/java/JavaLanguage.ts#L173)): add `record`, `yield` and
+`when` to `keywords` (monaco's own Java grammar does the same; a variable named `record` is then colored as keyword,
+which is acceptable). `sealed`, `permits` and `non-sealed` follow with sealed types (16.7).
+
+**7.2 Formatter**: no space between the record name and `(` of the component list (check the `leftBracket` rule).
+Test in `FormatterTest.test.ts`.
+
+**7.3 Completion**:
+
+- `CursorContextAnalyzer`:
+  - `blockKind`: `)` `{` where the token before the matching `(` is an identifier (or the `>` of type parameters)
+    preceded by the identifier `record` → `"class"`. The compact constructor `Name {` in a record body →
+    `"method"`.
+  - `classHeaderContext`/`isClassHeaderEnd`: record headers (`record Name<T>(...) implements ...`; inside the
+    component list types are expected, after `)` the keyword `implements`).
+- `JavaCompletionService`: keyword item `implements` after a record header; the modifier `final` in class bodies and
+  at the start of type declarations in the main program.
+- `StatementSnippets` ([StatementSnippets.ts:166-187](../../src/compiler/java/monacoproviders/completion/StatementSnippets.ts#L166-L187)):
+  `record ${1:Name}(${2:int x}) {\n\t$0\n}`, `final class`; nested `record` in class bodies.
+- `ClassBodyGenerators`: no getter, setter or constructor items in records (components already have accessors and
+  the canonical constructor); offer a compact constructor item `Name {\n\t$0\n}` instead.
+- Tests in `JavaCompletionItemProvider.test.ts` (record header, compact constructor body, snippets).
+
+**7.4 Hover, signature help, inlay hints**: `getDeclaration()` of records (2.1). Documentation of implicit members:
+`JCM.recordAccessorDocumentation(component)` ("returns the value of the record component x") and
+`JCM.recordCanonicalConstructorDocumentation`. Signature help and parameter name inlay hints for `new Point(1, 2)`
+work through the canonical constructor's parameters.
+
+**7.5 Definition, references, rename**:
+
+- The field, the implicit accessor and the implicit constructor's parameters share the component's identifierRange,
+  so "go to definition" of `p.x()` and of `x` in the compact constructor lands on the component.
+- Renaming a component (JavaRenameProvider) has to rename the component, accessor calls `p.x()`, an explicit
+  accessor declaration, accesses to the field, `x` in the compact constructor and the canonical constructor's
+  parameters. Link the symbols (`JavaField.recordAccessor`, the parameters) and collect the usages of all of them;
+  deduplicate the edits at the component's position.
+
+**7.6 Outline** (`src/tools/outline/JavaOutlineBuilder.ts`, branch `outline`): kind `record` with its own icon,
+components as children (properties), explicit members as for classes. Implicit members aren't in the AST, so there
+is nothing to filter. Test in `Outline.test.ts`.
+
+**7.7 Quickfix** (`monacoproviders/quickfix`, model `ReplaceTokenQuickfix`): `switchNotExhaustiveMissing` → "add
+missing cases" with labels for the missing enum constants (`case BLUE -> ...`); `switchNotExhaustive` → "add
+`default`".
+
+---
+
+## 11. Phase 8: debugger, visual debugger, console, class diagram, JSON
+
+**8.1 Symbolic debugger**: `DebuggerSymbolEntry.renderObject` already uses `_debugOutput()`, so records get the
+caption `Point[x=1, y=2]`. Their children are the component fields (`RecordClass` has no fields of its own). Editing
+values: treat component fields like other final fields.
+
+**8.2 ValueRenderer** ([ValueRenderer.ts:76](../../src/compiler/common/debugger/ValueRenderer.ts#L76)): use
+`_debugOutput()` if present, so arrays and lists of records render as `[Point[x=1, y=2], ...]`.
+
+**8.3 Stepping**: stepping into `new Point(1, 2)` shows the record header (range of the implicit canonical
+constructor), stepping into an implicit accessor shows the component. That's acceptable. The alternative is to treat
+implicit programs like library code (`Program.isLibraryCode`) so single steps skip them; decide after a GUI test.
+
+**8.4 Visual debugger** (`JavaDataFetcher`, object graph): records are objects with fields, nothing has to change.
+Check that the object captions use `toString`/`_debugOutput`. `PropertyDirections` matches the component names
+(`left`, `right`, `next`), so trees built from records (`record Node(int value, Node left, Node right)`) are laid
+out as trees. Optionally show "record" in the header of the object box.
+
+**8.5 Console (JavaRepl)**: `new Point(1, 2)` shows `Point[x=1, y=2]` (test in `JavaRepl.test.ts`). Record
+declarations in the console aren't possible, like classes. Record patterns in console statements of a paused program
+declare variables, which isn't possible there (as for type patterns now).
+
+**8.6 Class diagram** ([JavaClassDiagramProvider.ts:91-143](../../src/compiler/java/classdiagram/JavaClassDiagramProvider.ts#L91-L143)):
+
+- stereotype `record`; fields = components;
+- hide implicit accessors and the implicit canonical constructor (`isImplicit`), like `toJson`/`fromJson` now;
+- never draw an inheritance arrow to `Record` (like `Object`).
+
+Test in `JavaClassDiagramProvider.test.ts`.
+
+**8.7 JSON**: `toJson`/`fromJson` for records (2.3, step 4). `JsonTool.fromJson` creates objects without calling a
+constructor, so compact constructor validations don't run (deviation, document it).
+
+**8.8 JUnit**: `assertEquals(expectedRecord, actualRecord)` uses `equals`. Add a test in
+`JUnitTestFramework.test.ts` or a Java test block.
+
+---
+
+## 12. Phase 9: tests and documentation
+
+Java test files (`/**::` blocks, see CLAUDE.md). Each block runs with fine and with fused steps, and the harness
+checks `CALL_STEP` after calls and the operand stack at each return. This covers explicit accessor calls in
+patterns automatically.
+
+- **`src/test/java/RecordTest.java`**:
+  - canonical constructor, accessors;
+  - `toString` with `double`/`float`/`char`/`String`/`null`/nested record/array components;
+  - `equals`/`hashCode`, also with `NaN` and `-0.0`; `HashSet`/`HashMap` with record keys;
+  - generic records, varargs component, static fields and methods, nested records (implicitly static);
+  - records implementing interfaces and `Comparable`;
+  - explicit accessor, explicit canonical constructor, compact constructor that validates (throws
+    `IllegalArgumentException`) and normalizes (reassigns a parameter), non-canonical constructor delegating with
+    `this(...)`, explicit `toString`/`equals`;
+  - records in the main program before and after statements; `record` still usable as variable name;
+    `toJson`/`fromJson`.
+
+  Errors: instance field, instance initializer, `extends`, `abstract`, field assignment and `return` in the compact
+  constructor, accessor not public, wrong accessor return type, non-canonical constructor without `this(...)`,
+  forbidden component names, `new Point(1)`, `p.x = 3`, varargs not last, local record.
+- **`sealedTypesNotSupported`**: the blocks of 0.5 in `ClassBasicsTest.java`.
+- **`src/test/java/RecordPatternTest.java`** (or new blocks in `SwitchRulesAndPatternsTest.java`):
+  - `instanceof` with record patterns, also negated (`if (!(o instanceof Point(var x, var y))) return;`) and in
+    `&&` chains; nested patterns, `var`, generic records; `null` never matches;
+  - an explicit accessor is called (side-effect counter);
+  - switch with record patterns and guards;
+  - exhaustive without `default` (statement and expression): a total record pattern over its record type, nested
+    record patterns whose components are total, a generic record (`Box<String>`), an enum switch expression;
+  - `MatchException`: `case Line(Point(var x1, var y1), var b)` in a switch over `Line` with `new Line(null, p)`;
+  - `instanceof ArrayList<?>` (bug 8.12).
+
+  Errors: not exhaustive (a record pattern with a component that isn't total, e.g. `case Pair(String s, var b)` over
+  `record Pair(Object a, Object b)`; a switch over an interface whose implementations all have a label; a missing enum
+  constant named in the message), dominated record pattern, wrong number of components, record pattern on a
+  non-record, primitive type mismatch.
+- **Tests with TypeScript**: `JavaCompletionItemProvider.test.ts`, `FormatterTest.test.ts`, `Outline.test.ts`,
+  `JavaClassDiagramProvider.test.ts`, `JavaRepl.test.ts`, optionally `Interpreter.test.ts` (stepping into implicit
+  members).
+- **GUI** (Playwright, `embedded_java.html`): debugger caption and children of a record, class diagram stereotype,
+  hover on `p.x()`, completion in a record body.
+
+Documentation:
+
+- CLAUDE.md: records (MemberBuilder/MemberCodeGenerator, `RecordClass`), `PatternCodeGenerator` in the code
+  generator chain, `Exhaustiveness`;
+- compiler-bugs.md: notes at 8.4 (record patterns done, sealed types not supported) and 8.12;
+- JCM/JRC entries, always de and en.
+
+---
+
+## 13. New compiler messages
+
+All in `JavaCompilerMessages.ts` with `id`, de and en.
+
+| id | when |
+|---|---|
+| `staticTopLevelType` | `static` before a top-level type |
+| `sealedTypesNotSupported` | `sealed`, `non-sealed` or `permits` (0.5) |
+| `localRecordNotSupported` | record (or other type) declared in a method body |
+| `recordCantBeAbstract`, `recordCantExtend` | header modifiers and clauses |
+| `recordVarargsNotLast`, `duplicateRecordComponent`, `recordComponentNameNotAllowed` | component list |
+| `recordCantHaveInstanceFields`, `recordCantHaveInstanceInitializer` | record body |
+| `recordCanonicalConstructorParameterNames`, `recordCanonicalConstructorVisibility` | explicit canonical constructor |
+| `recordCanonicalConstructorCallsConstructor`, `recordConstructorMustCallThis` | constructor calls |
+| `recordCompactConstructorAssignsField`, `recordCompactConstructorReturn` | compact constructor |
+| `recordAccessorMustBePublic`, `recordAccessorReturnType` | explicit accessor |
+| `recordFieldNotInitialized` | optional definite assignment check (3.5) |
+| `recordPatternNeedsRecord`, `recordPatternWrongComponentCount` | record patterns |
+| `instanceofTypeNotReifiable` | `o instanceof List<String>` |
+| `switchNotExhaustiveMissing` | variant of `switchNotExhaustive` with the missing enum constants |
+
+Existing messages that are reused: `patternTypeNotCompatible`, `caseLabelDominated`, `switchNotExhaustive`,
+`varNotAllowedInPattern`, `cantExtendFinalClass` (`class X extends Point`), `multipleMethodsWithSameSignature`
+(two canonical constructors).
+
+---
+
+## 14. Deviations from Java, out of scope, open questions
+
+Deviations (document them in compiler-bugs.md once implemented):
+
+- Generic record patterns without type arguments take the parameterization from the matched type, otherwise the raw
+  type (simplified JLS §18.5.5).
+- An exception thrown by an explicit accessor during pattern matching isn't wrapped in a `MatchException`.
+- `toString` of array components looks like `Arrays.toString`.
+- `fromJson` bypasses the canonical/compact constructor.
+
+Out of scope:
+
+- sealed classes and interfaces (D6, section 16): `sealed`, `non-sealed` and `permits` give an error, and a switch
+  over a type hierarchy always needs `default`;
+- local records (they need local classes, bug 8.9);
+- unnamed patterns `_` and unnamed variables (Java 22; cheap to add later, see 4.2);
+- primitive types in patterns (JEP 455);
+- record patterns in enhanced `for` (preview in Java 20, dropped);
+- reflection (`Class.isRecord()`, `getRecordComponents()`);
+- annotations on components.
+
+Open questions for the user:
+
+- Should single steps skip implicit accessors and constructors (8.3)?
+- Should the class diagram show implicit members at all (8.6)? Maybe as a setting in `classDiagram.*`.
+- Implement `java.util.Objects` (0.4) together with records?
+
+---
+
+## 15. Order of work
+
+Each step ends with `npx tsc` and all tests green (`npx vitest run --config vitest.config.ts`); commit after each.
+
+1. Phase 0 (top-level type declarations, `MatchException`, `sealedTypesNotSupported`; 0.4 if wanted).
+2. Phases 1-3 (records usable, with `RecordTest.java`), 8.1/8.2 (debugger captions).
+3. Phases 4-5 (record patterns in `instanceof` and `switch`, bug 8.12).
+4. Phase 6 (exhaustiveness and dominance; replaces the enum-only logic).
+5. Phases 7 and 8 (editor, class diagram, console, JSON), GUI tests.
+6. Documentation (CLAUDE.md, compiler-bugs.md).
+
+---
+
+## 16. Later: sealed classes and interfaces
+
+Deferred on 2026-12-23 (D6). This section keeps what the plan of 2026-12-22 said about them, adapted to the plan
+above. Target: JEP 409 (JLS §8.1.1.2, §8.1.6, §9.1.1.4, §9.1.4) and exhaustiveness over sealed hierarchies
+(JEP 441). Line numbers are those of 2026-12-22; check them before starting.
+
+What changes compared to the plan above:
+
+- 0.5: the parser keeps recognizing the modifiers and the `permits` clause, but stores them instead of reporting
+  `sealedTypesNotSupported`, which is removed (and its tests in `ClassBasicsTest.java` become sealed tests).
+- 6.1: `checkExhaustiveness` gets the pattern matrix algorithm (16.6); its interface and the call site stay.
+- 1.3: `sealed`/`non-sealed` on a record give `recordCantBeSealed`.
+
+### 16.1 Parser
+
+- `parseModifiers`: `sealed` → `isSealed`, `non-sealed` → `isNonSealed` (recognized as in 0.5).
+- `permits`: the type list (`parseType`) goes to `node.permits`.
+- AST: `ASTNodeWithModifiers.isSealed/isNonSealed`; `permits?: ASTTypeNode[]` on class and interface nodes.
+- Errors at parse time: `sealed` together with `final` or `non-sealed`, `non-sealed` together with `final`
+  (`conflictingSealedModifiers`); `sealed`/`non-sealed` on enums and records (`recordCantBeSealed`); `permits`
+  without `sealed` (`permitsWithoutSealed`).
+
+### 16.2 Types
+
+`NonPrimitiveType` (relevant for `JavaClass` and `JavaInterface`): `isSealed`, `isNonSealed`,
+`permittedSubtypes: NonPrimitiveType[]` (declarations), `hasExplicitPermits`. Parameterized types answer via
+`TypeRelations.declarationOf`. `getDeclaration()` shows `sealed interface Shape permits Circle, Square`.
+
+### 16.3 HeaderResolver
+
+Resolve the `permits` type nodes like the `implements` nodes, store the declarations in `permittedSubtypes`. Error
+if one isn't a class or interface.
+
+### 16.4 New TypeResolver phase `SealedChecker`
+
+Called in `TypeResolver.resolve` ([TypeResolver.ts](../../src/compiler/java/TypeResolver/TypeResolver.ts)) after
+`CycleFinder` and `initFastExtendsImplementsLookup`. Add it to the phase list in the class comment there and in
+CLAUDE.md.
+
+1. For each class, interface, enum and record declaration S of this compilation (including anonymous classes and
+   enum constant bodies, which are in `declarations.classes`), and each direct supertype P (extends, implements)
+   with `P.isSealed`:
+   - S is an anonymous class: `anonymousClassCantExtendSealed`;
+   - P has a `permits` clause: S has to be in it, otherwise `notPermittedToExtendSealed(S, P)`;
+   - P has no `permits` clause: S has to be declared in the same file (`S.module === P.module`), otherwise
+     `sealedSubtypeInOtherFile(S, P)` (the message suggests a `permits` clause). Add S to `P.permittedSubtypes`;
+   - S has to be `final`, `sealed` or `non-sealed`; records and enums are implicitly final, interfaces can only be
+     `sealed`/`non-sealed`. Otherwise `subtypeOfSealedNeedsModifier`.
+2. For each sealed P: without permitted subtypes `sealedWithoutSubtypes`; every explicitly permitted subtype needs P
+   as direct supertype, otherwise `permittedSubtypeDoesntExtend(S, P)`.
+3. A `non-sealed` type without a sealed direct supertype: `nonSealedWithoutSealedSupertype`.
+
+Incremental compilation: implicitly permitted subtypes are always in P's module, so they are recomputed together
+with P (only types of dirty modules are new objects with empty lists). An explicit `permits` clause references the
+subtypes, so P's module depends on theirs and is recompiled with them. Verify with a test in
+`JavaCompilerIncremental.test.ts`.
+
+### 16.5 Functional interfaces and casts
+
+- `MemberTypes.isFunctionalInterface`: a sealed interface is no functional interface (JLS §9.8). A lambda or method
+  reference targeting one gets the existing "no functional interface" error.
+- (optional) Java 17 refined the legality of casts with sealed types (JLS §5.1.6.1). This isn't needed for valid
+  programs and can be added to `TypeRelations.isCastable` later.
+
+### 16.6 Exhaustiveness: the pattern matrix algorithm
+
+Replaces the rule of 6.1 inside `checkExhaustiveness`. Each row is one label, each column one value to match (as in
+javac):
 
 ```ts
 /** Does every combination of values of the types in columns match at least one row? */
@@ -730,253 +1032,41 @@ function covers(rows: P[][], columns: JavaType[]): boolean {
     unchanged; others are dropped.
 - Termination: each split either descends the finite sealed hierarchy or removes one level of nested record
   patterns from the rows that are specific in that column.
-- Witness: let `covers` also return the first uncovered combination (e.g. `Square`, `Line(Point, Circle)`) for the
-  error message and the quickfix (phase 8).
+- Witness: let `covers` also return the first uncovered combination (e.g. `Square`, `Line(Point, Circle)`).
+  `switchNotExhaustiveMissing` then names it ("e.g. `case Square s` is missing"), and the quickfix of 7.7 adds the
+  missing cases from it.
+- With qualified enum constants (6.4), enums in a sealed hierarchy become `enum` rows below the sealed type.
 
-### 7.2 Integration in `compileSwitch`
+### 16.7 Editor and class diagram
 
-- `exhaustive = defaultIndex >= 0 || Exhaustiveness.covers(rows, [selectorType])`. This replaces the enum count
-  (line 1175) and the `isTotal` logic: enum constants become rows of kind `enum`.
-- Errors: keep `switchNotExhaustive`, add the variant `switchNotExhaustiveMissing(witness)`
-  ("e.g. `case Square s` is missing").
-- No-match code: if the switch is exhaustive without `default` (switch expressions and enhanced switch statements),
-  `noMatchLabel` leads to `Helpers.throwMatchException(...)`. Classic switch statements keep jumping to the end.
-  The flow analysis stays as it is (line 1251).
+- Highlighting (7.1): `sealed` and `permits` as keywords, a rule `[/non-sealed\b/, 'keyword']` before the identifier
+  rules.
+- Formatter: no spaces around `-` between the adjacent tokens `non` and `sealed` (today `non - sealed`, section 1).
+  Test in `FormatterTest.test.ts`.
+- Completion: after the header of a sealed class/interface the keyword `permits`, after `permits` types of the
+  workspace (`classHeaderContext`); the modifiers `sealed` and `non-sealed` where `final` is offered (7.3); snippet
+  `sealed interface ${1:Name} permits ${2:A}, ${3:B} {\n\t$0\n}`.
+- Quickfixes: `subtypeOfSealedNeedsModifier` → insert `final` or `non-sealed`; `notPermittedToExtendSealed` → add the
+  type to the `permits` clause.
+- Class diagram (8.6): stereotypes `sealed interface`, `sealed` or `sealed abstract`.
 
-### 7.3 Dominance (JLS §14.11.1)
+### 16.8 Messages and tests
 
-`dominates(p, q)`:
+Messages: `conflictingSealedModifiers`, `permitsWithoutSealed`, `recordCantBeSealed`, `notPermittedToExtendSealed`,
+`sealedSubtypeInOtherFile`, `subtypeOfSealedNeedsModifier`, `sealedWithoutSubtypes`, `permittedSubtypeDoesntExtend`,
+`nonSealedWithoutSealedSupertype`, `anonymousClassCantExtendSealed`; `switchNotExhaustiveMissing` names witnesses.
 
-- type pattern p dominates type pattern q if the erasure of q's type is a subtype of p's;
-- type pattern p dominates record pattern q if q's record is a subtype of p's type;
-- record pattern p dominates record pattern q if both have the same record and every component of p dominates
-  q's component (`any`/`var`/unconditional components dominate everything);
-- a record pattern never dominates a type pattern.
+Tests:
 
-Only unguarded labels dominate (a guard that is the constant `true` counts as unguarded).
-`dominatingPatterns: { type, line }[]` becomes a list of earlier unguarded patterns. The checks for constant labels
-after type patterns and for patterns after `default` stay as they are.
-
-### 7.4 (optional) Qualified enum constants as case labels
-
-Java 21 allows qualified enum constants when the selector isn't the enum type, e.g. `case Coin.HEADS ->` in a
-switch over a sealed interface that `Coin` implements. `compileCaseConstants` only handles enum constants if the
-selector is the enum itself. With `Exhaustiveness` in place this only needs `P.kind == "enum"` rows and an identity
-test (`sel === <constant>`).
-
----
-
-## 11. Phase 8: editor
-
-**8.1 Highlighting** ([JavaLanguage.ts:173](../../src/compiler/java/JavaLanguage.ts#L173)): add `record`, `sealed`,
-`permits`, `yield` and `when` to `keywords` (monaco's own Java grammar does the same; a variable named `record` is
-then colored as keyword, which is acceptable), and a rule `[/non-sealed\b/, 'keyword']` before the identifier rules.
-
-**8.2 Formatter**: no spaces around `-` between the adjacent tokens `non` and `sealed`; no space between the record
-name and `(` of the component list (check the `leftBracket` rule). Test in `FormatterTest.test.ts`.
-
-**8.3 Completion**:
-
-- `CursorContextAnalyzer`:
-  - `blockKind`: `)` `{` where the token before the matching `(` is an identifier (or the `>` of type parameters)
-    preceded by the identifier `record` → `"class"`. The compact constructor `Name {` in a record body →
-    `"method"`.
-  - `classHeaderContext`/`isClassHeaderEnd`: record headers (`record Name<T>(...) implements ...`; inside the
-    component list types are expected, after `)` the keyword `implements`); after the header of a sealed
-    class/interface the keyword `permits`, after `permits` types of the workspace.
-- `JavaCompletionService`: keyword items `permits`, and `implements` after a record header; the modifiers `sealed`,
-  `non-sealed` and `final` in class bodies and at the start of type declarations in the main program.
-- `StatementSnippets` ([StatementSnippets.ts:166-187](../../src/compiler/java/monacoproviders/completion/StatementSnippets.ts#L166-L187)):
-  `record ${1:Name}(${2:int x}) {\n\t$0\n}`, `sealed interface ${1:Name} permits ${2:A}, ${3:B} {\n\t$0\n}`,
-  `final class`; nested `record` in class bodies.
-- `ClassBodyGenerators`: no getter, setter or constructor items in records (components already have accessors and
-  the canonical constructor); offer a compact constructor item `Name {\n\t$0\n}` instead.
-- Tests in `JavaCompletionItemProvider.test.ts` (record header, compact constructor body, `permits`, snippets).
-
-**8.4 Hover, signature help, inlay hints**: `getDeclaration()` of records and sealed types (2.1). Documentation of
-implicit members: `JCM.recordAccessorDocumentation(component)` ("returns the value of the record component x") and
-`JCM.recordCanonicalConstructorDocumentation`. Signature help and parameter name inlay hints for `new Point(1, 2)`
-work through the canonical constructor's parameters.
-
-**8.5 Definition, references, rename**:
-
-- The field, the implicit accessor and the implicit constructor's parameters share the component's identifierRange,
-  so "go to definition" of `p.x()` and of `x` in the compact constructor lands on the component.
-- Renaming a component (JavaRenameProvider) has to rename the component, accessor calls `p.x()`, an explicit
-  accessor declaration, accesses to the field, `x` in the compact constructor and the canonical constructor's
-  parameters. Link the symbols (`JavaField.recordAccessor`, the parameters) and collect the usages of all of them;
-  deduplicate the edits at the component's position.
-
-**8.6 Outline** (`src/tools/outline/JavaOutlineBuilder.ts`, branch `outline`): kind `record` with its own icon,
-components as children (properties), explicit members as for classes. Implicit members aren't in the AST, so there
-is nothing to filter. Test in `Outline.test.ts`.
-
-**8.7 Quickfixes** (`monacoproviders/quickfix`, model `ReplaceTokenQuickfix`):
-
-- `switchNotExhaustive` → "add missing cases" from the witnesses of 7.1 (`case Square s -> ...`);
-- `subtypeOfSealedNeedsModifier` → insert `final` or `non-sealed`;
-- `notPermittedToExtendSealed` → add the type to the `permits` clause.
-
----
-
-## 12. Phase 9: debugger, visual debugger, console, class diagram, JSON
-
-**9.1 Symbolic debugger**: `DebuggerSymbolEntry.renderObject` already uses `_debugOutput()`, so records get the
-caption `Point[x=1, y=2]`. Their children are the component fields (`RecordClass` has no fields of its own). Editing
-values: treat component fields like other final fields.
-
-**9.2 ValueRenderer** ([ValueRenderer.ts:76](../../src/compiler/common/debugger/ValueRenderer.ts#L76)): use
-`_debugOutput()` if present, so arrays and lists of records render as `[Point[x=1, y=2], ...]`.
-
-**9.3 Stepping**: stepping into `new Point(1, 2)` shows the record header (range of the implicit canonical
-constructor), stepping into an implicit accessor shows the component. That's acceptable. The alternative is to treat
-implicit programs like library code (`Program.isLibraryCode`) so single steps skip them; decide after a GUI test.
-
-**9.4 Visual debugger** (`JavaDataFetcher`, object graph): records are objects with fields, nothing has to change.
-Check that the object captions use `toString`/`_debugOutput`. `PropertyDirections` matches the component names
-(`left`, `right`, `next`), so trees built from records (`record Node(int value, Node left, Node right)`) are laid
-out as trees. Optionally show "record" in the header of the object box.
-
-**9.5 Console (JavaRepl)**: `new Point(1, 2)` shows `Point[x=1, y=2]` (test in `JavaRepl.test.ts`). Record
-declarations in the console aren't possible, like classes. Record patterns in console statements of a paused program
-declare variables, which isn't possible there (as for type patterns now).
-
-**9.6 Class diagram** ([JavaClassDiagramProvider.ts:91-143](../../src/compiler/java/classdiagram/JavaClassDiagramProvider.ts#L91-L143)):
-
-- stereotype `record`; fields = components;
-- hide implicit accessors and the implicit canonical constructor (`isImplicit`), like `toJson`/`fromJson` now;
-- never draw an inheritance arrow to `Record` (like `Object`);
-- sealed types: stereotype `sealed interface`, `sealed` or `sealed abstract`.
-
-Test in `JavaClassDiagramProvider.test.ts`.
-
-**9.7 JSON**: `toJson`/`fromJson` for records (2.3, step 4). `JsonTool.fromJson` creates objects without calling a
-constructor, so compact constructor validations don't run (deviation, document it).
-
-**9.8 JUnit**: `assertEquals(expectedRecord, actualRecord)` uses `equals`. Add a test in
-`JUnitTestFramework.test.ts` or a Java test block.
-
----
-
-## 13. Phase 10: tests and documentation
-
-Java test files (`/**::` blocks, see CLAUDE.md). Each block runs with fine and with fused steps, and the harness
-checks `CALL_STEP` after calls and the operand stack at each return. This covers explicit accessor calls in
-patterns automatically.
-
-- **`src/test/java/RecordTest.java`**:
-  - canonical constructor, accessors;
-  - `toString` with `double`/`float`/`char`/`String`/`null`/nested record/array components;
-  - `equals`/`hashCode`, also with `NaN` and `-0.0`; `HashSet`/`HashMap` with record keys;
-  - generic records, varargs component, static fields and methods, nested records (implicitly static);
-  - records implementing interfaces and `Comparable`;
-  - explicit accessor, explicit canonical constructor, compact constructor that validates (throws
-    `IllegalArgumentException`) and normalizes (reassigns a parameter), non-canonical constructor delegating with
-    `this(...)`, explicit `toString`/`equals`;
-  - records in the main program before and after statements; `record` still usable as variable name;
-    `toJson`/`fromJson`.
-
-  Errors: instance field, instance initializer, `extends`, `abstract`, field assignment and `return` in the compact
-  constructor, accessor not public, wrong accessor return type, non-canonical constructor without `this(...)`,
-  forbidden component names, `new Point(1)`, `p.x = 3`, varargs not last, local record.
 - **`src/test/java/SealedTest.java`**: sealed interfaces and classes with and without `permits`;
   `final`/`non-sealed`/`sealed` subtypes; records and enums as permitted subtypes; a multi-file block with explicit
   `permits` (`//:: file B.java`). Errors: not permitted, missing modifier, sealed without subtypes, `permits` without
   `sealed`, anonymous class, lambda for a sealed interface, subtype in another file without `permits`, `non-sealed`
   without sealed supertype, `sealed final`.
-- **`src/test/java/RecordPatternTest.java`** (or new blocks in `SwitchRulesAndPatternsTest.java`):
-  - `instanceof` with record patterns, also negated (`if (!(o instanceof Point(var x, var y))) return;`) and in
-    `&&` chains; nested patterns, `var`, generic records; `null` never matches;
-  - an explicit accessor is called (side-effect counter);
-  - switch with record patterns and guards; exhaustive switches over sealed hierarchies without `default`
-    (statement and expression); a sealed sub-interface; record components of sealed types (`Pair(Shape a, Shape b)`
-    with all 2×2 combinations); enums in a sealed hierarchy;
-  - `instanceof ArrayList<?>` (8.12).
-
-  Errors: not exhaustive (missing case in the message), dominated record pattern, wrong number of components, record
-  pattern on a non-record, primitive type mismatch.
-- **Tests with TypeScript**: `JavaCompletionItemProvider.test.ts`, `FormatterTest.test.ts` (`non-sealed`),
-  `Outline.test.ts`, `JavaClassDiagramProvider.test.ts`, `JavaRepl.test.ts`, `JavaCompilerIncremental.test.ts`
-  (sealed with explicit `permits` across files, then change the subtype's file), optionally `Interpreter.test.ts`
-  (stepping into implicit members).
-- **GUI** (Playwright, `embedded_java.html`): debugger caption and children of a record, class diagram stereotype,
-  hover on `p.x()`, completion in a record body.
-
-Documentation:
-
-- CLAUDE.md: records (MemberBuilder/MemberCodeGenerator, `RecordClass`), the `SealedChecker` phase,
-  `PatternCodeGenerator` in the code generator chain, `Exhaustiveness`;
-- the phase list in `TypeResolver.ts`;
-- compiler-bugs.md: notes at 8.4 and 8.12;
-- JCM/JRC entries, always de and en.
-
----
-
-## 14. New compiler messages
-
-All in `JavaCompilerMessages.ts` with `id`, de and en.
-
-| id | when |
-|---|---|
-| `staticTopLevelType` | `static` before a top-level type |
-| `localRecordNotSupported` | record (or other type) declared in a method body |
-| `recordCantBeAbstract`, `recordCantExtend`, `recordCantBeSealed` | header modifiers and clauses |
-| `recordVarargsNotLast`, `duplicateRecordComponent`, `recordComponentNameNotAllowed` | component list |
-| `recordCantHaveInstanceFields`, `recordCantHaveInstanceInitializer` | record body |
-| `recordCanonicalConstructorParameterNames`, `recordCanonicalConstructorVisibility` | explicit canonical constructor |
-| `recordCanonicalConstructorCallsConstructor`, `recordConstructorMustCallThis` | constructor calls |
-| `recordCompactConstructorAssignsField`, `recordCompactConstructorReturn` | compact constructor |
-| `recordAccessorMustBePublic`, `recordAccessorReturnType` | explicit accessor |
-| `recordFieldNotInitialized` | optional definite assignment check (3.5) |
-| `conflictingSealedModifiers`, `permitsWithoutSealed` | sealed modifiers |
-| `notPermittedToExtendSealed`, `sealedSubtypeInOtherFile`, `subtypeOfSealedNeedsModifier` | subtypes of sealed types |
-| `sealedWithoutSubtypes`, `permittedSubtypeDoesntExtend`, `nonSealedWithoutSealedSupertype` | sealed types |
-| `anonymousClassCantExtendSealed` | `new Shape() {...}` |
-| `recordPatternNeedsRecord`, `recordPatternWrongComponentCount` | record patterns |
-| `instanceofTypeNotReifiable` | `o instanceof List<String>` |
-| `switchNotExhaustiveMissing` | variant of `switchNotExhaustive` with the missing case |
-
-Existing messages that are reused: `patternTypeNotCompatible`, `caseLabelDominated`, `switchNotExhaustive`,
-`varNotAllowedInPattern`, `cantExtendFinalClass` (`class X extends Point`), `multipleMethodsWithSameSignature`
-(two canonical constructors).
-
----
-
-## 15. Deviations from Java, out of scope, open questions
-
-Deviations (document them in compiler-bugs.md once implemented):
-
-- Generic record patterns without type arguments take the parameterization from the matched type, otherwise the raw
-  type (simplified JLS §18.5.5).
-- An exception thrown by an explicit accessor during pattern matching isn't wrapped in a `MatchException`.
-- `toString` of array components looks like `Arrays.toString`.
-- `fromJson` bypasses the canonical/compact constructor.
-
-Out of scope:
-
-- local records (they need local classes, 8.9);
-- unnamed patterns `_` and unnamed variables (Java 22; cheap to add later, see 5.2);
-- primitive types in patterns (JEP 455);
-- record patterns in enhanced `for` (preview in Java 20, dropped);
-- reflection (`Class.isRecord()`, `getRecordComponents()`);
-- annotations on components.
-
-Open questions for the user:
-
-- Should single steps skip implicit accessors and constructors (9.3)?
-- Should the class diagram show implicit members at all (9.6)? Maybe as a setting in `classDiagram.*`.
-- Implement `java.util.Objects` (0.4) together with records?
-
----
-
-## 16. Order of work
-
-Each step ends with `npx tsc` and all tests green (`npx vitest run --config vitest.config.ts`); commit after each.
-
-1. Phase 0 (top-level type declarations, `MatchException`; 0.3/0.4 if wanted).
-2. Phases 1-3 (records usable, with `RecordTest.java`), 9.1/9.2 (debugger captions).
-3. Phases 5-6 (record patterns in `instanceof` and `switch`, 8.12).
-4. Phase 4 (sealed types, `SealedChecker`).
-5. Phase 7 (exhaustiveness and dominance; replaces the enum-only logic).
-6. Phases 8 and 9 (editor, class diagram, console, JSON), GUI tests.
-7. Documentation (CLAUDE.md, compiler-bugs.md).
+- **`RecordPatternTest.java`**: exhaustive switches over sealed hierarchies without `default` (statement and
+  expression); a sealed sub-interface; record components of sealed types (`Pair(Shape a, Shape b)` with all 2×2
+  combinations); enums in a sealed hierarchy. The error test "switch over an interface whose implementations all have
+  a label" (phase 9) then needs a non-sealed interface.
+- `JavaCompilerIncremental.test.ts` (sealed with explicit `permits` across files, then change the subtype's file),
+  `FormatterTest.test.ts` (`non-sealed`), `JavaCompletionItemProvider.test.ts` (`permits`), class diagram
+  stereotypes.

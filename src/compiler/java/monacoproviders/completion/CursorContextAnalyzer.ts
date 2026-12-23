@@ -216,7 +216,70 @@ export class CursorContextAnalyzer {
         return compiler.moduleManager.typestore.getType(identifier) ?? compiler.libraryModuleManager.typestore.getType(identifier);
     }
 
+    /**
+     * Is the "(" at index leftBracketIndex the beginning of the component list of a record header, i.e. preceded by
+     * record Name or record Name<...>?
+     */
+    private isRecordComponentListStart(leftBracketIndex: number): boolean {
+        let sig = this.significant;
+        let i = leftBracketIndex - 1;
+        if (sig[i]?.tt == TokenType.greater || sig[i]?.tt == TokenType.shiftRight) {
+            i = this.matchingOpeningBracket(i, TokenType.lower, TokenType.greater) - 1;
+        }
+        return sig[i]?.tt == TokenType.identifier && sig[i - 1]?.tt == TokenType.identifier && sig[i - 1].value == "record";
+    }
+
+    /**
+     * Inside the component list of a record header: types are expected after ( and comma. After the component list:
+     * implements and {}, after implements: interfaces.
+     */
+    private recordHeaderContext(info: CursorInfo): CursorContext | undefined {
+        let sig = this.significant;
+        let last = sig.length - 1;
+        let previous = sig[last];
+        if (!previous) return undefined;
+
+        // inside the component list?
+        let depth = 0;
+        for (let i = last; i >= 0; i--) {
+            let tt = sig[i].tt;
+            if ([TokenType.semicolon, TokenType.leftCurlyBracket, TokenType.rightCurlyBracket].includes(tt)) break;
+            if (tt == TokenType.rightBracket) depth++;
+            if (tt == TokenType.leftBracket) {
+                if (depth > 0) { depth--; continue; }
+                if (!this.isRecordComponentListStart(i)) break;
+                let expectsType = [TokenType.leftBracket, TokenType.comma, TokenType.lower].includes(previous.tt);
+                return expectsType ? { ...info, kind: "classHeader", typeKind: "record", expect: "componentType", hasExtends: false, hasImplements: false }
+                    : { ...info, kind: "none" };
+            }
+        }
+
+        // after the component list: record Point(int x, int y) implements A, B
+        let i = last;
+        while (i >= 0 && sig[i].tt != TokenType.rightBracket && classHeaderTokens.has(sig[i].tt)) i--;
+        if (sig[i]?.tt != TokenType.rightBracket) return undefined;
+        let leftBracketIndex = this.matchingOpeningBracket(i);
+        if (leftBracketIndex < 0 || !this.isRecordComponentListStart(leftBracketIndex)) return undefined;
+
+        let hasImplements = sig.slice(i + 1).some(t => t.tt == TokenType.keywordImplements);
+        let header = { ...info, kind: <const>"classHeader", typeKind: <const>"record", hasExtends: false, hasImplements };
+        switch (previous.tt) {
+            case TokenType.keywordImplements:
+            case TokenType.comma:
+                return { ...header, expect: "interfaces" };
+            case TokenType.rightBracket:
+            case TokenType.identifier:
+            case TokenType.greater:
+            case TokenType.shiftRight:
+                return { ...header, expect: "keywords" };
+        }
+        return { ...info, kind: "none" };
+    }
+
     private classHeaderContext(info: CursorInfo): CursorContext | undefined {
+        let recordHeader = this.recordHeaderContext(info);
+        if (recordHeader) return recordHeader;
+
         let sig = this.significant;
         let classIndex = sig.length - 1;
         while (classIndex >= 0) {
@@ -455,6 +518,8 @@ export class CursorContextAnalyzer {
                     case TokenType.keywordCatch:
                     case TokenType.keywordSynchronized: return "other";
                 }
+                // record Point(int x, int y) { ... }
+                if (this.isRecordComponentListStart(leftBracketIndex)) return "class";
                 // new Comparator<String>() { ... } is an anonymous class, else method declaration
                 let i = leftBracketIndex - 1;
                 if (sig[i]?.tt == TokenType.greater || sig[i]?.tt == TokenType.shiftRight) {
@@ -466,15 +531,59 @@ export class CursorContextAnalyzer {
             case TokenType.greater:
             case TokenType.shiftRight:
                 // class A extends B<C> {
-                return this.isClassHeaderEnd(leftCurlyIndex - 1) ? "class" : "other";
+                if (this.isClassHeaderEnd(leftCurlyIndex - 1)) return "class";
+                // compact constructor of a record: Point { directly in the body of record Point
+                if (before.tt == TokenType.identifier && this.isMemberStart(leftCurlyIndex - 2)
+                    && this.enclosingRecordName(leftCurlyIndex - 1) == before.value) return "method";
+                return "other";
         }
         return "other";
+    }
+
+    /**
+     * Does a member declaration begin after the token at index (or is the token a modifier)?
+     */
+    private isMemberStart(index: number): boolean {
+        let token = this.significant[index];
+        return !!token && ([TokenType.semicolon, TokenType.leftCurlyBracket, TokenType.rightCurlyBracket].includes(token.tt) || modifiers.has(token.tt));
+    }
+
+    /**
+     * Identifier of the record whose body directly contains the token at index, if it is in the body of a record
+     */
+    private enclosingRecordName(index: number): string | undefined {
+        let sig = this.significant;
+        let depth = 0;
+        let i = index - 1;
+        for (; i >= 0; i--) {
+            if (sig[i].tt == TokenType.rightCurlyBracket) depth++;
+            if (sig[i].tt == TokenType.leftCurlyBracket) {
+                if (depth == 0) break;
+                depth--;
+            }
+        }
+        // i: { of the body; before it: record Name<...>(...) implements ...
+        let j = i - 1;
+        while (j >= 0 && sig[j].tt != TokenType.rightBracket && classHeaderTokens.has(sig[j].tt)) j--;
+        if (j < 0 || sig[j].tt != TokenType.rightBracket) return undefined;
+        let leftBracketIndex = this.matchingOpeningBracket(j);
+        if (leftBracketIndex < 0 || !this.isRecordComponentListStart(leftBracketIndex)) return undefined;
+        let nameIndex = leftBracketIndex - 1;
+        if (sig[nameIndex]?.tt == TokenType.greater || sig[nameIndex]?.tt == TokenType.shiftRight) {
+            nameIndex = this.matchingOpeningBracket(nameIndex, TokenType.lower, TokenType.greater) - 1;
+        }
+        return <string>sig[nameIndex]?.value;
     }
 
     private isClassHeaderEnd(index: number): boolean {
         for (let i = index; i >= 0; i--) {
             let tt = this.significant[i].tt;
             if (tt == TokenType.keywordClass || tt == TokenType.keywordInterface || tt == TokenType.keywordEnum) return true;
+            // record Point(int x) implements I {
+            if (tt == TokenType.rightBracket) {
+                let leftBracketIndex = this.matchingOpeningBracket(i);
+                return leftBracketIndex >= 0 && this.isRecordComponentListStart(leftBracketIndex);
+            }
             if (!classHeaderTokens.has(tt)) return false;
         }
         return false;

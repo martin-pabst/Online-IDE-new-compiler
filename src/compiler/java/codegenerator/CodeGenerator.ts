@@ -25,8 +25,9 @@ type TypeDeclaration = {
 /**
  * Entry point of the code generator: compiles the types declared in one module. The code generator is split into
  * the classes of its inheritance chain BinopCastCodeGenerator (operators, casts) → TermCodeGenerator →
- * StatementCodeGenerator → MemberCodeGenerator (methods, constructors, initializers) → InnerClassCodeGenerator
- * (anonymous classes, lambda functions) → CodeGenerator (the types of the module).
+ * PatternCodeGenerator (patterns of instanceof and switch) → StatementCodeGenerator → MemberCodeGenerator (methods,
+ * constructors, initializers, implicit members of records) → InnerClassCodeGenerator (anonymous classes, lambda
+ * functions) → CodeGenerator (the types of the module).
  */
 export class CodeGenerator extends InnerClassCodeGenerator {
 
@@ -131,14 +132,17 @@ export class CodeGenerator extends InnerClassCodeGenerator {
     }
 
     /**
-     * Instance initializer and standard constructors of a class or enum
+     * Instance initializer, standard constructors and implicit members of records of a class or enum
      */
     private compileInstancePart(declaration: TypeDeclaration) {
         const { node, type } = declaration;
         if (node.kind == TokenType.keywordInterface || type instanceof JavaInterface) return;
 
         this.compileInstanceInitializer(node, type);
-        if (type instanceof JavaClass) this.compileStandardConstructors(type);
+        if (type instanceof JavaClass) {
+            this.compileStandardConstructors(type);
+            this.compileImplicitRecordMembers(type);
+        }
     }
 
     /**

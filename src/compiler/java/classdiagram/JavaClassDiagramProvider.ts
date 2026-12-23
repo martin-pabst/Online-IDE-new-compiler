@@ -111,6 +111,8 @@ export class JavaClassDiagramProvider implements ClassDiagramProvider {
         let hiddenSignatures: string[] = ["string toJson()", klass.identifier + " fromJson(string)"];
         let methods: ClassDiagramMethod[] = klass.getOwnMethods()
             .filter(m => hiddenSignatures.indexOf(m.getSignature()) < 0)
+            // implicit accessors and canonical constructor of records
+            .filter(m => !m.isImplicit)
             .filter(m => !m.isConstructor || m.identifier == klass.identifier)
             .map(m => {
                 // constructors have the class as returnParameterType
@@ -131,7 +133,7 @@ export class JavaClassDiagramProvider implements ClassDiagramProvider {
         return {
             identifier: klass.identifier,
             fileName: klass.module.file.name,
-            stereotype: isInterface ? "interface" : (isAbstract ? "abstract" : undefined),
+            stereotype: isInterface ? "interface" : isAbstract ? "abstract" : klass instanceof JavaClass && klass.isRecord() ? "record" : undefined,
             isAbstract: isAbstract,
             isSystemClass: isSystemClass,
             tooltip: klass.getDeclaration(),
@@ -185,7 +187,7 @@ export class JavaClassDiagramProvider implements ClassDiagramProvider {
 
         if (klass instanceof JavaClass) {
             let ext = klass.getExtends();
-            if (ext && ["Object", "Class"].indexOf(ext.identifier) === -1) add(ext);
+            if (ext && ["Object", "Class", "Record"].indexOf(ext.identifier) === -1) add(ext);
             klass.getImplements().forEach(add);
             this.getCompositionTypes(klass).forEach(add);
         } else if (klass instanceof JavaInterface) {

@@ -17,7 +17,7 @@ import { JavaMethod } from "../types/JavaMethod.ts";
 import { JavaParameter } from "../types/JavaParameter.ts";
 import { NonPrimitiveType } from "../types/NonPrimitiveType.ts";
 import { at, CALL_STEP, Code, isEmptyCode, link, returnOp, STEP } from "./Code";
-import { statement, toStatement } from "./Expr";
+import { statement, term, toStatement } from "./Expr";
 import { FlowAnalyzer } from "./FlowAnalyzer.ts";
 import { classObject, constructorCall, DI_INSTANCES, storeOuterObject, THIS } from "./GeneratedCode.ts";
 import { Helpers } from "./Helpers.ts";
@@ -193,6 +193,80 @@ export abstract class MemberCodeGenerator extends StatementCodeGenerator {
 
 
     /**
+     * Compiles the implicit canonical constructor and the implicit accessors of a record (see
+     * MemberBuilder.buildRecordMembers): members without AST node.
+     */
+    protected compileImplicitRecordMembers(klass: JavaClass) {
+        if (!klass.isRecord()) return;
+        for (const method of klass.methods) {
+            if (!method.isImplicit) continue;
+            if (method.isConstructor) {
+                this.compileImplicitCanonicalConstructor(method, klass);
+            } else if (method.recordComponent) {
+                this.compileImplicitAccessor(method, method.recordComponent, klass);
+            }
+        }
+    }
+
+    /**
+     * Implicit canonical constructor of a record: calls the constructor of Record, then assigns the parameters to the
+     * fields of the components. The assignments are one step with the range of the record's identifier.
+     */
+    private compileImplicitCanonicalConstructor(method: JavaMethod, klass: JavaClass) {
+        const symbolTable = this.pushAndGetNewSymbolTable(EmptyRange.instance, true, klass, method);
+        for (const parameter of method.parameters) symbolTable.addSymbol(parameter);
+        this.popSymbolTable();
+
+        const range = klass.identifierRange;
+        const code: Code = [
+            ...this.implicitSuperConstructorCall(klass, range),
+            ...this.instanceInitializerCall(klass),
+            STEP, ...this.recordFieldAssignments(method.parameters, klass, range),
+            STEP, returnOp(THIS), ...at(range)
+        ];
+
+        method.program = new Program(this.module, symbolTable, klass.identifier + "." + method.identifier);
+        link(code, method.program, "Constructor " + method.program.methodIdentifierWithClass);
+
+        if (klass.runtimeClass) installJavaStubs(klass.runtimeClass, method, false);
+    }
+
+    /**
+     * this.x = x for each component x of a record (implicit canonical constructor, end of a compact constructor).
+     * Parameters of type String become javascript strings (type of the fields).
+     */
+    private recordFieldAssignments(parameters: JavaParameter[], klass: JavaClass, range: IRange): Code {
+        const code: Code = [];
+        klass.getRecordComponents().forEach((field, i) => {
+            const parameter = parameters[i];
+            if (!parameter) return;
+            let value = term(Helpers.elementRelativeToStackbase(parameter.stackframePosition!), parameter.type, range);
+            if (this.canCastTo(parameter.type, field.type, "implicit")) value = this.compileCast(value, field.type, "implicit");
+            code.push(...statement(value, v => `${THIS}.${field.getInternalName()} = ${v};\n`, range));
+        });
+        return code;
+    }
+
+    /**
+     * Implicit accessor of a record component: returns the value of its field (a leaf, which step fusion runs without
+     * a frame of its own)
+     */
+    private compileImplicitAccessor(method: JavaMethod, field: JavaField, klass: JavaClass) {
+        const symbolTable = this.pushAndGetNewSymbolTable(EmptyRange.instance, true, klass, method);
+        this.popSymbolTable();
+
+        const range = field.identifierRange;
+        let value = term(`${THIS}.${field.getInternalName()}`, field.type, range);
+        if (method.returnParameterType && method.returnParameterType != field.type) value = this.compileCast(value, method.returnParameterType, "implicit");
+        const code: Code = [STEP, ...value.pre, returnOp(value.value), ...at(range)];
+
+        method.program = new Program(this.module, symbolTable, klass.identifier + "." + method.identifier);
+        link(code, method.program, "Method " + method.program.methodIdentifierWithClass);
+
+        if (klass.runtimeClass) installJavaStubs(klass.runtimeClass, method, false);
+    }
+
+    /**
      * Compiles the initialization of a field (the TypeResolver has built the field itself, see
      * MemberBuilder.buildRuntimeClassesAndTheirFields). Each field gets an initial value in the runtime class (static
      * field) or in its prototype, and an assignment in the static/instance initializer if that doesn't suffice.
@@ -287,6 +361,7 @@ export abstract class MemberCodeGenerator extends StatementCodeGenerator {
             ...this.methodPrologue(method),
             ...(method.isConstructor ? this.constructorPrologue(method, <JavaClass | JavaEnum>classContext, body, identifierRange) : []),
             ...this.compileStatementOrTerm(body) ?? [],
+            ...this.compactConstructorEpilogue(method, <JavaClass>classContext, endOfMethod),
             ...this.methodEpilogue(method, endOfMethod)
         ]);
 
@@ -295,6 +370,15 @@ export abstract class MemberCodeGenerator extends StatementCodeGenerator {
         const program = new Program(this.module, symbolTable, classContext.identifier + "." + method.identifier);
         link(code, program, "Method " + program.methodIdentifierWithClass);
         return program;
+    }
+
+    /**
+     * End of the body of a compact constructor of a record: the parameters (which the body may have changed, e.g.
+     * name = name.trim();) are assigned to the fields (JLS §8.10.4.2)
+     */
+    private compactConstructorEpilogue(method: JavaMethod, klass: JavaClass, endOfMethod: IRange): Code {
+        if (!method.isCompactConstructor || !this.flow.state.alive) return [];
+        return [STEP, ...this.recordFieldAssignments(method.parameters, klass, endOfMethod)];
     }
 
     /**
@@ -308,6 +392,17 @@ export abstract class MemberCodeGenerator extends StatementCodeGenerator {
 
         // field initializers may need the enclosing object, so it is stored first
         if (method.hasOuterClassParameter) code.push(storeOuterObject());
+
+        // records (JLS §8.10.4): the canonical constructor calls no other constructor, the other constructors begin
+        // with this(...)
+        if (classContext instanceof JavaClass && classContext.isRecord()) {
+            const call = explicitConstructorCall(body);
+            if (method.isCanonicalConstructor && call) {
+                this.pushError(JCM.recordCanonicalConstructorCallsConstructor(), "error", identifierRange);
+            } else if (!method.isCanonicalConstructor && call != "this") {
+                this.pushError(JCM.recordConstructorMustCallThis(), "error", identifierRange);
+            }
+        }
 
         if (!explicitConstructorCall(body)) {
             code.push(...this.implicitSuperConstructorCall(classContext, identifierRange), ...this.instanceInitializerCall(classContext));
@@ -356,6 +451,7 @@ export abstract class MemberCodeGenerator extends StatementCodeGenerator {
      * End of a method body: constructors return this, other methods return if the end of the body is reachable.
      */
     private methodEpilogue(method: JavaMethod, endOfMethod: IRange): Code {
+        if (method.isConstructor) this.checkRecordFieldsAssigned(method.identifierRange);
         if (!method.isConstructor && !this.flow.state.alive) return [];
         return [STEP, this.returnCode(method.isConstructor ? THIS : undefined), ...at(endOfMethod)];
     }

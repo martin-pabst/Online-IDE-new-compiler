@@ -174,6 +174,9 @@ import { IllegalFormatExceptionClass } from "./javalang/IllegalFormatExceptionCl
 import { NumberFormatExceptionClass } from "./javalang/NumberFormatExceptionClass.ts";
 import { StringFormatHelper } from "./javalang/StringFormatHelper.ts";
 import { IllegalStateExceptionClass } from "./javalang/IllegalStateException.ts";
+import { RecordClass } from "./javalang/RecordClass.ts";
+import { MatchExceptionClass } from "./javalang/MatchExceptionClass.ts";
+import { ObjectsClass } from "./javalang/ObjectsClass.ts";
 import { BaseWorldClass } from "../graphics/BaseWorldClass.ts";
 import { Line3Class } from "../graphics/3d/Line3Class.ts";
 import { Object3dBatchClass } from "../graphics/3d/Object3dBatchClass.ts";
@@ -236,6 +239,7 @@ export class SystemModule extends JavaLibraryModule {
 
             ClassClass,
             ObjectClass, StringClass, EnumClass,                  // These two MUST come first!
+            RecordClass,
 
             CloneableInterface,
 
@@ -252,12 +256,12 @@ export class SystemModule extends JavaLibraryModule {
 
             NumberClass, IntegerClass, LongClass, FloatClass, DoubleClass, ShortClass, ByteClass, BooleanClass, CharacterClass,  // boxed primitive types
 
-            OptionalClass, StringBuilderClass, StringBufferClass,
+            OptionalClass, StringBuilderClass, StringBufferClass, ObjectsClass,
 
             MathClass, RandomClass, DecimalFormatClass,
             ThrowableClass, ErrorClass, StackOverflowErrorClass, ExceptionClass, RuntimeExceptionClass, IllegalArgumentExceptionClass, IllegalFormatExceptionClass, NumberFormatExceptionClass, ArithmeticExceptionClass, NullPointerExceptionClass,
             ClassCastExceptionClass, IndexOutOfBoundsExceptionClass, StringIndexOutOfBoundsExceptionClass, IllegalMonitorStateExceptionClass,
-            EmptyStackExceptionClass, IllegalStateExceptionClass,
+            EmptyStackExceptionClass, IllegalStateExceptionClass, MatchExceptionClass,
             CloneNotSupportedExceptionClass, NoSuchElementExceptionClass, ConcurrentModificationExceptionClass, UnsupportedOperationExceptionClass, ArrayStoreExceptionClass,
             ArrayIndexOutOfBoundsExceptionClass, NegativeArraySizeExceptionClass,
 
@@ -352,7 +356,7 @@ export class SystemModule extends JavaLibraryModule {
      */
     private setPackages() {
         this.setPackage("java.lang",
-            ObjectClass, StringClass, ClassClass, EnumClass, MathClass, SystemClass, ThreadClass, ThreadStateEnum,
+            ObjectClass, StringClass, ClassClass, EnumClass, RecordClass, MatchExceptionClass, MathClass, SystemClass, ThreadClass, ThreadStateEnum,
             RunnableInterface, IterableInterface, ComparableInterface, CloneableInterface,
             NumberClass, IntegerClass, LongClass, FloatClass, DoubleClass, ShortClass, ByteClass, BooleanClass, CharacterClass,
             ThrowableClass, ExceptionClass, RuntimeExceptionClass, StackOverflowErrorClass, ArithmeticExceptionClass,
@@ -367,7 +371,7 @@ export class SystemModule extends JavaLibraryModule {
             CollectionInterface, ListInterface, ArrayListClass, LinkedListClass, VectorClass, StackClass, QueueInterface,
             DequeInterface, PriorityQueueClass, SetInterface, HashSetClass, MapInterface, MapEntryInterface, HashMapClass, IteratorInterface,
             TreeMapClass, ArrayDequeClass,
-            CollectionsClass, ArraysClass, ComparatorInterface, OptionalClass, RandomClass, NoSuchElementExceptionClass,
+            CollectionsClass, ArraysClass, ComparatorInterface, OptionalClass, RandomClass, NoSuchElementExceptionClass, ObjectsClass,
             ConcurrentModificationExceptionClass, EmptyStackExceptionClass, IllegalFormatExceptionClass
         );
         this.setPackage("java.util.concurrent", CopyOnWriteArrayListClass, SemaphoreClass);

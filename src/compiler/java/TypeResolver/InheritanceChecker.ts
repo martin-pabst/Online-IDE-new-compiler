@@ -237,7 +237,11 @@ export class InheritanceChecker {
                 // implements, see checkIfInterfacesAreImplementedAndSupplementDefaultMethods
                 let implementsInterfaceMethod = isOwnInstanceMethod && m.implementedMethod != null
                     && m.isReturnTypeSubstitutableFor(m.implementedMethod);
-                if (baseMethods.length == 0 && !baseMethodWithIncompatibleReturnType && !implementsInterfaceMethod) {
+                // explicitly declared accessor of a record component (JLS §9.6.4.4)
+                let klass = m.classEnumInterface;
+                let isRecordAccessor = klass instanceof JavaClass && klass.isRecord() && m.parameters.length == 0
+                    && klass.getRecordComponents().some(f => f.identifier == m.identifier);
+                if (baseMethods.length == 0 && !baseMethodWithIncompatibleReturnType && !implementsInterfaceMethod && !isRecordAccessor) {
                     let jc = JCM.overrideAnnotationNotNecessary(m.getSignature());
                     m.classEnumInterface.module.errors.push({
                         message: jc.message,

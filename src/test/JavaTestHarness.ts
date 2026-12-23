@@ -122,11 +122,14 @@ type TestInfo = {
 }
 
 /**
- * Marks the first expected message matching id and (if given) line as found.
+ * Marks the first expected message matching id and (if given) line as found (preferably one which hasn't been found
+ * before).
  * @returns true if message was expected
  */
 function markIfExpected(message: CompilerError, expectedMessages: ExpectedMessage[]): boolean {
-    let expectedMessage = expectedMessages.find(expected => expected.id == message.id && (!expected.line || expected.line == message.range.startLineNumber));
+    // expectations which haven't been found yet first: the same id may be expected several times on one line
+    let matches = (expected: ExpectedMessage) => expected.id == message.id && (!expected.line || expected.line == message.range.startLineNumber);
+    let expectedMessage = expectedMessages.find(expected => !expected.found && matches(expected)) ?? expectedMessages.find(matches);
     if (expectedMessage) expectedMessage.found = true;
     return !!expectedMessage;
 }

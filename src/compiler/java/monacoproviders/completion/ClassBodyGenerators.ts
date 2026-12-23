@@ -138,6 +138,16 @@ export class ClassBodyGenerators {
         let generators = new ClassBodyGenerators(<JavaClass | JavaEnum>klass, context, start);
 
         let items: monaco.languages.CompletionItem[] = [];
+        if (klass.kind == "class" && (<JavaClass>klass).isRecord()) {
+            // the components of records have accessors and the canonical constructor; a compact constructor is
+            // the way to check them
+            if (request.settings.constructorSnippet && start != "identifierOnly") {
+                let item = generators.compactConstructorItem(<JavaClass>klass);
+                if (item) items.push(item);
+            }
+            items.push(...generators.overrideItems());
+            return items;
+        }
         if (request.settings.constructorSnippet && klass.kind == "class" && start != "identifierOnly") {
             let item = generators.constructorItem(<JavaClass>klass);
             if (item) items.push(item);
@@ -219,6 +229,20 @@ export class ClassBodyGenerators {
             label: klass.identifier + "(){...}", filterText: klass.identifier,
             insertText: `${head}(${parameterList}) {\n${body.join("\n")}\n}`,
             isSnippet: true, kind: monaco.languages.CompletionItemKind.Snippet, detail: MPL.addConstructor(),
+            range: this.context.replaceRange, category: CompletionCategory.ClassBodyGenerator
+        });
+    }
+
+    /**
+     * Compact constructor of a record (Point { ... }), if it has neither a compact nor an explicit canonical constructor
+     */
+    private compactConstructorItem(record: JavaClass): monaco.languages.CompletionItem | undefined {
+        if (record.getOwnMethods().some(m => m.isCanonicalConstructor && !m.isImplicit)) return undefined;
+        let head = (this.start == "full" ? "public " : "") + escapeSnippetText(record.identifier);
+        return createItem({
+            label: record.identifier + " {...}", filterText: record.identifier,
+            insertText: `${head} {\n\t$0\n}`,
+            isSnippet: true, kind: monaco.languages.CompletionItemKind.Snippet, detail: MPL.compactConstructorDefinition(),
             range: this.context.replaceRange, category: CompletionCategory.ClassBodyGenerator
         });
     }

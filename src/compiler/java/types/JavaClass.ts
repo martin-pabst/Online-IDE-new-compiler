@@ -38,6 +38,17 @@ export abstract class IJavaClass extends JavaTypeWithInstanceInitializer {
     abstract getAllImplementedInterfaces(): ConcatArray<IJavaInterface>;
 
 
+    /** record Point(int x, int y) (JLS §8.10): a final class whose base class is java.lang.Record */
+    abstract isRecord(): boolean;
+
+    /**
+     * Fields of the record components in declaration order; for a parameterized record (Pair<String, Integer>) with
+     * substituted types. Empty if this is no record.
+     */
+    getRecordComponents(): JavaField[] {
+        return this.getFields().filter(f => f.isRecordComponent);
+    }
+
     getOwnAndInheritedFields(): JavaField[] {
         let fields: JavaField[] = this.getFields();
 
@@ -143,6 +154,9 @@ export class JavaClass extends IJavaClass {
     // class built for a lambda function: inside the lambda function, this denotes the enclosing object
     isLambdaClass: boolean = false;
 
+    /** see IJavaClass.isRecord; set by DeclarationCollector */
+    _isRecord: boolean = false;
+
     /**
      * Class of the body of an enum constant, e.g. PLUS { int apply(int a, int b) {...} }: identifier of the constant.
      * Like an anonymous class it extends the enum (getExtends() returns the JavaEnum, which offers what this class
@@ -216,6 +230,14 @@ export class JavaClass extends IJavaClass {
         return this._isAbstract;
     }
 
+    isRecord(): boolean {
+        return this._isRecord;
+    }
+
+    getCompletionItemDetail(): string {
+        return this._isRecord ? JCM.record() : JCM.class();
+    }
+
     public getFields(): JavaField[] {
 
         return this.fields;
@@ -248,6 +270,18 @@ export class JavaClass extends IJavaClass {
 
     getDeclaration(): string {
         let decl: string = TokenTypeReadable[this.visibility] + " ";
+        if (this._isRecord) {
+            // e.g. public record Point(int x, int y) implements Comparable<Point>
+            decl += "record " + this.identifier;
+            if (this.genericTypeParameters && this.genericTypeParameters.length > 0) {
+                decl += "<" + this.genericTypeParameters.map(gp => gp.getDeclaration()).join(", ") + ">";
+            }
+            decl += "(" + this.getRecordComponents().map(f => f.getRecordComponentDeclaration()).join(", ") + ")";
+            if (this.implements.length > 0) {
+                decl += " implements " + this.implements.map(impl => impl.toString()).join(", ");
+            }
+            return decl;
+        }
         if (this.isStatic) decl += "static ";
         if (this.isAbstract()) decl += "abstract ";
         decl += "class " + this.identifier;
@@ -357,6 +391,14 @@ export class ParameterizedClassType extends IJavaClass {
 
     isAbstract(): boolean {
         return this.genericDeclaration.isAbstract();
+    }
+
+    isRecord(): boolean {
+        return this.genericDeclaration.isRecord();
+    }
+
+    getCompletionItemDetail(): string {
+        return this.genericDeclaration.getCompletionItemDetail();
     }
 
     public getFields(): JavaField[] {

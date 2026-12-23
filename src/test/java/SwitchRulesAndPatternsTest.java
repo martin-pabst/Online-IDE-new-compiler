@@ -224,7 +224,7 @@ int q(int y) {
 
 /**::
  * errors: dominated labels, incompatible pattern, fall through into pattern, enum not exhaustive
- * { "expectedCompilationErrors": [{"id": "caseLabelDominated", "line": 11}, {"id": "patternTypeNotCompatible", "line": 14}, {"id": "fallThroughIntoPattern", "line": 17}, {"id": "switchNotExhaustive", "line": 20}, {"id": "caseLabelDominated", "line": 22}, {"id": "caseLabelDominated", "line": 25}] }
+ * { "expectedCompilationErrors": [{"id": "caseLabelDominated", "line": 11}, {"id": "patternTypeNotCompatible", "line": 14}, {"id": "fallThroughIntoPattern", "line": 17}, {"id": "switchNotExhaustiveMissing", "line": 20}, {"id": "caseLabelDominated", "line": 22}, {"id": "caseLabelDominated", "line": 25}] }
  */
 enum E { A, B }
 interface Animal { }

@@ -4,7 +4,7 @@ import { JCM } from "../language/JavaCompilerMessages.ts";
 import { Token } from "../lexer/Token.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
 import { ReplaceTokenQuickfix } from "../monacoproviders/quickfix/ReplaceTokenQuickfix.ts";
-import { ASTCastNode, ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTNewObjectNode, ASTSelectArrayElementNode, ASTStatementNode, ASTTermNode, ASTTypeNode, ASTSymbolNode, BinaryOperator, ASTAnonymousClassNode, ASTReturnNode, ASTMethodDeclarationNode, ASTGenericTypeInstantiationNode, ASTArrayTypeNode, ASTArrayLiteralNode, ASTMethodCallNode, ASTBaseTypeNode, ASTThisNode, ASTNodeWithIdentifier, ASTAttributeDereferencingNode, ASTMethodReferenceNode, ASTUnaryPrefixNode, ASTBinaryNode, ASTSwitchCaseNode } from "./AST.ts";
+import { ASTCastNode, ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTNewObjectNode, ASTSelectArrayElementNode, ASTStatementNode, ASTTermNode, ASTTypeNode, ASTSymbolNode, BinaryOperator, ASTAnonymousClassNode, ASTReturnNode, ASTMethodDeclarationNode, ASTGenericTypeInstantiationNode, ASTArrayTypeNode, ASTArrayLiteralNode, ASTMethodCallNode, ASTBaseTypeNode, ASTThisNode, ASTNodeWithIdentifier, ASTAttributeDereferencingNode, ASTMethodReferenceNode, ASTUnaryPrefixNode, ASTBinaryNode, ASTSwitchCaseNode, ASTInstanceofNode, ASTPattern, ASTRecordPatternNode } from "./AST.ts";
 import { ASTNodeFactory } from "./ASTNodeFactory.ts";
 import { TokenIterator } from "./TokenIterator.ts";
 
@@ -154,21 +154,90 @@ export abstract class TermParser extends TokenIterator {
                 continue;
             }
 
-            // right operand of instanceof is a type, optionally followed by an identifier: o instanceof String s
-            let right = operator == TokenType.keywordInstanceof ? this.parsePraefixSuffix()
-                : this.parseBinary(precedence == TermParser.assignmentPrecedence ? precedence : precedence + 1);
+            // right operand of instanceof is a type or a pattern: o instanceof String, o instanceof String s,
+            // o instanceof Point(int x, var y)
+            if (operator == TokenType.keywordInstanceof) {
+                let instanceofNode = this.parseInstanceofRightSide(left, operatorRange);
+                if (!instanceofNode) return left;
+                left = instanceofNode;
+                continue;
+            }
+
+            let right = this.parseBinary(precedence == TermParser.assignmentPrecedence ? precedence : precedence + 1);
             if (!right) {
                 this.pushError(JCM.secondOperandExpected(TokenTypeReadable[operator]), "error");
                 return left;
             }
 
-            let patternIdentifier: Token | undefined;
-            if (operator == TokenType.keywordInstanceof && this.comesToken(TokenType.identifier, false)) {
-                patternIdentifier = this.getAndSkipToken();
-            }
-
-            left = this.nodeFactory.buildBinaryNode(<BinaryOperator>operator, operatorRange, left, right, patternIdentifier);
+            left = this.nodeFactory.buildBinaryNode(<BinaryOperator>operator, operatorRange, left, right);
         }
+    }
+
+    /**
+     * Right side of instanceof (JLS §15.20.2): a type (o instanceof ArrayList<?>), a type pattern
+     * (o instanceof final String s) or a record pattern (o instanceof Point(int x, var y)). Current token is the
+     * one after instanceof.
+     */
+    private parseInstanceofRightSide(left: ASTTermNode, operatorRange: IRange): ASTInstanceofNode | undefined {
+        let startRange = this.cct.range;
+        let isFinal = this.comesToken(TokenType.keywordFinal, true);
+        let type = this.parseType(false);
+        if (!type) {
+            this.pushError(JCM.secondOperandExpected(TokenTypeReadable[TokenType.keywordInstanceof]), "error");
+            return undefined;
+        }
+
+        let pattern: ASTPattern | undefined;
+        if (this.tt == TokenType.leftBracket) {
+            pattern = this.parseRecordPatternRest(startRange, type, isFinal);
+        } else if (this.tt == TokenType.identifier) {
+            pattern = this.nodeFactory.buildTypePatternNode(startRange, type, this.getAndSkipToken(), isFinal);
+        } else if (isFinal) {
+            this.pushError(JCM.identifierExpected("" + this.cct.value), "error");
+        }
+
+        return this.nodeFactory.buildInstanceofNode(left, operatorRange, type, pattern);
+    }
+
+    /**
+     * Pattern (JLS §14.30.1): type pattern ([final] Type identifier) or record pattern (Type(pattern, ...)).
+     * @param nested component of a record pattern (only there var is allowed, see PatternCodeGenerator)
+     */
+    parsePattern(nested: boolean): ASTPattern | undefined {
+        let startRange = this.cct.range;
+        let isFinal = this.comesToken(TokenType.keywordFinal, true);
+        let type = this.parseType(false);
+        if (!type) {
+            this.pushError(JCM.typeExpected("" + this.cct.value), "error");
+            return undefined;
+        }
+
+        if (this.tt == TokenType.leftBracket) return this.parseRecordPatternRest(startRange, type, isFinal);
+
+        let identifier = this.expectAndSkipIdentifierAsToken();
+        if (identifier.value == "") return undefined;
+        return this.nodeFactory.buildTypePatternNode(startRange, type, identifier, isFinal);
+    }
+
+    /**
+     * Component patterns of a record pattern, e.g. (int x, Point(var a, var b)). Current token is (.
+     */
+    private parseRecordPatternRest(startRange: IRange, type: ASTTypeNode, isFinal: boolean): ASTRecordPatternNode {
+        if (isFinal) this.pushError(JCM.unexpectedToken("final"), "error", startRange);
+        let node = this.nodeFactory.buildRecordPatternNode(startRange, type);
+        this.nextToken();   // skip (
+
+        if (!this.comesToken(TokenType.rightBracket, false)) {
+            do {
+                let component = this.parsePattern(true);
+                if (!component) break;
+                node.components.push(component);
+            } while (this.comesToken(TokenType.comma, true));
+        }
+
+        this.expect(TokenType.rightBracket, true);
+        this.setEndOfRange(node);
+        return node;
     }
 
     /**

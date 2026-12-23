@@ -185,11 +185,23 @@ const snippetDefinitions: SnippetDefinition[] = [
         label: "enum", insertText: () => "enum ${1:" + MPL.identifier() + "} {\n\t$0\n}\n",
         detail: MPL.enumDefinition, when: e => atStatementStart(e) && e.context.inMainProgram
     },
+    {
+        label: "final class", filterText: "final class", insertText: () => "final class ${1:" + MPL.identifier() + "} {\n\t$0\n}\n",
+        detail: MPL.classDefinition, when: e => atStatementStart(e) && e.context.inMainProgram
+    },
+    {
+        label: "record", insertText: () => "record ${1:" + MPL.identifier() + "}(${2:int x}) {\n\t$0\n}\n",
+        detail: MPL.recordDefinition, when: e => atStatementStart(e) && e.context.inMainProgram
+    },
 
     // class body
     ...["public", "protected", "private", "static", "abstract"].map(modifier => <SnippetDefinition>{
         label: modifier, insertText: modifier + " ", detail: () => modifier, isKeyword: true, when: inClassBody
     }),
+    {
+        label: "record", insertText: () => "record ${1:" + MPL.identifier() + "}(${2:int x}) {\n\t$0\n}",
+        detail: MPL.recordDefinition, when: inClassBody
+    },
     {
         label: "public void method(){}", filterText: "public",
         insertText: () => "public ${1:void} ${2:" + MPL.identifier() + "}(${3:" + MPL.parameter() + "}) {\n\t$0\n}\n",

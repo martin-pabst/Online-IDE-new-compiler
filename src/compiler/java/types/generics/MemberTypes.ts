@@ -28,6 +28,12 @@ export class MemberTypes {
         let copy = new JavaField(f.identifier, f.identifierRange, f.module, newType, f.visibility);
         copy.documentation = f.documentation;
         copy.internalName = f.getInternalName();
+        copy._isStatic = f._isStatic;
+        copy._isFinal = f._isFinal;
+        copy.classEnum = f.classEnum;
+        copy.isRecordComponent = f.isRecordComponent;
+        copy.isVarargsRecordComponent = f.isVarargsRecordComponent;
+        copy.recordAccessor = f.recordAccessor;
 
         return copy;
     }

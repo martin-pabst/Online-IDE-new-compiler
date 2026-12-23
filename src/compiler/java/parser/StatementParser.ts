@@ -23,6 +23,13 @@ export abstract class StatementParser extends TermParser {
 
     parseStatementOrExpression(expectSemicolonAfterStatement: boolean = true): ASTStatementNode | undefined {
 
+        // class, record, ... inside a method body (the main program's statements stop before type declarations at
+        // their top level, see Parser.parseMainProgramFragment)
+        if (this.mayStartTypeDeclaration() && this.isTypeDeclarationAhead()) {
+            this.skipLocalTypeDeclaration();
+            return undefined;
+        }
+
         switch (this.tt) {
             case TokenType.keywordWhile:
                 this.nestingLevel++;
@@ -84,6 +91,111 @@ export abstract class StatementParser extends TermParser {
                 return this.parseStatementDefault(expectSemicolonAfterStatement);
         }
 
+    }
+
+    /**
+     * Cheap pre-check of isTypeDeclarationAhead: may the current token be the first one of a type declaration?
+     */
+    private mayStartTypeDeclaration(): boolean {
+        switch (this.tt) {
+            case TokenType.keywordClass: case TokenType.keywordInterface: case TokenType.keywordEnum:
+            case TokenType.keywordPublic: case TokenType.keywordProtected: case TokenType.keywordPrivate:
+            case TokenType.keywordAbstract: case TokenType.keywordFinal: case TokenType.keywordStatic:
+                return true;
+            case TokenType.identifier:
+                return this.cct.value == "record" || this.cct.value == "sealed" || this.cct.value == "non";
+        }
+        return false;
+    }
+
+    /**
+     * Does a type declaration start at the current token: modifiers (public, protected, private, abstract, final,
+     * static, sealed, non-sealed) and annotations, followed by class, interface, enum or a record header?
+     * E.g. final int x = 3; and public static void main(...) are no type declarations.
+     */
+    isTypeDeclarationAhead(): boolean {
+        let i = 0;
+        while (true) {
+            let token = this.lookahead(i);
+            switch (token.tt) {
+                case TokenType.keywordPublic: case TokenType.keywordProtected: case TokenType.keywordPrivate:
+                case TokenType.keywordAbstract: case TokenType.keywordFinal: case TokenType.keywordStatic:
+                    i++;
+                    break;
+                case TokenType.at:
+                    // annotation @Name or @Name(...)
+                    if (this.lookahead(i + 1).tt != TokenType.identifier) return false;
+                    i += 2;
+                    if (this.lookahead(i).tt == TokenType.leftBracket) {
+                        while (![TokenType.rightBracket, TokenType.endofSourcecode].includes(this.lookahead(i).tt)) i++;
+                        i++;
+                    }
+                    break;
+                case TokenType.keywordClass: case TokenType.keywordInterface: case TokenType.keywordEnum:
+                    return true;
+                case TokenType.identifier:
+                    let sealedLength = this.sealedModifierLength(i);
+                    if (sealedLength == 0) return this.isRecordDeclarationAhead(i);
+                    i += sealedLength;
+                    break;
+                default:
+                    return false;
+            }
+        }
+    }
+
+    /**
+     * Number of tokens of the modifier sealed (1) or non-sealed (3: non, -, sealed without whitespace between them) at
+     * lookahead position i, 0 if there is none. They are contextual keywords: sealed = 3; is an assignment.
+     */
+    sealedModifierLength(i: number = 0): number {
+        let token = this.lookahead(i);
+        if (token.tt != TokenType.identifier) return 0;
+        if (token.value == "sealed") return 1;
+        if (token.value != "non") return 0;
+        let minus = this.lookahead(i + 1);
+        let sealed = this.lookahead(i + 2);
+        let adjacent = (a: Token, b: Token) => a.range.endLineNumber == b.range.startLineNumber && a.range.endColumn == b.range.startColumn;
+        if (minus.tt == TokenType.minus && sealed.tt == TokenType.identifier && sealed.value == "sealed"
+            && adjacent(token, minus) && adjacent(minus, sealed)) return 3;
+        return 0;
+    }
+
+    /**
+     * Record header at lookahead position i: record Name( or record Name<. record is a contextual keyword (int
+     * record = 3; still works), but since Java 16 no valid type name, so record foo(...) can't be a method.
+     */
+    isRecordDeclarationAhead(i: number = 0): boolean {
+        let token = this.lookahead(i);
+        return token.tt == TokenType.identifier && token.value == "record" && this.lookahead(i + 1).tt == TokenType.identifier
+            && [TokenType.leftBracket, TokenType.lower].includes(this.lookahead(i + 2).tt);
+    }
+
+    /**
+     * Local classes, interfaces, enums and records (declared inside a method body) aren't supported: error, then the
+     * declaration is skipped up to its closing }, so that the rest of the method body parses.
+     */
+    private skipLocalTypeDeclaration() {
+        let startRange = this.cct.range;
+        let isRecord = false;
+        while (![TokenType.leftCurlyBracket, TokenType.semicolon, TokenType.endofSourcecode].includes(this.tt)) {
+            if (this.isRecordDeclarationAhead()) isRecord = true;
+            this.nextToken();
+        }
+        this.pushError(isRecord ? JCM.localRecordNotSupported() : JCM.localClassNotSupported(), "error",
+            Range.fromPositions(Range.getStartPosition(startRange), Range.getEndPosition(this.lastToken.range)));
+
+        if (this.tt != TokenType.leftCurlyBracket) {
+            this.comesToken(TokenType.semicolon, true);
+            return;
+        }
+        let depth = 0;
+        do {
+            let tt: TokenType = this.cct.tt;
+            if (tt == TokenType.leftCurlyBracket) depth++;
+            if (tt == TokenType.rightCurlyBracket) depth--;
+            this.nextToken();
+        } while (depth > 0 && !this.isEnd());
     }
 
     private parseStatementDefault(expectSemicolonAfterStatement: boolean): ASTStatementNode | undefined {
@@ -577,12 +689,7 @@ export abstract class StatementParser extends TermParser {
             this.insideSwitchLabel = true;
 
             if (this.isCasePatternAhead()) {
-                this.comesToken(TokenType.keywordFinal, true);
-                let type = this.parseType(false);
-                let identifier = this.expectAndSkipIdentifierAsToken();
-                if (type && identifier.value != "") {
-                    caseNode.pattern = { type: type, identifier: <string>identifier.value, identifierRange: identifier.range };
-                }
+                caseNode.pattern = this.parsePattern(false);
                 if (this.tt == TokenType.identifier && this.cct.value == "when") {
                     this.nextToken();
                     caseNode.guard = this.parseTerm();
@@ -639,8 +746,9 @@ export abstract class StatementParser extends TermParser {
     }
 
     /**
-     * Type pattern ahead (case Circle c, case final Circle c, case List<String> l, case int[] a)?
-     * Otherwise a case label has constants.
+     * Pattern ahead (case Circle c, case final Circle c, case List<String> l, case int[] a, case Point(var x, var y),
+     * case Box<String>(var s))? Otherwise a case label has constants (a constant can't be a method call, so
+     * case Name(...) is always a record pattern).
      */
     private isCasePatternAhead(): boolean {
         if (this.tt == TokenType.keywordFinal) return true;
@@ -663,7 +771,8 @@ export abstract class StatementParser extends TermParser {
             } while (depth > 0);
         }
         while (this.lookahead(i).tt == TokenType.leftRightSquareBracket) i++;
-        return this.lookahead(i).tt == TokenType.identifier;
+        let tt = this.lookahead(i).tt;
+        return tt == TokenType.identifier || tt == TokenType.leftBracket;
     }
 
     /**

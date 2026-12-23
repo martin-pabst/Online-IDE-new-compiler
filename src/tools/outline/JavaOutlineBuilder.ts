@@ -66,8 +66,18 @@ class JavaOutlineBuilder {
     }
 
     #typeNode(type: TypeNode): OutlineNode {
-        let kind: OutlineNode["kind"] = type.kind == TokenType.keywordEnum ? "enum" : type.kind == TokenType.keywordInterface ? "interface" : "class";
+        let kind: OutlineNode["kind"] = type.kind == TokenType.keywordEnum ? "enum" : type.kind == TokenType.keywordInterface ? "interface"
+            : type.isRecord ? "record" : "class";
         let children: OutlineNode[] = [];
+
+        // record components (their accessors and the canonical constructor aren't in the AST unless declared)
+        if (type.kind == TokenType.keywordClass) {
+            for (let component of type.recordComponents ?? []) {
+                children.push({
+                    kind: "property", name: component.identifier, range: component.range, selectionRange: component.identifierRange, children: []
+                });
+            }
+        }
 
         if (type.kind == TokenType.keywordEnum) {
             for (let value of type.valueNodes) {

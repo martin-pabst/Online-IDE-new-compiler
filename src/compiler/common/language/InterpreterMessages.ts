@@ -32,6 +32,11 @@ export class InterpreterMessages {
     "en": "Can't access field/method of null.",
     })
 
+    static MatchException = () => lm({
+    "de": "Kein Zweig der switch-Anweisung passt zum Wert (z.B. weil eine Record-Komponente null ist).",
+    "en": "No label of the switch matches the value (e.g. because a record component is null).",
+    })
+
     static ClassCastException = (type: string, destType: string) => lm({
     "de": `Ein Objekt der Klasse ${type} ist kein Objekt der Klasse ${destType} und kann daher nicht in diesen Typ gecastet werden.`,
     "en": `An object of class ${type} is no object of class ${destType}, therefore casting ist not possible.`,

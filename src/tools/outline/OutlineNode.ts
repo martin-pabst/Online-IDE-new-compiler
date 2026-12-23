@@ -3,7 +3,7 @@
  * PythonOutlineBuilder, shown by OutlineView.
  */
 
-export type OutlineKind = "class" | "enum" | "interface" | "enumMember" | "method" | "property" | "constant";
+export type OutlineKind = "class" | "enum" | "interface" | "record" | "enumMember" | "method" | "property" | "constant";
 
 /** Same as monaco's IRange: line and column numbers start with 1 */
 export type OutlineRange = {
@@ -39,6 +39,7 @@ export const outlineIconClasses: { [kind in OutlineKind]: string } = {
     class: "img_symbol-class",
     enum: "img_symbol-enum",
     interface: "img_symbol-interface",
+    record: "img_symbol-struct",
     enumMember: "img_symbol-enum-member",
     method: "img_symbol-method",
     property: "img_symbol-property",

@@ -6,6 +6,7 @@ import { TypeVariable } from "../types/TypeVariable";
 import { IJavaClass, JavaClass } from "../types/JavaClass";
 import { IJavaInterface, JavaInterface } from "../types/JavaInterface";
 import { NonPrimitiveType } from "../types/NonPrimitiveType";
+import { SystemClassKeys } from "../types/RuntimeNames";
 import { Declarations, ResolverContext } from "./ResolverContext";
 import { TypeNodeResolver } from "./TypeNodeResolver";
 
@@ -116,6 +117,13 @@ export class HeaderResolver {
         // body of an enum constant: its base type is the enum (see JavaClass.enumConstantIdentifier)
         let enumOfConstant = declNode.enumConstantIdentifier ? (<ASTEnumDefinitionNode>declNode.parent).resolvedType : undefined;
         if (enumOfConstant) klass.setExtends(<IJavaClass><unknown>enumOfConstant);
+
+        // the base class of records is java.lang.Record (by its runtime key, so that a class Record of the workspace
+        // doesn't interfere; the parser has dropped an extends clause)
+        if (declNode.isRecord) {
+            let recordType = this.ctx.libraryModuleManager.typestore.getType(SystemClassKeys.Record);
+            if (recordType instanceof IJavaClass) klass.setExtends(recordType);
+        }
 
         if (declNode.extends) {
             let extType = this.types.resolve(declNode.extends, module);

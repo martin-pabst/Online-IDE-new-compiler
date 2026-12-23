@@ -13,6 +13,7 @@ import { ArrayIndexOutOfBoundsExceptionClass } from "./system/javalang/ArrayInde
 import { NegativeArraySizeExceptionClass } from "./system/javalang/NegativeArraySizeExceptionClass.ts";
 import { Monitor } from "./system/javalang/Monitor.ts";
 import { NullPointerExceptionClass } from "./system/javalang/NullPointerExceptionClass.ts";
+import { MatchExceptionClass } from "./system/javalang/MatchExceptionClass.ts";
 import { ObjectClass, StringClass } from "./system/javalang/ObjectClassStringClass.ts";
 import { RuntimeExceptionClass } from "./system/javalang/RuntimeException.ts";
 import { StackOverflowErrorClass } from "./system/javalang/StackOverflowErrorClass.ts";
@@ -49,6 +50,11 @@ export class JavaThread extends Thread {
     /** throws ArithmeticException */
     AE(message: string, startLineNumber: number, startColumn: number, endLineNumber: number, endColumn: number) {
         this.#throwAt(new ArithmeticExceptionClass(message), startLineNumber, startColumn, endLineNumber, endColumn);
+    }
+
+    /** throws MatchException: no label of a switch which is exhaustive without default label matches */
+    MatchE(startLineNumber: number, startColumn: number, endLineNumber: number, endColumn: number) {
+        this.#throwAt(new MatchExceptionClass(InterpreterMessages.MatchException()), startLineNumber, startColumn, endLineNumber, endColumn);
     }
 
     /** throws NullPointerException */

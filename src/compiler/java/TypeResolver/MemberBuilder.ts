@@ -3,7 +3,7 @@ import { EmptyRange } from "../../common/range/Range.ts";
 import { JavaCompilerStringConstants } from "../JavaCompilerStringConstants.ts";
 import { TokenType } from "../TokenType";
 import { JCM } from "../language/JavaCompilerMessages.ts";
-import { ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTFieldDeclarationNode, ASTInterfaceDefinitionNode, ASTMethodDeclarationNode } from "../parser/AST";
+import { ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTInterfaceDefinitionNode, ASTMethodDeclarationNode, ASTNodeWithIdentifier } from "../parser/AST";
 import { JsonTool } from "../runtime/network/JsonTool.ts";
 import { InterfaceClass } from "../runtime/system/javalang/InterfaceClass";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType.ts";
@@ -17,13 +17,15 @@ import { JavaInterface } from "../types/JavaInterface";
 import { JavaMethod } from "../types/JavaMethod";
 import { JavaParameter } from "../types/JavaParameter";
 import { NonPrimitiveType } from "../types/NonPrimitiveType";
+import type { JavaType } from "../types/JavaType";
 import { Declarations, ResolverContext } from "./ResolverContext";
 import type { JavaCompiledModule } from "../module/JavaCompiledModule";
 
 /**
  * Phase 4 of the TypeResolver: afterwards all methods, fields and runtime classes of the declared types exist, also
- * those which aren't declared in the source code (standard constructors, toJson/fromJson). They have to exist before
- * the first module is code-generated: the code generator compiles one module after the other.
+ * those which aren't declared in the source code (standard constructors, toJson/fromJson, fields, accessors and
+ * canonical constructors of records). They have to exist before the first module is code-generated: the code
+ * generator compiles one module after the other.
  */
 export class MemberBuilder {
 
@@ -43,6 +45,7 @@ export class MemberBuilder {
         }
 
         this.buildRuntimeClassesAndTheirFields(declarations);
+        this.buildRecordMembers(declarations);
         this.buildStandardConstructors(declarations);
         this.addJsonMethods(declarations);
     }
@@ -71,6 +74,10 @@ export class MemberBuilder {
             method.isStatic = methodNode.isStatic;
             method.classEnumInterface = type;
             method.isConstructor = methodNode.isConstructor;
+            if (methodNode.isCompactConstructor) {
+                method.isCompactConstructor = true;
+                method.isCanonicalConstructor = true;
+            }
             method.isDefault = methodNode.isDefault;
             method.isSynchronized = methodNode.isSynchronized;
             method.documentation = methodNode.documentation;
@@ -218,13 +225,16 @@ export class MemberBuilder {
                         } else {
                             javaClass.initRuntimeClass(baseClass.runtimeClass);
                         }
-                        const fieldIdentifiers: Map<string, ASTFieldDeclarationNode> = new Map();
-                        const staticFieldIdentifiers: Map<string, ASTFieldDeclarationNode> = new Map();
+                        const fieldIdentifiers: Map<string, ASTNodeWithIdentifier> = new Map();
+                        const staticFieldIdentifiers: Map<string, ASTNodeWithIdentifier> = new Map();
+
+                        if (classNode.isRecord) this.buildRecordComponentFields(classNode, javaClass, fieldIdentifiers, staticFieldIdentifiers);
 
                         for (let field of classNode.fieldsOrInstanceInitializers) {
                             if (field.kind == TokenType.fieldDeclaration) {
                                 if (field.isStatic) {
-                                    const otherField = staticFieldIdentifiers.get(field.identifier);
+                                    // a static field mustn't have the name of a record component (JLS §8.10.3)
+                                    const otherField = staticFieldIdentifiers.get(field.identifier) ?? (classNode.isRecord ? fieldIdentifiers.get(field.identifier) : undefined);
                                     if (otherField) {
                                         this.ctx.pushError(JCM.multipleFieldsWithSameIdentifier(field.identifier, otherField.identifierRange.startLineNumber), field.identifierRange, classNode.module, "error");
                                         continue;
@@ -257,6 +267,125 @@ export class MemberBuilder {
             }
         }
 
+    }
+
+    /**
+     * Fields of the components of a record (JLS §8.10.3): private final, in the order of the components, before the
+     * static fields of the record's body. A component's field "is" the component for hover, references and rename.
+     */
+    private buildRecordComponentFields(classNode: ASTClassDefinitionNode, javaClass: JavaClass,
+        fieldIdentifiers: Map<string, ASTNodeWithIdentifier>, staticFieldIdentifiers: Map<string, ASTNodeWithIdentifier>) {
+        const typestore = this.ctx.libraryModuleManager.typestore;
+        const stringClass = typestore.getType("String");
+        const stringType = typestore.getType("string")!;
+        const module = <JavaCompiledModule>javaClass.module;
+
+        for (const component of classNode.recordComponents ?? []) {
+            let type = component.type?.resolvedType;
+            if (!type || fieldIdentifiers.has(component.identifier)) continue;      // duplicates: the parser has reported them
+
+            // like all String fields: javascript strings (see Parser.parseFieldOrMethodDeclarationIntern)
+            if (type === stringClass) type = stringType;
+            if (component.isEllipsis) type = TypeFactory.arrayOf(type, 1);
+
+            const f = new JavaField(component.identifier, component.identifierRange, module, type, TokenType.keywordPrivate);
+            f._isFinal = true;
+            f.isRecordComponent = true;
+            f.isVarargsRecordComponent = component.isEllipsis;
+            f.classEnum = javaClass;
+            javaClass.fields.push(f);
+            fieldIdentifiers.set(component.identifier, component);
+            staticFieldIdentifiers.set(component.identifier, component);
+            module.compiledSymbolsUsageTracker.registerUsagePosition(f, module.file, component.identifierRange);
+        }
+    }
+
+    /**
+     * Canonical constructor and accessors of records (JLS §8.10.3, §8.10.4). Explicitly declared ones are recognized
+     * and checked, the others are built here without AST node (isImplicit); MemberCodeGenerator compiles them. Since
+     * records then always have a constructor, buildStandardConstructors skips them.
+     */
+    private buildRecordMembers(declarations: Declarations) {
+        for (const node of declarations.classes) {
+            const klass = node.resolvedType;
+            if (!node.isRecord || !klass?.runtimeClass) continue;
+
+            const components = klass.getRecordComponents();
+            this.buildCanonicalConstructor(node, klass, components);
+            for (const field of components) this.buildAccessor(klass, field);
+        }
+    }
+
+    /**
+     * Type of a record component as written: String stays String (the field has type string)
+     */
+    private writtenTypeOfComponent(field: JavaField): JavaType {
+        const typestore = this.ctx.libraryModuleManager.typestore;
+        return field.type === typestore.getType("string") ? typestore.getType("String")! : field.type;
+    }
+
+    private buildCanonicalConstructor(node: ASTClassDefinitionNode, klass: JavaClass, components: JavaField[]) {
+        const report = (message: { message: string, id: string }, range) => this.ctx.pushError(message, range, klass.module, "error");
+
+        const constructors = klass.methods.filter(m => m.isConstructor);
+        let canonical = constructors.find(m => m.isCompactConstructor)
+            ?? constructors.find(m => m.parameters.length == components.length
+                && m.parameters.every((p, i) => TypeRelations.isSameType(p.type, this.writtenTypeOfComponent(components[i]))));
+
+        if (canonical) {
+            canonical.isCanonicalConstructor = true;
+            if (!canonical.isCompactConstructor && canonical.parameters.some((p, i) => p.identifier != components[i].identifier)) {
+                report(JCM.recordCanonicalConstructorParameterNames(components.map(c => c.identifier).join(", ")), canonical.identifierRange);
+            }
+            if (canonical.visibility == TokenType.keywordPrivate && klass.visibility != TokenType.keywordPrivate) {
+                report(JCM.recordCanonicalConstructorVisibility(), canonical.identifierRange);
+            }
+            return;
+        }
+
+        const constructor = new JavaMethod(klass.identifier, klass.identifierRange, klass.module, klass.visibility);
+        constructor.isConstructor = true;
+        constructor.isCanonicalConstructor = true;
+        constructor.isImplicit = true;
+        constructor.classEnumInterface = klass;
+        constructor.returnParameterType = klass;
+        constructor.documentation = JCM.recordCanonicalConstructorDocumentation();
+        for (const field of components) {
+            const type = field.isVarargsRecordComponent ? field.type : this.writtenTypeOfComponent(field);
+            constructor.parameters.push(new JavaParameter(field.identifier, field.identifierRange, klass.module, type,
+                false, !!field.isVarargsRecordComponent, false));
+        }
+        klass.methods.push(constructor);
+    }
+
+    /**
+     * Accessor of a record component: the method with the component's name and no parameters, if declared
+     * (JLS §8.10.3), otherwise an implicit one
+     */
+    private buildAccessor(klass: JavaClass, field: JavaField) {
+        const report = (message: { message: string, id: string }, range) => this.ctx.pushError(message, range, klass.module, "error");
+        const type = this.writtenTypeOfComponent(field);
+
+        const explicit = klass.methods.find(m => !m.isConstructor && m.identifier == field.identifier && m.parameters.length == 0);
+        if (explicit) {
+            // without visibility modifier it would be package private in Java
+            if (explicit.visibility != TokenType.keywordPublic || !explicit.hasVisibilityModifier) report(JCM.recordAccessorMustBePublic(field.identifier), explicit.identifierRange);
+            if (explicit.isStatic || explicit.isGeneric()) report(JCM.recordAccessorNotStaticOrGeneric(field.identifier), explicit.identifierRange);
+            if (explicit.returnParameterType && !TypeRelations.isSameType(explicit.returnParameterType, type)) {
+                report(JCM.recordAccessorReturnType(field.identifier, type.toString()), explicit.identifierRange);
+            }
+            field.recordAccessor = explicit;
+            return;
+        }
+
+        const accessor = new JavaMethod(field.identifier, field.identifierRange, klass.module, TokenType.keywordPublic);
+        accessor.returnParameterType = type;
+        accessor.recordComponent = field;
+        accessor.isImplicit = true;
+        accessor.classEnumInterface = klass;
+        accessor.documentation = JCM.recordAccessorDocumentation(field.identifier);
+        klass.methods.push(accessor);
+        field.recordAccessor = accessor;
     }
 
     /**
@@ -374,8 +503,9 @@ export class MemberBuilder {
         }
     }
 
-    /** Has the class a base class other than Object which is a library class? */
+    /** Has the class a base class other than Object (and Record) which is a library class? */
     private extendsLibraryClass(klass: JavaClass): boolean {
+        if (klass.isRecord()) return false;
         for (let base = klass.getExtends(); base && base != this.ctx.objectType; base = base.getExtends()) {
             if (TypeRelations.declarationOf(base).isLibraryType) return true;
         }

@@ -6,6 +6,7 @@ import { JavaLanguage } from "../JavaLanguage.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
 import * as monaco from 'monaco-editor'
 import { JavaMethod } from "../types/JavaMethod.ts";
+import { RecordComponentSymbols } from "./RecordComponentSymbols.ts";
 
 
 export class JavaRenameProvider extends BaseMonacoProvider implements monaco.languages.RenameProvider {
@@ -37,10 +38,15 @@ export class JavaRenameProvider extends BaseMonacoProvider implements monaco.lan
 
         let edits: monaco.languages.IWorkspaceTextEdit[] = [];
 
-        let ranges: Set<string> = new Set();
-        for (let module of main.getCompiler().getAllModules()) {
+        // record component: its field, accessor and canonical constructor parameter are renamed together
+        let modules = <JavaCompiledModule[]>main.getCompiler().getAllModules();
+        let recordComponentUsages = RecordComponentSymbols.usagePositions(symbol, modules);
 
-            let allUsagePositions = (<JavaCompiledModule>module).getUsagePositionsForSymbol(symbol);
+        let ranges: Set<string> = new Set();
+        for (let module of modules) {
+
+            let allUsagePositions = recordComponentUsages?.filter(up => up.file === module.file)
+                ?? (<JavaCompiledModule>module).getUsagePositionsForSymbol(symbol);
 
             if (!allUsagePositions) continue;
 

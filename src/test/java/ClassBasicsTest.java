@@ -1813,3 +1813,60 @@ class K implements I {
    int h() { return f(); }
 }
 System.out.println(K.f());
+
+/**::
+ * top level final, public final and abstract classes before and after statements of the main program
+ * { "expectedOutput": "1 3 A B 7\n" }
+ */
+final int x = 1;
+System.out.print(x + " ");
+final class A { String name() { return "A"; } }
+public final class B { String name() { return "B"; } }
+int y = 3;
+System.out.print(y + " ");
+abstract class Shape { abstract int area(); }
+class Square extends Shape { int area() { return 7; } }
+System.out.println(new A().name() + " " + new B().name() + " " + new Square().area());
+
+/**::
+ * static isn't allowed in front of a top level class
+ * { "expectedCompilationErrors": [{"id": "staticTopLevelType", "line": 5}] }
+ */
+static class A { }
+A a = new A();
+
+/**::
+ * sealed, non-sealed and permits aren't supported (yet): one error for each, the types work as without them
+ * { "expectedOutput": "circle square", "expectedCompilationErrors": [{"id": "sealedTypesNotSupported", "line": 5}, {"id": "sealedTypesNotSupported", "line": 5}, {"id": "sealedTypesNotSupported", "line": 7}] }
+ */
+sealed interface Shape permits Circle, Square { String name(); }
+final class Circle implements Shape { public String name() { return "circle"; } }
+non-sealed class Square implements Shape { public String name() { return "square"; } }
+Shape s = new Circle();
+System.out.print(s.name() + " " + new Square().name());
+
+/**::
+ * sealed, non-sealed and permits in a class: errors
+ * { "expectedCompilationErrors": [{"id": "sealedTypesNotSupported", "line": 6}, {"id": "sealedTypesNotSupported", "line": 6}, {"id": "sealedTypesNotSupported", "line": 8}, {"id": "sealedTypesNotSupported", "line": 9}, {"id": "sealedTypesNotSupported", "line": 9}] }
+ */
+class Outer {
+   sealed interface Shape permits Circle, Square { }
+   final class Circle implements Shape { }
+   non-sealed class Square implements Shape { }
+   sealed abstract class Base permits Derived { }
+   final class Derived extends Base { }
+}
+
+/**::
+ * sealed, permits and non as identifiers
+ * { "expectedOutput": "3 4 2\n" }
+ */
+int sealed = 2, permits = 3, non = 5;
+System.out.print(non-sealed + " ");
+sealed = 4;
+System.out.print(sealed + " ");
+class C {
+   int sealed = 2;
+   int get() { return sealed; }
+}
+System.out.println(new C().get());

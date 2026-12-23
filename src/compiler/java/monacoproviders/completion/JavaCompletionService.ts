@@ -68,7 +68,7 @@ export class JavaCompletionService {
                     range, category: CompletionCategory.Keyword
                 });
                 let items: monaco.languages.CompletionItem[] = [];
-                if (!context.hasExtends && context.typeKind != "enum" && !context.hasImplements) items.push(keyword("extends"));
+                if (!context.hasExtends && context.typeKind != "enum" && context.typeKind != "record" && !context.hasImplements) items.push(keyword("extends"));
                 if (!context.hasImplements && context.typeKind != "interface") items.push(keyword("implements"));
                 if (!startsWithCurlyBrace) {
                     items.push(createItem({
@@ -83,6 +83,10 @@ export class JavaCompletionService {
                     label: "extends", insertText: "extends ", kind: monaco.languages.CompletionItemKind.Keyword,
                     retrigger: "suggest", range, category: CompletionCategory.Keyword
                 })];
+            case "componentType":
+                return TypeCompletions.items(request.compiler, request.module, {
+                    range, classContext: context.classContext, withPrimitiveTypes: true
+                });
             case "superclass":
             case "interfaces":
             case "boundType": {

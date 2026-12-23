@@ -2,7 +2,7 @@ import { EmptyRange, IRange, Range } from "../../common/range/Range";
 import { TokenType } from "../TokenType";
 import { Token } from "../lexer/Token.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
-import { ASTAnnotationNode, ASTFieldDeclarationNode, ASTAttributeDereferencingNode, ASTBlockNode, ASTBreakNode, ASTCaseNode, ASTCastNode, ASTCatchNode, ASTClassDefinitionNode, ASTLiteralNode, ASTContinueNode, ASTDoWhileNode, ASTEnumDefinitionNode, ASTEnumValueNode, ASTForLoopNode, ASTIfNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTLocalVariableDeclaration, ASTMethodCallNode, ASTMethodDeclarationNode, ASTNewObjectNode, ASTNodeWithModifiers, ASTParameterNode, ASTPlusPlusMinusMinusSuffixNode, ASTPrintStatementNode, ASTProgramNode, ASTReturnNode, ASTSelectArrayElementNode, ASTEnhancedForLoopNode, ASTStatementNode, ASTSuperNode, ASTSwitchCaseNode, ASTTermNode, ASTThisNode, ASTTryCatchNode, ASTTypeNode, ASTUnaryPrefixNode, ASTSymbolNode, ASTWhileNode, TypeScope as ASTTypeScope, ASTNewArrayNode, ASTInstanceInitializerNode, ASTStaticInitializerNode, ASTAnonymousClassNode, ASTWildcardTypeNode, ASTVoidTypeNode, ASTArrayTypeNode, ASTGenericTypeInstantiationNode, ASTBaseTypeNode, ASTArrayLiteralNode, TypeScope, ASTVarTypeNode, ASTSynchronizedBlockNode, ASTBracketNode, ASTNodeWithIdentifier, ASTMethodReferenceNode, ASTBinaryNode, ASTTernaryNode, BinaryOperator } from "./AST";
+import { ASTAnnotationNode, ASTFieldDeclarationNode, ASTAttributeDereferencingNode, ASTBlockNode, ASTBreakNode, ASTCaseNode, ASTCastNode, ASTCatchNode, ASTClassDefinitionNode, ASTLiteralNode, ASTContinueNode, ASTDoWhileNode, ASTEnumDefinitionNode, ASTEnumValueNode, ASTForLoopNode, ASTIfNode, ASTInterfaceDefinitionNode, ASTLambdaFunctionDeclarationNode, ASTLocalVariableDeclaration, ASTMethodCallNode, ASTMethodDeclarationNode, ASTNewObjectNode, ASTNodeWithModifiers, ASTParameterNode, ASTPlusPlusMinusMinusSuffixNode, ASTPrintStatementNode, ASTProgramNode, ASTReturnNode, ASTSelectArrayElementNode, ASTEnhancedForLoopNode, ASTStatementNode, ASTSuperNode, ASTSwitchCaseNode, ASTTermNode, ASTThisNode, ASTTryCatchNode, ASTTypeNode, ASTUnaryPrefixNode, ASTSymbolNode, ASTWhileNode, TypeScope as ASTTypeScope, ASTNewArrayNode, ASTInstanceInitializerNode, ASTStaticInitializerNode, ASTAnonymousClassNode, ASTWildcardTypeNode, ASTVoidTypeNode, ASTArrayTypeNode, ASTGenericTypeInstantiationNode, ASTBaseTypeNode, ASTArrayLiteralNode, TypeScope, ASTVarTypeNode, ASTSynchronizedBlockNode, ASTBracketNode, ASTNodeWithIdentifier, ASTMethodReferenceNode, ASTBinaryNode, ASTTernaryNode, BinaryOperator, ASTInstanceofNode, ASTPattern, ASTTypePatternNode, ASTRecordPatternNode } from "./AST";
 import { TermParser } from "./TermParser.ts";
 
 /** Range from the start of first to the end of last */
@@ -393,17 +393,48 @@ export class ASTNodeFactory {
         }
     }
 
-    buildBinaryNode(operator: BinaryOperator, operatorRange: IRange, leftSide: ASTTermNode, rightSide: ASTTermNode,
-        instanceofPatternIdentifier?: Token): ASTBinaryNode {
+    buildBinaryNode(operator: BinaryOperator, operatorRange: IRange, leftSide: ASTTermNode, rightSide: ASTTermNode): ASTBinaryNode {
         return {
             kind: TokenType.binaryOp,
             range: spanRange(leftSide.range, rightSide.range),
             operator: operator,
             operatorRange: operatorRange,
             leftSide: leftSide,
-            rightSide: rightSide,
-            instanceofPatternIdentifier: <string | undefined>instanceofPatternIdentifier?.value,
-            instanceofPatternIdentifierRange: instanceofPatternIdentifier?.range
+            rightSide: rightSide
+        }
+    }
+
+    /**
+     * term instanceof type [pattern]; range ends with the last token parsed so far
+     */
+    buildInstanceofNode(term: ASTTermNode, operatorRange: IRange, type: ASTTypeNode, pattern: ASTPattern | undefined): ASTInstanceofNode {
+        return {
+            kind: TokenType.keywordInstanceof,
+            range: spanRange(term.range, this.parser.lastToken.range),
+            term: term,
+            operatorRange: operatorRange,
+            type: type,
+            pattern: pattern
+        }
+    }
+
+    buildTypePatternNode(startRange: IRange, type: ASTTypeNode, identifier: Token, isFinal: boolean): ASTTypePatternNode {
+        return {
+            kind: TokenType.typePattern,
+            range: spanRange(startRange, identifier.range),
+            type: type,
+            identifier: <string>identifier.value,
+            identifierRange: identifier.range,
+            isFinal: isFinal
+        }
+    }
+
+    buildRecordPatternNode(startRange: IRange, type: ASTTypeNode): ASTRecordPatternNode {
+        return {
+            kind: TokenType.recordPattern,
+            range: startRange,
+            type: type,
+            components: []
         }
     }
 

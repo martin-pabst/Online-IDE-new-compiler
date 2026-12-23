@@ -949,6 +949,88 @@ describe("completion in class body", () => {
 
 });
 
+describe("completion with records", () => {
+
+    test("record header: types in the component list, implements and {} after it", async () => {
+        let r = await complete(`record Point(§`);
+        expectCompletions(r, { contains: ["int", "String", "double"] });
+
+        r = await complete(`record Point(int x, Str§`);
+        expectCompletions(r, { contains: ["String"], visibleOnly: true });
+
+        r = await complete(`record Point(int x, int y) §`);
+        expect(r.labels).toEqual(["implements", "{}"]);
+
+        r = await complete(`record Point(int x, int y) implements Compa§`);
+        expectCompletions(r, { contains: ["Comparable"], notContains: ["Color"], visibleOnly: true });
+
+        r = await complete(`record Pair<A, B>(A a, B b) §`);
+        expect(r.labels).toEqual(["implements", "{}"]);
+    });
+
+    test("record body is a class body: no getters, setters and constructor, but a compact constructor", async () => {
+        let r = await complete(`
+            record Point(int x, int y) {
+               §
+            }
+        `, { triggerCharacter: null });
+        expectCompletions(r, { contains: ["Point {...}", "public", "record"], notContains: ["int getX()", "void setX(int x)", "Point(){...}", "while(Bedingung){Anweisungen}"] });
+        expect(r.apply("Point {...}")).toContain("   public Point {\n");
+    });
+
+    test("compact constructor body is a method body: parameters and statements", async () => {
+        let r = await complete(`
+            record Point(int x, int y) {
+               Point {
+                  §
+               }
+            }
+        `, { triggerCharacter: null });
+        expectCompletions(r, { contains: ["x", "y", "if(){}"], notContains: ["Point {...}"] });
+    });
+
+    test("methods of a record: components, accessors", async () => {
+        let r = await complete(`
+            record Point(int x, int y) {
+               int sum() {
+                  return §
+               }
+            }
+        `, { triggerCharacter: null });
+        expectCompletions(r, { contains: ["x", "y", "x()", "y()"] });
+
+        r = await complete(`
+            record Point(int x, int y) { }
+            Point p = new Point(1, 2);
+            p.§
+        `);
+        expectCompletions(r, { contains: ["x()", "y()", "toString()", "equals(Object other)"], notContains: ["x", "y"] });
+    });
+
+    test("record and final class snippets in the main program, record in class bodies", async () => {
+        let r = await complete(`
+            int i = 0;
+            rec§
+        `);
+        expectCompletions(r, { contains: ["record"], visibleOnly: true });
+        expect(r.apply("record")).toContain("record Bezeichner(int x) {");
+
+        r = await complete(`
+            int i = 0;
+            fin§
+        `);
+        expectCompletions(r, { contains: ["final", "final class"], visibleOnly: true });
+
+        r = await complete(`
+            class A {
+               rec§
+            }
+        `);
+        expectCompletions(r, { contains: ["record"], visibleOnly: true });
+    });
+
+});
+
 describe("getter/setter quickfix", () => {
 
     test("quickfix inserts getter and setter with indentation of class body", async () => {

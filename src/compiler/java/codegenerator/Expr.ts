@@ -2,6 +2,7 @@ import { StepParams } from "../../common/interpreter/StepFunction";
 import { IRange } from "../../common/range/Range";
 import { JavaType } from "../types/JavaType";
 import { at, CALL_STEP, cleanup, Code, Label, Op } from "./Code";
+import type { ErrormessageWithId } from "../../../tools/language/LanguageManager";
 
 export type ConstantValue = number | boolean | string | null;
 
@@ -36,6 +37,8 @@ export interface Expr {
      */
     place?: Place;
     isFinalField?: boolean;
+    /** not lefty for a reason which deserves a message of its own (see TermCodeGenerator.fieldAssignability) */
+    assignmentError?: ErrormessageWithId;
     /** super: 1, super.super: 2, ... */
     superLevel?: number;
 }

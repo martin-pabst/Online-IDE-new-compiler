@@ -99,6 +99,10 @@ export class UsageTracker {
         return this.symbolToUsagePositionListMap.get(symbol);
     }
 
+    getAllUsagePositions(): UsagePosition[] {
+        return [...this.symbolToUsagePositionListMap.values()].flat();
+    }
+
     getModulesWhichThisModuleDependsOn(): Module[] {
         let modules: Module[] = [];
 

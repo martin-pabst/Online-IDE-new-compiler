@@ -17,7 +17,7 @@ import {
     ASTGenericTypeInstantiationNode,
     ASTInterfaceDefinitionNode, ASTMethodDeclarationNode,
     ASTNewObjectNode,
-    ASTNodeWithModifiers, ASTStatementNode, ASTTypeNode, ASTWildcardTypeNode, TypeScope,
+    ASTNodeWithModifiers, ASTParameterNode, ASTStatementNode, ASTTypeNode, ASTWildcardTypeNode, TypeScope,
     type ASTImportStatementNode
 } from "./AST.ts";
 import { ASTNodeFactory } from "./ASTNodeFactory.ts";
@@ -106,7 +106,13 @@ export class Parser extends StatementParser {
         while (!this.isEnd()) {
             let pos = this.pos;
 
-            if (this.comesToken(Parser.visibilityModifiers, false)) {
+            if (this.tt == TokenType.at) {
+                this.maybeParseAndSkipAnnotation();
+            } else if (this.isTypeDeclarationAhead()) {
+                // e.g. public final class A, record P(int x), static class B (error), sealed interface I (error)
+                this.parseClassOrInterfaceOrEnum(this.javaCompiledModule.ast!, undefined);
+                this.currentClassOrInterface = undefined;
+            } else if (this.comesToken(Parser.visibilityModifiers, false)) {
                 if (Parser.visibilityModifiersOrTopLevelTypeDeclaration.indexOf(this.lookahead(1).tt) >= 0) {
                     this.parseClassOrInterfaceOrEnum(this.javaCompiledModule.ast!, undefined);
                     this.currentClassOrInterface = undefined;
@@ -118,8 +124,6 @@ export class Parser extends StatementParser {
             } else if (this.comesToken(Parser.visibilityModifiersOrTopLevelTypeDeclaration, false)) {
                 this.parseClassOrInterfaceOrEnum(this.javaCompiledModule.ast!, undefined);
                 this.currentClassOrInterface = undefined;
-            } else if (this.tt == TokenType.at) {
-                this.maybeParseAndSkipAnnotation();
             } else {
                 this.parseMainProgramFragment();
             }
@@ -249,7 +253,8 @@ export class Parser extends StatementParser {
          */
         this.isInsideMainMethod = true;
         this.isCodeOutsideClassdeclarations = true;
-        while (!this.isEnd() && Parser.visibilityModifiersOrTopLevelTypeDeclaration.indexOf(this.tt) < 0 && this.tt != TokenType.at) {
+        while (!this.isEnd() && Parser.visibilityModifiersOrTopLevelTypeDeclaration.indexOf(this.tt) < 0 && this.tt != TokenType.at
+            && !this.isTypeDeclarationAhead()) {
             let pos = this.pos;
             let statement = this.parseStatementOrExpression();
 
@@ -272,12 +277,29 @@ export class Parser extends StatementParser {
         if (modifiers == null) modifiers = this.parseModifiers();
 
         let tt = this.tt; // preserve "class", "interface", "enum" for switch-case below
+        let isRecord = this.isRecordDeclarationAhead();
 
-        // Member interfaces and enums are implicitly static (JLS §8.5.1, §8.9), member types of interfaces implicitly
-        // public and static (JLS §9.5).
-        if (parent.kind != TokenType.global && (tt == TokenType.keywordInterface || tt == TokenType.keywordEnum
+        // top level types can't be static (JLS §8.1.1)
+        if (parent.kind == TokenType.global && modifiers.isStatic) {
+            this.pushError(JCM.staticTopLevelType(), "error", modifiers.staticRange);
+            modifiers.isStatic = false;
+        }
+
+        // Member interfaces, enums and records are implicitly static (JLS §8.5.1, §8.9, §8.10), member types of
+        // interfaces implicitly public and static (JLS §9.5).
+        if (parent.kind != TokenType.global && (tt == TokenType.keywordInterface || tt == TokenType.keywordEnum || isRecord
             || parent.kind == TokenType.keywordInterface)) {
             modifiers.isStatic = true;
+        }
+
+        if (isRecord) {
+            this.nextToken();   // skip "record"
+            let identifier = this.expectAndSkipIdentifierAsToken();
+            let currentClassOrInterface = this.currentClassOrInterface;
+            this.parseRecordDeclaration(modifiers, identifier, parent, documentation);
+            this.currentClassOrInterface = currentClassOrInterface;
+            while (this.comesToken(TokenType.semicolon, true)) { }
+            return;
         }
 
         if (this.expect(Parser.classOrInterfaceOrEnum, true)) {
@@ -320,14 +342,150 @@ export class Parser extends StatementParser {
         classASTNode.genericParameterDeclarations = this.parseGenericParameterDefinition();
 
 
-        while (this.comesToken([TokenType.keywordExtends, TokenType.keywordImplements], false)) {
+        while (this.comesToken([TokenType.keywordExtends, TokenType.keywordImplements], false) || this.comesIdentifier("permits")) {
             switch (this.tt) {
                 case TokenType.keywordImplements: this.nextToken(); this.parseImplements(classASTNode); break;
                 case TokenType.keywordExtends: this.parseExtends(classASTNode); break;
+                default: this.skipPermitsClause();
             }
         }
 
         this.parseClassBody(classASTNode);
+    }
+
+    /**
+     * permits A, B in the header of a class or interface: sealed types aren't supported (yet), so the clause gives an
+     * error and is skipped. Current token is permits.
+     */
+    private skipPermitsClause() {
+        this.pushError(JCM.sealedTypesNotSupported(), "error", this.cct.range);
+        this.nextToken();   // skip "permits"
+        do {
+            if (!this.parseType(false)) break;
+        } while (this.comesToken(TokenType.comma, true));
+    }
+
+    /**
+     * Record declaration (JLS §8.10): record Name<T>(components) implements ... { body }. "record" and the identifier
+     * have been parsed. The record is a final class whose base class is java.lang.Record (see HeaderResolver); its
+     * fields, accessors and canonical constructor are built by MemberBuilder from the components.
+     */
+    parseRecordDeclaration(modifiers: ASTNodeWithModifiers, identifier: Token, parent: TypeScope, documentation: string | undefined) {
+        if (modifiers.isAbstract) this.pushError(JCM.recordCantBeAbstract(), "error", modifiers.abstractRange ?? identifier.range);
+        modifiers.isAbstract = false;
+        modifiers.isFinal = true;
+
+        let recordNode = this.nodeFactory.buildClassNode(modifiers, identifier.value == "" ? undefined : identifier, parent, this.collectedAnnotations, this.javaCompiledModule);
+        recordNode.documentation = documentation;
+        recordNode.isRecord = true;
+        recordNode.recordComponents = [];
+        this.currentClassOrInterface = recordNode;
+
+        recordNode.genericParameterDeclarations = this.parseGenericParameterDefinition();
+
+        if (this.expect(TokenType.leftBracket, true)) {
+            if (!this.comesToken(TokenType.rightBracket, false)) {
+                do {
+                    let component = this.parseRecordComponent();
+                    if (!component) break;
+                    recordNode.recordComponents.push(component);
+                } while (this.comesToken(TokenType.comma, true));
+            }
+            this.expect(TokenType.rightBracket, true);
+        }
+        this.checkRecordComponents(recordNode.recordComponents);
+
+        while (this.comesToken([TokenType.keywordExtends, TokenType.keywordImplements], false) || this.comesIdentifier("permits")) {
+            switch (this.tt) {
+                case TokenType.keywordImplements: this.nextToken(); this.parseImplements(recordNode); break;
+                case TokenType.keywordExtends:
+                    // records can't extend classes: the type is parsed and dropped
+                    this.pushError(JCM.recordCantExtend(), "error", this.cct.range);
+                    this.nextToken();
+                    this.parseType(false);
+                    break;
+                default: this.skipPermitsClause();
+            }
+        }
+
+        this.parseClassBody(recordNode);
+    }
+
+    /**
+     * Record component: [annotations] Type [...] identifier. Annotations are ignored, final isn't allowed.
+     */
+    private parseRecordComponent(): ASTParameterNode | undefined {
+        let annotationCount = this.collectedAnnotations.length;
+        while (this.tt == TokenType.at) this.maybeParseAndSkipAnnotation();
+        this.collectedAnnotations.splice(annotationCount);
+
+        if (this.tt == TokenType.keywordFinal) {
+            this.pushError(JCM.recordComponentCantBeFinal(), "error", this.cct.range);
+            this.nextToken();
+        }
+
+        let startRange = this.cct.range;
+        let type = this.parseType(false);
+        let isEllipsis = this.comesToken(TokenType.ellipsis, true);
+        let identifier = this.expectAndSkipIdentifierAsToken();
+        if (!type || identifier.value == "") return undefined;
+
+        let component = this.nodeFactory.buildParameterNode(startRange, identifier, type, isEllipsis, false);
+        component.trackMissingReadAccess = false;
+        this.setEndOfRange(component);
+        return component;
+    }
+
+    /**
+     * Varargs only on the last component, no duplicate names, no names of methods of Object (JLS §8.10.1)
+     */
+    private checkRecordComponents(components: ASTParameterNode[]) {
+        const forbiddenNames = ["clone", "finalize", "getClass", "hashCode", "notify", "notifyAll", "toString", "wait"];
+        let names: Set<string> = new Set();
+        components.forEach((component, index) => {
+            if (component.isEllipsis && index < components.length - 1) {
+                this.pushError(JCM.recordVarargsNotLast(), "error", component.range);
+            }
+            if (names.has(component.identifier)) {
+                this.pushError(JCM.duplicateRecordComponent(component.identifier), "error", component.identifierRange);
+            }
+            names.add(component.identifier);
+            if (forbiddenNames.includes(component.identifier)) {
+                this.pushError(JCM.recordComponentNameNotAllowed(component.identifier), "error", component.identifierRange);
+            }
+        });
+    }
+
+    /**
+     * Compact canonical constructor of a record, e.g. Point { if (x < 0) throw new IllegalArgumentException(); }
+     * (JLS §8.10.4.2). Its parameters are copies of the record's components which share their type nodes; the
+     * assignments of the fields follow the body (see MemberCodeGenerator.compileMethodBody). Current token is the
+     * record's identifier.
+     */
+    private parseCompactConstructor(recordNode: ASTClassDefinitionNode, modifiers: ASTNodeWithModifiers, documentation: string | undefined) {
+        let identifier = this.expectAndSkipIdentifierAsToken();
+        let methodNode = this.nodeFactory.buildMethodNode(undefined, true, modifiers, identifier, modifiers.range,
+            this.collectedAnnotations, recordNode);
+        methodNode.documentation = documentation;
+        methodNode.isCompactConstructor = true;
+
+        for (let component of recordNode.recordComponents ?? []) {
+            let parameter = this.nodeFactory.buildParameterNode(component.range,
+                { tt: TokenType.identifier, value: component.identifier, range: component.identifierRange },
+                component.type, component.isEllipsis, false);
+            parameter.trackMissingReadAccess = false;
+            methodNode.parameters.push(parameter);
+        }
+
+        recordNode.methods.push(methodNode);
+
+        let enclosingMethod = this.currentMethod;
+        this.currentMethod = methodNode;
+        this.firstStatementInsideMethodBodyNotYetCompiled = true;
+        methodNode.statement = this.parseStatementOrExpression();
+        this.currentMethod = enclosingMethod;
+
+        this.setEndOfRange(methodNode);
     }
 
     private parseClassBody(classASTNode: ASTClassDefinitionNode) {
@@ -340,6 +498,11 @@ export class Parser extends StatementParser {
 
                 switch (this.tt) {
                     case TokenType.identifier:
+                        if (this.isRecordDeclarationAhead()) {
+                            this.parseClassOrInterfaceOrEnum(classASTNode, documentation, modifiers);
+                            documentation = undefined;
+                            break;
+                        }
                     case TokenType.keywordVoid:
                     case TokenType.lower:
                         this.parseFieldOrMethodDeclaration(classASTNode, modifiers, documentation);
@@ -355,6 +518,7 @@ export class Parser extends StatementParser {
                         this.maybeParseAndSkipAnnotation();
                         break;
                     case TokenType.leftCurlyBracket:
+                        if (classASTNode.isRecord) this.pushError(JCM.recordCantHaveInstanceInitializer(), "error", this.cct.range);
                         this.parseInstanceInitializer(classASTNode);
                         documentation = undefined;
                         break;
@@ -433,6 +597,9 @@ export class Parser extends StatementParser {
 
         if (this.comesIdentifier(classASTNode.identifier) && this.lookahead(1).tt == TokenType.leftBracket) {
             this.parseMethodDeclaration(classASTNode, modifiers, true, undefined, [], documentation);     // Constructor
+        } else if (classASTNode.kind == TokenType.keywordClass && classASTNode.isRecord && this.comesIdentifier(classASTNode.identifier)
+            && this.lookahead(1).tt == TokenType.leftCurlyBracket) {
+            this.parseCompactConstructor(classASTNode, modifiers, documentation);
         } else {
             let genericParameters = this.parseGenericParameterDefinition();
 
@@ -459,6 +626,11 @@ export class Parser extends StatementParser {
 
                 if (type != null && type.kind == TokenType.baseType && (<ASTBaseTypeNode>type).identifiers[0].identifier == "String") {
                     (<ASTBaseTypeNode>type).identifiers[0].identifier = "string";
+                }
+
+                // the only instance fields of a record are its components (JLS §8.10.3)
+                if (classASTNode.kind == TokenType.keywordClass && classASTNode.isRecord && !modifiers.isStatic) {
+                    this.pushError(JCM.recordCantHaveInstanceFields(), "error", this.cct.range);
                 }
 
                 let errorCount = this.module.errors.length;
@@ -602,6 +774,7 @@ export class Parser extends StatementParser {
                         foundModifier = false; // static initializer block
                     } else {
                         astNodeWithModifiers.isStatic = true;
+                        astNodeWithModifiers.staticRange = this.cct.range;
                     }
                     break;
                 case TokenType.keywordFinal:
@@ -609,6 +782,19 @@ export class Parser extends StatementParser {
                     break;
                 case TokenType.keywordAbstract:
                     astNodeWithModifiers.isAbstract = true;
+                    astNodeWithModifiers.abstractRange = this.cct.range;
+                    break;
+                case TokenType.identifier:
+                    // sealed and non-sealed are modifiers only in front of a type declaration (contextual keywords):
+                    // sealed types aren't supported (yet), they are compiled as if the modifiers weren't there.
+                    let sealedLength = this.sealedModifierLength();
+                    if (sealedLength > 0 && this.isTypeDeclarationAhead()) {
+                        let startRange = this.cct.range;
+                        for (let i = 1; i < sealedLength; i++) this.nextToken();
+                        this.pushError(JCM.sealedTypesNotSupported(), "error", Range.fromPositions(Range.getStartPosition(startRange), Range.getEndPosition(this.cct.range)));
+                    } else {
+                        foundModifier = false;
+                    }
                     break;
                 case TokenType.keywordDefault:
                     astNodeWithModifiers.isDefault = true;
@@ -663,6 +849,11 @@ export class Parser extends StatementParser {
                         documentation = undefined;
                         break;
                     case TokenType.identifier:
+                        if (this.isRecordDeclarationAhead()) {
+                            this.parseClassOrInterfaceOrEnum(enumNode, documentation, modifiers);
+                            documentation = undefined;
+                            break;
+                        }
                     case TokenType.keywordVoid:
                     case TokenType.lower:
                         this.parseFieldOrMethodDeclaration(enumNode, modifiers, documentation);
@@ -751,6 +942,7 @@ export class Parser extends StatementParser {
         interfaceNode.genericParameterDeclarations = this.parseGenericParameterDefinition();
 
         if (this.comesToken(TokenType.keywordExtends, true)) this.parseImplements(interfaceNode);
+        if (this.comesIdentifier("permits")) this.skipPermitsClause();
 
         if (this.expect(TokenType.leftCurlyBracket, true)) {
             let documentation1: string | undefined;
@@ -767,6 +959,11 @@ export class Parser extends StatementParser {
                         documentation1 = undefined;
                         break;
                     case TokenType.identifier:
+                        if (this.isRecordDeclarationAhead()) {
+                            this.parseClassOrInterfaceOrEnum(interfaceNode, documentation1, modifiers);
+                            documentation1 = undefined;
+                            break;
+                        }
                     case TokenType.keywordVoid:
                     case TokenType.lower:
                         this.parseFieldOrMethodDeclaration(interfaceNode, modifiers, documentation1);

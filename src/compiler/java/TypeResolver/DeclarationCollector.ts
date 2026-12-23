@@ -105,6 +105,10 @@ export class DeclarationCollector {
             resolvedType.isStatic = klassNode.isStatic;
             resolvedType._isAbstract = klassNode.isAbstract;
             resolvedType.isFinal = klassNode.isFinal;
+            if (klassNode.isRecord) {
+                resolvedType._isRecord = true;
+                resolvedType.isFinal = true;
+            }
             resolvedType.documentation = klassNode.documentation;
             resolvedType.enumConstantIdentifier = klassNode.enumConstantIdentifier;
             if (klassNode.isMainClass) {

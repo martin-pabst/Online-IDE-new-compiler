@@ -32,6 +32,21 @@ describe("JavaClassDiagramProvider", () => {
         expect(classes.map(c => c.identifier)).toEqual(["A", "I"]);
     });
 
+    it("records: stereotype, components as fields, no implicit members, no arrow to Record", async () => {
+        let { byName, classes } = await getClasses(`
+            interface Shape { double area(); }
+            record Circle(double r, String name) implements Shape {
+                public double area() { return 3 * r * r; }
+            }
+        `, true);
+        let circle = byName("Circle");
+        expect(circle.stereotype).toBe("record");
+        expect(circle.fields.map(f => f.visibility + " " + f.type + " " + f.identifier)).toEqual(["private double r", "private String name"]);
+        expect(circle.methods.map(m => m.identifier)).toEqual(["area"]);
+        expect(relations(circle)).toEqual(["realization Shape"]);
+        expect(classes.map(c => c.identifier)).not.toContain("Record");
+    });
+
     it("heading, fields and methods", async () => {
         let { byName } = await getClasses(`
             abstract class A {

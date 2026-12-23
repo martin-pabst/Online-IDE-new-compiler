@@ -90,11 +90,12 @@ export type CursorContext = CursorInfo & (
     | { kind: "member", receiverType: JavaType }    // a.b§, also with the dot at the beginning of the line
     | { kind: "afterNew", expectedType?: JavaType }
     | {
-        kind: "classHeader", typeKind: "class" | "interface" | "enum",
+        kind: "classHeader", typeKind: "class" | "interface" | "enum" | "record",
         /**
-         * keywords: offer extends/implements/{}; superclass/interfaces: offer types; bound: inside type parameters
+         * keywords: offer extends/implements/{}; superclass/interfaces: offer types; bound: inside type parameters;
+         * componentType: type of a record component (record Point(int x, §)
          */
-        expect: "keywords" | "superclass" | "interfaces" | "bound" | "boundType",
+        expect: "keywords" | "superclass" | "interfaces" | "bound" | "boundType" | "componentType",
         hasExtends: boolean, hasImplements: boolean
     }
     | { kind: "annotation", target: AnnotationTarget }

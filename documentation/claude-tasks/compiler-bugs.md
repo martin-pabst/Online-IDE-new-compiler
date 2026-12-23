@@ -609,6 +609,27 @@ Language features that don't compile:
   selector throws a NullPointerException. Not supported: record patterns (no records), exhaustiveness by sealed types
   (no sealed classes), unnamed patterns `_`, primitive types in patterns. In the console of a paused program pattern
   variables are variable declarations, which aren't possible there.
+  **Records and record patterns implemented 2026-12-23** (plan: [records.md](records.md)): records (also generic,
+  nested, with varargs component, compact/explicit canonical and non-canonical constructors, explicit accessors,
+  `equals`/`hashCode`/`toString` of `java.lang.Record`, records as `HashMap`/`HashSet` keys), record patterns in
+  `instanceof` and `switch` (nested, `var`, generic records), exhaustive switches without `default` over records and
+  enums (`MatchException` if a nested record pattern meets a `null` component; an exhaustive enum switch expression
+  without matching label threw nothing and yielded `undefined` before), dominance of record patterns, `case`
+  labels missing in enum switches named in the error message (with quickfix), `java.util.Objects`. Sealed classes and
+  interfaces are still not supported: `sealed`, `non-sealed` and `permits` give the error `sealedTypesNotSupported`,
+  and a switch over an interface or abstract class needs `default`. Deviations from Java:
+  - a generic record pattern without type arguments (`case Box(var v)`) takes the parameterization from the matched
+    type if it is the record, otherwise the raw type (simplified JLS §18.5.5);
+  - an exception thrown by an explicitly declared accessor during pattern matching isn't wrapped in a `MatchException`;
+  - `toString` of record components which are arrays looks like `Arrays.toString` (Java: `[I@1b6d3586`);
+  - `fromJson` creates records without calling their canonical/compact constructor, so its checks don't run;
+  - plain `instanceof` and its top level type patterns don't check whether a value of the left type can be of the
+    right type at all (as before; `t instanceof Integer` with a class `Test` compiles), record patterns and `case`
+    patterns do;
+  - local records (records declared in a method body, see 8.9) are reported as `localRecordNotSupported`, local
+    classes, interfaces and enums as `localClassNotSupported`.
+  Found on the way: top level `final class`, `public final class` and `static class` (now the error
+  `staticTopLevelType`) didn't parse in files with a main program.
 - **8.5** static interface methods
   **Implemented 2026-12-22:** interfaces may declare static methods with body (also generic ones); as in java they
   aren't inherited by implementing classes (`K.f()` and `f()` inside `K` are errors) and don't count as abstract
@@ -650,6 +671,10 @@ Language features that don't compile:
   `InnerClassCodeGenerator.compileMethodReference`); a functional interface whose method doesn't have exactly one
   parameter is the error `arrayConstructorReferenceNeedsOneParameter`.
 - **8.12** `instanceof ArrayList<?>`
+  **Implemented 2026-12-23** (with records): `instanceof` is an AST node of its own whose right side is parsed as a
+  type or pattern (`ASTInstanceofNode`), so `o instanceof ArrayList<?>`, `o instanceof final String s` and record
+  patterns parse. Types with type arguments other than `?` give `instanceofTypeNotReifiable`, unless the test is
+  unconditional.
 
 Frequently used API that is missing:
 

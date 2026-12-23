@@ -5,6 +5,7 @@ import { VDM } from "../../../common/debugger/visual/VisualDebuggerMessages";
 import type { IMain } from "../../../common/IMain";
 import type { KlassObjectRegistry } from "../../../common/interpreter/StepFunction";
 import { HashMapClass } from "../../runtime/system/collections/HashMapClass";
+import { RecordClass } from "../../runtime/system/javalang/RecordClass";
 import { HashSetClass } from "../../runtime/system/collections/HashSetClass";
 import { EnumClass } from "../../runtime/system/javalang/EnumClass";
 import { StringClass } from "../../runtime/system/javalang/ObjectClassStringClass";
@@ -277,7 +278,8 @@ export class JavaDataFetcher implements DataFetcher {
                         // stubs of methods declared by the user have the property isEmpty (see installJavaStubs), its value
                         // may be undefined
                         let toString = raw._mj$toString$String$;
-                        if (typeof toString == "function" && "isEmpty" in toString) object.str = toStringOf(raw);
+                        // records: their toString (Point[x=1, y=2]) is as helpful as a user-defined one
+                        if (typeof toString == "function" && "isEmpty" in toString || raw instanceof RecordClass) object.str = toStringOf(raw);
                     } else {
                         object.str = toStringOf(raw);
                     }

@@ -8,6 +8,7 @@ import { JCM } from "../language/JavaCompilerMessages.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule";
 import { JavaTypeStore } from "../module/JavaTypeStore";
 import { ReplaceTokenQuickfix } from "../monacoproviders/quickfix/ReplaceTokenQuickfix.ts";
+import { SwitchLabelsQuickfix } from "../monacoproviders/quickfix/SwitchLabelsQuickfix.ts";
 import { ASTLiteralNode, ASTYieldNode, ASTArrayLiteralNode, ASTAttributeDereferencingNode, ASTBinaryNode, ASTBlockNode, ASTBreakNode, ASTCaseNode, ASTContinueNode, ASTDoWhileNode, ASTEnhancedForLoopNode, ASTForLoopNode, ASTIfNode, ASTInitialFieldAssignmentInMainProgramNodes, ASTLambdaFunctionDeclarationNode, ASTMethodReferenceNode, ASTLocalVariableDeclaration, ASTLocalVariableDeclarations, ASTMethodCallNode, ASTNode, ASTPrintStatementNode, ASTReturnNode, ASTStatementNode, ASTSwitchCaseNode, ASTSymbolNode, ASTSynchronizedBlockNode, ASTTermNode, ASTThrowNode, ASTTryCatchNode, ASTUnaryPrefixNode, ASTWhileNode } from "../parser/AST";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType";
 import { JavaArrayType } from "../types/JavaArrayType.ts";
@@ -23,7 +24,8 @@ import { FlowState } from "./FlowAnalyzer.ts";
 import { THIS } from "./GeneratedCode.ts";
 import { Helpers } from "./Helpers.ts";
 import { JavaLocalVariable } from "./JavaLocalVariable";
-import { TermCodeGenerator } from "./TermCodeGenerator";
+import { PatternCodeGenerator } from "./PatternCodeGenerator.ts";
+import { checkExhaustiveness, dominates, PatternSummary } from "./Exhaustiveness.ts";
 import { TypeRelations } from "../types/generics/TypeRelations.ts";
 import type { BaseStackframe } from "../../common/BaseSymbolTable.ts";
 import { MemberTypes } from "../types/generics/MemberTypes.ts";
@@ -74,7 +76,7 @@ export function explicitConstructorCall(statement: ASTStatementNode | undefined)
     }
 }
 
-export abstract class StatementCodeGenerator extends TermCodeGenerator {
+export abstract class StatementCodeGenerator extends PatternCodeGenerator {
 
     /**
      * Try statements (try block, catch block or finally block), synchronized blocks, ... around the current position in
@@ -88,22 +90,6 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
 
     /** switch expressions around the current position (innermost last), see compileSwitch */
     switchExpressionStack: SwitchExpressionContext[] = [];
-
-    /**
-     * Stack frame of a console statement in a paused program (see JavaReplCodeGenerator): it runs with the stack base
-     * of the paused method, but its positions start at 0, so it can't have local variables (hidden ones are put
-     * elsewhere, see hiddenLocalVariable).
-     */
-    replStackframeInPausedProgram?: BaseStackframe;
-    private replTemporaryCount: number = 0;
-
-    /**
-     * javascript expression for a local variable which isn't visible in the source code
-     */
-    protected hiddenLocalVariable(stackframe: BaseStackframe): string {
-        if (stackframe === this.replStackframeInPausedProgram) return `${Helpers.replTemporaries}[${this.replTemporaryCount++}]`;
-        return Helpers.elementRelativeToStackbase(stackframe.insertInvisibleLocalVariableAndGetItsIndex());
-    }
 
     codeGenerationMode: CodeGenerationMode = "normal";
 
@@ -292,6 +278,20 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
     }
 
 
+    /**
+     * Explicit canonical constructor of a record: every component's field has to be assigned at its end
+     * (JLS §8.10.4.1). See TermCodeGenerator.trackRecordFieldWrite.
+     * @param range position of the error: end of the constructor or a return statement
+     */
+    protected checkRecordFieldsAssigned(range: IRange) {
+        const method = this.currentSymbolTable.methodContext;
+        if (!method?.isCanonicalConstructor || method.isCompactConstructor || !this.flow.state.alive) return;
+        const klass = method.classEnumInterface;
+        if (!(klass instanceof JavaClass)) return;
+        const missing = klass.getRecordComponents().find(field => !this.flow.state.assigned.has(field));
+        if (missing) this.pushError(JCM.recordFieldNotInitialized(missing.identifier), "error", range);
+    }
+
     compileReturnStatement(node: ASTReturnNode): Code | undefined {
 
         let code: Code = [];
@@ -300,6 +300,13 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
         if (!method) {
             this.pushError(JCM.returnNotExpected(), "error", node.range);
             return undefined;
+        }
+
+        // the fields of a record are assigned at the end of its compact constructor (JLS §8.10.4.2)
+        if (method.isCompactConstructor) {
+            this.pushError(JCM.recordCompactConstructorReturn(), "error", node.keywordReturnRange);
+        } else if (method.isConstructor) {
+            this.checkRecordFieldsAssigned(node.keywordReturnRange);
         }
 
         if (this.isJumpOutOfSwitchExpression("return", node.range)) {
@@ -1076,11 +1083,12 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
         /*
          * the case labels
          */
-        let exhaustive = defaultIndex >= 0;
-        let coveredEnumOrdinals = new Set<string>();
-        let dominatingPatterns: { type: JavaType, line: number }[] = [];
+        let exhaustivenessLabels: PatternSummary[] = [];
+        // earlier unguarded patterns (see dominates)
+        let dominatingPatterns: { summary: PatternSummary, line: number }[] = [];
+        let isSubtype = (a: JavaType, b: JavaType) => this.canCastTo(a, b, "implicit");
         let defaultLine = defaultIndex >= 0 ? caseNodes[defaultIndex].range.startLineNumber : 0;
-        let patternVariables: (JavaLocalVariable | undefined)[] = [];
+        let patternVariables: JavaLocalVariable[][] = [];
         let javascriptSwitchCode: Code = [];
 
         caseNodes.forEach((caseNode, index) => {
@@ -1088,67 +1096,46 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
 
             if (caseNode.pattern) {
                 let pattern = caseNode.pattern;
-                let patternType = pattern.type.resolvedType;
-                let patternVariable: JavaLocalVariable | undefined;
-                let isTotal = false;
+                let compiled = this.compilePatternTest(pattern, sel, selectorType, true);
+                patternVariables.push(compiled?.variables ?? []);
+                if (!compiled) return;
 
-                if (pattern.type.kind == TokenType.varType) {
-                    this.pushError(JCM.varNotAllowedInPattern(), "error", pattern.type.range);
-                } else if (patternType) {
-                    if (!(patternType instanceof NonPrimitiveType) || selectorType.isPrimitive || !this.canCastTo(selectorType, patternType, "explicit")) {
-                        this.pushError(JCM.patternTypeNotCompatible(selectorType.toString(), patternType.toString()), "error", pattern.type.range);
-                    } else {
-                        isTotal = this.canCastTo(selectorType, patternType, "implicit");
-                        let dominating = dominatingPatterns.find(p => this.canCastTo(patternType, p.type, "implicit"));
-                        if (dominating) {
-                            this.pushError(JCM.caseLabelDominated(dominating.line), "error", caseNode.range);
-                        } else if (defaultIndex >= 0 && defaultIndex < index) {
-                            this.pushError(JCM.caseLabelDominated(defaultLine), "error", caseNode.range);
-                        }
-                    }
-
-                    if (stackframe === this.replStackframeInPausedProgram) {
-                        this.pushError(JCM.noVariableDeclarationWhileProgramIsRunning(), "error", pattern.identifierRange);
-                    }
-                    patternVariable = new JavaLocalVariable(pattern.identifier, pattern.identifierRange, patternType, switchSymbolTable);
-                    stackframe.addSymbol(patternVariable, "localVariable");
-                    this.registerUsagePosition(patternVariable, pattern.identifierRange);
-                }
-                patternVariables.push(patternVariable);
-
-                if (!caseNode.guard) {
-                    if (patternType) dominatingPatterns.push({ type: patternType, line: caseNode.range.startLineNumber });
-                    if (isTotal) exhaustive = true;
+                let summary = compiled.summary;
+                let dominating = dominatingPatterns.find(p => dominates(p.summary, summary, isSubtype));
+                if (dominating) {
+                    this.pushError(JCM.caseLabelDominated(dominating.line), "error", caseNode.range);
+                } else if (defaultIndex >= 0 && defaultIndex < index) {
+                    this.pushError(JCM.caseLabelDominated(defaultLine), "error", caseNode.range);
                 }
 
-                if (!patternVariable) return;
-
-                // test: pattern variable gets the selector if it is an instance of the pattern's type, then the guard
-                let nextTest = new Label();
-                let variable = Helpers.elementRelativeToStackbase(patternVariable.stackframePosition!);
-                if (isTotal) {
-                    javascriptSwitchCode.push(`${variable} = ${sel};\n`);
-                } else {
-                    let typeKey = (<NonPrimitiveType>patternType).pathAndIdentifierAsDotSeparatedString;
-                    javascriptSwitchCode.push(`if((${variable} = ${Helpers.objectIfInstanceof}(${sel}, "${typeKey}")) === null){\n`, jump(nextTest), "}\n");
-                }
-
+                // a guard which is the constant true counts as no guard (JLS 14.11.1)
+                let guard: Expr | undefined;
                 if (caseNode.guard) {
                     let guardSymbolTable = this.pushAndGetNewSymbolTable(caseNode.guard.range, false);
-                    guardSymbolTable.addSymbolWithoutAddingToStackframe(patternVariable);
-                    let guard = this.compileTerm(caseNode.guard);
+                    compiled.variables.forEach(v => guardSymbolTable.addSymbolWithoutAddingToStackframe(v));
+                    guard = this.compileTerm(caseNode.guard);
                     this.popSymbolTable();
-                    if (guard) {
-                        guard = this.convertToBooleanPrimitiveAndPrintErrorIfNotPossible(guard, caseNode.guard);
-                        javascriptSwitchCode.push(...statement(guard, value => `if(!(${value})){\n`, caseNode.guard.range), jump(nextTest), "}\n");
-                    }
+                    if (guard) guard = this.convertToBooleanPrimitiveAndPrintErrorIfNotPossible(guard, caseNode.guard);
+                }
+                let isUnguarded = !caseNode.guard || (guard && this.isConstantWithValue(guard, true));
+
+                if (isUnguarded) {
+                    dominatingPatterns.push({ summary: summary, line: caseNode.range.startLineNumber });
+                    exhaustivenessLabels.push(summary);
+                }
+
+                // test: the pattern (which assigns its variables), then the guard
+                let nextTest = new Label();
+                javascriptSwitchCode.push(...this.patternTestCode(compiled, nextTest));
+                if (guard && caseNode.guard && !isUnguarded) {
+                    javascriptSwitchCode.push(...statement(guard, value => `if(!(${value})){\n`, caseNode.guard.range), jump(nextTest), "}\n");
                 }
 
                 javascriptSwitchCode.push(jump(bodyLabels[index]), STEP, nextTest);
                 return;
             }
 
-            patternVariables.push(undefined);
+            patternVariables.push([]);
             if (constantNodes.length == 0) return;      // default, case null
 
             if (!constantTypeId) {
@@ -1158,9 +1145,10 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
 
             let constants = this.compileCaseConstants(constantNodes, constantTypeId, enumType);
             if (!constants) return;
-            if (enumType) constants.forEach(c => coveredEnumOrdinals.add(c));
+            if (enumType) constants.forEach(c => exhaustivenessLabels.push({ kind: "enum", enumType: enumType, ordinal: Number(c) }));
 
-            let dominating = dominatingPatterns.find(p => this.canCastTo(selectorType, p.type, "implicit"));
+            // constants are dominated by earlier patterns which match every value of the selector's type
+            let dominating = dominatingPatterns.find(p => p.summary.kind == "any" || p.summary.kind == "type" && this.canCastTo(selectorType, p.summary.type, "implicit"));
             if (dominating) this.pushError(JCM.caseLabelDominated(dominating.line), "error", caseNode.range);
 
             if (hasPatterns) {
@@ -1172,17 +1160,33 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
             }
         });
 
-        if (enumType && coveredEnumOrdinals.size >= enumType.fields.filter(f => f.enumOrdinal !== undefined).length) exhaustive = true;
-
         let isEnhanced = hasPatterns || nullCaseIndex >= 0 || !constantTypeId;
-        if ((isExpression || isEnhanced) && !exhaustive) {
-            this.pushError(JCM.switchNotExhaustive(isExpression), "error", node.range);
+        let exhaustive = defaultIndex >= 0;
+        if (!exhaustive) {
+            let exhaustiveness = checkExhaustiveness(exhaustivenessLabels, selectorType);
+            exhaustive = exhaustiveness.exhaustive;
+            if ((isExpression || isEnhanced) && !exhaustive) {
+                let missing = exhaustiveness.missingEnumConstants;
+                let error = this.pushError(missing && missing.length > 0 ? JCM.switchNotExhaustiveMissing(isExpression, missing)
+                    : JCM.switchNotExhaustive(isExpression), "error", node.range);
+                let isArrow = caseNodes.length == 0 || caseNodes[0].isArrow;
+                if (missing && missing.length > 0) {
+                    this.module.quickfixes.push(new SwitchLabelsQuickfix(node.range, missing.map(c => "case " + c), isArrow, isExpression, JCM.missingCasesQuickfix(), error));
+                }
+                this.module.quickfixes.push(new SwitchLabelsQuickfix(node.range, ["default"], isArrow, isExpression, JCM.addDefaultQuickfix(), error));
+            }
         }
 
+        // An exhaustive switch without default label throws a MatchException if no label matches (JLS 14.11.3,
+        // 15.28.2), e.g. case Line(Point(var x1, var y1), var b) for new Line(null, p).
+        let noMatchCode: Code = defaultIndex < 0 && exhaustive && (isExpression || isEnhanced)
+            ? [`${Helpers.throwMatchException}(${Helpers.rangeArgs(node.range)});\n`, jump(endLabel)]
+            : [jump(noMatchLabel)];
+
         if (hasPatterns) {
-            code.push(...javascriptSwitchCode, jump(noMatchLabel), STEP);
+            code.push(...javascriptSwitchCode, ...noMatchCode, STEP);
         } else {
-            code.push(`switch(${dispatchValue(sel)}){\n`, ...javascriptSwitchCode, "}\n", jump(noMatchLabel), STEP);
+            code.push(`switch(${dispatchValue(sel)}){\n`, ...javascriptSwitchCode, "}\n", ...noMatchCode, STEP);
         }
 
         /*
@@ -1211,10 +1215,14 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
             }
             this.flow.joinWith(stateBeforeSwitchBlock);
 
-            // the pattern variable's scope is the body; other declarations in statement groups are visible in the
+            // the pattern variables' scope is the body; other declarations in statement groups are visible in the
             // following groups, too
-            let patternVariable = patternVariables[index];
-            if (patternVariable) this.pushAndGetNewSymbolTable(caseNode.range, false).addSymbolWithoutAddingToStackframe(patternVariable);
+            let variablesOfPattern = patternVariables[index] ?? [];
+            let hasPatternScope = !!caseNode.pattern;
+            if (hasPatternScope) {
+                let bodySymbolTable = this.pushAndGetNewSymbolTable(caseNode.range, false);
+                variablesOfPattern.forEach(v => bodySymbolTable.addSymbolWithoutAddingToStackframe(v));
+            }
 
             code.push(bodyLabels[index], STEP);
 
@@ -1244,7 +1252,7 @@ export abstract class StatementCodeGenerator extends TermCodeGenerator {
             }
 
             code.push(STEP);
-            if (patternVariable) this.popSymbolTable();
+            if (hasPatternScope) this.popSymbolTable();
         });
 
         // no label fits: on to the end, unless the switch is exhaustive

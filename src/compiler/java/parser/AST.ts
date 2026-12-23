@@ -29,7 +29,7 @@ export type ComparisonOperator = TokenType.lower | TokenType.greater | TokenType
 
 export type BinaryOperator = AssignmentOperator |
     TokenType.plus | TokenType.minus | TokenType.multiplication | TokenType.division | TokenType.modulo |
-    ShiftOperator | LogicOperator | ComparisonOperator | TokenType.keywordInstanceof | TokenType.ampersand | TokenType.OR;
+    ShiftOperator | LogicOperator | ComparisonOperator | TokenType.ampersand | TokenType.OR;
 
 export type UnaryPrefixOperator = TokenType.minus | TokenType.not | TokenType.tilde | TokenType.plus | TokenType.plusPlus | TokenType.minusMinus;
 
@@ -84,6 +84,10 @@ export interface ASTNodeWithModifiers {
     isDefault: boolean;
     isSynchronized: boolean;
     documentation?: string;
+    /** range of the modifier static, if present (only used by the parser for error messages) */
+    staticRange?: IRange;
+    /** range of the modifier abstract, if present (only used by the parser for error messages) */
+    abstractRange?: IRange;
 }
 
 
@@ -191,6 +195,11 @@ export interface ASTMethodDeclarationNode extends ASTNode, ASTNodeWithModifiers,
     parameters: ASTParameterNode[];
     returnParameterType: ASTTypeNode | undefined;  // undefined in case of constructor
     isConstructor: boolean;
+    /**
+     * compact canonical constructor of a record, e.g. Point { if (x < 0) throw ...; }; its parameters are copies of
+     * the record components which share their type nodes
+     */
+    isCompactConstructor?: boolean;
     isAbstract: boolean;
     statement: ASTStatementNode | undefined;  // undefined in case of abstract method and methoddeclaration in interface
     method?: JavaMethod;
@@ -257,6 +266,14 @@ export interface ASTClassDefinitionNode
     enumConstantIdentifier?: string;
 
     isMainClass: boolean;
+
+    /** record Point(int x, int y) {...} (JLS §8.10): a final class whose base class is java.lang.Record */
+    isRecord?: boolean;
+    /**
+     * Record components in declaration order. Their type nodes are shared with the parameters of a compact
+     * constructor. MemberBuilder builds the fields, the accessors and the canonical constructor from them.
+     */
+    recordComponents?: ASTParameterNode[];
 
     staticInitializer?: Program;       // only for debugging purposes,
     hasInjectedFields?: boolean; // only for optimization purposes, to avoid iterating through all fields when there are none with @Inject annotation
@@ -387,9 +404,6 @@ export interface ASTBinaryNode extends ASTTermNode {
     operatorRange: IRange,
     leftSide: ASTTermNode;
     rightSide: ASTTermNode;
-
-    instanceofPatternIdentifier?: string;
-    instanceofPatternIdentifierRange?: IRange;
 }
 
 export interface ASTUnaryPrefixNode extends ASTTermNode {
@@ -541,12 +555,39 @@ export interface ASTEnhancedForLoopNode extends ASTStatementNode {
 }
 
 /**
- * Type pattern of a case label: case Circle c, case final Circle c
+ * Pattern of a case label or of instanceof (JLS §14.30): type pattern or record pattern
  */
-export interface ASTCasePattern {
+export type ASTPattern = ASTTypePatternNode | ASTRecordPatternNode;
+
+/**
+ * Type pattern: case Circle c, o instanceof final String s, var x (only inside record patterns)
+ */
+export interface ASTTypePatternNode extends ASTNode {
+    kind: TokenType.typePattern;
     type: ASTTypeNode;
     identifier: string;
     identifierRange: IRange;
+    isFinal: boolean;
+}
+
+/**
+ * Record pattern: case Point(int x, var y), case Line(Point(var x1, var y1), Point p2), case Box<String>(var s)
+ */
+export interface ASTRecordPatternNode extends ASTNode {
+    kind: TokenType.recordPattern;
+    type: ASTTypeNode;
+    components: ASTPattern[];
+}
+
+/**
+ * term instanceof Type, term instanceof Type identifier, term instanceof RecordPattern
+ */
+export interface ASTInstanceofNode extends ASTTermNode {
+    kind: TokenType.keywordInstanceof;
+    term: ASTTermNode;
+    operatorRange: IRange;
+    type: ASTTypeNode;
+    pattern?: ASTPattern;
 }
 
 /**
@@ -556,7 +597,7 @@ export interface ASTCaseNode extends ASTNode {
     kind: TokenType.keywordCase;
     isDefaultNode: boolean;     // default or case null, default
     constants: ASTTermNode[];   // empty in case of default; case null: literal null
-    pattern?: ASTCasePattern;
+    pattern?: ASTPattern;
     guard?: ASTTermNode;        // case String s when s.isEmpty()
     isArrow: boolean;           // case ... -> (no fall-through)
     /**

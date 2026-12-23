@@ -7721,4 +7721,90 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
         "en": "Initializes the cause of this throwable to the specified value and returns this throwable.",
     })
 
+    /**
+     * Record, MatchException
+     */
+    static recordClassComment = () => lm({
+        "de": "Basisklasse aller Records (record Punkt(int x, int y) {...}). equals, hashCode und toString eines Records arbeiten mit seinen Komponenten.",
+        "en": "Base class of all records (record Point(int x, int y) {...}). equals, hashCode and toString of a record work on its components.",
+    })
+
+    static recordToStringComment = () => lm({
+        "de": "Gibt den Record als Zeichenkette zurück, z.B. Punkt[x=1, y=2].",
+        "en": "Returns a string representation of the record, e.g. Point[x=1, y=2].",
+    })
+
+    static recordEqualsComment = () => lm({
+        "de": "Gibt genau dann true zurück, wenn das andere Objekt ein Record derselben Klasse ist und alle seine Komponenten gleich sind (Komponenten mit Objekten werden mit equals verglichen).",
+        "en": "Returns true if and only if the other object is a record of the same class whose components are all equal (components holding objects are compared by equals).",
+    })
+
+    static recordHashCodeComment = () => lm({
+        "de": "Gibt einen Hashcode zurück, der aus den Hashcodes der Komponenten berechnet wird: Gleiche Records haben gleiche Hashcodes.",
+        "en": "Returns a hash code computed from the hash codes of the components: equal records have equal hash codes.",
+    })
+
+    static matchExceptionClassComment = () => lm({
+        "de": "Wird geworfen, wenn bei einem switch ohne default-Zweig, der alle Fälle abdeckt, trotzdem kein Zweig passt (z.B. weil eine Record-Komponente null ist).",
+        "en": "Thrown if no label of a switch without default label which covers all cases matches (e.g. because a record component is null).",
+    })
+
+    /**
+     * java.util.Objects
+     */
+    static objectsClassComment = () => lm({
+        "de": "Hilfsmethoden für Objekte, die auch mit null zurechtkommen.",
+        "en": "Utility methods for objects which are null-safe.",
+    })
+
+    static objectsEqualsComment = () => lm({
+        "de": "Gibt true zurück, wenn beide Argumente null sind oder a.equals(b) true ergibt.",
+        "en": "Returns true if both arguments are null or a.equals(b) returns true.",
+    })
+
+    static objectsHashComment = () => lm({
+        "de": "Berechnet einen Hashcode aus den Hashcodes der übergebenen Werte (wie Arrays.hashCode). Praktisch für eigene hashCode-Methoden: return Objects.hash(x, y);",
+        "en": "Computes a hash code from the hash codes of the given values (like Arrays.hashCode). Useful for hashCode methods: return Objects.hash(x, y);",
+    })
+
+    static objectsHashCodeComment = () => lm({
+        "de": "Gibt den Hashcode von o zurück bzw. 0, falls o null ist.",
+        "en": "Returns the hash code of o or 0 if o is null.",
+    })
+
+    static objectsToStringComment = () => lm({
+        "de": "Gibt o.toString() zurück bzw. \"null\", falls o null ist.",
+        "en": "Returns o.toString() or \"null\" if o is null.",
+    })
+
+    static objectsToStringWithDefaultComment = () => lm({
+        "de": "Gibt o.toString() zurück bzw. nullDefault, falls o null ist.",
+        "en": "Returns o.toString() or nullDefault if o is null.",
+    })
+
+    static objectsRequireNonNullComment = () => lm({
+        "de": "Gibt obj zurück. Ist obj null, wird eine NullPointerException geworfen.",
+        "en": "Returns obj. Throws a NullPointerException if obj is null.",
+    })
+
+    static objectsRequireNonNullWithMessageComment = () => lm({
+        "de": "Gibt obj zurück. Ist obj null, wird eine NullPointerException mit der Fehlermeldung message geworfen.",
+        "en": "Returns obj. Throws a NullPointerException with the given message if obj is null.",
+    })
+
+    static objectsRequireNonNullElseComment = () => lm({
+        "de": "Gibt obj zurück bzw. defaultObj, falls obj null ist.",
+        "en": "Returns obj or defaultObj if obj is null.",
+    })
+
+    static objectsIsNullComment = () => lm({
+        "de": "Gibt true zurück, wenn obj null ist.",
+        "en": "Returns true if obj is null.",
+    })
+
+    static objectsNonNullComment = () => lm({
+        "de": "Gibt true zurück, wenn obj nicht null ist.",
+        "en": "Returns true if obj is not null.",
+    })
+
 }

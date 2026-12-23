@@ -177,12 +177,14 @@ export class JavaLanguage extends ProgrammingLanguage {
                 'import', 'public', 'throws', 'case', 'instanceof', 'return',
                 'transient', 'catch', 'extends', 'try', 'final',
                 'static', 'finally', 'strictfp',
-                'volatile', 'const', 'native', 'super', 'true', 'false', 'null'
+                'volatile', 'const', 'native', 'super', 'true', 'false', 'null',
+                // contextual keywords (a variable named like this is colored as keyword, too)
+                'yield', 'when'
             ],
             print: ['print', 'println'],
             statements: ['for', 'while', 'if', 'then', 'else', 'do', 'break', 'continue'],
             types: ['int', 'boolean', 'char', 'float', 'double', 'long', 'void', 'byte', 'short',
-                'class', 'enum', 'interface', 'var'],
+                'class', 'enum', 'interface', 'record', 'var'],
             operators: [
                 '=', '>', '<', '!', '~', '?', ':',
                 '==', '<=', '>=', '!=', '&&', '||', '++', '--',
