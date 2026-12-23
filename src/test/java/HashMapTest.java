@@ -163,3 +163,54 @@ Map.Entry<String, String> e = Map.entry("k", "v");
 println(e);
 Map<String, Integer> fromTree = new HashMap<>(new TreeMap<>(copy));
 println(fromTree.size());
+
+/**::
+ * HashMap with keys of a class which overrides equals and hashCode
+ * { "expectedOutput": "a\n1\nb\nnull\ntrue\nfalse\n3\n" }
+ */
+class P {
+    int x, y;
+    P(int x, int y) { this.x = x; this.y = y; }
+    public boolean equals(Object o) {
+        if (!(o instanceof P)) return false;
+        P p = (P) o;
+        return p.x == x && p.y == y;
+    }
+    public int hashCode() { return 31 * x + y; }
+}
+// same hashCode, not equal: 31 * 1 + 2 == 31 * 0 + 33
+Map<P, String> map = new HashMap<>();
+map.put(new P(1, 2), "a");
+map.put(new P(0, 33), "c");
+println(map.get(new P(1, 2)));
+map.put(new P(1, 2), "b");
+println(map.size() == 2 ? 1 : 0);
+println(map.get(new P(1, 2)));
+println(map.get(new P(5, 5)));
+println(map.containsKey(new P(0, 33)));
+map.remove(new P(0, 33));
+println(map.containsKey(new P(0, 33)));
+Map<P, String> copy = new HashMap<>(map);
+map.put(new P(7, 7), "d");
+map.put(new P(8, 8), "e");
+println(copy.size() + map.size() - 1);
+assertEquals("b", copy.get(new P(1, 2)), "t1");
+Set<P> keys = map.keySet();
+assertTrue(keys.contains(new P(7, 7)), "t2");
+keys.remove(new P(7, 7));
+assertFalse(map.containsKey(new P(7, 7)), "t3");
+assertEquals(2, map.size(), "t4");
+
+/**::
+ * Object.hashCode: identity hash code
+ */
+class Q { }
+Q q1 = new Q(), q2 = new Q();
+assertEquals(q1.hashCode(), q1.hashCode(), "t5");
+assertTrue(q1.hashCode() != q2.hashCode(), "t6");
+Object o = q1;
+assertEquals(q1.hashCode(), o.hashCode(), "t7");
+Map<Q, Integer> qm = new HashMap<>();
+qm.put(q1, 1);
+assertEquals(1, qm.get(q1), "t8");
+assertEquals(null, qm.get(q2), "t9");

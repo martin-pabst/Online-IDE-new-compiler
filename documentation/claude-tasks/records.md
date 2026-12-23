@@ -16,8 +16,8 @@ Main design decisions (details in section 2):
   which constructor is canonical once the parameter types are resolved. Only the compact constructor is a real AST
   node.
 - **`equals`, `hashCode` and `toString` live in one runtime class `RecordClass`**, which works from the record's
-  component list. It also produces a value-based key for `HashMap`/`HashSet`, so records work as map keys even
-  though those collections ignore user `equals` today (bug 2.1).
+  component list. Because `HashMap`/`HashSet` call `hashCode()`/`equals()` of classes which override them (bug 2.1,
+  fixed 2026-12-23), records work as map keys without any special support in the collections.
 - **Sealed types get a new TypeResolver phase, `SealedChecker`.** It computes the permitted subtypes when there is no
   `permits` clause and checks all the rules.
 - **Patterns:** one pattern model for both `switch` and `instanceof`, a new `PatternCodeGenerator` in the code
@@ -33,14 +33,14 @@ Problems in the existing code that the plan has to handle (details in section 1)
 - **An exhaustive enum switch expression without `default` silently yields `undefined`** if no case matches. The
   plan throws `MatchException` instead.
 - **Local records aren't possible yet,** because local classes aren't supported (8.9).
-- **`Object.hashCode()` and `java.util.Objects` don't exist.** The plan lists them as optional prerequisites (0.3,
-  0.4).
+- **`java.util.Objects` doesn't exist.** The plan lists it as an optional prerequisite (0.4). `Object.hashCode()`
+  exists since 2026-12-23 (0.3).
 
 Open questions (section 15):
 
 - Should single-stepping skip the generated accessors and constructors?
 - Should the class diagram show the generated members?
-- Should `Object.hashCode()` and `java.util.Objects` be implemented together with records?
+- Should `java.util.Objects` be implemented together with records?
 
 ---
 
@@ -121,10 +121,13 @@ Verified on 2026-12-22 by reading the code and by compiling small probe programs
 - `String` fields have the type `string` (JavaScript strings, the parser replaces the type,
   [Parser.ts:460](../../src/compiler/java/parser/Parser.ts#L460)). Parameter and return types stay `String`
   (`StringClass` objects). Conversions between the two happen in `BinopCastCodeGenerator.conversion`.
-- `HashMap`/`HashSet` key their entries by `__internalHashCode()`: the value for String, wrappers and BigInteger,
-  the object itself for everything else
-  ([ObjectClassStringClass.ts:106](../../src/compiler/java/runtime/system/javalang/ObjectClassStringClass.ts#L106)).
-  They never call Java `equals`/`hashCode` (2.1). `Object` has no `hashCode()` (8.29), and there is no
+- `Object.hashCode()` exists (identity hash code, `identityHashCode` in
+  [ObjectClassStringClass.ts](../../src/compiler/java/runtime/system/javalang/ObjectClassStringClass.ts)).
+  `HashMap`/`HashSet` (2.1, fixed 2026-12-23) key their entries by `__internalHashCode()` (the value for String,
+  wrappers and BigInteger, the object itself for everything else) and don't call anything for those. For keys of a
+  class which overrides `hashCode()` (`hasUserDefinedHash` in `collections/HashIndex.ts`) they call `hashCode()` and
+  `equals()` with the Java calling convention and keep buckets (`HashIndex`); `HashMap.get/put/containsKey/remove`,
+  `HashSet.add/contains/remove`, `Set.of` and `Map.of` therefore have the Java calling convention. There is no
   `java.util.Objects`.
 - Debugger: `DebuggerSymbolEntry.renderObject`
   ([DebuggerSymbolEntry.ts:283](../../src/compiler/common/debugger/DebuggerSymbolEntry.ts#L283)) uses
@@ -169,9 +172,14 @@ generic over the record's component metadata, with no generated Java code per re
 the Java calling convention, because they may call the components' user-defined `equals`/`toString` (via
 `AsyncTools`). Explicitly declared methods override them as usual.
 
-**D5 Value semantics in hash collections.** `RecordClass.__internalHashCode()` returns a primitive key derived from
-the components. So `HashSet<Point>` and `HashMap<Point, V>` behave as in Java, even though bug 2.1 isn't fixed.
-Records as keys (grid coordinates, pairs) are one of the most common uses of records in teaching.
+**D5 Value semantics in hash collections.** `RecordClass` overrides `hashCode()` and `equals()`, so
+`HashSet<Point>` and `HashMap<Point, V>` behave as in Java through the generic mechanism of bug 2.1 (buckets by
+`hashCode()`, comparison by `equals()`; `HashIndex`). No `__internalHashCode()` override and no synthetic key
+string is needed, and explicit `equals`/`hashCode` of a record are respected. Records as keys (grid coordinates,
+pairs) are one of the most common uses of records in teaching.
+Cost: each access calls `hashCode()` and usually `equals()`, which loop over the components. If that turns out to be
+too slow, `hasUserDefinedHash` could treat records which don't override `hashCode`/`equals` as value-keyed through a
+synchronous key derived from the components (as an earlier version of this plan did); not planned.
 
 **D6 Sealed types.** Declarations get `isSealed`, `isNonSealed` and `permittedSubtypes`. HeaderResolver resolves the
 `permits` clause. A new TypeResolver phase `SealedChecker` (after CycleFinder) computes the implicitly permitted
@@ -216,10 +224,10 @@ true if `class`, `interface`, `enum` or a record header follows (see 1.1).
 Register it in `SystemModule` next to `RuntimeExceptionClass`, add `SystemClassKeys.MatchException`, a JRC comment
 and a helper for generated code (`Helpers.throwMatchException`, like `throwArithmeticException`).
 
-**0.3 (recommended, independent) `Object.hashCode()` (8.29).** A native method returning an identity hash code from a
-module-level `WeakMap<object, number>` counter (`identityHashCode(o)`, also used by 3.1). String, the wrappers and
-BigInteger already compute Java's values. With it, `Record.hashCode()` is an ordinary override as in Java. Without
-0.3, `hashCode()` is declared in `Record` only.
+**0.3 `Object.hashCode()` (8.29): done 2026-12-23** together with bug 2.1. `ObjectClass` declares `public int hashCode()`
+(Java calling convention, `_mj$hashCode$int$`), which returns `identityHashCode(o)`: a hidden field `__identityHash`
+assigned lazily from an LCG (no `WeakMap`). String, the wrappers and BigInteger compute Java's values.
+`Record.hashCode()` is an ordinary override as in Java.
 
 **0.4 (optional) `java.util.Objects`:** `equals`, `hash(Object...)`, `hashCode`, `toString(Object)`,
 `toString(Object, String)`, `requireNonNull(T)`, `requireNonNull(T, String)`, `isNull`, `nonNull`. Compact
@@ -407,16 +415,9 @@ The components come from `(this.getType() as JavaClass).getRecordComponents()`. 
   - `long`/`double` → as `Long.hashCode`/`Double.hashCode` (already implemented in the wrappers, 8.23/8.24);
   - `string` → `String.hashCode`, `null` → 0;
   - references → their `hashCode()` (Java calling convention, `asyncLoop`; with 0.3 every object has one).
-- **`__internalHashCode()`** (synchronous; HashMap/HashSet): returns
-  `"R:" + runtimeKey + "(" + parts.join(",") + ")"`. Each part is:
-  - a primitive tagged with its type (`-0` and `NaN` normalized like `Object.is`);
-  - a JSON-quoted string;
-  - `null`;
-  - for objects their `__internalHashCode()` if that is a primitive (strings, wrappers, nested records), otherwise
-    `"@" + identityHashCode(o)`.
-
-  It ignores user-defined `equals`/`hashCode` of components and of the record itself, like HashMap does for all
-  user classes today (2.1).
+- **No `__internalHashCode()` override:** `HashMap`/`HashSet` use `hashCode()` and `equals()` above (D5). Don't override
+  `__internalHashCode` in `RecordClass`: `hasUserDefinedHash` only treats a class as hash-by-user-code while it
+  inherits Object's `__internalHashCode`.
 - **`_debugOutput()`** (synchronous, no Java code runs): `Point[x=1, y=2.5]`. Nested records recursively, other
   objects via `ValueRenderer`, cut at a maximum length. Used by the debugger (phase 9).
 
@@ -949,8 +950,6 @@ Deviations (document them in compiler-bugs.md once implemented):
   type (simplified JLS §18.5.5).
 - An exception thrown by an explicit accessor during pattern matching isn't wrapped in a `MatchException`.
 - `toString` of array components looks like `Arrays.toString`.
-- HashMap/HashSet compare records by their components even if the record overrides `equals`/`hashCode` (until 2.1
-  is fixed for all classes).
 - `fromJson` bypasses the canonical/compact constructor.
 
 Out of scope:
@@ -966,7 +965,7 @@ Open questions for the user:
 
 - Should single steps skip implicit accessors and constructors (9.3)?
 - Should the class diagram show implicit members at all (9.6)? Maybe as a setting in `classDiagram.*`.
-- Implement `Object.hashCode()` (0.3) and `java.util.Objects` (0.4) together with records?
+- Implement `java.util.Objects` (0.4) together with records?
 
 ---
 

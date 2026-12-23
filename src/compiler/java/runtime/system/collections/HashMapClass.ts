@@ -13,6 +13,7 @@ import { UnsupportedOperationExceptionClass } from "../javalang/UnsupportedOpera
 import { NullPointerExceptionClass } from "../javalang/NullPointerExceptionClass.ts";
 import { MapEntryInterface } from "./MapInterface.ts";
 import { asyncLoop, collectionElements } from "../AsyncTools.ts";
+import { HashIndex, hasUserDefinedHash } from "./HashIndex.ts";
 
 type Value = {
     k: ObjectClass | null;
@@ -30,10 +31,12 @@ export class HashMapClass extends ObjectClass {
         // from Map-interface
         { type: "method", signature: "int size()", native: HashMapClass.prototype._size, comment: JRC.mapSizeComment },
         { type: "method", signature: "boolean isEmpty()", native: HashMapClass.prototype._isEmpty, comment: JRC.mapIsEmptyComment },
-        { type: "method", signature: "boolean containsKey(K key)", native: HashMapClass.prototype._containsKey, comment: JRC.mapContainsKeyComment },
+        // get, put, containsKey and remove call hashCode() and equals() of keys of classes which override hashCode()
+        // (java methods), so they use the java calling convention. For all other keys they work without any call.
+        { type: "method", signature: "boolean containsKey(K key)", java: HashMapClass.prototype._mj$containsKey$boolean$K, comment: JRC.mapContainsKeyComment },
         { type: "method", signature: "boolean containsValue(V value)", java: HashMapClass.prototype._mj$containsValue$boolean$V, comment: JRC.mapContainsValueComment },
-        { type: "method", signature: "V get(K key)", native: HashMapClass.prototype._get, comment: JRC.mapGetComment },
-        { type: "method", signature: "V put(K key, V value)", native: HashMapClass.prototype._put, comment: JRC.mapPutComment },
+        { type: "method", signature: "V get(K key)", java: HashMapClass.prototype._mj$get$V$K, comment: JRC.mapGetComment },
+        { type: "method", signature: "V put(K key, V value)", java: HashMapClass.prototype._mj$put$V$K$V, comment: JRC.mapPutComment },
         { type: "method", signature: "void clear()", native: HashMapClass.prototype._clear, comment: JRC.mapClearComment },
         { type: "method", signature: "void forEach(BiConsumer<? super K, ? super V> action)", java: HashMapClass.prototype._mj$forEach$void$BiConsumer, comment: JRC.mapForeachComment },
         { type: "method", signature: "Collection<V> values()", java: HashMapClass.prototype._mj$values$Collection$, comment: JRC.mapValuesComment },
@@ -54,6 +57,9 @@ export class HashMapClass extends ObjectClass {
 
     map: Map<any, Value> = new Map();
 
+    /** buckets of the keys which have a user defined hashCode() */
+    index: HashIndex = new HashIndex();
+
     _constructor() {
         return this;
     }
@@ -62,9 +68,12 @@ export class HashMapClass extends ObjectClass {
     _constructorWithMap(t: Thread, callback: CallbackFunction, m: any) {
         if (m == null) throw new NullPointerExceptionClass();
         mapEntries(t, m, (entries) => {
-            for (let [key, value] of entries) this._put(key, value);
-            t.s.push(this);
-            if (callback) callback();
+            asyncLoop(entries.length, (i, next) => {
+                this._mj$put$V$K$V(t, () => { t.s.pop(); next(); }, entries[i][0], entries[i][1]);
+            }, () => {
+                t.s.push(this);
+                if (callback) callback();
+            });
         });
     }
 
@@ -76,6 +85,7 @@ export class HashMapClass extends ObjectClass {
         return this.map.size == 0;
     }
 
+    /** only for keys without user defined hashCode(), see _mj$containsKey$boolean$K */
     _containsKey(key: ObjectClass) {
         if (key == null) {
             return (typeof this.map.get(null)) !== "undefined";
@@ -83,6 +93,18 @@ export class HashMapClass extends ObjectClass {
             let hashCode = key.__internalHashCode();
             return (typeof this.map.get(hashCode)) !== "undefined";
         }
+    }
+
+    _mj$containsKey$boolean$K(t: Thread, callback: CallbackFunction, key: ObjectClass) {
+        if (key != null && !hasUserDefinedHash(key)) {
+            t.s.push(this.map.has(key.__internalHashCode()));
+            if (callback) callback();
+            return;
+        }
+        this.index.resolve(t, this.map, key, (mapKey) => {
+            t.s.push(this.map.has(mapKey));
+            if (callback) callback();
+        });
     }
 
     _values() {
@@ -99,6 +121,7 @@ export class HashMapClass extends ObjectClass {
         });
     }
 
+    /** only for keys without user defined hashCode(), see _mj$get$V$K */
     _get(key: ObjectClass) {
         if (key == null) {
             return this.map.get(null)?.v ?? null;
@@ -108,22 +131,53 @@ export class HashMapClass extends ObjectClass {
         }
     }
 
-    /** returns the previous value of key (null if there was none) */
+    _mj$get$V$K(t: Thread, callback: CallbackFunction, key: ObjectClass) {
+        if (key != null && !hasUserDefinedHash(key)) {
+            t.s.push(this.map.get(key.__internalHashCode())?.v ?? null);
+            if (callback) callback();
+            return;
+        }
+        this.index.resolve(t, this.map, key, (mapKey) => {
+            t.s.push(this.map.get(mapKey)?.v ?? null);
+            if (callback) callback();
+        });
+    }
+
+    /** only for keys without user defined hashCode(), see _mj$put$V$K$V. Returns the previous value of key (null if there was none) */
     _put(key: ObjectClass, value: ObjectClass) {
-        let hashCode = key == null ? null : key.__internalHashCode();
-        let oldEntry = this.map.get(hashCode);
+        return this.putAt(key == null ? null : key.__internalHashCode(), key, value);
+    }
+
+    private putAt(mapKey: any, key: ObjectClass | null, value: ObjectClass | null) {
+        let oldEntry = this.map.get(mapKey);
         if (oldEntry) {
             // as in java, the key which is already in the map stays (and the entry of entrySet() sees the new value)
             let oldValue = oldEntry.v;
             oldEntry.v = value;
             return oldValue;
         }
-        this.map.set(hashCode, { k: key, v: value });
+        this.map.set(mapKey, { k: key, v: value });
         return null;
+    }
+
+    _mj$put$V$K$V(t: Thread, callback: CallbackFunction, key: ObjectClass, value: ObjectClass) {
+        if (key != null && !hasUserDefinedHash(key)) {
+            t.s.push(this.putAt(key.__internalHashCode(), key, value));
+            if (callback) callback();
+            return;
+        }
+        this.index.resolve(t, this.map, key, (mapKey, hashCode) => {
+            let isNew = !this.map.has(mapKey);
+            let oldValue = this.putAt(mapKey, key, value);
+            if (isNew && hashCode !== undefined) this.index.register(hashCode, key);
+            t.s.push(oldValue);
+            if (callback) callback();
+        });
     }
 
     _clear() {
         this.map.clear();
+        this.index.clear();
     }
 
     _mj$forEach$void$BiConsumer(t: Thread, callback: CallbackFunction, biConsumer: BiConsumerInterface) {
@@ -154,7 +208,7 @@ export class HashMapClass extends ObjectClass {
     /** as in java, the set is a view of the keys: removing keys from it removes them from the map */
     _mj$keySet$Set$(t: Thread, callback: CallbackFunction) {
         //@ts-ignore
-        t.s.push(new HashSetClass(new KeySetView(this.map)));
+        t.s.push(new HashSetClass(new KeySetView(this.map, this.index)));
         if (callback) callback();
     }
 
@@ -204,47 +258,49 @@ export class HashMapClass extends ObjectClass {
 
 
     _mj$remove$V$K(t: Thread, callback: CallbackFunction, key: ObjectClass) {
-        let hashCode = key == null ? null : key.__internalHashCode();
-        let entry = this.map.get(hashCode);
-        this.map.delete(hashCode);
-        t.s.push(entry ? entry.v : null);
-        if (callback) callback();
+        this.index.resolve(t, this.map, key, (mapKey) => {
+            let entry = this.map.get(mapKey);
+            this.map.delete(mapKey);
+            t.s.push(entry ? entry.v : null);
+            if (callback) callback();
+        });
     }
 
     _mj$remove$boolean$K$V(t: Thread, callback: CallbackFunction, key: ObjectClass, value: ObjectClass) {
-        let hashCode = key == null ? null : key.__internalHashCode();
-        let value1: Value | undefined = this.map.get(hashCode);
+        this.index.resolve(t, this.map, key, (hashCode) => {
+            let value1: Value | undefined = this.map.get(hashCode);
 
-        if(typeof value1 !== "undefined"){
+            if (typeof value1 !== "undefined") {
 
-            // test if value.equals(value1.v);
-            let v1 = value1.v;
-            if(v1 == null){
-                if(value == null){
-                    this.map.delete(hashCode);
+                // test if value.equals(value1.v);
+                let v1 = value1.v;
+                if (v1 == null) {
+                    if (value == null) {
+                        this.map.delete(hashCode);
+                    }
+                    t.s.push(value == null);
+                    if (callback) callback();
+                    return;
                 }
-                t.s.push(value == null);
-                if(callback) callback(); 
-                return;       
+
+                v1._mj$equals$boolean$Object(t, () => {
+                    const ret = t.s.pop();
+                    if (ret) {
+                        this.map.delete(hashCode);
+                    }
+                    t.s.push(ret);
+                    if (callback) callback();
+                    return;
+                }, value);
+
+                return;
+
             }
-            
-            v1._mj$equals$boolean$Object(t, () => {
-                const ret = t.s.pop();
-                if(ret){
-                    this.map.delete(hashCode);
-                }
-                t.s.push(ret);
-                if(callback) callback(); 
-                return;       
-            }, value);
 
-            return;
-
-        }
-
-        t.s.push(false);
-        if(callback) callback();
- }
+            t.s.push(false);
+            if (callback) callback();
+        });
+    }
 
 
 }
@@ -255,7 +311,7 @@ export class HashMapClass extends ObjectClass {
  */
 class KeySetView {
 
-    constructor(private map: Map<any, Value>) { }
+    constructor(private map: Map<any, Value>, public index: HashIndex) { }
 
     get size(): number {
         return this.map.size;
@@ -276,6 +332,7 @@ class KeySetView {
 
     clear() {
         this.map.clear();
+        this.index.clear();
     }
 
     *values(): IterableIterator<ObjectClassOrNull> {

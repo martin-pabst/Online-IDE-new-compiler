@@ -81,17 +81,20 @@ export class MapInterface extends ObjectClass {
         for (let n = 0; n <= 10; n++) {
             let parameters: string[] = [];
             for (let i = 1; i <= n; i++) parameters.push(`K k${i}`, `V v${i}`);
-            declarations.push({ type: "method", signature: `static <K, V> Map<K, V> of(${parameters.join(", ")})`, native: MapInterface._of, comment: JRC.mapOfComment });
+            // java calling convention (the keys may have a hashCode() declared in java code); static methods of
+            // interfaces have to be properties of the class with exactly the internal name
+            let name = "_mj$of$Map$" + Array(n).fill("K$V").join("$");
+            let f = { [name]: function (t: Thread, ...keysAndValues: any[]) {
+                MapInterface.ofImplementation(t, keysAndValues, (map) => t.s.push(map));
+            } }[name];
+            Object.defineProperty(MapInterface, name, { value: f });
+            declarations.push({ type: "method", signature: `static <K, V> Map<K, V> of(${parameters.join(", ")})`, java: f, comment: JRC.mapOfComment });
         }
         return declarations;
     }
 
     /** implementation of Map.of, injected by SystemModule (ImmutableCollections imports HashMap, which imports this file) */
-    static ofImplementation: (keysAndValues: any[]) => any;
-
-    static _of(...keysAndValues: any[]) {
-        return MapInterface.ofImplementation(keysAndValues);
-    }
+    static ofImplementation: (t: Thread, keysAndValues: any[], callback: (map: any) => void) => void;
 
     static _entry(key: ObjectClassOrNull, value: ObjectClassOrNull) {
         return MapEntryInterface.create(key, value, undefined);

@@ -165,6 +165,16 @@ User defined `equals`/`hashCode` are never called. (`ArrayList.contains/indexOf/
 Also, `Object` doesn't declare `hashCode()` at all, so `obj.hashCode()` only compiles for classes that declare it.
 A fix needs buckets by `hashCode()` and comparison with `equals()`, both with the java calling convention.
 
+**Fixed 2026-12-23:** `Object.hashCode()` exists (identity hash code, `identityHashCode`, assigned lazily). `HashMap.get/put/
+containsKey/remove` and `HashSet.add/contains/remove/addAll/removeAll` use the java calling convention. Keys of classes
+which don't override `hashCode()` (and `String`, wrappers, ...) still go straight to the JavaScript `Map` via
+`__internalHashCode()` without any call (`hasUserDefinedHash` in `collections/HashIndex.ts`). Keys with an overridden
+`hashCode()` are stored in the JS map under the first inserted key object, `HashIndex` holds buckets
+`hashCode -> key objects` and finds the equal stored key with `equals()` (removals through views are cleaned lazily).
+`Set.of`, `Set.copyOf` and `Map.of` use the java calling convention as well (static `java` methods of the interfaces, named
+exactly like their internal names; `ImmutableCollections.of/copyOf` take the thread and a callback). Only the internal
+synchronous `_put`/`_add` (for keys without user defined `hashCode()`) compare by identity.
+
 ### 2.2 `HashMap.put`, `remove`, `containsValue`, `keySet` (high)
 
 **Fixed 2026-12-22:** all points below; `keySet()` is a view (`KeySetView` in `HashMapClass.ts`: removing removes

@@ -13,6 +13,8 @@ import { SystemCollection } from "./SystemCollection.ts";
 import { SystemStreamClass } from "./SystemStreamClass.ts";
 import { ConcurrentModificationExceptionClass } from "../javalang/ConcurrentModificationException.ts";
 import { NoSuchElementExceptionClass } from "../javalang/NoSuchElementException.ts";
+import { asyncLoop } from "../AsyncTools.ts";
+import { HashIndex, hasUserDefinedHash } from "./HashIndex.ts";
 
 
 export class HashSetClass extends ObjectClass {
@@ -26,7 +28,7 @@ export class HashSetClass extends ObjectClass {
         { type: "method", signature: "void forEach(Consumer<? super E> action)", java: HashSetClass.prototype._mj$forEach$void$Consumer, comment: JRC.iterableForEachComment },
 
         // from Collection
-        { type: "method", signature: "boolean add(E e)", native: HashSetClass.prototype._add, comment: JRC.collectionAddElementComment },
+        { type: "method", signature: "boolean add(E e)", java: HashSetClass.prototype._mj$add$boolean$E, comment: JRC.collectionAddElementComment },
         { type: "method", signature: "boolean addAll(Collection<? extends E> c)", java: HashSetClass.prototype._mj$addAll$boolean$Collection, comment: JRC.collectionAddAllComment },
         { type: "method", signature: "void clear()", java: HashSetClass.prototype._mj$clear$void$, comment: JRC.collectionClearComment },
         { type: "method", signature: "boolean contains(E element)", java: HashSetClass.prototype._mj$contains$boolean$E, comment: JRC.collectionContainsComment },
@@ -52,9 +54,13 @@ export class HashSetClass extends ObjectClass {
 
     map: Map<any, any>; // maps keys/hashCodes to original keys
 
+    /** buckets of the elements which have a user defined hashCode(); shared with the HashMap if the set is its keySet() */
+    index: HashIndex;
+
     constructor(map?: Map<any, any>) {
         super();
         this.map = map || new Map();
+        this.index = (<any>map)?.index ?? new HashIndex();
     }
 
     _constructor() {
@@ -63,14 +69,15 @@ export class HashSetClass extends ObjectClass {
 
 
     _mj$contains$boolean$E(t: Thread, callback: CallbackFunction, element: ObjectClass | null) {
-        if (element == null) {
-            t.s.push((typeof this.map.get(null)) != "undefined");
-        } else {
-            let hashCode = element.__internalHashCode();
-            t.s.push((typeof this.map.get(hashCode)) != "undefined");
+        if (element != null && !hasUserDefinedHash(element)) {
+            t.s.push(this.map.get(element.__internalHashCode()) !== undefined);
+            if (callback) callback();
+            return;
         }
-        if (callback) callback();
-        return;
+        this.index.resolve(t, this.map, element, (mapKey) => {
+            t.s.push(this.map.get(mapKey) !== undefined);
+            if (callback) callback();
+        });
     }
 
     _mj$containsAll$boolean$Collection(t: Thread, callback: CallbackFunction, collection: CollectionInterface) {
@@ -111,7 +118,12 @@ export class HashSetClass extends ObjectClass {
 
     }
 
+    /** only for elements without user defined hashCode(), see _mj$add$boolean$E */
     _add(element: ObjectClassOrNull): boolean {
+        return this.addByKey(element);
+    }
+
+    private addByKey(element: ObjectClassOrNull): boolean {
         if (element == null) {
             let oldValue = this.map.get(null);
             this.map.set(null, element);
@@ -124,30 +136,55 @@ export class HashSetClass extends ObjectClass {
         }
     };
 
+    _mj$add$boolean$E(t: Thread, callback: CallbackFunction, element: ObjectClassOrNull) {
+        if (element != null && !hasUserDefinedHash(element)) {
+            t.s.push(this.addByKey(element));
+            if (callback) callback();
+            return;
+        }
+        this.index.resolve(t, this.map, element, (mapKey, hashCode) => {
+            // as in java, an element which is already in the set stays
+            let isNew = this.map.get(mapKey) === undefined;
+            if (isNew) {
+                this.map.set(mapKey, element);
+                if (hashCode !== undefined) this.index.register(hashCode, element);
+            }
+            t.s.push(isNew);
+            if (callback) callback();
+        });
+    }
+
+    /** adds all elements (java calling convention: they may have a user defined hashCode()) */
+    private addElements(t: Thread, elements: ObjectClassOrNull[], callback: CallbackFunction) {
+        asyncLoop(elements.length, (i, next) => {
+            this._mj$add$boolean$E(t, () => { t.s.pop(); next(); }, elements[i]);
+        }, () => {
+            t.s.push(true);
+            if (callback) callback();
+        });
+    }
+
     _mj$addAll$boolean$Collection(t: Thread, callback: CallbackFunction, collection: CollectionInterface) {
         if (collection == null) {
             throw new NullPointerExceptionClass(JRC.collectionAddAllNullPointerException());
         }
 
         if (collection instanceof SystemCollection) {
-            collection.getElements().forEach(element => this._add(element));
-            t.s.push(true);
-            if (callback) callback();
+            this.addElements(t, collection.getElements().slice(), callback);
             return;
         }
 
         collection._mj$toArray$Object_I$(t, () => {
             let newElements = t.s.pop();
             if (newElements != null && Array.isArray(newElements)) {
-                newElements.forEach(element => this._add(element));
-                t.s.push(true);
-                if (callback) callback();
+                this.addElements(t, newElements, callback);
             }
         })
 
     };
 
     /**
+     * only for elements without user defined hashCode()
      * @returns true if set contained element
      */
     _remove(element: ObjectClassOrNull): boolean {
@@ -156,11 +193,26 @@ export class HashSetClass extends ObjectClass {
     }
 
     _mj$remove$boolean$E(t: Thread, callback: CallbackFunction, element: ObjectClassOrNull) {
-        t.s.push(this._remove(element));
-        if (callback) callback();
-        return;
-
+        if (element != null && !hasUserDefinedHash(element)) {
+            t.s.push(this._remove(element));
+            if (callback) callback();
+            return;
+        }
+        this.index.resolve(t, this.map, element, (mapKey) => {
+            t.s.push(this.map.delete(mapKey));
+            if (callback) callback();
+        });
     };
+
+    /** removes all elements (java calling convention: they may have a user defined hashCode()) */
+    private removeElements(t: Thread, elements: ObjectClassOrNull[], callback: CallbackFunction) {
+        asyncLoop(elements.length, (i, next) => {
+            this._mj$remove$boolean$E(t, () => { t.s.pop(); next(); }, elements[i]);
+        }, () => {
+            t.s.push(true);
+            if (callback) callback();
+        });
+    }
 
     _mj$removeAll$boolean$Collection(t: Thread, callback: CallbackFunction, collection: CollectionInterface) {
         if (collection == null) {
@@ -168,18 +220,14 @@ export class HashSetClass extends ObjectClass {
         }
 
         if (collection instanceof SystemCollection) {
-            collection.getElements().forEach(element => this._remove(element));
-            t.s.push(true);
-            if (callback) callback();
+            this.removeElements(t, collection.getElements().slice(), callback);
             return;
         }
 
         collection._mj$toArray$Object_I$(t, () => {
             let newElements = t.s.pop();
             if (newElements != null && Array.isArray(newElements)) {
-                newElements.forEach(element => this._remove(element));
-                t.s.push(true);
-                if (callback) callback();
+                this.removeElements(t, newElements, callback);
             }
         })
 
@@ -222,6 +270,7 @@ export class HashSetClass extends ObjectClass {
 
     _mj$clear$void$(t: Thread, callback: CallbackFunction) {
         this.map.clear();
+        this.index.clear();
         if (callback) callback();
     }
 

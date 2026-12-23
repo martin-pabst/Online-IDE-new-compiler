@@ -7,6 +7,8 @@ import { UnsupportedOperationExceptionClass } from "../javalang/UnsupportedOpera
 import { ArrayListClass } from "./ArrayListClass.ts";
 import { HashMapClass } from "./HashMapClass.ts";
 import { HashSetClass } from "./HashSetClass.ts";
+import { asyncLoop } from "../AsyncTools.ts";
+import type { Throwable } from "../../../../common/interpreter/ThrowableType.ts";
 
 /**
  * Unmodifiable collections returned by List.of, Set.of, Map.of, List.copyOf, ... As in java, every method which would
@@ -46,23 +48,41 @@ export class ImmutableListClass extends ArrayListClass {
 
 export class ImmutableSetClass extends HashSetClass {
 
-    static of(elements: ObjectClassOrNull[]): ImmutableSetClass {
-        checkNotNull(elements);
-        let set = new ImmutableSetClass();
-        for (let e of elements) {
-            if (!HashSetClass.prototype._add.call(set, e)) {
-                throw new IllegalArgumentExceptionClass("duplicate element: " + set.debugString(e));
-            }
-        }
-        return set;
+    /**
+     * Set.of: duplicates are an error. The elements are added with the java calling convention, because they may
+     * have a hashCode() declared in java code; so the set is passed to callback (maybe after some steps of the thread).
+     */
+    static of(t: Thread, elements: ObjectClassOrNull[], callback: (set: ImmutableSetClass) => void) {
+        ImmutableSetClass.create(t, elements, true, callback);
     }
 
     /** Set.copyOf: duplicates are allowed */
-    static copyOf(elements: ObjectClassOrNull[]): ImmutableSetClass {
+    static copyOf(t: Thread, elements: ObjectClassOrNull[], callback: (set: ImmutableSetClass) => void) {
+        ImmutableSetClass.create(t, elements, false, callback);
+    }
+
+    private static create(t: Thread, elements: ObjectClassOrNull[], rejectDuplicates: boolean, callback: (set: ImmutableSetClass) => void) {
         checkNotNull(elements);
         let set = new ImmutableSetClass();
-        for (let e of elements) HashSetClass.prototype._add.call(set, e);
-        return set;
+        let error: Throwable | undefined;
+        let synchronous = true;
+        asyncLoop(elements.length, (i, next) => {
+            HashSetClass.prototype._mj$add$boolean$E.call(set, t, () => {
+                if (!t.s.pop() && rejectDuplicates) {
+                    error = new IllegalArgumentExceptionClass("duplicate element: " + set.debugString(elements[i]));
+                    next(true);
+                } else {
+                    next();
+                }
+            }, elements[i]);
+        }, () => {
+            if (error) {
+                if (synchronous) throw error; else t.throwAsSoonAsPossible(error);
+                return;
+            }
+            callback(set);
+        });
+        synchronous = false;
     }
 
     debugString(e: any): string {
@@ -70,6 +90,7 @@ export class ImmutableSetClass extends HashSetClass {
     }
 
     _add(element: ObjectClassOrNull): boolean { unsupported(); }
+    _mj$add$boolean$E() { unsupported(); }
     _mj$addAll$boolean$Collection() { unsupported(); }
     _mj$clear$void$() { unsupported(); }
     _mj$remove$boolean$E() { unsupported(); }
@@ -79,18 +100,34 @@ export class ImmutableSetClass extends HashSetClass {
 export class ImmutableMapClass extends HashMapClass {
 
     /** keysAndValues: k1, v1, k2, v2, ... */
-    static of(keysAndValues: ObjectClassOrNull[]): ImmutableMapClass {
+    static of(t: Thread, keysAndValues: ObjectClassOrNull[], callback: (map: ImmutableMapClass) => void) {
         checkNotNull(keysAndValues);
         let map = new ImmutableMapClass();
-        for (let i = 0; i < keysAndValues.length; i += 2) {
-            let key = keysAndValues[i];
-            if (map._containsKey(key!)) throw new IllegalArgumentExceptionClass("duplicate key: " + ImmutableSetClass.prototype.debugString(key));
-            HashMapClass.prototype._put.call(map, key, keysAndValues[i + 1]);
-        }
-        return map;
+        let error: Throwable | undefined;
+        let synchronous = true;
+        // the keys may have a hashCode() declared in java code: java calling convention
+        asyncLoop(keysAndValues.length / 2, (i, next) => {
+            let key = keysAndValues[2 * i];
+            HashMapClass.prototype._mj$containsKey$boolean$K.call(map, t, () => {
+                if (t.s.pop()) {
+                    error = new IllegalArgumentExceptionClass("duplicate key: " + ImmutableSetClass.prototype.debugString(key));
+                    next(true);
+                    return;
+                }
+                HashMapClass.prototype._mj$put$V$K$V.call(map, t, () => { t.s.pop(); next(); }, key, keysAndValues[2 * i + 1]);
+            }, key);
+        }, () => {
+            if (error) {
+                if (synchronous) throw error; else t.throwAsSoonAsPossible(error);
+                return;
+            }
+            callback(map);
+        });
+        synchronous = false;
     }
 
     _put(key: any, value: any): any { unsupported(); }
+    _mj$put$V$K$V() { unsupported(); }
     _clear() { unsupported(); }
     _mj$remove$V$K(t: Thread, callback: CallbackFunction, key: any) { unsupported(); }
     _mj$remove$boolean$K$V(t: Thread, callback: CallbackFunction, key: any, value: any) { unsupported(); }

@@ -19,6 +19,17 @@ const stringMethods = `__t.classes["${SystemClassKeys.String}"].methods`;
 
 export type ObjectClassOrNull = ObjectClass | null;
 
+let identityHashState = 0x2545F491;
+
+/**
+ * Identity hash code of an object: a positive int, stored in the object when it is asked for the first time. The
+ * sequence is a linear congruential generator modulo 2^31 with full period, so no two objects get the same value
+ * (before 2^31 objects have been asked), but the values look like java's.
+ */
+export function identityHashCode(o: any): number {
+    return o.__identityHash ??= (identityHashState = (Math.imul(identityHashState, 1103515245) + 12345) & 0x7fffffff);
+}
+
 export class ObjectClass {
 
     // declare _mj$toString$String$: (t: Thread, callback: CallbackFunction) => void;
@@ -28,6 +39,7 @@ export class ObjectClass {
         { type: "method", signature: "public Object()", native: ObjectClass.prototype._constructor },
         { type: "method", signature: "public String toString()", java: ObjectClass.prototype._mj$toString$String$, comment: JRC.objectToStringComment },
         { type: "method", signature: "public boolean equals(Object otherObject)", java: ObjectClass.prototype._mj$equals$boolean$Object, comment: JRC.objectEqualsComment },
+        { type: "method", signature: "public int hashCode()", java: ObjectClass.prototype._mj$hashCode$int$, comment: JRC.hashCodeComment },
         { type: "method", signature: "public final void wait()", java: ObjectClass.prototype._mj$wait$void$, comment: JRC.objectWaitComment },
         { type: "method", signature: "public final void wait(long milliseconds)", java: ObjectClass.prototype._mj$wait$void$, comment: JRC.objectWaitWithTimeoutComment },
         { type: "method", signature: "public final void notify()", java: ObjectClass.prototype._mj$notify$void$, comment: JRC.objectNotifyComment },
@@ -44,6 +56,18 @@ export class ObjectClass {
      * objects never need a lock.)
      */
     declare __monitor?: Monitor;
+
+    /** identity hash code, assigned by the first call of Object.hashCode(), see identityHashCode */
+    declare __identityHash?: number;
+
+    /**
+     * Default hashCode() of java: the identity hash code. HashMap and HashSet don't call it for classes which don't
+     * override it (they use the object itself as key), so it costs nothing there.
+     */
+    _mj$hashCode$int$(t: Thread, callback: CallbackFunction) {
+        t.s.push(identityHashCode(this));
+        if (callback) callback();
+    }
 
     /**
      * In almost all cases all you need is synchronized methods, nothing else.
