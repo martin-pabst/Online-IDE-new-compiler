@@ -120,6 +120,8 @@ import { ArithmeticExceptionClass } from "./javalang/ArithmeticExceptionClass.ts
 import { BigIntegerClass } from "./javalang/BigIntegerClass.ts";
 import { ClassCastExceptionClass } from "./javalang/ClassCastExceptionClass.ts";
 import { DecimalFormatClass } from "./javalang/DecimalFormatClass.ts";
+import { PatternClass, PatternSyntaxExceptionClass } from "./javalang/PatternClass.ts";
+import { MatcherClass } from "./javalang/MatcherClass.ts";
 import { EnumClass } from "./javalang/EnumClass.ts";
 import { ExceptionClass } from "./javalang/ExceptionClass.ts";
 import { IllegalMonitorStateExceptionClass } from "./javalang/IllegalMonitorSateExceptionClass.ts";
@@ -258,7 +260,7 @@ export class SystemModule extends JavaLibraryModule {
 
             OptionalClass, StringBuilderClass, StringBufferClass, ObjectsClass,
 
-            MathClass, RandomClass, DecimalFormatClass,
+            MathClass, RandomClass, DecimalFormatClass, PatternClass, MatcherClass, PatternSyntaxExceptionClass,
             ThrowableClass, ErrorClass, StackOverflowErrorClass, ExceptionClass, RuntimeExceptionClass, IllegalArgumentExceptionClass, IllegalFormatExceptionClass, NumberFormatExceptionClass, ArithmeticExceptionClass, NullPointerExceptionClass,
             ClassCastExceptionClass, IndexOutOfBoundsExceptionClass, StringIndexOutOfBoundsExceptionClass, IllegalMonitorStateExceptionClass,
             EmptyStackExceptionClass, IllegalStateExceptionClass, MatchExceptionClass,
@@ -382,6 +384,7 @@ export class SystemModule extends JavaLibraryModule {
         this.setPackage("java.util.stream", StreamInterface, SystemStreamClass, IntStreamClass);
         this.setPackage("java.math", BigIntegerClass);
         this.setPackage("java.text", DecimalFormatClass);
+        this.setPackage("java.util.regex", PatternClass, MatcherClass, PatternSyntaxExceptionClass);
         this.setPackage("java.time", LocalDateTimeClass, DayOfWeekEnum);
         this.setPackage("java.time.format", DateTimeFormatterClass);
         this.setPackage("java.net", URLEncoderClass);

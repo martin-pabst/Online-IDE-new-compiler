@@ -156,7 +156,7 @@ export class StringMethods {
      * \ escapes the next character (javascript interprets $&, $$, $` instead and knows no \).
      * @param groups groups[0] is the whole match
      */
-    private static expandReplacement(replacement: string, groups: (string | undefined)[],
+    static expandReplacement(replacement: string, groups: (string | undefined)[],
         namedGroups: Record<string, string | undefined> | undefined): string {
         let result = "";
         for (let i = 0; i < replacement.length; i++) {

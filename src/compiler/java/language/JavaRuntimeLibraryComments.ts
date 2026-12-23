@@ -2510,6 +2510,134 @@ export class JRC {
     })
 
     /**
+     * Pattern, Matcher
+     */
+    static PatternClassComment = () => lm({
+        "de": "Ein kompilierter regulärer Ausdruck. Mit matcher(text) erhält man ein Matcher-Objekt, das den Text mit dem Ausdruck vergleicht.",
+        "en": "A compiled regular expression. Use matcher(text) to get a Matcher object which matches the text against the expression.",
+    })
+    static PatternFlagComment = () => lm({
+        "de": "Flag für Pattern.compile(regex, flags). Mehrere Flags können mit | kombiniert werden.",
+        "en": "Flag for Pattern.compile(regex, flags). Several flags can be combined with |.",
+    })
+    static PatternCompileComment = () => lm({
+        "de": "Kompiliert den regulären Ausdruck. Ist er fehlerhaft, wird eine PatternSyntaxException geworfen.",
+        "en": "Compiles the regular expression. Throws a PatternSyntaxException if it is invalid.",
+    })
+    static PatternStaticMatchesComment = () => lm({
+        "de": "Gibt true zurück, wenn der gesamte Text zum regulären Ausdruck passt.",
+        "en": "Returns true if the whole input matches the regular expression.",
+    })
+    static PatternQuoteComment = () => lm({
+        "de": "Gibt einen Ausdruck zurück, der genau den übergebenen Text findet (Sonderzeichen verlieren ihre Bedeutung).",
+        "en": "Returns a regular expression which matches exactly the given text (special characters lose their meaning).",
+    })
+    static PatternMatcherComment = () => lm({
+        "de": "Erzeugt einen Matcher, der den Text mit diesem Muster vergleicht.",
+        "en": "Creates a matcher which matches the input against this pattern.",
+    })
+    static PatternPatternComment = () => lm({
+        "de": "Gibt den regulären Ausdruck zurück, aus dem dieses Muster kompiliert wurde.",
+        "en": "Returns the regular expression this pattern was compiled from.",
+    })
+    static PatternFlagsComment = () => lm({
+        "de": "Gibt die Flags dieses Musters zurück.",
+        "en": "Returns this pattern's flags.",
+    })
+    static PatternSplitComment = () => lm({
+        "de": "Zerlegt den Text an den Stellen, an denen das Muster passt.",
+        "en": "Splits the input around matches of this pattern.",
+    })
+    static PatternSplitLimitComment = () => lm({
+        "de": "Zerlegt den Text an den Stellen, an denen das Muster passt. limit > 0: höchstens limit Teile; limit < 0: leere Teile am Ende bleiben erhalten.",
+        "en": "Splits the input around matches of this pattern. limit > 0: at most limit parts; limit < 0: trailing empty parts are kept.",
+    })
+    static PatternSyntaxExceptionClassComment = () => lm({
+        "de": "Wird geworfen, wenn ein regulärer Ausdruck fehlerhaft ist.",
+        "en": "Thrown to indicate a syntax error in a regular expression.",
+    })
+    static MatcherClassComment = () => lm({
+        "de": "Vergleicht einen Text mit einem Pattern: matches() prüft den ganzen Text, find() sucht die nächste passende Stelle, lookingAt() prüft den Textanfang.",
+        "en": "Matches an input against a Pattern: matches() tests the whole input, find() searches the next matching part, lookingAt() tests the beginning.",
+    })
+    static MatcherMatchesComment = () => lm({
+        "de": "Gibt true zurück, wenn der gesamte Text zum Muster passt.",
+        "en": "Returns true if the whole input matches the pattern.",
+    })
+    static MatcherLookingAtComment = () => lm({
+        "de": "Gibt true zurück, wenn der Anfang des Textes zum Muster passt.",
+        "en": "Returns true if the beginning of the input matches the pattern.",
+    })
+    static MatcherFindComment = () => lm({
+        "de": "Sucht die nächste Stelle im Text, die zum Muster passt, und gibt true zurück, falls es eine gibt.",
+        "en": "Finds the next subsequence of the input which matches the pattern; returns true if there is one.",
+    })
+    static MatcherFindFromComment = () => lm({
+        "de": "Setzt den Matcher zurück und sucht ab dem angegebenen Index die erste passende Stelle.",
+        "en": "Resets the matcher and finds the first match starting at the given index.",
+    })
+    static MatcherGroupComment = () => lm({
+        "de": "Gibt den Text des letzten Treffers zurück (Gruppe 0).",
+        "en": "Returns the text matched by the previous match (group 0).",
+    })
+    static MatcherGroupIndexComment = () => lm({
+        "de": "Gibt den Text der angegebenen Gruppe des letzten Treffers zurück, oder null, wenn die Gruppe nicht beteiligt war.",
+        "en": "Returns the text of the given group of the previous match, or null if the group did not take part in the match.",
+    })
+    static MatcherGroupNameComment = () => lm({
+        "de": "Gibt den Text der benannten Gruppe (?<name>...) des letzten Treffers zurück, oder null.",
+        "en": "Returns the text of the named group (?<name>...) of the previous match, or null.",
+    })
+    static MatcherGroupCountComment = () => lm({
+        "de": "Gibt die Anzahl der Gruppen des Musters zurück (ohne Gruppe 0).",
+        "en": "Returns the number of capturing groups of the pattern (not counting group 0).",
+    })
+    static MatcherStartComment = () => lm({
+        "de": "Gibt den Index des ersten Zeichens des letzten Treffers zurück.",
+        "en": "Returns the start index of the previous match.",
+    })
+    static MatcherStartGroupComment = () => lm({
+        "de": "Gibt den Index des ersten Zeichens der angegebenen Gruppe zurück, oder -1.",
+        "en": "Returns the start index of the given group of the previous match, or -1.",
+    })
+    static MatcherEndComment = () => lm({
+        "de": "Gibt den Index nach dem letzten Zeichen des letzten Treffers zurück.",
+        "en": "Returns the index after the last character of the previous match.",
+    })
+    static MatcherEndGroupComment = () => lm({
+        "de": "Gibt den Index nach dem letzten Zeichen der angegebenen Gruppe zurück, oder -1.",
+        "en": "Returns the index after the last character of the given group, or -1.",
+    })
+    static MatcherResetComment = () => lm({
+        "de": "Setzt den Matcher zurück: die Suche beginnt wieder am Textanfang.",
+        "en": "Resets the matcher: the search starts at the beginning of the input again.",
+    })
+    static MatcherResetInputComment = () => lm({
+        "de": "Setzt den Matcher zurück und gibt ihm einen neuen Text.",
+        "en": "Resets the matcher and gives it a new input.",
+    })
+    static MatcherReplaceAllComment = () => lm({
+        "de": "Ersetzt jede passende Stelle durch replacement (dort sind $1, ${name} und \\ als Escape erlaubt).",
+        "en": "Replaces every match with replacement ($1, ${name} and \\ as escape are allowed there).",
+    })
+    static MatcherReplaceFirstComment = () => lm({
+        "de": "Ersetzt die erste passende Stelle durch replacement (dort sind $1, ${name} und \\ als Escape erlaubt).",
+        "en": "Replaces the first match with replacement ($1, ${name} and \\ as escape are allowed there).",
+    })
+    static MatcherHitEndComment = () => lm({
+        "de": "Gibt true zurück, wenn die letzte Suche das Textende erreicht hat.",
+        "en": "Returns true if the end of input was hit by the last search.",
+    })
+    static MatcherPatternComment = () => lm({
+        "de": "Gibt das Muster dieses Matchers zurück.",
+        "en": "Returns the pattern of this matcher.",
+    })
+    static MatcherNoMatchFoundException = () => lm({
+        "de": "No match found",
+        "en": "No match found",
+    })
+
+    /**
      * Optional
      */
     static optionalClassComment = () => lm({
