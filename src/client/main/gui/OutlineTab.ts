@@ -17,6 +17,7 @@ export class OutlineTab extends Tab {
 
     #view: OutlineView;
     #fileOfNode: Map<OutlineNode, CompilerFile> = new Map();
+    #cameFromEditor: boolean = false;
     #debounce: ReturnType<typeof setTimeout> | undefined;
 
     constructor(private main: IMain) {
@@ -30,6 +31,19 @@ export class OutlineTab extends Tab {
             this.main.showProgramPosition(file, { lineNumber: r.startLineNumber, column: r.startColumn }, true);
         };
         this.onShow = () => this.update();
+        // came from the editor via Ctrl + E: Escape gives the keyboard focus back to it
+        this.#view.treeview.onFilterEscape = () => {
+            if (!this.#cameFromEditor) return;
+            this.#cameFromEditor = false;
+            this.main.getMainEditor()?.focus();
+        };
+    }
+
+    /** shows the tab (if necessary) and puts the keyboard focus into the filter input of the outline */
+    openFilter(cameFromEditor: boolean = false) {
+        this.#cameFromEditor = cameFromEditor;
+        if (!this.isActive()) this.show();
+        this.#view.treeview.openFilter();
     }
 
     /** rebuilds the outline soon (only if the tab is visible) */

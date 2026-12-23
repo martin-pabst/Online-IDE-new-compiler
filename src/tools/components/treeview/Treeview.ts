@@ -126,6 +126,8 @@ export class Treeview<E, K> extends AccordionElement {
     // caption buttons
     public addElementsButton?: IconButtonComponent;
     public addFolderButton?: IconButtonComponent;
+    /** called after the user closed the filter with Escape in the filter input */
+    onFilterEscape?: () => void;
     private filterButton?: IconButtonComponent;
     private filterCancelButton?: IconButtonComponent;
     private filterInput?: HTMLInputElement;
@@ -515,6 +517,7 @@ export class Treeview<E, K> extends AccordionElement {
                     ev.preventDefault();
                     ev.stopPropagation();
                     this.closeFilter(true);
+                    this.onFilterEscape?.();
                     break;
                 case "Enter":
                     ev.preventDefault();

@@ -305,6 +305,17 @@ export class Editor {
 
         JavaAddEditorShortcuts.addActions(this.editor, this.main);
 
+        // Ctrl + E: open the outline and jump into its filter input (navigate from symbol to symbol by keyboard)
+        this.editor.addAction({
+            id: 'Focus outline filter',
+            label: 'Gliederung durchsuchen',
+            keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyE],
+            run: () => {
+                this.main.getRightDiv()?.outlineTab?.openFilter(true);
+                return undefined;
+            }
+        });
+
 
         // console.log(this.editor.getSupportedActions().map(a => a.id));
 
