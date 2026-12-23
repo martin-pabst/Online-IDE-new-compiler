@@ -23,6 +23,9 @@ export class StringMethods {
     /** creates an IntStream (String.chars()), injected by SystemModule (import cycle) */
     static createIntStream: (values: number[]) => any;
 
+    /** creates a Stream<String> of the given strings (String.lines()), injected by SystemModule (import cycle) */
+    static createStringStream: (values: string[]) => any;
+
     /** whitespace as Character.isWhitespace defines it */
     static readonly javaWhitespace = "[\\t\\n\\u000B\\f\\r\\u001C-\\u0020\\u1680\\u2000-\\u2006\\u2008-\\u200A\\u2028\\u2029\\u205F\\u3000]";
     static readonly leadingWhitespace = new RegExp("^" + StringMethods.javaWhitespace + "+");
@@ -54,6 +57,13 @@ export class StringMethods {
         let values: number[] = [];
         for (let i = 0; i < s.length; i++) values.push(s.charCodeAt(i));
         return StringMethods.createIntStream(values);
+    }
+
+    /** as java: lines are terminated by \n, \r or \r\n; a terminator at the end doesn't start an empty line */
+    static lines(s: string): any {
+        let lines = s.length == 0 ? [] : s.split(/\r\n|\r|\n/);
+        if (lines.length > 0 && lines[lines.length - 1] == "" && /[\r\n]$/.test(s)) lines.pop();
+        return StringMethods.createStringStream(lines);
     }
 
     static charAt(s: string, index: number): string {

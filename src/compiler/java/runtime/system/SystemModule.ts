@@ -168,8 +168,8 @@ import { Sprite3dClass } from "../graphics/3d/FastSprite/Sprite3dClass.ts";
 import { ClassClass } from "./ClassClass.ts";
 import { Icosahedron3dClass } from "../graphics/3d/Icosahedron3dClass.ts";
 import { CopyOnWriteArrayListClass } from "./collections/CopyOnWriteArrayListClass.ts";
-import { StreamInterface } from "./collections/StreamInterface.ts";
-import { SystemStreamClass } from "./collections/SystemStreamClass.ts";
+import { StreamInterface } from "./collections/stream/StreamInterface.ts";
+import { StreamBuilderInterface, SystemStreamBuilderClass, SystemStreamClass } from "./collections/stream/SystemStreamClass.ts";
 import { PredicateInterface } from "./functional/PredicateInterface.ts";
 import { IllegalArgumentExceptionClass } from "./javalang/IllegalArgumentException.ts";
 import { IllegalFormatExceptionClass } from "./javalang/IllegalFormatExceptionClass.ts";
@@ -197,7 +197,12 @@ import { ErrorClass } from "./javalang/ErrorClass.ts";
 import { ArrayIndexOutOfBoundsExceptionClass } from "./javalang/ArrayIndexOutOfBoundsExceptionClass.ts";
 import { NegativeArraySizeExceptionClass } from "./javalang/NegativeArraySizeExceptionClass.ts";
 import { SupplierInterface, BiFunctionInterface, UnaryOperatorInterface, BinaryOperatorInterface, BiPredicateInterface, IntFunctionInterface, ToIntFunctionInterface, ToDoubleFunctionInterface, IntPredicateInterface, IntUnaryOperatorInterface, IntBinaryOperatorInterface, IntConsumerInterface } from "./functional/MoreFunctionalInterfaces.ts";
-import { IntStreamClass } from "./collections/IntStreamClass.ts";
+import { DoubleStreamClass, IntStreamClass, LongStreamClass } from "./collections/stream/PrimitiveStreamClass.ts";
+import { CollectorCharacteristicsEnum, CollectorInterface, SystemCollectorClass, unmodifiableCollections } from "./collections/stream/CollectorInterface.ts";
+import { CollectorsClass } from "./collections/stream/CollectorsClass.ts";
+import { OptionalDoubleClass, OptionalIntClass, OptionalLongClass } from "./javalang/OptionalPrimitives.ts";
+import { DoubleSummaryStatisticsClass, IntSummaryStatisticsClass, LongSummaryStatisticsClass } from "./javalang/SummaryStatistics.ts";
+import { primitiveFunctionalInterfaces } from "./functional/PrimitiveFunctionalInterfaces.ts";
 import { StringBuilderClass, StringBufferClass } from "./javalang/StringBuilderClass.ts";
 import { ImmutableListClass, ImmutableMapClass, ImmutableSetClass } from "./collections/ImmutableCollections.ts";
 import { MapEntryInterface } from "./collections/MapInterface.ts";
@@ -231,10 +236,15 @@ export class SystemModule extends JavaLibraryModule {
         StringClass.formatImplementation = StringFormatHelper.format;
         StringClass.methods = StringMethods;
         StringMethods.createIntStream = (values: number[]) => new IntStreamClass(values);
+        StringMethods.createStringStream = (values: string[]) => new SystemStreamClass(values.map(v => new StringClass(v)));
         ListInterface.ofImplementation = ImmutableListClass.of;
         SetInterface.ofImplementation = ImmutableSetClass.of;
         SetInterface.copyOfImplementation = ImmutableSetClass.copyOf;
         MapInterface.ofImplementation = ImmutableMapClass.of;
+        unmodifiableCollections.list = (elements) => new ImmutableListClass(elements);
+        unmodifiableCollections.listCopyOf = ImmutableListClass.of;
+        unmodifiableCollections.setCopyOf = ImmutableSetClass.copyOf;
+        unmodifiableCollections.mapOf = ImmutableMapClass.of;
 
         this.classesInterfacesEnums.push(
             ComparableInterface, ComparatorInterface,
@@ -254,7 +264,7 @@ export class SystemModule extends JavaLibraryModule {
             ConsumerInterface, BiConsumerInterface, FunctionInterface, PredicateInterface,
             SupplierInterface, BiFunctionInterface, UnaryOperatorInterface, BinaryOperatorInterface, BiPredicateInterface,
             IntFunctionInterface, ToIntFunctionInterface, ToDoubleFunctionInterface, IntPredicateInterface, IntUnaryOperatorInterface,
-            IntBinaryOperatorInterface, IntConsumerInterface,
+            IntBinaryOperatorInterface, IntConsumerInterface, ...primitiveFunctionalInterfaces,
 
             NumberClass, IntegerClass, LongClass, FloatClass, DoubleClass, ShortClass, ByteClass, BooleanClass, CharacterClass,  // boxed primitive types
 
@@ -274,7 +284,11 @@ export class SystemModule extends JavaLibraryModule {
             QueueInterface, DequeInterface, LinkedListClass, PriorityQueueClass,
             SetInterface, MapInterface, MapEntryInterface, HashMapClass, HashSetClass, TreeMapClass, ArrayDequeClass,
             VectorClass, StackClass,
-            StreamInterface, SystemStreamClass, IntStreamClass,
+            StreamInterface, SystemStreamClass, StreamBuilderInterface, SystemStreamBuilderClass,
+            IntStreamClass, LongStreamClass, DoubleStreamClass,
+            CollectorInterface, CollectorCharacteristicsEnum, SystemCollectorClass, CollectorsClass,
+            OptionalIntClass, OptionalLongClass, OptionalDoubleClass,
+            IntSummaryStatisticsClass, LongSummaryStatisticsClass, DoubleSummaryStatisticsClass,
             ArraysClass,
 
             // Thread
@@ -373,15 +387,18 @@ export class SystemModule extends JavaLibraryModule {
             CollectionInterface, ListInterface, ArrayListClass, LinkedListClass, VectorClass, StackClass, QueueInterface,
             DequeInterface, PriorityQueueClass, SetInterface, HashSetClass, MapInterface, MapEntryInterface, HashMapClass, IteratorInterface,
             TreeMapClass, ArrayDequeClass,
-            CollectionsClass, ArraysClass, ComparatorInterface, OptionalClass, RandomClass, NoSuchElementExceptionClass, ObjectsClass,
+            CollectionsClass, ArraysClass, ComparatorInterface, OptionalClass, OptionalIntClass, OptionalLongClass, OptionalDoubleClass,
+            IntSummaryStatisticsClass, LongSummaryStatisticsClass, DoubleSummaryStatisticsClass, RandomClass, NoSuchElementExceptionClass, ObjectsClass,
             ConcurrentModificationExceptionClass, EmptyStackExceptionClass, IllegalFormatExceptionClass
         );
         this.setPackage("java.util.concurrent", CopyOnWriteArrayListClass, SemaphoreClass);
         this.setPackage("java.util.function", ConsumerInterface, BiConsumerInterface, FunctionInterface, PredicateInterface,
             SupplierInterface, BiFunctionInterface, UnaryOperatorInterface, BinaryOperatorInterface, BiPredicateInterface,
             IntFunctionInterface, ToIntFunctionInterface, ToDoubleFunctionInterface, IntPredicateInterface, IntUnaryOperatorInterface,
-            IntBinaryOperatorInterface, IntConsumerInterface);
-        this.setPackage("java.util.stream", StreamInterface, SystemStreamClass, IntStreamClass);
+            IntBinaryOperatorInterface, IntConsumerInterface, ...primitiveFunctionalInterfaces);
+        this.setPackage("java.util.stream", StreamInterface, SystemStreamClass, StreamBuilderInterface, SystemStreamBuilderClass,
+            IntStreamClass, LongStreamClass, DoubleStreamClass,
+            CollectorInterface, CollectorCharacteristicsEnum, SystemCollectorClass, CollectorsClass);
         this.setPackage("java.math", BigIntegerClass);
         this.setPackage("java.text", DecimalFormatClass);
         this.setPackage("java.util.regex", PatternClass, MatcherClass, PatternSyntaxExceptionClass);

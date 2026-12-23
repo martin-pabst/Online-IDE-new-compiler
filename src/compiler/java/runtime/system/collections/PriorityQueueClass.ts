@@ -20,7 +20,7 @@ import { CollectionInterface } from "./CollectionInterface.ts";
 import { ComparableInterface } from "./ComparableInterface.ts";
 import { ComparatorInterface } from "./ComparatorInterface.ts";
 import { SystemCollection } from "./SystemCollection.ts";
-import { SystemStreamClass } from "./SystemStreamClass.ts";
+import { SystemStreamClass } from "./stream/SystemStreamClass.ts";
 
 /**
  * Elements whose natural ordering (and equality) can be evaluated synchronously, i.e.
@@ -266,7 +266,7 @@ export class PriorityQueueClass extends SystemCollection implements BaseListType
     }
 
     _mj$stream$Stream$(t: Thread, callback: CallbackFunction) {
-        t.s.push(new SystemStreamClass(this.elements.slice()));
+        t.s.push(new SystemStreamClass(() => this.elements.slice()));
         if (callback) callback();
     }
 

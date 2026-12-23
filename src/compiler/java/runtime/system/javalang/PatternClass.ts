@@ -2,6 +2,7 @@ import { CallbackFunction } from "../../../../common/interpreter/StepFunction";
 import { Thread } from "../../../../common/interpreter/Thread";
 import { Stacktrace } from "../../../../common/interpreter/ThrowableType.ts";
 import { InterpreterMessages } from "../../../../common/language/InterpreterMessages.ts";
+import { StringMethods } from "./StringMethods.ts";
 import { JRC } from "../../../language/JavaRuntimeLibraryComments";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType";
@@ -86,6 +87,7 @@ export class PatternClass extends ObjectClass {
         { type: "method", signature: "public int flags()", native: PatternClass.prototype._flags, comment: JRC.PatternFlagsComment },
         { type: "method", signature: "public string[] split(string input)", native: PatternClass.prototype._split, comment: JRC.PatternSplitComment },
         { type: "method", signature: "public string[] split(string input, int limit)", native: PatternClass.prototype._split, comment: JRC.PatternSplitLimitComment },
+        { type: "method", signature: "public Stream<String> splitAsStream(string input)", native: PatternClass.prototype._splitAsStream, comment: JRC.patternSplitAsStreamComment },
 
         { type: "method", signature: "public String toString()", java: PatternClass.prototype._mj$toString$String$, comment: JRC.PatternPatternComment },
     ]
@@ -158,6 +160,11 @@ export class PatternClass extends ObjectClass {
             this.cache[kind] = re;
         }
         return re;
+    }
+
+    /** the parts of split(input) as stream (as in java, trailing empty strings are discarded) */
+    _splitAsStream(input: string): any {
+        return StringMethods.createStringStream(this._split(input));
     }
 
     /**

@@ -88,6 +88,13 @@ export class JavaMethod extends BaseSymbol {
      */
     lambdaReturnTypes?: JavaType[];
 
+    /**
+     * Target type of the values returned by a lambda function whose return type is being inferred, if it differs from
+     * the return type (see InferenceContext.lambdaReturnTargetType), e.g. Map<String, Long> for TreeMap::new as
+     * Supplier<M> with M extends Map<K, D>
+     */
+    lambdaReturnTargetType?: JavaType;
+
     declare module: JavaCompiledModule;
 
     /**

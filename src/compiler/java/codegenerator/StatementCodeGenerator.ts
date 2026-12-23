@@ -324,7 +324,7 @@ export abstract class StatementCodeGenerator extends PatternCodeGenerator {
                 return undefined;
             }
 
-            let termExpression = this.compileTermWithTargetType(node.term, method.returnParameterType);
+            let termExpression = this.compileTermWithTargetType(node.term, method.lambdaReturnTargetType ?? method.returnParameterType);
             if (!termExpression) return undefined;
 
             if (method.lambdaReturnTypes) {

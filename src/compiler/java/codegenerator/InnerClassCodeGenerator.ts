@@ -168,6 +168,12 @@ export class InnerClassCodeGenerator extends MemberCodeGenerator {
                 // instance method of the first parameter. If its type is e.g. a generic type parameter, cast it.
                 let object: ASTTermNode = parameterValues[0];
                 if (!this.canCastTo(parameterTypes[0], klass, "implicit")) {
+                    // e.g. String::length for a ToIntFunction<Integer>
+                    if (!this.canCastTo(parameterTypes[0], klass, "explicit")) {
+                        this.pushError(JCM.methodReferenceReceiverDoesNotFit(klass.identifier + "::" + node.identifier,
+                            parameterTypes[0].toString(), klass.identifier), "error", node.range);
+                        return undefined;
+                    }
                     object = SyntheticNodes.cast(klass, object, range);
                 }
                 body = methodCall(object, parameterValues.slice(1));
@@ -277,7 +283,10 @@ export class InnerClassCodeGenerator extends MemberCodeGenerator {
         // e.g. R of Function<Integer, R> in a call of <R> Stream<R> map(Function<? super T, ? extends R> mapper):
         // the return statements collect the types of their values instead of casting them to R
         let collectReturnTypes = inference?.mentionsVariables(method.returnParameterType) ?? false;
-        if (collectReturnTypes) method.lambdaReturnTypes = [];
+        if (collectReturnTypes) {
+            method.lambdaReturnTypes = [];
+            method.lambdaReturnTargetType = inference!.lambdaReturnTargetType(method.returnParameterType);
+        }
 
         // Parser converts lambda functions with expression body (x -> expression) into lambda functions
         // with body { return expression; }. If the functional interface's method has return type void

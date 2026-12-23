@@ -12,7 +12,7 @@ import { ObjectClass, ObjectClassOrNull, StringClass } from "../javalang/ObjectC
 import { CollectionInterface } from "./CollectionInterface.ts";
 import { ComparatorInterface } from "./ComparatorInterface.ts";
 import { SystemCollection } from "./SystemCollection.ts";
-import { SystemStreamClass } from "./SystemStreamClass.ts";
+import { SystemStreamClass } from "./stream/SystemStreamClass.ts";
 import { createListIterator } from "./ListIterator.ts";
 
 export class ArrayListClass extends SystemCollection implements BaseListType {
@@ -364,7 +364,7 @@ export class ArrayListClass extends SystemCollection implements BaseListType {
     }
 
     _mj$stream$Stream$(t: Thread, callback: CallbackFunction){
-        t.s.push(new SystemStreamClass(this.elements));
+        t.s.push(new SystemStreamClass(() => this.elements.slice()));
         if(callback) callback();
     }
     _mj$sort$void$Comparator(t: Thread, callback: CallbackFunction, comparator: ComparatorInterface) {

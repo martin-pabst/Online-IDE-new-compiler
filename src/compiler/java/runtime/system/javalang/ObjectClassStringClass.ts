@@ -175,6 +175,7 @@ export class StringClass extends ObjectClass implements IPrimitiveTypeWrapper {
         { type: "method", signature: "public final boolean isBlank()", native: StringClass.prototype._nIsBlank, template: `${stringMethods}.isBlank(§1.value)`, comment: JRC.stringIsBlankComment },
         { type: "method", signature: "public final string repeat(int count)", native: StringClass.prototype._nRepeat, template: `${stringMethods}.repeat(§1.value, §2)`, comment: JRC.stringRepeatComment },
         { type: "method", signature: "public final IntStream chars()", native: StringClass.prototype._nChars, template: `${stringMethods}.chars(§1.value)`, comment: JRC.stringCharsComment },
+        { type: "method", signature: "public final Stream<String> lines()", native: StringClass.prototype._nLines, template: `${stringMethods}.lines(§1.value)`, comment: JRC.stringLinesComment },
         { type: "method", signature: "public static string join(String delimiter, String... elements)", native: StringClass._join, comment: JRC.stringJoinComment },
         { type: "method", signature: "public static String join(String delimiter, Iterable<? extends String> elements)", java: StringClass._mj$join$String$String$Iterable, comment: JRC.stringJoinComment },
         { type: "method", signature: "public final string replace(string target, string replacement)", native: StringClass.prototype._nReplace, template: `${stringMethods}.replace(§1.value, §2, §3)`, comment: JRC.stringReplaceComment },
@@ -248,6 +249,7 @@ export class StringClass extends ObjectClass implements IPrimitiveTypeWrapper {
     _nIsBlank(): boolean { return StringClass.methods.isBlank(this.value); }
     _nRepeat(count: number): string { return StringClass.methods.repeat(this.value, count); }
     _nChars(): any { return StringClass.methods.chars(this.value); }
+    _nLines(): any { return StringClass.methods.lines(this.value); }
 
     /** value of a String object or javascript string, "null" for null */
     static valueOrNull(s: StringClass | string | null): string {

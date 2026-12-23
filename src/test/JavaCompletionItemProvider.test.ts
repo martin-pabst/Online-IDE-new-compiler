@@ -1069,3 +1069,41 @@ describe("getter/setter quickfix", () => {
     });
 
 });
+
+describe("streams and collectors", () => {
+
+    test("static methods of Collectors", async () => {
+        let r = await complete(`Collectors.§`);
+        expectCompletions(r, { contains: ["toList()", "counting()", "joining()"], notContains: ["filter"] });
+    });
+
+    test("methods of Stream after stream()", async () => {
+        let r = await complete(`
+            List<String> l = new ArrayList<>();
+            l.stream().§
+        `);
+        expectCompletions(r, { contains: ["count()", "toList()", "distinct()", "findFirst()"] });
+    });
+
+    test("type of a chained call after map with lambda function", async () => {
+        let r = await complete(`
+            List<String> l = new ArrayList<>();
+            l.stream().map(s -> s.length()).findFirst().get().§
+        `);
+        expectCompletions(r, { contains: ["intValue()"], notContains: ["substring(int beginIndex)"] });
+    });
+
+    test("type of collect with groupingBy", async () => {
+        let r = await complete(`
+            List<String> l = new ArrayList<>();
+            l.stream().collect(Collectors.groupingBy(s -> s.length())).get(3).get(0).§
+        `);
+        expectCompletions(r, { contains: ["substring(int beginIndex)"] });
+    });
+
+    test("methods of IntStream", async () => {
+        let r = await complete(`IntStream.range(0, 3).§`);
+        expectCompletions(r, { contains: ["sum()", "average()", "boxed()", "summaryStatistics()"] });
+    });
+
+});

@@ -11,6 +11,7 @@ import type { TypeArgument, WildcardType } from "../WildcardType";
 import { MemberTypes } from "./MemberTypes";
 import { Substitution } from "./Substitution";
 import { TypeRelations } from "./TypeRelations";
+import { TypeFactory } from "./TypeFactory";
 
 type ParameterizedType = ParameterizedClassType | ParameterizedInterfaceType;
 
@@ -35,6 +36,12 @@ class InferenceVariable {
     lowerBounds: NonPrimitiveType[] = [];
     /** T <: X, e.g. Comparator<String> passed for Comparator<? super T> */
     upperBounds: NonPrimitiveType[] = [];
+    /**
+     * T = ?, e.g. Collector<String, ?, List<String>> passed for Collector<? super T, A, R> (A = ?). Java's capture
+     * conversion would invent a fresh type variable; here T is replaced by the wildcard if there are no other bounds
+     * ("poor man's capture", see Substitution), otherwise the wildcard's upper bound counts as equal bound.
+     */
+    wildcardBounds: WildcardType[] = [];
 
     constructor(readonly typeVariable: TypeVariable) { }
 }
@@ -199,6 +206,59 @@ export class InferenceContext {
     }
 
     /**
+     * Target type of an argument whose type depends on it (a pending argument, see TermCodeGenerator), e.g.
+     * Collectors.toList() in Collectors.mapping(f, Collectors.toList()): parameterType with the type parameters
+     * inferred so far. Inside type arguments, type parameters without bounds become unbounded wildcards instead of
+     * their declared bound, because the argument would take the bound as its type, e.g. R = Object in
+     * <T, U, A, R> Collector<T, ?, R> mapping(Function<? super T, ? extends U> f, Collector<? super U, A, R> d)
+     * called as argument of groupingBy(f, mapping(g, toList())), where D of groupingBy is still unknown.
+     */
+    targetTypeForPendingArgument(parameterType: JavaType): JavaType {
+        let variables = this.variablesIn(parameterType);
+        let resolved = this.resolve(variables);
+        let unbound = variables.filter(tv => !this.hasBounds(this.variables.get(tv)!));
+        if (parameterType.kind == "typeVariable" || unbound.length == 0) return resolved.applyWrite(parameterType);
+        let wildcards = new Substitution(unbound, unbound.map(() => TypeFactory.wildcard("unbounded")));
+        return resolved.extendedBy(wildcards).applyWrite(parameterType);
+    }
+
+    /**
+     * If returnType is a type parameter without bounds whose declared bound contains other type parameters (M extends
+     * Map<K, D> for Supplier<M> mapFactory in Collectors.groupingBy): that type parameter and its bound
+     */
+    private boundedVariable(returnType: JavaType | undefined): { variable: InferenceVariable, bound: NonPrimitiveType } | undefined {
+        let v = returnType ? this.variableOf(<NonPrimitiveType>returnType) : undefined;
+        if (!v || this.hasBounds(v)) return undefined;
+        let bound = this.boundsOf(v.typeVariable)[0];
+        if (!bound || !this.mentionsVariables(bound)) return undefined;
+        return { variable: v, bound };
+    }
+
+    /**
+     * Type parameters which have to be inferred before a lambda function or method reference for a parameter of type
+     * parameterType is compiled: inputVariablesOf, and those in the bound of the type parameter it returns, if there
+     * is one (see lambdaReturnTargetType)
+     */
+    variablesNeededByLambda(parameterType: JavaType): TypeVariable[] {
+        let result = this.inputVariablesOf(parameterType);
+        let r = this.boundedVariable(MemberTypes.functionType(parameterType)?.method.returnParameterType);
+        if (r) result.push(...this.variablesIn(r.bound).filter(tv => !result.includes(tv)));
+        return result;
+    }
+
+    /**
+     * Target type for the values returned by a lambda function or method reference whose function type returns
+     * returnType: if it is a type parameter whose declared bound contains other type parameters, the bound with what
+     * is inferred so far, e.g. Map<String, Long> for Supplier<M> with M extends Map<K, D>. So the constructor
+     * reference TreeMap::new creates a TreeMap<String, Long> (and M = TreeMap<String, Long>), as in java.
+     */
+    lambdaReturnTargetType(returnType: JavaType | undefined): JavaType | undefined {
+        let r = this.boundedVariable(returnType);
+        if (!r) return undefined;
+        return this.resolve(this.variablesIn(r.bound)).applyRead(r.bound);
+    }
+
+    /**
      * Type parameters which have to be known before a lambda function for a parameter of type parameterType is
      * compiled: those inside the parameter types of its function type, e.g. T for Function<? super T, ? extends R>.
      */
@@ -319,7 +379,15 @@ export class InferenceContext {
             }
         }
 
-        // List<? extends Number> passed for List<T>: T = Number ("poor man's capture", see Substitution)
+        // List<? extends Number> passed for List<T>: T = ? extends Number, so T is Number at the top level of read
+        // positions ("poor man's capture", see Substitution and InferenceVariable.wildcardBounds)
+        if (s.kind == "wildcard") {
+            let v = this.variableOf(t);
+            if (v) {
+                v.wildcardBounds.push(<WildcardType>s);
+                return true;
+            }
+        }
         let sType = s.kind == "wildcard" ? TypeRelations.upperOf(s) ?? this.env.objectType : <NonPrimitiveType>s;
         return this.reduceEqual(sType, <NonPrimitiveType>t);
     }
@@ -394,15 +462,16 @@ export class InferenceContext {
      */
     resolve(only?: TypeVariable[], errors?: ErrormessageWithId[]): Substitution {
         let variables = [...this.variables.values()].filter(v => !only || only.includes(v.typeVariable));
-        let types: NonPrimitiveType[] = variables.map(v => this.resolveVariable(v, errors));
+        let types: TypeArgument[] = variables.map(v => this.resolveVariable(v, errors));
         let substitution = new Substitution(variables.map(v => v.typeVariable), types);
 
         if (errors) {
             // T extends Comparable<T> with T = String: String has to be a subtype of Comparable<String>
             variables.forEach((v, i) => {
                 if (!this.hasBounds(v)) return;      // got its declared bound
+                if (types[i].kind == "wildcard") return;
                 for (let bound of this.boundsOf(v.typeVariable)) {
-                    if (!this.env.isAssignable(types[i], substitution.applyRead(bound))) {
+                    if (!this.env.isAssignable(<NonPrimitiveType>types[i], substitution.applyRead(bound))) {
                         errors.push(JCM.typeArgumentDoesNotFitBound(types[i].toString(), v.typeVariable.getDeclaration()));
                         break;
                     }
@@ -422,14 +491,20 @@ export class InferenceContext {
     }
 
     private hasBounds(v: InferenceVariable): boolean {
-        return v.equalBounds.length + v.lowerBounds.length + v.upperBounds.length > 0;
+        return v.equalBounds.length + v.lowerBounds.length + v.upperBounds.length + v.wildcardBounds.length > 0;
     }
 
-    private resolveVariable(v: InferenceVariable, errors?: ErrormessageWithId[]): NonPrimitiveType {
+    private resolveVariable(v: InferenceVariable, errors?: ErrormessageWithId[]): TypeArgument {
         let type: NonPrimitiveType;
 
-        if (v.equalBounds.length > 0) {
-            type = v.equalBounds[0];
+        // only wildcards, e.g. A = ? for Collector<String, ?, List<String>> passed for Collector<? super T, A, R>
+        if (v.equalBounds.length + v.lowerBounds.length + v.upperBounds.length == 0 && v.wildcardBounds.length > 0) {
+            return v.wildcardBounds[0];
+        }
+        let equalBounds = v.equalBounds.concat(v.wildcardBounds.map(w => TypeRelations.upperOf(w) ?? this.env.objectType));
+
+        if (equalBounds.length > 0) {
+            type = equalBounds[0];
         } else if (v.lowerBounds.length > 0) {
             type = TypeRelations.lub(v.lowerBounds, this.env.objectType);
         } else if (v.upperBounds.length > 0) {
@@ -441,7 +516,7 @@ export class InferenceContext {
 
         // e.g. List<String> and List<Integer> for List<T>, or List<String> and 5 for (List<T>, T)
         let contradicting = [
-            ...v.equalBounds.filter(other => !TypeRelations.isSameType(other, type)),
+            ...equalBounds.filter(other => !TypeRelations.isSameType(other, type)),
             ...v.lowerBounds.filter(other => !this.env.isAssignable(other, type)),
             ...v.upperBounds.filter(other => !this.env.isAssignable(type, other))
         ];

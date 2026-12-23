@@ -14,7 +14,7 @@ import { JRC } from "../../../language/JavaRuntimeLibraryComments";
 import { NoSuchElementExceptionClass } from "../javalang/NoSuchElementException.ts";
 import { IndexOutOfBoundsExceptionClass } from "../javalang/IndexOutOfBoundsExceptionClass.ts";
 import { ComparatorInterface } from "./ComparatorInterface.ts";
-import { SystemStreamClass } from "./SystemStreamClass.ts";
+import { SystemStreamClass } from "./stream/SystemStreamClass.ts";
 
 export class LinkedListClass extends ObjectClass implements BaseListType {
     static __javaDeclarations: LibraryDeclarations = [
@@ -424,7 +424,7 @@ export class LinkedListClass extends ObjectClass implements BaseListType {
     }
 
     _mj$stream$Stream$(t: Thread, callback: CallbackFunction) {
-        t.s.push(new SystemStreamClass(this.elements.slice()));
+        t.s.push(new SystemStreamClass(() => this.elements.slice()));
         if (callback) callback();
     }
 

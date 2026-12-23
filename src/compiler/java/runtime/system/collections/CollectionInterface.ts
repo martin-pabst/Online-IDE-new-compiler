@@ -22,6 +22,7 @@ export class CollectionInterface extends IterableInterface {
         { type: "method", signature: "Object[] toArray()", java: CollectionInterface.prototype._mj$toArray$Object_I$, comment: JRC.collectionToArrayComment },
         { type: "method", signature: "<T> T[] toArray(T[] a)", java: CollectionInterface.prototype._mj$toArray$T_I$T_I, comment: JRC.collectionToArrayComment2 },
         { type: "method", signature: "Stream<E> stream()", java: CollectionInterface.prototype._mj$stream$Stream$, comment: JRC.collectionStreamComment },
+        { type: "method", signature: "default Stream<E> parallelStream()", java: CollectionInterface.prototype._mj$parallelStream$Stream$, comment: JRC.collectionParallelStreamComment },
 
         // TODO: toArray, ...
     ]
@@ -51,4 +52,13 @@ export class CollectionInterface extends IterableInterface {
     _mj$toArray$T_I$T_I(t: Thread, callback: CallbackFunction, arrayTemplate: ObjectClassOrNull[]) { };
 
     _mj$stream$Stream$(t: Thread, callback: CallbackFunction){ }
+
+    /** as in java a parallel stream; it is executed sequentially, though (see AbstractStreamClass) */
+    _mj$parallelStream$Stream$(t: Thread, callback: CallbackFunction) {
+        this._mj$stream$Stream$(t, () => {
+            let stream = t.s.pop();
+            t.s.push(typeof stream?._parallel == "function" ? stream._parallel() : stream);
+            if (callback) callback();
+        });
+    }
 }

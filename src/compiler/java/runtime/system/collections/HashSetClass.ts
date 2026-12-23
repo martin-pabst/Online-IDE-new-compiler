@@ -10,7 +10,7 @@ import { ObjectClass, ObjectClassOrNull, StringClass } from "../javalang/ObjectC
 import { CollectionInterface } from "./CollectionInterface.ts";
 import { IteratorInterface } from "./IteratorInterface.ts";
 import { SystemCollection } from "./SystemCollection.ts";
-import { SystemStreamClass } from "./SystemStreamClass.ts";
+import { SystemStreamClass } from "./stream/SystemStreamClass.ts";
 import { ConcurrentModificationExceptionClass } from "../javalang/ConcurrentModificationException.ts";
 import { NoSuchElementExceptionClass } from "../javalang/NoSuchElementException.ts";
 import { asyncLoop } from "../AsyncTools.ts";
@@ -251,7 +251,7 @@ export class HashSetClass extends ObjectClass {
     };
 
     _mj$stream$Stream$(t: Thread, callback: CallbackFunction) {
-        t.s.push(new SystemStreamClass(this.toArray()));
+        t.s.push(new SystemStreamClass(() => this.toArray()));
         if (callback) callback();
     }
 

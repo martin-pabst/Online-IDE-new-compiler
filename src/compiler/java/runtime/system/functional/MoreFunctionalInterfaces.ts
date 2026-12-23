@@ -6,6 +6,7 @@ import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
 import { implementInterface } from "../AsyncTools.ts";
 import { InterfaceClass } from "../javalang/InterfaceClass.ts";
 import { ObjectClassOrNull } from "../javalang/ObjectClassStringClass.ts";
+import { NullPointerExceptionClass } from "../javalang/NullPointerExceptionClass.ts";
 import { FunctionInterface } from "./FunctionInterface.ts";
 
 /**
@@ -44,15 +45,49 @@ export class BiFunctionInterface extends InterfaceClass {
 export class UnaryOperatorInterface extends FunctionInterface {
     static __javaDeclarations: LibraryDeclarations = [
         { type: "declaration", signature: "interface UnaryOperator<T> extends Function<T, T>", comment: JRC.unaryOperatorInterfaceComment },
+        { type: "method", signature: "static <T> UnaryOperator<T> identity()", native: UnaryOperatorInterface._identityOperator, comment: JRC.functionIdentityComment },
     ]
     static type: NonPrimitiveType;
+
+    static _identityOperator(): UnaryOperatorInterface {
+        return implementInterface(UnaryOperatorInterface, {
+            _mj$apply$F$E: (t: Thread, callback: CallbackFunction, element: any) => {
+                t.s.push(element);
+                if (callback) callback();
+            }
+        });
+    }
 }
 
 export class BinaryOperatorInterface extends BiFunctionInterface {
     static __javaDeclarations: LibraryDeclarations = [
         { type: "declaration", signature: "interface BinaryOperator<T> extends BiFunction<T, T, T>", comment: JRC.binaryOperatorInterfaceComment },
+        { type: "method", signature: "static <T> BinaryOperator<T> minBy(Comparator<? super T> comparator)", native: BinaryOperatorInterface._minBy, comment: JRC.binaryOperatorMinByComment },
+        { type: "method", signature: "static <T> BinaryOperator<T> maxBy(Comparator<? super T> comparator)", native: BinaryOperatorInterface._maxBy, comment: JRC.binaryOperatorMaxByComment },
     ]
     static type: NonPrimitiveType;
+
+    /** as in java: of two equal elements the first one */
+    static byComparator(comparator: any, max: boolean): BinaryOperatorInterface {
+        if (comparator == null) throw new NullPointerExceptionClass();
+        return implementInterface(BinaryOperatorInterface, {
+            _mj$apply$R$T$U: (t: Thread, callback: CallbackFunction, a: any, b: any) => {
+                comparator._mj$compare$int$T$T(t, () => {
+                    let result = t.s.pop();
+                    t.s.push(max ? (result >= 0 ? a : b) : (result <= 0 ? a : b));
+                    if (callback) callback();
+                }, a, b);
+            }
+        });
+    }
+
+    static _minBy(comparator: any): BinaryOperatorInterface {
+        return BinaryOperatorInterface.byComparator(comparator, false);
+    }
+
+    static _maxBy(comparator: any): BinaryOperatorInterface {
+        return BinaryOperatorInterface.byComparator(comparator, true);
+    }
 }
 
 export class BiPredicateInterface extends InterfaceClass {

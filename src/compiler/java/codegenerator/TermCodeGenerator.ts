@@ -2610,52 +2610,81 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         // determines, e.g. T in Comparator<String> c = comparing(s -> s.length()) with <T> Comparator<T> comparing(Function<T, Integer> key)
         if (inference && targetType && method.returnParameterType) inference.addTargetType(method.returnParameterType, targetType);
 
-        for (let i = 0; i < argumentNodes.length; i++) {
-            let complete = pending?.[i];
-            if (!complete) continue;
+        let completePendingArgument = (i: number): boolean => {
             let parameterType = this.parameterTypeOfArgument(method, i);
             let targetTypeOfArgument = parameterType;
             if (inference?.mentionsVariables(parameterType)) {
                 // e.g. List<String> for List<T> in <T> List<T> concat(List<T> a, List<T> b) called as concat(strings, new ArrayList<>())
-                targetTypeOfArgument = inference.resolve(inference.variablesIn(parameterType)).applyWrite(parameterType);
+                targetTypeOfArgument = inference.targetTypeForPendingArgument(parameterType);
             }
-            let snippet = complete(targetTypeOfArgument);
-            if (!snippet?.type) return undefined;
+            let snippet = pending![i]!(targetTypeOfArgument);
+            if (!snippet?.type) return false;
             this.addTypePosition(snippet);
             argumentSnippets[i] = snippet;
             // a type which doesn't fit is reported when the argument is cast to the parameter type
             if (inference?.mentionsVariables(parameterType)) inference.addArgument(snippet.type, parameterType);
+            return true;
         }
 
         let lambdaIndices: number[] = [];
 
-        for (let i = 0; i < argumentNodes.length; i++) {
+        let compileLambdaArgument = (i: number): boolean => {
             let argumentNode = argumentNodes[i];
-            if (this.isLambdaOrMethodReference(argumentNode)) {
-                let parameterType = this.parameterTypeOfArgument(method, i);
-                if (inference?.mentionsVariables(parameterType)) {
-                    // explicitly typed lambda parameters give bounds (JLS 18.2.1), e.g. T = String in
-                    // comparing((String s) -> s.length()) for <T, U> Comparator<T> comparing(Function<? super T, ? extends U> f)
-                    if (argumentNode.kind == TokenType.lambdaOperator) {
-                        let lambdaParameters = (<ASTLambdaFunctionDeclarationNode>argumentNode).parameters;
-                        let functionType = MemberTypes.functionType(parameterType);
-                        if (functionType && functionType.method.parameters.length == lambdaParameters.length) {
-                            lambdaParameters.forEach((p, j) => {
-                                let explicitType = p.type?.resolvedType;
-                                if (explicitType) inference.addArgument(explicitType, functionType.method.parameters[j].type);
-                            });
-                        }
+            let parameterType = this.parameterTypeOfArgument(method, i);
+            if (inference?.mentionsVariables(parameterType)) {
+                // explicitly typed lambda parameters give bounds (JLS 18.2.1), e.g. T = String in
+                // comparing((String s) -> s.length()) for <T, U> Comparator<T> comparing(Function<? super T, ? extends U> f)
+                if (argumentNode.kind == TokenType.lambdaOperator) {
+                    let lambdaParameters = (<ASTLambdaFunctionDeclarationNode>argumentNode).parameters;
+                    let functionType = MemberTypes.functionType(parameterType);
+                    if (functionType && functionType.method.parameters.length == lambdaParameters.length) {
+                        lambdaParameters.forEach((p, j) => {
+                            let explicitType = p.type?.resolvedType;
+                            if (explicitType) inference.addArgument(explicitType, functionType.method.parameters[j].type);
+                        });
                     }
-                    // e.g. T in map(list, x -> x.length()) for <T, R> List<R> map(List<T> list, Function<T, R> f)
-                    parameterType = inference.resolve(inference.inputVariablesOf(parameterType)).applyWrite(parameterType);
                 }
-                let snippet = this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode>argumentNode, parameterType, inference);
-                if (!snippet) return undefined;
-                argumentSnippets[i] = snippet;
-                lambdaIndices.push(i);
-            } else if (!argumentSnippets[i]) {
-                return undefined;
+                // e.g. T in map(list, x -> x.length()) for <T, R> List<R> map(List<T> list, Function<T, R> f)
+                parameterType = inference.resolve(inference.inputVariablesOf(parameterType)).applyWrite(parameterType);
             }
+            let snippet = this.compileLambdaFunction(<ASTLambdaFunctionDeclarationNode | ASTMethodReferenceNode>argumentNode, parameterType, inference);
+            if (!snippet) return false;
+            argumentSnippets[i] = snippet;
+            lambdaIndices.push(i);
+            return true;
+        }
+
+        // Order (a simplification of java's joint inference):
+        //  1. pending arguments whose parameter types contain only type parameters inferred so far,
+        //  2. lambda functions whose parameter types are known,
+        //  3. the other pending arguments (they may need the types of the values the lambda functions return, e.g.
+        //     toList() in Collectors.mapping(p -> p.name(), Collectors.toList()) needs U, the type of p.name()),
+        //  4. the other lambda functions.
+        let indices = argumentNodes.map((_, i) => i);
+        let pendingIndices = indices.filter(i => pending?.[i]);
+        let lambdaArgumentIndices = indices.filter(i => this.isLambdaOrMethodReference(argumentNodes[i]));
+        let isKnown = (variables: TypeVariable[]) => !inference || variables.every(tv => inference.isInferred(tv));
+        let done = new Set<number>();
+
+        for (let i of pendingIndices) {
+            if (!isKnown(inference?.variablesIn(this.parameterTypeOfArgument(method, i)) ?? [])) continue;
+            if (!completePendingArgument(i)) return undefined;
+            done.add(i);
+        }
+        let pendingArgumentsLeft = pendingIndices.some(i => !done.has(i));
+        for (let i of lambdaArgumentIndices) {
+            if (pendingArgumentsLeft && !isKnown(inference?.variablesNeededByLambda(this.parameterTypeOfArgument(method, i)) ?? [])) continue;
+            if (!compileLambdaArgument(i)) return undefined;
+            done.add(i);
+        }
+        for (let i of pendingIndices) {
+            if (!done.has(i) && !completePendingArgument(i)) return undefined;
+        }
+        for (let i of lambdaArgumentIndices) {
+            if (!done.has(i) && !compileLambdaArgument(i)) return undefined;
+        }
+        for (let i of indices) {
+            if (!argumentSnippets[i]) return undefined;
         }
 
         if (!inference) return method;

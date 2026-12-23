@@ -32,6 +32,15 @@ export class CharacterClass extends ObjectClass implements IPrimitiveTypeWrapper
         { type: "method", signature: "public static boolean isWhitespace(char c)", native: CharacterClass._isWhitespace, constantFoldingFunction: (c) => CharacterClass._isWhitespace(c), comment: JRC.characterIsWhitespaceComment },
         { type: "method", signature: "public static boolean isSpaceChar(char c)", native: CharacterClass._isSpaceChar, constantFoldingFunction: (c) => CharacterClass._isSpaceChar(c), comment: JRC.characterIsSpaceCharComment },
         { type: "method", signature: "public static boolean isAlphabetic(int codePoint)", native: CharacterClass._isAlphabetic, comment: JRC.characterIsAlphabeticComment },
+        // code point versions, e.g. for "text".chars().filter(Character::isLetter)
+        { type: "method", signature: "public static boolean isLetter(int codePoint)", native: CharacterClass._isLetterCodePoint },
+        { type: "method", signature: "public static boolean isLetterOrDigit(int codePoint)", native: CharacterClass._isLetterOrDigitCodePoint },
+        { type: "method", signature: "public static boolean isDigit(int codePoint)", native: CharacterClass._isDigitCodePoint },
+        { type: "method", signature: "public static boolean isLowerCase(int codePoint)", native: CharacterClass._isLowerCaseCodePoint },
+        { type: "method", signature: "public static boolean isUpperCase(int codePoint)", native: CharacterClass._isUpperCaseCodePoint },
+        { type: "method", signature: "public static boolean isWhitespace(int codePoint)", native: CharacterClass._isWhitespaceCodePoint, comment: JRC.characterIsWhitespaceComment },
+        { type: "method", signature: "public static int toUpperCase(int codePoint)", native: CharacterClass._toUpperCaseCodePoint },
+        { type: "method", signature: "public static int toLowerCase(int codePoint)", native: CharacterClass._toLowerCaseCodePoint },
         { type: "method", signature: "public static int getNumericValue(char c)", native: CharacterClass._getNumericValue, constantFoldingFunction: (c) => CharacterClass._getNumericValue(c), comment: JRC.characterGetNumericValueComment },
         { type: "method", signature: "public static int digit(char c, int radix)", native: CharacterClass._digit, constantFoldingFunction: (c, radix) => CharacterClass._digit(c, radix), comment: JRC.characterDigitComment },
         { type: "method", signature: "public static char forDigit(int digit, int radix)", native: CharacterClass._forDigit, constantFoldingFunction: (digit, radix) => CharacterClass._forDigit(digit, radix), comment: JRC.characterForDigitComment },
@@ -168,6 +177,31 @@ export class CharacterClass extends ObjectClass implements IPrimitiveTypeWrapper
 
     static _toUpperCase(c: string){
         return c.toLocaleUpperCase();
+    }
+
+    /** character of a code point, "" for invalid code points (no method accepts it) */
+    static charOf(codePoint: number): string {
+        return codePoint >= 0 && codePoint <= 0x10FFFF ? String.fromCodePoint(codePoint) : "";
+    }
+
+    static _isLetterCodePoint(codePoint: number) { return CharacterClass._isLetter(CharacterClass.charOf(codePoint)); }
+    static _isLetterOrDigitCodePoint(codePoint: number) { return CharacterClass._isLetterOrDigit(CharacterClass.charOf(codePoint)); }
+    static _isDigitCodePoint(codePoint: number) { return CharacterClass._isDigit(CharacterClass.charOf(codePoint)); }
+    static _isLowerCaseCodePoint(codePoint: number) { return CharacterClass._isLowerCase(CharacterClass.charOf(codePoint)); }
+    static _isUpperCaseCodePoint(codePoint: number) { return CharacterClass._isUpperCase(CharacterClass.charOf(codePoint)); }
+    static _isWhitespaceCodePoint(codePoint: number) { return CharacterClass._isWhitespace(CharacterClass.charOf(codePoint)); }
+
+    /** as in java: the code point itself if the uppercase form isn't a single character */
+    static _toUpperCaseCodePoint(codePoint: number): number {
+        let c = CharacterClass.charOf(codePoint);
+        let u = c.toLocaleUpperCase();
+        return [...u].length == 1 ? u.codePointAt(0)! : codePoint;
+    }
+
+    static _toLowerCaseCodePoint(codePoint: number): number {
+        let c = CharacterClass.charOf(codePoint);
+        let l = c.toLocaleLowerCase();
+        return [...l].length == 1 ? l.codePointAt(0)! : codePoint;
     }
 
     static _toLowerCase(c: string){

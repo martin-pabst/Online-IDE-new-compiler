@@ -96,6 +96,16 @@ String s = "";
 int count = 0;
 for (int i = 0; i < 300000; i++) { s = "a" + i + "b"; count += s.length(); }
 println(count);`, output: "2288890\n"
+    },
+    intStream: {
+        program: `
+println(IntStream.range(0, 1000000).filter(i -> i % 3 == 0).map(i -> i * 2).sum());`, output: "-1673782422\n"
+    },
+    streams: {
+        program: `
+List<Integer> list = IntStream.range(0, 200000).boxed().toList();
+println(list.stream().filter(x -> x % 2 == 0).map(x -> x + 1).collect(Collectors.toList()).size());
+println(list.stream().collect(Collectors.groupingBy(x -> x % 10, Collectors.counting())).get(3));`, output: "100000\n20000\n"
     }
 };
 

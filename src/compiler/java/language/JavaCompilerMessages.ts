@@ -233,6 +233,13 @@ export class JCM {
         "fr": `Une référence de constructeur de tableau (p.ex. int[]::new) nécessite une interface fonctionnelle dont la méthode a exactement un paramètre (la longueur du tableau). La méthode ${methodIdentifier} a ${parameterCount} paramètres.`,
     })
 
+    static methodReferenceReceiverDoesNotFit = (reference: string, receiverType: string, klass: string) => le({
+        "id": "methodReferenceReceiverDoesNotFit",
+        "de": `Die Methodenreferenz ${reference} passt hier nicht: ihr erster Parameter hat den Typ ${receiverType}, die Methode braucht aber ein Objekt der Klasse ${klass}.`,
+        "en": `The method reference ${reference} doesn't fit here: its first parameter has type ${receiverType}, but the method needs an object of class ${klass}.`,
+        "fr": `La référence de méthode ${reference} ne convient pas ici : son premier paramètre est de type ${receiverType}, mais la méthode a besoin d'un objet de la classe ${klass}.`,
+    })
+
     static constructorReferenceNeedsClass = () => le({
         "id": "constructorReferenceNeedsClass",
         "de": "Vor ::new muss der Bezeichner einer Klasse stehen, z.B. ArrayList::new.",

@@ -48,5 +48,15 @@
         "relative": 0.174,
         "ms": 13,
         "steps": 1200006
+    },
+    "intStream": {
+        "relative": 1.217,
+        "ms": 111,
+        "steps": 1333337
+    },
+    "streams": {
+        "relative": 1.522,
+        "ms": 139,
+        "steps": 500014
     }
 }

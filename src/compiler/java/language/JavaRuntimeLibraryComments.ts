@@ -2100,6 +2100,11 @@ export class JRC {
         "en": "Returns an array containing all of the elements in this list in proper sequence (from first to last element); the runtime type of the returned array is that of the specified array.",
     })
 
+    static collectionParallelStreamComment = () => lm({
+        "de": "Gibt einen parallelen Stream zurück, der diese Collection als Quelle hat. Abweichung von Java: er wird sequentiell ausgeführt.",
+        "en": "Returns a parallel stream with this collection as source. Deviation from java: it is executed sequentially.",
+    })
+
     static collectionStreamComment = () => lm({
         "de": "Gibt einen Stream zurück, der diese Collection als Quelle hat.",
         "en": "Returns a stream with this collection as source.",
@@ -7257,6 +7262,624 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     static streamSkipComment = () => lm({
         "de": "Gibt einen Stream ohne die ersten n Elemente zurück.",
         "en": "Returns a stream consisting of the remaining elements of this stream after discarding the first n elements.",
+    })
+
+    /**
+     * Streams, Collectors, Optional, summary statistics (see documentation/claude-tasks/stream-api.md)
+     */
+    static arraysStreamRangeComment = () => lm({
+        "de": "Gibt einen Stream der Elemente des Arrays von startInclusive (einschließlich) bis endExclusive (ausschließlich) zurück.",
+        "en": "Returns a stream with the specified range of the array as its source.",
+    })
+
+    static stringLinesComment = () => lm({
+        "de": "Gibt einen Stream der Zeilen der Zeichenkette zurück (Zeilenenden: \\n, \\r oder \\r\\n).",
+        "en": "Returns a stream of lines extracted from this string, separated by line terminators (\\n, \\r or \\r\\n).",
+    })
+
+    static patternSplitAsStreamComment = () => lm({
+        "de": "Wie split(input), gibt die Teile aber als Stream zurück.",
+        "en": "Like split(input), but returns the parts as a stream.",
+    })
+
+    static binaryOperatorMinByComment = () => lm({
+        "de": "Gibt einen BinaryOperator zurück, der von zwei Elementen das kleinere bzgl. des Comparators zurückgibt (bei Gleichheit das erste).",
+        "en": "Returns a BinaryOperator which returns the lesser of two elements according to the specified Comparator (the first one if they are equal).",
+    })
+
+    static binaryOperatorMaxByComment = () => lm({
+        "de": "Gibt einen BinaryOperator zurück, der von zwei Elementen das größere bzgl. des Comparators zurückgibt (bei Gleichheit das erste).",
+        "en": "Returns a BinaryOperator which returns the greater of two elements according to the specified Comparator (the first one if they are equal).",
+    })
+
+    static randomIntsComment = () => lm({
+        "de": "Gibt einen Stream von Zufallszahlen vom Typ int zurück (alle int-Werte möglich), mit streamSize Werten bzw. unendlich viele, wenn streamSize fehlt.",
+        "en": "Returns a stream of pseudorandom int values (streamSize values, or an effectively unlimited stream if streamSize is missing).",
+    })
+
+    static randomIntsRangeComment = () => lm({
+        "de": "Gibt einen Stream von Zufallszahlen vom Typ int von randomNumberOrigin (einschließlich) bis randomNumberBound (ausschließlich) zurück, mit streamSize Werten bzw. unendlich viele, wenn streamSize fehlt.",
+        "en": "Returns a stream of pseudorandom int values, each between randomNumberOrigin (inclusive) and randomNumberBound (exclusive) (streamSize values, or an effectively unlimited stream if streamSize is missing).",
+    })
+
+    static randomLongsComment = () => lm({
+        "de": "Gibt einen Stream von Zufallszahlen vom Typ long zurück, mit streamSize Werten bzw. unendlich viele, wenn streamSize fehlt.",
+        "en": "Returns a stream of pseudorandom long values (streamSize values, or an effectively unlimited stream if streamSize is missing).",
+    })
+
+    static randomLongsRangeComment = () => lm({
+        "de": "Gibt einen Stream von Zufallszahlen vom Typ long von randomNumberOrigin (einschließlich) bis randomNumberBound (ausschließlich) zurück, mit streamSize Werten bzw. unendlich viele, wenn streamSize fehlt.",
+        "en": "Returns a stream of pseudorandom long values, each between randomNumberOrigin (inclusive) and randomNumberBound (exclusive) (streamSize values, or an effectively unlimited stream if streamSize is missing).",
+    })
+
+    static randomDoublesComment = () => lm({
+        "de": "Gibt einen Stream von Zufallszahlen vom Typ double von 0.0 (einschließlich) bis 1.0 (ausschließlich) zurück, mit streamSize Werten bzw. unendlich viele, wenn streamSize fehlt.",
+        "en": "Returns a stream of pseudorandom double values, each between zero (inclusive) and one (exclusive) (streamSize values, or an effectively unlimited stream if streamSize is missing).",
+    })
+
+    static randomDoublesRangeComment = () => lm({
+        "de": "Gibt einen Stream von Zufallszahlen vom Typ double von randomNumberOrigin (einschließlich) bis randomNumberBound (ausschließlich) zurück, mit streamSize Werten bzw. unendlich viele, wenn streamSize fehlt.",
+        "en": "Returns a stream of pseudorandom double values, each between randomNumberOrigin (inclusive) and randomNumberBound (exclusive) (streamSize values, or an effectively unlimited stream if streamSize is missing).",
+    })
+
+    static streamInterfaceComment = () => lm({
+        "de": "Folge von Elementen, die mit Operationen wie filter, map, sorted und collect verarbeitet wird. Die Zwischenoperationen werden erst ausgeführt, wenn eine abschließende Operation (z. B. forEach, collect, count) die Elemente anfordert, und zwar Element für Element. Ein Stream kann nur einmal benutzt werden. Abweichung von Java: Streams werden immer sequentiell ausgeführt, auch nach parallel().",
+        "en": "Sequence of elements supporting aggregate operations like filter, map, sorted and collect. Intermediate operations are executed lazily, element by element, when a terminal operation (e.g. forEach, collect, count) requests the elements. A stream may be used only once. Deviation from java: streams are always executed sequentially, even after parallel().",
+    })
+
+    static streamOfComment = () => lm({
+        "de": "Gibt einen Stream mit den übergebenen Elementen zurück.",
+        "en": "Returns a stream whose elements are the specified values.",
+    })
+
+    static streamEmptyComment = () => lm({
+        "de": "Gibt einen leeren Stream zurück.",
+        "en": "Returns an empty stream.",
+    })
+
+    static streamOfNullableComment = () => lm({
+        "de": "Gibt einen Stream mit dem Element t zurück, bzw. einen leeren Stream, falls t null ist.",
+        "en": "Returns a stream containing a single element t if t is non-null, otherwise returns an empty stream.",
+    })
+
+    static streamIterateComment = () => lm({
+        "de": "Gibt den unendlichen Stream seed, f(seed), f(f(seed)), ... zurück. Mit limit oder takeWhile kann er begrenzt werden.",
+        "en": "Returns an infinite stream produced by iterative application of f to an initial element seed: seed, f(seed), f(f(seed)), ... Use limit or takeWhile to make it finite.",
+    })
+
+    static streamIterateWithConditionComment = () => lm({
+        "de": "Gibt den Stream seed, next(seed), next(next(seed)), ... zurück, solange hasNext für das Element true ergibt (wie eine for-Schleife).",
+        "en": "Returns a stream produced by iterative application of next to an initial element seed, as long as hasNext returns true for the element (like a for loop).",
+    })
+
+    static streamGenerateComment = () => lm({
+        "de": "Gibt einen unendlichen Stream zurück, dessen Elemente der Supplier s liefert. Mit limit kann er begrenzt werden.",
+        "en": "Returns an infinite stream where each element is generated by the provided supplier s. Use limit to make it finite.",
+    })
+
+    static streamConcatComment = () => lm({
+        "de": "Gibt einen Stream mit den Elementen von a gefolgt von den Elementen von b zurück.",
+        "en": "Returns a stream whose elements are all the elements of stream a followed by all the elements of stream b.",
+    })
+
+    static streamBuilderComment = () => lm({
+        "de": "Gibt einen Builder zurück, mit dem ein Stream Element für Element aufgebaut werden kann.",
+        "en": "Returns a builder which builds a stream element by element.",
+    })
+
+    static streamFlatMapComment = () => lm({
+        "de": "Ersetzt jedes Element durch die Elemente des Streams, den die Funktion für das Element zurückgibt.",
+        "en": "Returns a stream consisting of the results of replacing each element of this stream with the contents of the stream produced by applying the provided mapping function to it.",
+    })
+
+    static streamMapMultiComment = () => lm({
+        "de": "Ersetzt jedes Element durch die Elemente, die die Funktion dem übergebenen Consumer übergibt (beliebig viele).",
+        "en": "Returns a stream consisting of the results of replacing each element of this stream with the elements the mapper passes to the given consumer (any number of them).",
+    })
+
+    static streamSortedWithComparatorComment = () => lm({
+        "de": "Gibt einen Stream mit den Elementen zurück, die mit dem Comparator sortiert sind (stabil).",
+        "en": "Returns a stream consisting of the elements of this stream, sorted according to the provided comparator (stable).",
+    })
+
+    static streamPeekComment = () => lm({
+        "de": "Gibt einen Stream mit denselben Elementen zurück und führt zusätzlich die Aktion für jedes Element aus, wenn es den Stream durchläuft. Nützlich zur Fehlersuche.",
+        "en": "Returns a stream consisting of the elements of this stream, additionally performing the provided action on each element as elements are consumed. Useful for debugging.",
+    })
+
+    static streamTakeWhileComment = () => lm({
+        "de": "Gibt einen Stream mit den ersten Elementen zurück, solange die Bedingung erfüllt ist.",
+        "en": "Returns a stream consisting of the longest prefix of elements taken from this stream that match the given predicate.",
+    })
+
+    static streamDropWhileComment = () => lm({
+        "de": "Gibt einen Stream ohne die ersten Elemente zurück, die die Bedingung erfüllen.",
+        "en": "Returns a stream consisting of the remaining elements of this stream after dropping the longest prefix of elements that match the given predicate.",
+    })
+
+    static streamParallelComment = () => lm({
+        "de": "Gibt in Java einen parallelen Stream zurück. Abweichung von Java: Streams werden in der Online-IDE immer sequentiell ausgeführt.",
+        "en": "Returns an equivalent stream that is parallel in java. Deviation from java: streams are always executed sequentially in the Online-IDE.",
+    })
+
+    static streamSequentialComment = () => lm({
+        "de": "Gibt einen sequentiellen Stream zurück.",
+        "en": "Returns an equivalent stream that is sequential.",
+    })
+
+    static streamUnorderedComment = () => lm({
+        "de": "Gibt einen Stream zurück, bei dem die Reihenfolge keine Rolle spielt. In der Online-IDE ohne Wirkung.",
+        "en": "Returns an equivalent stream that is unordered. Has no effect in the Online-IDE.",
+    })
+
+    static streamOnCloseComment = () => lm({
+        "de": "Gibt den Stream zurück; die Aktion wird ausgeführt, wenn close() aufgerufen wird.",
+        "en": "Returns an equivalent stream with an additional close handler, which is run when close() is called.",
+    })
+
+    static streamIsParallelComment = () => lm({
+        "de": "Gibt true zurück, wenn parallel() aufgerufen wurde (der Stream wird trotzdem sequentiell ausgeführt).",
+        "en": "Returns whether parallel() has been called (the stream is executed sequentially anyway).",
+    })
+
+    static streamIteratorComment = () => lm({
+        "de": "Gibt einen Iterator über die Elemente des Streams zurück.",
+        "en": "Returns an iterator for the elements of this stream.",
+    })
+
+    static streamCloseComment = () => lm({
+        "de": "Schließt den Stream und führt die mit onClose übergebenen Aktionen aus.",
+        "en": "Closes this stream, causing all close handlers for this stream pipeline to be called.",
+    })
+
+    static streamToArrayWithGeneratorComment = () => lm({
+        "de": "Gibt die Elemente in einem Array zurück, das generator erzeugt, z. B. toArray(String[]::new).",
+        "en": "Returns an array containing the elements of this stream, using the provided generator function to allocate the returned array, e.g. toArray(String[]::new).",
+    })
+
+    static streamReduceToOptionalComment = () => lm({
+        "de": "Verknüpft die Elemente nacheinander mit der Operation. Gibt ein leeres Optional zurück, wenn der Stream leer ist.",
+        "en": "Performs a reduction on the elements of this stream using an associative accumulation function, and returns an Optional describing the reduced value, if any.",
+    })
+
+    static streamReduceWithCombinerComment = () => lm({
+        "de": "Verknüpft die Elemente nacheinander mit accumulator, beginnend mit identity. Der combiner wird in der Online-IDE nicht benötigt (sequentielle Ausführung).",
+        "en": "Performs a reduction on the elements of this stream, using the provided identity and accumulation function. The combiner isn't needed in the Online-IDE (sequential execution).",
+    })
+
+    static streamCollectComment = () => lm({
+        "de": "Sammelt die Elemente mit dem Collector, z. B. collect(Collectors.toList()) oder collect(Collectors.groupingBy(...)).",
+        "en": "Performs a mutable reduction operation on the elements of this stream using a Collector, e.g. collect(Collectors.toList()) or collect(Collectors.groupingBy(...)).",
+    })
+
+    static streamCollectWithSupplierComment = () => lm({
+        "de": "Sammelt die Elemente in dem Objekt, das supplier liefert: accumulator fügt jeweils ein Element hinzu. Der combiner wird in der Online-IDE nicht benötigt.",
+        "en": "Performs a mutable reduction: accumulator adds each element to the container supplied by supplier. The combiner isn't needed in the Online-IDE.",
+    })
+
+    static streamToListComment = () => lm({
+        "de": "Gibt eine unveränderbare Liste mit den Elementen zurück.",
+        "en": "Returns an unmodifiable List containing the elements of this stream.",
+    })
+
+    static streamMinComment = () => lm({
+        "de": "Gibt das kleinste Element bzgl. des Comparators zurück (leeres Optional bei leerem Stream).",
+        "en": "Returns the minimum element of this stream according to the provided Comparator (empty Optional if the stream is empty).",
+    })
+
+    static streamMaxComment = () => lm({
+        "de": "Gibt das größte Element bzgl. des Comparators zurück (leeres Optional bei leerem Stream).",
+        "en": "Returns the maximum element of this stream according to the provided Comparator (empty Optional if the stream is empty).",
+    })
+
+    static streamFindFirstComment = () => lm({
+        "de": "Gibt das erste Element zurück (leeres Optional bei leerem Stream). Weitere Elemente werden nicht verarbeitet.",
+        "en": "Returns an Optional describing the first element of this stream, or an empty Optional if the stream is empty. No further elements are processed.",
+    })
+
+    static streamFindAnyComment = () => lm({
+        "de": "Gibt irgendein Element zurück (in der Online-IDE das erste), bzw. ein leeres Optional bei leerem Stream.",
+        "en": "Returns an Optional describing some element of the stream (the first one in the Online-IDE), or an empty Optional if the stream is empty.",
+    })
+
+    static streamBuilderInterfaceComment = () => lm({
+        "de": "Baut einen Stream Element für Element auf: add bzw. accept fügen Elemente hinzu, build gibt den Stream zurück.",
+        "en": "Mutable builder for a stream: add or accept add elements, build returns the stream.",
+    })
+
+    static streamBuilderAddComment = () => lm({
+        "de": "Fügt dem Stream ein Element hinzu.",
+        "en": "Adds an element to the stream being built.",
+    })
+
+    static streamBuilderBuildComment = () => lm({
+        "de": "Gibt den Stream mit den hinzugefügten Elementen zurück. Danach können keine Elemente mehr hinzugefügt werden.",
+        "en": "Builds the stream. Afterwards no more elements can be added.",
+    })
+
+    static primitiveStreamClassComment = () => lm({
+        "de": "Folge von Zahlen, die mit Methoden wie filter, map, sum, average verarbeitet werden kann (wie Stream, siehe dort).",
+        "en": "Sequence of primitive values supporting aggregate operations like filter, map, sum, average (like Stream, see there).",
+    })
+
+    static primitiveStreamAsLongStreamComment = () => lm({
+        "de": "Gibt einen LongStream mit denselben Werten zurück.",
+        "en": "Returns a LongStream consisting of the elements of this stream, converted to long.",
+    })
+
+    static primitiveStreamAsDoubleStreamComment = () => lm({
+        "de": "Gibt einen DoubleStream mit denselben Werten zurück.",
+        "en": "Returns a DoubleStream consisting of the elements of this stream, converted to double.",
+    })
+
+    static primitiveStreamMinComment = () => lm({
+        "de": "Gibt den kleinsten Wert zurück (leeres Optional bei leerem Stream).",
+        "en": "Returns an Optional describing the minimum element of this stream, or an empty Optional if this stream is empty.",
+    })
+
+    static primitiveStreamMaxComment = () => lm({
+        "de": "Gibt den größten Wert zurück (leeres Optional bei leerem Stream).",
+        "en": "Returns an Optional describing the maximum element of this stream, or an empty Optional if this stream is empty.",
+    })
+
+    static primitiveStreamAverageComment = () => lm({
+        "de": "Gibt den Mittelwert zurück (OptionalDouble.empty bei leerem Stream).",
+        "en": "Returns an OptionalDouble describing the arithmetic mean of elements of this stream, or an empty optional if this stream is empty.",
+    })
+
+    static primitiveStreamSummaryStatisticsComment = () => lm({
+        "de": "Gibt Anzahl, Summe, Minimum, Maximum und Mittelwert der Werte zurück.",
+        "en": "Returns an object describing count, sum, min, max and average of the elements of this stream.",
+    })
+
+    static collectorInterfaceComment = () => lm({
+        "de": "Beschreibt, wie die Elemente eines Streams gesammelt werden (Parameter von Stream.collect). Fertige Collectoren liefert die Klasse Collectors.",
+        "en": "Describes how the elements of a stream are accumulated (parameter of Stream.collect). Class Collectors provides common collectors.",
+    })
+
+    static collectorSupplierComment = () => lm({
+        "de": "Gibt die Funktion zurück, die einen neuen Ergebnisbehälter erzeugt.",
+        "en": "A function that creates and returns a new mutable result container.",
+    })
+
+    static collectorAccumulatorComment = () => lm({
+        "de": "Gibt die Funktion zurück, die ein Element in den Ergebnisbehälter einfügt.",
+        "en": "A function that folds a value into a mutable result container.",
+    })
+
+    static collectorCombinerComment = () => lm({
+        "de": "Gibt die Funktion zurück, die zwei Ergebnisbehälter vereinigt (wird in der Online-IDE nicht benötigt).",
+        "en": "A function that accepts two partial results and merges them (not needed in the Online-IDE).",
+    })
+
+    static collectorFinisherComment = () => lm({
+        "de": "Gibt die Funktion zurück, die aus dem Ergebnisbehälter das Ergebnis berechnet.",
+        "en": "Perform the final transformation from the intermediate accumulation type A to the final result type R.",
+    })
+
+    static collectorCharacteristicsMethodComment = () => lm({
+        "de": "Gibt die Eigenschaften des Collectors zurück.",
+        "en": "Returns a Set of Collector.Characteristics indicating the characteristics of this Collector.",
+    })
+
+    static collectorCharacteristicsComment = () => lm({
+        "de": "Eigenschaften eines Collectors.",
+        "en": "Characteristics indicating properties of a Collector.",
+    })
+
+    static collectorOfComment = () => lm({
+        "de": "Gibt einen Collector zurück, der durch die übergebenen Funktionen beschrieben ist.",
+        "en": "Returns a new Collector described by the given functions.",
+    })
+
+    static collectorsClassComment = () => lm({
+        "de": "Fertige Collectoren für Stream.collect, z. B. Collectors.toList(), Collectors.groupingBy(...), Collectors.joining(\", \").",
+        "en": "Common collectors for Stream.collect, e.g. Collectors.toList(), Collectors.groupingBy(...), Collectors.joining(\", \").",
+    })
+
+    static collectorsToListComment = () => lm({
+        "de": "Sammelt die Elemente in einer Liste (ArrayList).",
+        "en": "Returns a Collector that accumulates the input elements into a new List (ArrayList).",
+    })
+
+    static collectorsToUnmodifiableListComment = () => lm({
+        "de": "Sammelt die Elemente in einer unveränderbaren Liste (null-Elemente sind nicht erlaubt).",
+        "en": "Returns a Collector that accumulates the input elements into an unmodifiable List (null elements are not allowed).",
+    })
+
+    static collectorsToSetComment = () => lm({
+        "de": "Sammelt die Elemente in einer Menge (HashSet); gleiche Elemente (equals) kommen nur einmal vor.",
+        "en": "Returns a Collector that accumulates the input elements into a new Set (HashSet).",
+    })
+
+    static collectorsToUnmodifiableSetComment = () => lm({
+        "de": "Sammelt die Elemente in einer unveränderbaren Menge.",
+        "en": "Returns a Collector that accumulates the input elements into an unmodifiable Set.",
+    })
+
+    static collectorsToCollectionComment = () => lm({
+        "de": "Sammelt die Elemente in der Collection, die collectionFactory erzeugt, z. B. toCollection(TreeSet::new).",
+        "en": "Returns a Collector that accumulates the input elements into a new Collection created by collectionFactory, e.g. toCollection(TreeSet::new).",
+    })
+
+    static collectorsJoiningComment = () => lm({
+        "de": "Verkettet die Elemente zu einer Zeichenkette, getrennt durch delimiter, mit prefix am Anfang und suffix am Ende. Abweichung von Java: nur für Streams von Strings (es gibt kein CharSequence).",
+        "en": "Returns a Collector that concatenates the input elements, separated by the specified delimiter, with the specified prefix and suffix. Deviation from java: for streams of Strings only (there is no CharSequence).",
+    })
+
+    static collectorsCountingComment = () => lm({
+        "de": "Zählt die Elemente.",
+        "en": "Returns a Collector that counts the number of input elements.",
+    })
+
+    static collectorsSummingComment = () => lm({
+        "de": "Summiert die Werte, die mapper für die Elemente liefert.",
+        "en": "Returns a Collector that produces the sum of the values mapper returns for the input elements.",
+    })
+
+    static collectorsAveragingComment = () => lm({
+        "de": "Berechnet den Mittelwert der Werte, die mapper für die Elemente liefert (0, falls es keine Elemente gibt).",
+        "en": "Returns a Collector that produces the arithmetic mean of the values mapper returns for the input elements (0 if there are no elements).",
+    })
+
+    static collectorsSummarizingComment = () => lm({
+        "de": "Berechnet Anzahl, Summe, Minimum, Maximum und Mittelwert der Werte, die mapper für die Elemente liefert.",
+        "en": "Returns a Collector which produces summary statistics (count, sum, min, max, average) of the values mapper returns for the input elements.",
+    })
+
+    static collectorsMinByComment = () => lm({
+        "de": "Bestimmt das kleinste Element bzgl. des Comparators (als Optional).",
+        "en": "Returns a Collector that produces the minimal element according to the given Comparator, described as an Optional.",
+    })
+
+    static collectorsMaxByComment = () => lm({
+        "de": "Bestimmt das größte Element bzgl. des Comparators (als Optional).",
+        "en": "Returns a Collector that produces the maximal element according to the given Comparator, described as an Optional.",
+    })
+
+    static collectorsReducingComment = () => lm({
+        "de": "Verknüpft die Elemente nacheinander mit der Operation op (wie Stream.reduce).",
+        "en": "Returns a Collector which performs a reduction of its input elements using the specified BinaryOperator (like Stream.reduce).",
+    })
+
+    static collectorsMappingComment = () => lm({
+        "de": "Wendet mapper auf jedes Element an und sammelt die Ergebnisse mit downstream, z. B. groupingBy(Person::city, mapping(Person::name, toList())).",
+        "en": "Adapts the downstream Collector by applying mapper to each input element, e.g. groupingBy(Person::city, mapping(Person::name, toList())).",
+    })
+
+    static collectorsFilteringComment = () => lm({
+        "de": "Sammelt nur die Elemente mit downstream, die die Bedingung erfüllen.",
+        "en": "Adapts the downstream Collector by accepting only the elements that match the predicate.",
+    })
+
+    static collectorsFlatMappingComment = () => lm({
+        "de": "Sammelt die Elemente der Streams, die mapper für die Elemente liefert, mit downstream.",
+        "en": "Adapts the downstream Collector by applying a flat mapping function to each input element.",
+    })
+
+    static collectorsCollectingAndThenComment = () => lm({
+        "de": "Sammelt mit downstream und wendet dann finisher auf das Ergebnis an.",
+        "en": "Adapts a Collector to perform an additional finishing transformation.",
+    })
+
+    static collectorsTeeingComment = () => lm({
+        "de": "Sammelt die Elemente mit beiden Collectoren und verknüpft die beiden Ergebnisse mit merger.",
+        "en": "Returns a Collector that is a composite of two downstream collectors whose results are merged by the merger function.",
+    })
+
+    static collectorsGroupingByComment = () => lm({
+        "de": "Gruppiert die Elemente nach dem Schlüssel, den classifier liefert: Ergebnis ist eine Map Schlüssel -> Liste der Elemente (bzw. Ergebnis von downstream). Abweichung von Java: die HashMap der Online-IDE gibt die Schlüssel in der Reihenfolge des Einfügens aus.",
+        "en": "Groups the elements according to the key classifier returns: the result is a map key -> list of elements (or result of downstream). Deviation from java: the HashMap of the Online-IDE iterates in insertion order.",
+    })
+
+    static collectorsPartitioningByComment = () => lm({
+        "de": "Teilt die Elemente in zwei Gruppen ein: Ergebnis ist eine Map mit den Schlüsseln false und true.",
+        "en": "Partitions the input elements according to a Predicate: the result is a map with keys false and true.",
+    })
+
+    static collectorsToMapComment = () => lm({
+        "de": "Sammelt die Elemente in einer Map: Schlüssel und Wert liefern keyMapper und valueMapper. Bei doppelten Schlüsseln wird eine IllegalStateException geworfen.",
+        "en": "Returns a Collector that accumulates elements into a Map whose keys and values are the result of applying the provided mapping functions. Duplicate keys lead to an IllegalStateException.",
+    })
+
+    static collectorsToMapWithMergeComment = () => lm({
+        "de": "Sammelt die Elemente in einer Map: Schlüssel und Wert liefern keyMapper und valueMapper. Bei doppelten Schlüsseln werden die Werte mit mergeFunction verknüpft.",
+        "en": "Returns a Collector that accumulates elements into a Map whose keys and values are the result of applying the provided mapping functions. Values of duplicate keys are merged with mergeFunction.",
+    })
+
+    static collectorsToUnmodifiableMapComment = () => lm({
+        "de": "Wie toMap, aber das Ergebnis ist eine unveränderbare Map.",
+        "en": "Like toMap, but the result is an unmodifiable Map.",
+    })
+
+    static optionalOfNullableComment = () => lm({
+        "de": "Gibt ein Optional mit dem Wert zurück, bzw. ein leeres Optional, falls der Wert null ist.",
+        "en": "Returns an Optional describing the given value, if non-null, otherwise returns an empty Optional.",
+    })
+
+    static optionalGetComment = () => lm({
+        "de": "Gibt den Wert zurück. Wirft eine NoSuchElementException, wenn kein Wert vorhanden ist.",
+        "en": "If a value is present, returns the value, otherwise throws NoSuchElementException.",
+    })
+
+    static optionalIsPresentComment = () => lm({
+        "de": "Gibt true zurück, wenn ein Wert vorhanden ist.",
+        "en": "If a value is present, returns true, otherwise false.",
+    })
+
+    static optionalIfPresentOrElseComment = () => lm({
+        "de": "Führt action mit dem Wert aus, falls einer vorhanden ist, ansonsten emptyAction.",
+        "en": "If a value is present, performs the given action with the value, otherwise performs the given empty-based action.",
+    })
+
+    static optionalFilterComment = () => lm({
+        "de": "Gibt dieses Optional zurück, wenn ein Wert vorhanden ist, der die Bedingung erfüllt, ansonsten ein leeres Optional.",
+        "en": "If a value is present, and the value matches the given predicate, returns an Optional describing the value, otherwise returns an empty Optional.",
+    })
+
+    static optionalOrComment = () => lm({
+        "de": "Gibt dieses Optional zurück, wenn ein Wert vorhanden ist, ansonsten das Optional, das supplier liefert.",
+        "en": "If a value is present, returns an Optional describing the value, otherwise returns an Optional produced by the supplying function.",
+    })
+
+    static optionalStreamComment = () => lm({
+        "de": "Gibt einen Stream mit dem Wert zurück, bzw. einen leeren Stream, wenn kein Wert vorhanden ist.",
+        "en": "If a value is present, returns a stream containing only that value, otherwise returns an empty stream.",
+    })
+
+    static optionalOrElseGetComment = () => lm({
+        "de": "Gibt den Wert zurück, falls einer vorhanden ist, ansonsten den Wert, den supplier liefert.",
+        "en": "If a value is present, returns the value, otherwise returns the result produced by the supplying function.",
+    })
+
+    static optionalOrElseThrowComment = () => lm({
+        "de": "Gibt den Wert zurück. Wirft eine NoSuchElementException, wenn kein Wert vorhanden ist.",
+        "en": "If a value is present, returns the value, otherwise throws NoSuchElementException.",
+    })
+
+    static optionalOrElseThrowSupplierComment = () => lm({
+        "de": "Gibt den Wert zurück. Wenn kein Wert vorhanden ist, wird die Exception geworfen, die exceptionSupplier liefert.",
+        "en": "If a value is present, returns the value, otherwise throws an exception produced by the exception supplying function.",
+    })
+
+    static optionalHashCodeComment = () => lm({
+        "de": "Gibt den Hashcode des Werts zurück, bzw. 0, wenn kein Wert vorhanden ist.",
+        "en": "Returns the hash code of the value, if present, otherwise 0 (zero) if no value is present.",
+    })
+
+    static optionalPrimitiveClassComment = () => lm({
+        "de": "Ein Wert oder kein Wert (leer), z. B. Ergebnis von IntStream.max().",
+        "en": "A container object which may or may not contain a value, e.g. result of IntStream.max().",
+    })
+
+    static summaryStatisticsClassComment = () => lm({
+        "de": "Berechnet Anzahl, Summe, Minimum, Maximum und Mittelwert von Zahlen, z. B. Ergebnis von IntStream.summaryStatistics().",
+        "en": "A state object for collecting statistics such as count, min, max, sum, and average, e.g. result of IntStream.summaryStatistics().",
+    })
+
+    static summaryStatisticsConstructorComment = () => lm({
+        "de": "Erzeugt ein Objekt ohne Werte.",
+        "en": "Constructs an empty instance.",
+    })
+
+    static summaryStatisticsAcceptComment = () => lm({
+        "de": "Berücksichtigt einen weiteren Wert.",
+        "en": "Records a new value into the summary information.",
+    })
+
+    static summaryStatisticsCombineComment = () => lm({
+        "de": "Berücksichtigt die Werte des anderen Objekts.",
+        "en": "Combines the state of another instance into this one.",
+    })
+
+    static summaryStatisticsGetCountComment = () => lm({
+        "de": "Gibt die Anzahl der Werte zurück.",
+        "en": "Returns the count of values recorded.",
+    })
+
+    static summaryStatisticsGetSumComment = () => lm({
+        "de": "Gibt die Summe der Werte zurück.",
+        "en": "Returns the sum of values recorded, or zero if no values have been recorded.",
+    })
+
+    static summaryStatisticsGetMinComment = () => lm({
+        "de": "Gibt den kleinsten Wert zurück (bei int: Integer.MAX_VALUE, falls es keine Werte gibt).",
+        "en": "Returns the minimum value recorded (for int: Integer.MAX_VALUE if no values have been recorded).",
+    })
+
+    static summaryStatisticsGetMaxComment = () => lm({
+        "de": "Gibt den größten Wert zurück (bei int: Integer.MIN_VALUE, falls es keine Werte gibt).",
+        "en": "Returns the maximum value recorded (for int: Integer.MIN_VALUE if no values have been recorded).",
+    })
+
+    static summaryStatisticsGetAverageComment = () => lm({
+        "de": "Gibt den Mittelwert zurück (0, falls es keine Werte gibt).",
+        "en": "Returns the arithmetic mean of values recorded, or zero if no values have been recorded.",
+    })
+
+    static longFunctionInterfaceComment = () => lm({
+        "de": "Funktion, die einen long-Wert in einen Wert umwandelt.",
+        "en": "Function that accepts a long-valued argument and produces a result.",
+    })
+
+    static doubleFunctionInterfaceComment = () => lm({
+        "de": "Funktion, die einen double-Wert in einen Wert umwandelt.",
+        "en": "Function that accepts a double-valued argument and produces a result.",
+    })
+
+    static toLongFunctionInterfaceComment = () => lm({
+        "de": "Funktion, die einen Wert in einen long-Wert umwandelt.",
+        "en": "Function that produces a long-valued result.",
+    })
+
+    static toIntBiFunctionInterfaceComment = () => lm({
+        "de": "Funktion, die aus zwei Werten einen int-Wert berechnet.",
+        "en": "Function that accepts two arguments and produces an int-valued result.",
+    })
+
+    static toLongBiFunctionInterfaceComment = () => lm({
+        "de": "Funktion, die aus zwei Werten einen long-Wert berechnet.",
+        "en": "Function that accepts two arguments and produces a long-valued result.",
+    })
+
+    static toDoubleBiFunctionInterfaceComment = () => lm({
+        "de": "Funktion, die aus zwei Werten einen double-Wert berechnet.",
+        "en": "Function that accepts two arguments and produces a double-valued result.",
+    })
+
+    static longPredicateInterfaceComment = () => lm({
+        "de": "Bedingung für einen long-Wert.",
+        "en": "Predicate (boolean-valued function) of one long-valued argument.",
+    })
+
+    static doublePredicateInterfaceComment = () => lm({
+        "de": "Bedingung für einen double-Wert.",
+        "en": "Predicate (boolean-valued function) of one double-valued argument.",
+    })
+
+    static longUnaryOperatorInterfaceComment = () => lm({
+        "de": "Operation, die aus einem long-Wert einen long-Wert berechnet.",
+        "en": "Operation on a single long-valued operand that produces a long-valued result.",
+    })
+
+    static doubleUnaryOperatorInterfaceComment = () => lm({
+        "de": "Operation, die aus einem double-Wert einen double-Wert berechnet.",
+        "en": "Operation on a single double-valued operand that produces a double-valued result.",
+    })
+
+    static longBinaryOperatorInterfaceComment = () => lm({
+        "de": "Operation, die aus zwei long-Werten einen long-Wert berechnet.",
+        "en": "Operation upon two long-valued operands that produces a long-valued result.",
+    })
+
+    static doubleBinaryOperatorInterfaceComment = () => lm({
+        "de": "Operation, die aus zwei double-Werten einen double-Wert berechnet.",
+        "en": "Operation upon two double-valued operands that produces a double-valued result.",
+    })
+
+    static primitiveConversionFunctionInterfaceComment = () => lm({
+        "de": "Funktion, die einen Wert eines primitiven Datentyps in einen Wert eines anderen primitiven Datentyps umwandelt.",
+        "en": "Function that converts a value of a primitive type into a value of another primitive type.",
+    })
+
+    static longConsumerInterfaceComment = () => lm({
+        "de": "Operation, die einen long-Wert verarbeitet und kein Ergebnis zurückgibt.",
+        "en": "Operation that accepts a single long-valued argument and returns no result.",
+    })
+
+    static doubleConsumerInterfaceComment = () => lm({
+        "de": "Operation, die einen double-Wert verarbeitet und kein Ergebnis zurückgibt.",
+        "en": "Operation that accepts a single double-valued argument and returns no result.",
+    })
+
+    static objPrimitiveConsumerInterfaceComment = () => lm({
+        "de": "Operation, die ein Objekt und einen Wert eines primitiven Datentyps verarbeitet und kein Ergebnis zurückgibt.",
+        "en": "Operation that accepts an object-valued and a primitive-valued argument, and returns no result.",
+    })
+
+    static primitiveSupplierInterfaceComment = () => lm({
+        "de": "Lieferant von Werten eines primitiven Datentyps: Funktion ohne Parameter, die einen Wert zurückgibt.",
+        "en": "Supplier of primitive-valued results.",
     })
 
     /**

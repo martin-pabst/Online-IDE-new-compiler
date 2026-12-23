@@ -349,7 +349,7 @@ for (int i = 1; i <= 6; i++) list.add(i);
 LazyStream.fromIterator(list.iterator()).filter(x -> x % 2 == 0).map(x -> "v" + x).forEach(x -> print(x + " "));
 println(LazyStream.fromIterator(list.iterator()).filter(x -> x > 2).count());
 println(LazyStream.fromIterator(list.iterator()).map(x -> new Option<>(x)).toArray().length);
-Stream<Integer> stream = LazyStream.fromIterator(list.iterator());
+LazyStream<Integer> stream = LazyStream.fromIterator(list.iterator());
 println(stream.map(x -> x * 10).filter(x -> x > 40).count());
 
 public class Option<T> {
@@ -359,15 +359,13 @@ public class Option<T> {
    }
 }
 
-public abstract class LazyStream<T> implements Stream<T>, Iterator<T> {
-   @Override
+public abstract class LazyStream<T> implements Iterator<T> {
    public void forEach(Consumer<? super T> action) {
       while (hasNext()) {
          action.accept(next());
       }
    }
 
-   @Override
    public long count() {
       long n = 0;
       while (hasNext()) {
@@ -377,14 +375,12 @@ public abstract class LazyStream<T> implements Stream<T>, Iterator<T> {
       return n;
    }
 
-   @Override
    public Object[] toArray() {
       final Collection<T> collection = new ArrayList<>();
       forEach(collection::add);
       return collection.toArray();
    }
 
-   @Override
    public LazyStream<T> filter(Predicate<? super T> predicate) {
       return new LazyStream<T>() {
          private Option<T> current;
@@ -412,7 +408,6 @@ public abstract class LazyStream<T> implements Stream<T>, Iterator<T> {
       };
    }
 
-   @Override
    public <R> LazyStream<R> map(Function<? super T, ? extends R> mapper) {
       return new LazyStream<R>() {
          @Override
@@ -1298,3 +1293,92 @@ class Util {
 List<String> l = new ArrayList<>();
 l.<Integer>add("x");
 println(l.size());
+
+/**::
+ * Wildcard type arguments of arguments are captured: a type parameter inferred only from ? (or ? extends X) becomes this wildcard
+ * { "expectedOutput": "3\n[x, y]\n7\n", "expectedWarnings": [] }
+ */
+List<? extends Number> numbers = List.of(3, 4);
+Number n = Util.first(numbers);
+println(n);
+Agg<String, ?, List<String>> agg = Aggs.toList();
+List<String> result = Util.run(List.of("x", "y"), agg);
+println(result);
+Box<?> box = new Box<>(7);
+println(Util.unbox(box));
+
+interface Agg<T, A, R> {
+   A start();
+   A add(A a, T t);
+   R finish(A a);
+}
+
+class Aggs {
+   static <T> Agg<T, ?, List<T>> toList() {
+      return new Agg<T, ArrayList<T>, List<T>>() {
+         public ArrayList<T> start() { return new ArrayList<>(); }
+         public ArrayList<T> add(ArrayList<T> a, T t) { a.add(t); return a; }
+         public List<T> finish(ArrayList<T> a) { return a; }
+      };
+   }
+   static <T, U, A, R> Agg<T, ?, R> mapping(Function<? super T, ? extends U> f, Agg<? super U, A, R> downstream) {
+      return null;
+   }
+   static <T, K, A, D> Agg<T, ?, Map<K, D>> grouping(Function<? super T, ? extends K> classifier, Agg<? super T, A, D> downstream) {
+      return null;
+   }
+   static <T, K, D, A, M extends Map<K, D>> Agg<T, ?, M> grouping(Function<? super T, ? extends K> classifier, Supplier<M> mapFactory, Agg<? super T, A, D> downstream) {
+      return null;
+   }
+}
+
+class Util {
+   static <T> T first(List<T> list) { return list.get(0); }
+   static <A> Object unbox(Box<A> box) { return box.value; }
+   static <T, A, R> R run(List<T> elements, Agg<? super T, A, R> agg) {
+      A a = agg.start();
+      for (T t : elements) a = agg.add(a, t);
+      return agg.finish(a);
+   }
+   static <T, A, R> R collect(List<T> elements, Agg<? super T, A, R> agg) { return null; }
+}
+
+class Box<T> {
+   T value;
+   Box(T value) { this.value = value; }
+}
+
+/**::
+ * Nested generic calls as arguments: a generic call whose type is only known after a lambda argument has been
+ * compiled (Aggs.toList() needs U = String from p -> p.name()), type parameters of the bound of a type parameter
+ * (M extends Map<K, D>) for a constructor reference
+ * { "expectedOutput": "ok\n", "expectedWarnings": [] }
+ */
+List<P> ps = List.of(new P("a", 1));
+Map<Integer, List<String>> m1 = Util.collect(ps, Aggs.grouping(p -> p.age(), Aggs.mapping(p -> p.name(), Aggs.toList())));
+var m2 = Util.collect(ps, Aggs.grouping(P::age, TreeMap::new, Aggs.mapping(P::name, Aggs.toList())));
+TreeMap<Integer, List<String>> m2Typed = m2;
+var m3 = Util.collect(ps, Aggs.grouping(P::name, Aggs.mapping(p -> p.age() * 2, Aggs.toList())));
+Map<String, List<Integer>> m3Typed = m3;
+println("ok");
+
+record P(String name, int age) {}
+
+interface Agg<T, A, R> { }
+
+class Aggs {
+   static <T> Agg<T, ?, List<T>> toList() { return null; }
+   static <T, U, A, R> Agg<T, ?, R> mapping(Function<? super T, ? extends U> f, Agg<? super U, A, R> downstream) { return null; }
+   static <T, K, A, D> Agg<T, ?, Map<K, D>> grouping(Function<? super T, ? extends K> classifier, Agg<? super T, A, D> downstream) { return null; }
+   static <T, K, D, A, M extends Map<K, D>> Agg<T, ?, M> grouping(Function<? super T, ? extends K> classifier, Supplier<M> mapFactory, Agg<? super T, A, D> downstream) { return null; }
+}
+
+class Util {
+   static <T, A, R> R collect(List<T> elements, Agg<? super T, A, R> agg) { return null; }
+}
+
+/**::
+ * Method reference to an instance method whose receiver doesn't fit to the first parameter of the function type
+ * { "expectedCompilationErrors": [{"id": "methodReferenceReceiverDoesNotFit", "line": 5}] }
+ */
+Function<Integer, Integer> f = String::length;

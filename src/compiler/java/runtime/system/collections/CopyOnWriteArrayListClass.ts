@@ -5,7 +5,7 @@ import { LibraryDeclarations } from "../../../module/libraries/DeclareType.ts";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
 import { ObjectClassOrNull } from "../javalang/ObjectClassStringClass.ts";
 import { ArrayListClass } from "./ArrayListClass.ts";
-import { SystemStreamClass } from "./SystemStreamClass.ts";
+import { SystemStreamClass } from "./stream/SystemStreamClass.ts";
 import { CHECK_CONCURRENT_MODIFICATION, FOR_EACH_VIA_GET_ELEMENTS } from "../../../../common/BaseType.ts";
 
 export class CopyOnWriteArrayListClass extends ArrayListClass {

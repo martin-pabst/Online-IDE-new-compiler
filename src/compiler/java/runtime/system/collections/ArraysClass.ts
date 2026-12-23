@@ -12,8 +12,9 @@ import { doubleToString, floatToString } from "../primitiveTypes/JavaNumberToStr
 import { NumberClass } from "../primitiveTypes/wrappers/NumberClass.ts";
 import { ArrayListClass } from "./ArrayListClass";
 import { ComparatorInterface } from "./ComparatorInterface.ts";
-import { IntStreamClass } from "./IntStreamClass.ts";
-import { SystemStreamClass } from "./SystemStreamClass.ts";
+import { DoubleStreamClass, IntStreamClass, LongStreamClass } from "./stream/PrimitiveStreamClass.ts";
+import { SystemStreamClass } from "./stream/SystemStreamClass.ts";
+import { ArraySource } from "./stream/StreamPipeline.ts";
 
 const allPrimitiveTypes = ["boolean", "char", "byte", "short", "int", "long", "float", "double"];
 const integralTypes = ["byte", "short", "int", "long"];
@@ -84,7 +85,13 @@ export class ArraysClass extends ObjectClass {
 
         // stream
         method("public static IntStream stream(int[] array)", ArraysClass._streamInt, JRC.arraysStreamComment),
+        method("public static IntStream stream(int[] array, int startInclusive, int endExclusive)", ArraysClass._streamInt, JRC.arraysStreamRangeComment),
+        method("public static LongStream stream(long[] array)", ArraysClass._streamLong, JRC.arraysStreamComment),
+        method("public static LongStream stream(long[] array, int startInclusive, int endExclusive)", ArraysClass._streamLong, JRC.arraysStreamRangeComment),
+        method("public static DoubleStream stream(double[] array)", ArraysClass._streamDouble, JRC.arraysStreamComment),
+        method("public static DoubleStream stream(double[] array, int startInclusive, int endExclusive)", ArraysClass._streamDouble, JRC.arraysStreamRangeComment),
         method("public static <T> Stream<T> stream(T[] array)", ArraysClass._streamObjects, JRC.arraysStreamComment),
+        method("public static <T> Stream<T> stream(T[] array, int startInclusive, int endExclusive)", ArraysClass._streamObjects, JRC.arraysStreamRangeComment),
     ];
 
     static type: NonPrimitiveType;
@@ -286,14 +293,33 @@ export class ArraysClass extends ObjectClass {
 
     // ------------------------------- stream -------------------------------------------
 
-    static _streamInt(a: number[]): IntStreamClass {
+    /**
+     * Elements of the array (from startInclusive to endExclusive). As in java, the stream reads them when it is used,
+     * so changes of the array before the terminal operation are visible.
+     */
+    static streamElements(a: any[], startInclusive?: number, endExclusive?: number): () => any[] {
         ArraysClass.checkNotNull(a);
-        return new IntStreamClass(a.slice());
+        let from = startInclusive ?? 0;
+        let to = endExclusive ?? a.length;
+        ArraysClass.checkRange(a.length, from, to);
+        // Array.from reads the elements of a view of a String array as String objects
+        return () => Array.from(a).slice(from, to);
     }
 
-    static _streamObjects(a: any[]): SystemStreamClass {
-        ArraysClass.checkNotNull(a);
-        return new SystemStreamClass(Array.from(a));
+    static _streamInt(a: number[], startInclusive?: number, endExclusive?: number): IntStreamClass {
+        return new IntStreamClass(new ArraySource(ArraysClass.streamElements(a, startInclusive, endExclusive)));
+    }
+
+    static _streamLong(a: number[], startInclusive?: number, endExclusive?: number): LongStreamClass {
+        return new LongStreamClass(new ArraySource(ArraysClass.streamElements(a, startInclusive, endExclusive)));
+    }
+
+    static _streamDouble(a: number[], startInclusive?: number, endExclusive?: number): DoubleStreamClass {
+        return new DoubleStreamClass(new ArraySource(ArraysClass.streamElements(a, startInclusive, endExclusive)));
+    }
+
+    static _streamObjects(a: any[], startInclusive?: number, endExclusive?: number): SystemStreamClass {
+        return new SystemStreamClass(ArraysClass.streamElements(a, startInclusive, endExclusive));
     }
 }
 
