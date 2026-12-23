@@ -112,8 +112,7 @@ export class RoundedRectangleClass extends FilledShapeClass {
         g.roundRect(this.left, this.top, this.width, this.height, this.radius);
 
         if (this.fillColor != null) {
-            g.fill(this.fillColor);
-            g.alpha = this.fillAlpha;
+            g.fill({ color: this.fillColor, alpha: this.fillAlpha });
         }
 
         if (this.borderColor != null) {

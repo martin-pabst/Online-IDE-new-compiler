@@ -126,15 +126,27 @@ export class ArcClass extends FilledShapeClass {
 
         if (this.startAngleRad === void 0) { this.startAngleRad = 0; }
         if (this.endAngleRad === void 0) { this.endAngleRad = Math.PI * 2; }
-        if (Math.abs(this.endAngleRad - this.startAngleRad) >= Math.PI * 2) {
-            g.circle(this.mx, this.my, this.outerRadius)
+        let border = this.borderColor == null ? undefined : {
+            width: this.borderWidth,
+            color: this.borderColor,
+            alpha: this.borderAlpha,
+            alignment: 0.5
+        };
 
+        if (Math.abs(this.endAngleRad - this.startAngleRad) >= Math.PI * 2) {
+            // full ring: fill the outer circle with the inner one as hole, then draw the border of both circles
             if (this.fillColor != null) {
-                g.fill(this.fillColor);
-                g.alpha = this.fillAlpha;
+                g.circle(this.mx, this.my, this.outerRadius);
+                g.fill({ color: this.fillColor, alpha: this.fillAlpha });
+                g.circle(this.mx, this.my, this.innerRadius);
+                g.cut();
             }
-            g.circle(this.mx, this.my, this.innerRadius)
-            g.cut();
+            if (border) {
+                g.circle(this.mx, this.my, this.outerRadius);
+                g.stroke(border);
+                g.circle(this.mx, this.my, this.innerRadius);
+                g.stroke(border);
+            }
         } else {
             g.moveTo(this.mx + this.outerRadius * Math.cos(this.startAngleRad), this.my - this.outerRadius * Math.sin(this.startAngleRad));
             g.lineTo(this.mx + this.innerRadius * Math.cos(this.startAngleRad), this.my - this.innerRadius * Math.sin(this.startAngleRad));
@@ -142,20 +154,11 @@ export class ArcClass extends FilledShapeClass {
                 .arc(this.mx, this.my, this.outerRadius, -this.endAngleRad, -this.startAngleRad, false)
 
             if (this.fillColor != null) {
-                g.fill(this.fillColor);
-                g.alpha = this.fillAlpha;
+                g.fill({ color: this.fillColor, alpha: this.fillAlpha });
             }
-        }
-
-
-
-        if (this.borderColor != null) {
-            g.stroke({
-                width: this.borderWidth,
-                color: this.borderColor,
-                alpha: this.borderAlpha,
-                alignment: 0.5
-            })
+            if (border) {
+                g.stroke(border);
+            }
         }
 
         g.closePath();

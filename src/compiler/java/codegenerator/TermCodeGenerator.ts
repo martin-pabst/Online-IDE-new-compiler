@@ -2344,12 +2344,34 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         let best = lowestCost(maximallySpecific);
         // several methods with the same parameter types (e.g. a method and the method of an interface it implements)
         // are no ambiguity
-        let isAmbiguous = maximallySpecific.some(m => m !== best && !(this.isMoreSpecific(m, best, parameterTypes) && this.isMoreSpecific(best, m, parameterTypes)));
+        let isAmbiguous = maximallySpecific.some(m => m !== best && !(this.isMoreSpecific(m, best, parameterTypes) && this.isMoreSpecific(best, m, parameterTypes)))
+            && !this.isToleratedNullAmbiguity(maximallySpecific, parameterTypes);
 
         return {
             best: best.method, possible: possibleMethods, inference: best.inference,
             ambiguous: isAmbiguous ? maximallySpecific.map(m => m.method) : undefined
         };
+    }
+
+    /**
+     * Not in java: null passed to overloaded methods of the IDE's own classes (graphics2d, gui, ...) is no ambiguity,
+     * because many existing programs contain calls like shape.setBorderColor(null) (Color or String?). The method with
+     * the lowest costs is called, i.e. the variant with parameter type Color. Classes of the real java library (e.g.
+     * System.out.println(null)) and classes of the user follow java's rules.
+     * @param methods maximally specific methods of the call
+     */
+    private isToleratedNullAmbiguity(methods: ApplicableMethod[], parameterTypes: (JavaType | undefined)[]): boolean {
+        if (!parameterTypes.includes(this.nullType)) return false;
+
+        let belongToIDE = methods.every(m => {
+            let type = m.method.classEnumInterface;
+            return type.isLibraryType && !/^(java|org\.junit)\./.test(type.pathAndIdentifierAsDotSeparatedString);
+        });
+        if (!belongToIDE) return false;
+
+        // do the methods differ only in the parameters which get null?
+        let typesWithoutNull = parameterTypes.map(type => type == this.nullType ? undefined : type);
+        return methods.every(m => methods.every(other => this.isMoreSpecific(m, other, typesWithoutNull)));
     }
 
     /**

@@ -176,8 +176,7 @@ export class JavaKaraWorldClass extends FilledShapeClass {
         }
 
         if (this.fillColor != null) {
-            this.backgroundGraphics.fill(this.fillColor);
-            this.backgroundGraphics.alpha = this.fillAlpha;
+            this.backgroundGraphics.fill({ color: this.fillColor, alpha: this.fillAlpha });
         }
 
         if (this.borderColor != null) {

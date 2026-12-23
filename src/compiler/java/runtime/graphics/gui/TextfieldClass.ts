@@ -201,8 +201,7 @@ export class TextFieldClass extends GuiTextComponentClass {
         this.backgroundGraphics.roundRect(-this.padding, -this.padding, this.width, this.height + 2 * this.padding, this.fontsize/8);
 
         if (this.fillColor != null) {
-            this.backgroundGraphics.fill(this.fillColor);
-            this.backgroundGraphics.alpha = this.fillAlpha;
+            this.backgroundGraphics.fill({ color: this.fillColor, alpha: this.fillAlpha });
         }
 
         if (this.borderColor != null) {

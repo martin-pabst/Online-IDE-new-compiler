@@ -295,7 +295,8 @@ the kind of each argument conversion comes from `BinopCastCodeGenerator.invocati
 most specific method of the first phase with applicable methods (`isMoreSpecific`, generic methods via inference;
 lambda arguments are not compared). Methods which need conversions java doesn't allow (`Object` -> `int`, `char` ->
 `String`, `int` -> `Double`, lenient constants) form a fourth phase, decided by the old costs. Ambiguous calls are
-reported (`ambiguousMethodCall`, e.g. `System.out.println(null)` as in java). `Assertions` got the mixed overloads of
+reported (`ambiguousMethodCall`, e.g. `System.out.println(null)` as in java; exception for existing programs: `null` for
+overloaded methods of the IDE's own classes, e.g. `shape.setBorderColor(null)`, see `isToleratedNullAmbiguity`). `Assertions` got the mixed overloads of
 JUnit 5 (`assertEquals(int, Integer, ...)`, `assertEquals(Integer, int, ...)`, ...), otherwise `assertEquals(5,
 list.get(0), "...")` would be ambiguous. On the way: an array passed to a varargs parameter is passed as it is
 (fixed arity invocation, see 3.6), and a varargs method called without arguments for its varargs parameter gets an

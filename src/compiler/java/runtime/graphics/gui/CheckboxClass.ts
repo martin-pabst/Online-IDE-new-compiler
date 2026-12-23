@@ -171,8 +171,7 @@ export class CheckboxClass extends GuiTextComponentClass {
         this.backgroundGraphics.roundRect(0, 0, this.dotWidth, this.dotWidth, this.dotWidth / 8);
 
         if (this.fillColor != null) {
-            this.backgroundGraphics.fill(this.fillColor);
-            this.backgroundGraphics.alpha = this.fillAlpha;
+            this.backgroundGraphics.fill({ color: this.fillColor, alpha: this.fillAlpha });
         }
 
         if (this.borderColor != null) {

@@ -111,8 +111,7 @@ export class RectangleClass extends FilledShapeClass {
         g.rect(this.left, this.top, this.initialWidth, this.initialHeight);
 
         if (this.fillColor != null) {
-            g.fill(this.fillColor);
-            g.alpha = this.fillAlpha;
+            g.fill({ color: this.fillColor, alpha: this.fillAlpha });
         }
 
         if (this.borderColor != null) {

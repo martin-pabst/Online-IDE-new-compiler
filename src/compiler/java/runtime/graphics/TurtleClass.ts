@@ -723,8 +723,7 @@ export class TurtleClass extends FilledShapeClass {
         }
 
         if (this.fillColor != null && this.isFilled) {
-            g.fill(this.fillColor);
-            g.alpha = this.fillAlpha;
+            g.fill({ color: this.fillColor, alpha: this.fillAlpha });
         }
 
 

@@ -244,8 +244,7 @@ export class RadioButtonClass extends GuiTextComponentClass {
         this.backgroundGraphics.circle(this.dotWidth / 2, this.dotWidth / 2, this.dotWidth / 2);
 
         if (this.fillColor != null) {
-            this.backgroundGraphics.fill(this.fillColor);
-            this.backgroundGraphics.alpha = this.fillAlpha;
+            this.backgroundGraphics.fill({ color: this.fillColor, alpha: this.fillAlpha });
         }
 
         if (this.borderColor != null) {

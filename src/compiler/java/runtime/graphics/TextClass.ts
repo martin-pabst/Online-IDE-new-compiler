@@ -116,10 +116,11 @@ export class TextClass extends FilledShapeClass {
     render(): void {
 
         let g: PIXI.Text = <any>this.container;
-        this.textStyle.fill = this.fillColor == null ? 0x000000 : this.fillColor;
+        this.textStyle.fill = { color: this.fillColor == null ? 0x000000 : this.fillColor, alpha: this.fillAlpha };
         this.textStyle.stroke = {
             color: this.borderColor == null ? 0x000000 : this.borderColor,
             width: this.borderColor == null ? 0 : this.borderWidth,
+            alpha: this.borderAlpha,
             join: 'round'
         }
         this.textStyle.fontSize = this.fontsize;
@@ -142,7 +143,6 @@ export class TextClass extends FilledShapeClass {
             this.world.app!.stage.addChild(g);
         } else {
             g.text = this.text;
-            g.alpha = this.fillAlpha;
             switch (this.alignment) {
                 case "left": g.anchor.x = 0; break;
                 case "center": g.anchor.x = 0.5; break;

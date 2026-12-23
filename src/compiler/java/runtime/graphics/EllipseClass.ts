@@ -114,8 +114,7 @@ export class EllipseClass extends FilledShapeClass {
         g.ellipse(this.mx, this.my, this.radiusX, this.radiusY);
 
         if (this.fillColor != null) {
-            g.fill(this.fillColor);
-            g.alpha = this.fillAlpha;
+            g.fill({ color: this.fillColor, alpha: this.fillAlpha });
         }
 
         if (this.borderColor != null) {

@@ -642,3 +642,39 @@ println(m(1, 2L));
 
 String m(int a, long b) { return "int, long"; }
 String m(long a, int b) { return "long, int"; }
+
+
+/**::
+ * null for overloaded methods of the IDE's own classes is not ambiguous (setBorderColor(Color) or setBorderColor(String))
+ * (compiled only: shapes need a world, which the tests don't have)
+ * { "expectedOutput": "ok\n" }
+ */
+
+println("ok");
+
+void noBorderAndFilling(Rectangle r, Turtle t) {
+   r.setBorderColor(null);
+   r.setFillColor(null);
+   r.setBorderColor(null, 0.5);
+   r.setFillColor(null, 1);
+   r.setFillColor(null).setBorderColor(null);
+   t.setBorderColor(null);
+}
+
+
+/**::
+ * null for overloaded methods of the user's classes is ambiguous, also if they extend a class of the IDE
+ * { "expectedCompilationErrors": [{"id": "ambiguousMethodCall", "line": 6}, {"id": "ambiguousMethodCall", "line": 7}] }
+ */
+
+new A().f(null);
+new B().f(null);
+
+class A {
+   void f(Color c) { }
+   void f(String s) { }
+}
+class B extends Rectangle {
+   void f(Color c) { }
+   void f(String s) { }
+}
