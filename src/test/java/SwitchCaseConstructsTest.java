@@ -520,3 +520,28 @@ class A {
       }
    }
 }
+
+/**::
+ * keyword case forgotten in switch expression with rules
+ * {"expectedCompilationError": {"id": "caseKeywordMissing", "line": 8}}
+ */
+for (int i = 0; i < 100; i++) {
+   int j = switch(i) {
+      case 1 -> 10;
+      2 -> 20;
+      default -> 3;
+   };
+}
+
+/**::
+ * keyword case forgotten in switch statement with colons
+ * {"expectedCompilationError": {"id": "caseKeywordMissing", "line": 10}}
+ */
+int i = 2;
+switch(i) {
+   case 1:
+      println(1);
+      break;
+   2:
+      println(2);
+}

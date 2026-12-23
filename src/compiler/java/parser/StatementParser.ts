@@ -520,7 +520,7 @@ export abstract class StatementParser extends TermParser {
         // statements inside a switch expression are no top level statements of the main program
         this.nestingLevel++;
 
-        while (this.comesToken([TokenType.keywordCase, TokenType.keywordDefault], false)) {
+        while (this.comesToken([TokenType.keywordCase, TokenType.keywordDefault], false) || this.isCaseKeywordMissing()) {
             let caseNode = this.parseSwitchLabel(switchNode);
 
             if (firstCaseIsArrow === undefined) {
@@ -533,7 +533,7 @@ export abstract class StatementParser extends TermParser {
             if (caseNode.isArrow) {
                 this.parseSwitchRuleBody(caseNode);
             } else {
-                while (!this.isEnd() && !this.comesToken([TokenType.keywordCase, TokenType.keywordDefault, TokenType.rightCurlyBracket], false)) {
+                while (!this.isEnd() && !this.comesToken([TokenType.keywordCase, TokenType.keywordDefault, TokenType.rightCurlyBracket], false) && !this.isCaseKeywordMissing()) {
                     let statement = this.parseStatementOrExpression();
                     if (statement) caseNode.statements.push(statement);
                 }
@@ -554,9 +554,13 @@ export abstract class StatementParser extends TermParser {
      * followed by : or ->
      */
     private parseSwitchLabel(switchNode: ASTSwitchCaseNode): ASTCaseNode {
-        let isCase = this.tt == TokenType.keywordCase;
+        let isCase = this.tt != TokenType.keywordDefault;
         let caseDefaultToken = this.cct;
-        this.nextToken(); // skip case or default
+        if (this.comesToken([TokenType.keywordCase, TokenType.keywordDefault], false)) {
+            this.nextToken(); // skip case or default
+        } else {
+            this.pushError(JCM.caseKeywordMissing(), "error", caseDefaultToken.range);
+        }
 
         let constants: ASTTermNode[] = [];
         let caseNode = this.nodeFactory.buildCaseNode(caseDefaultToken, !isCase, constants);
@@ -610,6 +614,28 @@ export abstract class StatementParser extends TermParser {
         }
 
         return caseNode;
+    }
+
+    /**
+     * Switch label whose keyword "case" has been forgotten (2 -> 20;)? It is parsed like a case label then.
+     * Before "->" the label may consist of constants or a pattern; before ":" only of literals, because
+     * identifier: may also be a label of a statement.
+     */
+    private isCaseKeywordMissing(): boolean {
+        const literals = [TokenType.integerLiteral, TokenType.longConstant, TokenType.stringLiteral,
+            TokenType.charLiteral, TokenType.booleanLiteral, TokenType.keywordNull, TokenType.minus];
+        let onlyLiterals = true;
+
+        for (let i = 0; ; i++) {
+            let tt = this.lookahead(i).tt;
+            if (tt == TokenType.lambdaOperator) return i > 0;
+            if (tt == TokenType.colon) return i > 0 && onlyLiterals;
+            if (tt == TokenType.identifier || tt == TokenType.dot) {
+                onlyLiterals = false;
+            } else if (literals.indexOf(tt) < 0 && (i == 0 || tt != TokenType.comma)) {
+                return false;
+            }
+        }
     }
 
     /**

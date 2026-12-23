@@ -1037,6 +1037,13 @@ export class JCM {
         "fr": `Constante manquante entre case et le deux-points.`,
     })
 
+    static caseKeywordMissing = () => le({
+        "id": "caseKeywordMissing",
+        "de": "Vor diesem Zweig der switch-Anweisung fehlt das Schlüsselwort case.",
+        "en": `Keyword case is missing before this switch label.`,
+        "fr": `Le mot-clé case manque devant cette étiquette switch.`,
+    })
+
     static duplicateDefaultLabel = () => le({
         "id": "duplicateDefaultLabel",
         "de": "Eine switch-Anweisung darf höchstens einen default-Block enthalten.",
