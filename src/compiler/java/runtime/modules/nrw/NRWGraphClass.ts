@@ -1,3 +1,4 @@
+import type { VisualDebuggerStructure } from "../../../debugger/visual/JavaDataFetcher.ts";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType";
 import { ObjectClass } from "../../system/javalang/ObjectClassStringClass";
@@ -6,7 +7,7 @@ import { NRWLang } from "./NRWLang";
 import { NRWListClass } from "./NRWListClass";
 import { NRWVertexClass } from "./NRWVertexClass";
 
-export class NRWGraphClass extends ObjectClass {
+export class NRWGraphClass extends ObjectClass implements VisualDebuggerStructure {
     static __javaDeclarations: LibraryDeclarations = [
         { type: "declaration", package: "nrw", signature: "class Graph", comment: NRWLang.graphClassComment },
 
@@ -49,6 +50,14 @@ export class NRWGraphClass extends ObjectClass {
     _constructor1(){
         this.vertices = [];
         this.edges = [];
+        return this;
+    }
+
+    _visualDebuggerFields() {
+        return [
+            { name: "vertices", value: this.vertices, type: "Vertex[]" },
+            { name: "edges", value: this.edges, type: "Edge[]" },
+        ];
     }
 
     _getVertices(){

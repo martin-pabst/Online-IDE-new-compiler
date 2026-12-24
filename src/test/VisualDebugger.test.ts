@@ -8,6 +8,9 @@ import type { IMain } from "../compiler/common/IMain";
 import { SchedulerState } from "../compiler/common/interpreter/SchedulerState";
 import { CompilerFile } from "../compiler/common/module/CompilerFile";
 import { JavaCompiler } from "../compiler/java/JavaCompiler";
+import { NRWModule } from "../compiler/java/runtime/modules/nrw/NRWModule";
+import { NiedersachsenModule } from "../compiler/java/runtime/modules/niedersachsen/NiedersachsenModule";
+import type { JavaLibraryModule } from "../compiler/java/module/libraries/JavaLibraryModule";
 import type { JavaExecutable } from "../compiler/java/JavaExecutable";
 import { JavaRepl } from "../compiler/java/parser/repl/JavaRepl";
 import { StoreOutputPrintManager } from "./StoreOutputPrintManager";
@@ -19,7 +22,7 @@ import {
     configurationToJava, configurationToPython, JAVA_API_NAMES, PROGRAM_VALUE_EXPRESSION, PYTHON_API_NAMES, VisualDebuggerApi,
     VisualDebuggerApiError, VisualDebuggerApiMethod
 } from "../compiler/common/debugger/visual/VisualDebuggerApi";
-import { JavaDataFetcher } from "../compiler/java/debugger/visual/JavaDataFetcher";
+import { JavaDataFetcher, MARKED_BORDER_COLOR } from "../compiler/java/debugger/visual/JavaDataFetcher";
 import type { JavaEvaluationContext } from "../compiler/java/debugger/visual/JavaExpressionEvaluator";
 import { JavaSynchronousRunner } from "../compiler/java/debugger/visual/JavaSynchronousRunner";
 import { checkMarkCall, colorAt, markRange, MarkRange, VisualDebuggerMarks } from "../compiler/common/debugger/visual/VisualDebuggerMarks";
@@ -680,6 +683,113 @@ class Plain { int x = 1; String s = "a"; }`, 2);
         expect(Array.from(graph.objects.values()).map(o => [o.caption, o.value])).toEqual([["Plain", undefined]]);
         let withMissingField = await p.graph({ captionFieldIdentifier: "name", startObject: { expression: "a" }, pointers: [] });
         expect(Array.from(withMissingField.objects.values()).map(o => o.caption)).toEqual(["Plain"]);
+    });
+
+    /** edges of the graph as "from.property>to", objects named by their captions */
+    function edgesOf(graph: ReturnType<ObjectGraphExtractor["extract"]>) {
+        return graph.graph.edges.map(e => `${graph.objects.get(e.from)!.caption}.${e.property}>${graph.objects.get(e.to)!.caption}`);
+    }
+
+    const zahl = `
+class Zahl implements ComparableContent<Zahl> {
+    int n;
+    Zahl(int n) { this.n = n; }
+    public boolean isLess(Zahl other) { return n < other.n; }
+    public boolean isEqual(Zahl other) { return n == other.n; }
+    public boolean isGreater(Zahl other) { return n > other.n; }
+    public String toString() { return "" + n; }
+}`;
+
+    async function pausedWithLibrary(module: JavaLibraryModule, program: string, breakpointLine: number) {
+        const p = new PausedProgram();
+        p.compiler.setAdditionalModules(module);
+        await p.start(program, breakpointLine);
+        return p;
+    }
+
+    test("object graph: nrw trees show their nodes and empty subtrees", async () => {
+        const p = await pausedWithLibrary(new NRWModule(), `BinarySearchTree<Zahl> search = new BinarySearchTree<>();
+search.insert(new Zahl(5)); search.insert(new Zahl(3));
+BinaryTree<String> tree = new BinaryTree<>("a");
+println("end");
+${zahl}`, 4);
+        let search = await p.graph({ startObject: { expression: "search" }, pointers: [] });
+        expect(edgesOf(search)).toContain("BinarySearchTree.node>5");
+        expect(edgesOf(search)).toContain("5.left>BinarySearchTree");
+        expect(edgesOf(search)).toContain("3.right>BinarySearchTree");
+        let tree = await p.graph({ startObject: { expression: "tree" }, pointers: [] });
+        expect(edgesOf(tree)).toEqual(["BinaryTree.node>a", "a.left>BinaryTree", "a.right>BinaryTree"]);
+    });
+
+    test("object graph: nrw list, queue and stack show their nodes; the array visualizer shows their elements", async () => {
+        const p = await pausedWithLibrary(new NRWModule(), `List<String> list = new nrw.List<>();
+list.append("a"); list.append("b"); list.toFirst();
+nrw.Queue<String> queue = new nrw.Queue<>();
+queue.enqueue("c"); queue.enqueue("d");
+nrw.Stack<String> stack = new nrw.Stack<>();
+stack.push("e"); stack.push("f");
+println("end");`, 7);
+        let list = await p.graph({ startObject: { expression: "list" }, pointers: [] });
+        expect(edgesOf(list).sort()).toEqual(["List.current>a", "List.first>a", "List.last>b", "a.next>b"]);
+        let queue = await p.graph({ startObject: { expression: "queue" }, pointers: [] });
+        expect(edgesOf(queue).sort()).toEqual(["Queue.head>c", "Queue.tail>d", "c.next>d"]);
+        let stack = await p.graph({ startObject: { expression: "stack" }, pointers: [] });
+        expect(edgesOf(stack)).toEqual(["Stack.head>f", "f.next>e"]);
+        let elements = await p.array({ expression: "list", indices: [], temporaryValues: [] });
+        expect(elements.rows[0].cells.map(c => c.caption)).toEqual(["a", "b"]);
+    });
+
+    test("object graph: nrw graph shows vertices and edges", async () => {
+        const p = await pausedWithLibrary(new NRWModule(), `Graph g = new Graph();
+Vertex a = new Vertex("A"); Vertex b = new Vertex("B");
+g.addVertex(a); g.addVertex(b);
+g.addEdge(new Edge(a, b, 7));
+println("end");`, 5);
+        let graph = await p.graph({ startObject: { expression: "g" }, pointers: [] });
+        let edges = edgesOf(graph);
+        expect(edges).toContain("Graph.vertices>[A, B]");
+        expect(edges).toContain("Graph.edges>[7.0]");
+        expect(edges).toContain("7.0.vertex1>A");
+        expect(edges).toContain("7.0.vertex2>B");
+    });
+
+    test("object graph: marked vertices and edges of the nrw graph have a highlighted border", async () => {
+        const p = await pausedWithLibrary(new NRWModule(), `Graph g = new Graph();
+Vertex a = new Vertex("A"); Vertex b = new Vertex("B"); Vertex c = new Vertex("C");
+g.addVertex(a); g.addVertex(b); g.addVertex(c);
+Edge e = new Edge(a, b, 7);
+g.addEdge(e);
+a.setMark(true); e.setMark(true); c.setMark(true);
+VisualDebugger.setObjectBorder(c, 0x0000ff);
+println("end");
+a.setMark(false);
+println("end2");`, 8);
+        let borders = async () => Array.from((await p.graph({ startObject: { expression: "g" }, pointers: [] })).objects.values())
+            .filter(o => o.marks?.border !== undefined).map(o => [o.caption, o.marks!.border]).sort();
+        // the border set by the program wins
+        expect(await borders()).toEqual([["7.0", MARKED_BORDER_COLOR], ["A", MARKED_BORDER_COLOR], ["C", 0x0000ff]]);
+        p.continueTo(10);
+        expect(await borders()).toEqual([["7.0", MARKED_BORDER_COLOR], ["C", 0x0000ff]]);
+    });
+
+    test("object graph: niedersachsen tree, stack, queue and dynamic array", async () => {
+        const p = await pausedWithLibrary(new NiedersachsenModule(), `BinTree<String> tree = new BinTree<>("a");
+nds.Stack<String> stack = new nds.Stack<>();
+stack.push("b"); stack.push("c");
+nds.Queue<String> queue = new nds.Queue<>();
+queue.enqueue("d"); queue.enqueue("e");
+DynArray<String> array = new DynArray<>();
+array.append("f");
+println("end");`, 9);
+        let tree = await p.graph({ startObject: { expression: "tree" }, pointers: [] });
+        expect(edgesOf(tree)).toEqual(["a.left>BinTree", "a.right>BinTree"]);
+        let stack = await p.graph({ startObject: { expression: "stack" }, pointers: [] });
+        expect(edgesOf(stack)).toEqual(["Stack.top>c", "c.next>b"]);
+        expect(stack.graph.edges[0].meaning).toBe("down");
+        let queue = await p.graph({ startObject: { expression: "queue" }, pointers: [] });
+        expect(edgesOf(queue).sort()).toEqual(["Queue.head>d", "Queue.tail>e", "d.next>e"]);
+        let array = await p.graph({ startObject: { expression: "array" }, pointers: [] });
+        expect(edgesOf(array)).toEqual(["DynArray.elements>[f]"]);
     });
 
     test("containers in the object graph: elements of lists, maps without entries", async () => {

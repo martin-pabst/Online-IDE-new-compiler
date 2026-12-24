@@ -14,6 +14,20 @@ import type { NonPrimitiveType } from "../../types/NonPrimitiveType";
 import { JavaEvaluationContext, JavaExpressionEvaluator } from "./JavaExpressionEvaluator";
 import { JavaSynchronousRunner } from "./JavaSynchronousRunner";
 
+/**
+ * Library objects are leaves of the object graph, unless their class implements this method: it gives the fields the
+ * object graph shows (e.g. the nodes of a list; see FetchRequest.showStructure).
+ * type: java type of the value (arrays: their caption), caption: the value is the caption of the object.
+ */
+export interface VisualDebuggerStructure {
+    _visualDebuggerFields(): { name: string, value: any, type?: string, caption?: boolean }[];
+    /** true: the object is marked (e.g. nrw.Vertex.setMark), it gets a highlighted border */
+    _visualDebuggerMarked?(): boolean;
+}
+
+/** border of marked library objects, unless the program has set one (VisualDebugger.setObjectBorder) */
+export const MARKED_BORDER_COLOR = 0xff3030;
+
 type QueueEntry = { raw: any, id: string, depth: number, typeHint?: string };
 
 const WRAPPER_TYPES: Record<string, "int" | "float" | "char" | "boolean"> = {
@@ -172,6 +186,9 @@ export class JavaDataFetcher implements DataFetcher {
             return object?.str ?? object?.className ?? "?";
         };
 
+        /** captions of library objects with fields (VisualDebuggerStructure) */
+        let captions: { object: VObject, value: VValue }[] = [];
+
         // roots
         for (let root of request.roots) {
             let fetched: FetchedRoot;
@@ -227,6 +244,9 @@ export class JavaDataFetcher implements DataFetcher {
             let object: VObject = { id: entry.id, kind: "object", className: "", isUserClass: false, expanded: expanded };
             let marks = this.#marks.ofObject(raw);
             if (marks) object.marks = marks;
+            if (request.showStructure && (<Partial<VisualDebuggerStructure>>raw)._visualDebuggerMarked?.()) {
+                object.marks = { ...marks, border: marks?.border ?? MARKED_BORDER_COLOR };
+            }
             result.objects[entry.id] = object;
             let childDepth = entry.depth + 1;
 
@@ -243,6 +263,7 @@ export class JavaDataFetcher implements DataFetcher {
             let type = typeof raw.getType == "function" ? raw.getType() : undefined;
             object.className = type?.identifier ?? raw.constructor?.name ?? "?";
             let typeArgs = typeArguments(entry.typeHint);
+            let structure = request.showStructure ? (<Partial<VisualDebuggerStructure>>raw)._visualDebuggerFields?.() : undefined;
 
             if (raw instanceof HashMapClass) {
                 object.kind = "map";
@@ -258,7 +279,7 @@ export class JavaDataFetcher implements DataFetcher {
                     object.elements = Array.from(raw.map.values()).map(element => toValue(element, typeArgs[0], childDepth));
                     object.str = toStringOf(raw);
                 }
-            } else if (typeof raw.getElements == "function") {
+            } else if (!structure && typeof raw.getElements == "function") {
                 object.kind = "list";
                 if (expanded) {
                     object.elements = (raw.getElements() as any[]).map(element => toValue(element, typeArgs[0], childDepth));
@@ -268,24 +289,34 @@ export class JavaDataFetcher implements DataFetcher {
                 object.kind = "object";
                 object.isUserClass = type ? !type.isLibraryType : false;
                 if (expanded) {
+                    if (structure) {
+                        object.fields = structure.map(f => {
+                            let value = toValue(f.value, f.type, childDepth);
+                            if (f.caption && !object.isUserClass) captions.push({ object: object, value: value });
+                            return { name: f.name, value: value };
+                        });
+                    }
                     if (object.isUserClass) {
                         let fields = (type.getOwnAndInheritedFields?.() ?? []).filter((f: any) =>
                             !f.isStatic() && !f.hiddenWhenDebugging && !f.classEnum?.isLibraryType);
-                        object.fields = fields.map((f: any) => ({
+                        object.fields = (object.fields ?? []).concat(fields.map((f: any) => ({
                             name: f.identifier,
                             value: toValue(raw[f.getFieldIndentifier()], f.type?.toString(), childDepth)
-                        }));
+                        })));
                         // stubs of methods declared by the user have the property isEmpty (see installJavaStubs), its value
                         // may be undefined
                         let toString = raw._mj$toString$String$;
                         // records: their toString (Point[x=1, y=2]) is as helpful as a user-defined one
                         if (typeof toString == "function" && "isEmpty" in toString || raw instanceof RecordClass) object.str = toStringOf(raw);
-                    } else {
+                    } else if (!structure) {
                         object.str = toStringOf(raw);
                     }
                 }
             }
         }
+
+        // before the arrays, whose captions consist of the captions of their elements
+        for (let { object, value } of captions) object.str = shorten(textOf(value));
 
         // arrays: caption from their elements (java's toString() of arrays isn't helpful)
         for (let object of Object.values(result.objects)) {

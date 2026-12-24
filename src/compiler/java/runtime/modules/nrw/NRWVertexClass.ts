@@ -1,9 +1,10 @@
+import type { VisualDebuggerStructure } from "../../../debugger/visual/JavaDataFetcher.ts";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType";
 import { ObjectClass, StringClass } from "../../system/javalang/ObjectClassStringClass";
 import { NRWLang } from "./NRWLang";
 
-export class NRWVertexClass extends ObjectClass {
+export class NRWVertexClass extends ObjectClass implements VisualDebuggerStructure {
     static __javaDeclarations: LibraryDeclarations = [
         { type: "declaration", package: "nrw", signature: "class Vertex", comment: NRWLang.vertexClassComment },
 
@@ -12,7 +13,8 @@ export class NRWVertexClass extends ObjectClass {
         { type: "method", signature: "boolean isMarked()", native: NRWVertexClass.prototype._isMarked, comment: NRWLang.vertexIsMarkedComment },
         { type: "method", signature: "void setMark(boolean pMark)", native: NRWVertexClass.prototype._setMark, comment: NRWLang.vertexSetMarkComment },
 
-        //
+        { type: "field", signature: "private String id", nativeIdentifier: "id" },
+        { type: "field", signature: "private boolean mark", nativeIdentifier: "mark" },
     ]
 
     static type: NonPrimitiveType;
@@ -23,6 +25,17 @@ export class NRWVertexClass extends ObjectClass {
 
     constructor() {
         super();
+    }
+
+    _visualDebuggerMarked() {
+        return this.mark;
+    }
+
+    _visualDebuggerFields() {
+        return [
+            { name: "id", value: this.id, caption: true },
+            { name: "mark", value: this.mark },
+        ];
     }
 
     _constructor1(pID: StringClass){

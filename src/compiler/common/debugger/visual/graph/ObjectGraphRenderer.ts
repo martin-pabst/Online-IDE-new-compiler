@@ -17,6 +17,9 @@ const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 4;
 
 const CAPTION_FONT_SIZE = 0.46;
+/** captions with less than SHORT_CAPTION_LENGTH characters (numbers, single letters, ...) are written larger */
+const SHORT_CAPTION_FONT_SIZE = 0.75;
+const SHORT_CAPTION_LENGTH = 6;
 const VALUE_FONT_SIZE = 0.4;
 const EDGE_LABEL_FONT_SIZE = 0.36;
 const TEXT_PADDING = 0.18;
@@ -354,7 +357,14 @@ export class ObjectGraphRenderer {
         element.rect.setAttribute("stroke", borderColor(object.color));
         element.rect.classList.toggle("jo_vd_hasMore", object.hasMore);
         element.group.classList.toggle("jo_vd_staleObject", object.stale);
-        element.caption.textContent = this.#measure.truncate(object.caption, CAPTION_FONT_SIZE, maxWidth);
+        let captionSize = CAPTION_FONT_SIZE;
+        if (object.caption.length < SHORT_CAPTION_LENGTH) {
+            // wide characters (e.g. "WWWWW"): only as large as fits into the rectangle
+            let fittingSize = SHORT_CAPTION_FONT_SIZE * maxWidth / this.#measure.width(object.caption, SHORT_CAPTION_FONT_SIZE);
+            captionSize = Math.max(CAPTION_FONT_SIZE, Math.min(SHORT_CAPTION_FONT_SIZE, fittingSize));
+        }
+        element.caption.setAttribute("font-size", format(captionSize));
+        element.caption.textContent = this.#measure.truncate(object.caption, captionSize, maxWidth);
         element.caption.setAttribute("y", object.value === undefined ? "0" : "-0.24");
         element.value.textContent = object.value === undefined ? "" : this.#measure.truncate(object.value, VALUE_FONT_SIZE, maxWidth);
         element.title.textContent = object.tooltip.join("\n");

@@ -1,3 +1,4 @@
+import type { VisualDebuggerStructure } from "../../../debugger/visual/JavaDataFetcher.ts";
 import type { JavaThread } from "../../JavaThread";
 import { BaseListType, FOR_EACH_VIA_GET_ELEMENTS } from "../../../../common/BaseType.ts";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
@@ -14,7 +15,7 @@ import { NiedersachsenLang } from "./NiedersachsenLang.ts";
 /**
  * @see https://github.com/karlgerd/mk-nds-adt
  */
-export class NiedersachsenStackClass extends ObjectClass implements BaseListType {
+export class NiedersachsenStackClass extends ObjectClass implements BaseListType, VisualDebuggerStructure {
     static __javaDeclarations: LibraryDeclarations = [
         { type: "declaration", package: 'nds', signature: "class Stack<ContentType>", comment: NiedersachsenLang.StackClassComment },
 
@@ -26,7 +27,7 @@ export class NiedersachsenStackClass extends ObjectClass implements BaseListType
         { type: "method", signature: "ContentType top()", native: NiedersachsenStackClass.prototype._top, comment: NiedersachsenLang.stackClassTopComment },
 
         { type: "method", signature: "String toString()", java: NiedersachsenStackClass.prototype._mj$toString$String$, comment: JRC.objectToStringComment },
-        //
+        { type: "field", signature: "private nds.Stack.Element top", nativeIdentifier: "top" },
     ]
 
     static type: NonPrimitiveType;
@@ -40,6 +41,12 @@ export class NiedersachsenStackClass extends ObjectClass implements BaseListType
 
     constructor() {
         super();
+    }
+
+    _visualDebuggerFields() {
+        return [
+            { name: "top", value: this.top },
+        ];
     }
 
     _constructor() {

@@ -94,6 +94,11 @@ export interface FetchRequest {
     maxDepth?: number;
     /** at most this many objects are expanded */
     maxObjects: number;
+    /**
+     * true (object graph): library data structures (lists, trees, graphs) are described by their inner structure
+     * (java: VisualDebuggerStructure), not as list of their elements
+     */
+    showStructure?: boolean;
 }
 
 export interface FetchedRoot {

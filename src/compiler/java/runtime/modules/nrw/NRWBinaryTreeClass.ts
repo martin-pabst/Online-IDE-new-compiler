@@ -1,20 +1,40 @@
+import type { VisualDebuggerStructure } from "../../../debugger/visual/JavaDataFetcher.ts";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType.ts";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
 import { ObjectClass, ObjectClassOrNull } from "../../system/javalang/ObjectClassStringClass.ts";
 import { NRWLang } from "./NRWLang.ts";
 
-class BTNode {
+/** java: private static nested class BinaryTree.BTNode */
+export class BTNode extends ObjectClass implements VisualDebuggerStructure {
+    static __javaDeclarations: LibraryDeclarations = [
+        { type: "declaration", package: "nrw", signature: "private static class BinaryTree.BTNode<CT>" },
+        { type: "field", signature: "private CT content", nativeIdentifier: "content" },
+        { type: "field", signature: "private nrw.BinaryTree<CT> left", nativeIdentifier: "left" },
+        { type: "field", signature: "private nrw.BinaryTree<CT> right", nativeIdentifier: "right" },
+    ]
+
+    static type: NonPrimitiveType;
+
     left: NRWBinaryTreeClass;
     right: NRWBinaryTreeClass;
 
     constructor(public content: ObjectClassOrNull) {
+        super();
         this.left = new NRWBinaryTreeClass();
         this.right = new NRWBinaryTreeClass();
+    }
+
+    _visualDebuggerFields() {
+        return [
+            { name: "content", value: this.content, caption: true },
+            { name: "left", value: this.left },
+            { name: "right", value: this.right },
+        ];
     }
 }
 
 
-export class NRWBinaryTreeClass extends ObjectClass {
+export class NRWBinaryTreeClass extends ObjectClass implements VisualDebuggerStructure {
     static __javaDeclarations: LibraryDeclarations = [
         { type: "declaration", package: "nrw", signature: "class BinaryTree<ContentType>", comment: NRWLang.binaryTreeClassComment },
 
@@ -32,7 +52,7 @@ export class NRWBinaryTreeClass extends ObjectClass {
         { type: "method", signature: "BinaryTree<ContentType> getRightTree()", native: NRWBinaryTreeClass.prototype._getRightTree, comment: NRWLang.binaryTreeGetRightTreeComment },
 
         { type: "method", signature: "boolean isEmpty()", native: NRWBinaryTreeClass.prototype._isEmpty, comment: NRWLang.binaryTreeIsEmptyComment },
-        //
+        { type: "field", signature: "private nrw.BinaryTree.BTNode<ContentType> node", nativeIdentifier: "node" },
     ]
 
     static type: NonPrimitiveType;
@@ -42,6 +62,10 @@ export class NRWBinaryTreeClass extends ObjectClass {
 
     constructor() {
         super();
+    }
+
+    _visualDebuggerFields() {
+        return this.node == null ? [] : [{ name: "node", value: this.node }];
     }
 
     _constructor(pContent?: ObjectClassOrNull, pLeftTree?: NRWBinaryTreeClass, pRightTree?: NRWBinaryTreeClass) {

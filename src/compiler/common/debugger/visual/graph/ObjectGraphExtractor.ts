@@ -86,7 +86,7 @@ export class ObjectGraphExtractor implements DataExtractor<ObjectGraphWithPointe
         if (configuration.startObject.expression == PROGRAM_VALUE_EXPRESSION) roots[0].programValue = true;
         configuration.pointers.forEach((p, i) => roots.push({ key: referenceKey(i), expression: p.expression, lock: false }));
         if (this.thisExpression) roots.push({ key: THIS_KEY, expression: this.thisExpression, identityOnly: true });
-        return { roots: roots, maxDepth: configuration.maxDepth, maxObjects: 500 };
+        return { roots: roots, maxDepth: configuration.maxDepth, maxObjects: 500, showStructure: true };
     }
 
     private colorOfClass(className: string): string {

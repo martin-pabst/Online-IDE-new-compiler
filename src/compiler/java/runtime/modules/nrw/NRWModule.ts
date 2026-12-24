@@ -1,16 +1,16 @@
 import { CodeFragment } from "../../../../common/disassembler/CodeFragment";
 import { JavaLibraryModule } from "../../../module/libraries/JavaLibraryModule";
 import { SystemModule } from "../../system/SystemModule";
-import { NRWBinarySearchTreeClass } from "./NRWBinarySearchTreeClass";
-import { NRWBinaryTreeClass } from "./NRWBinaryTreeClass";
+import { BSTNode, NRWBinarySearchTreeClass } from "./NRWBinarySearchTreeClass";
+import { BTNode, NRWBinaryTreeClass } from "./NRWBinaryTreeClass";
 import { NRWComparableContentInterface } from "./NRWComparableContentInterface";
 import { NRWDatabaseConnectorClass } from "./NRWDatabaseConnectorClass";
 import { NRWEdgeClass } from "./NRWEdgeClass";
 import { NRWGraphClass } from "./NRWGraphClass";
-import { NRWListClass } from "./NRWListClass";
+import { ListNode, NRWListClass } from "./NRWListClass";
 import { NRWQueryResultClass } from "./NRWQueryResultClass";
-import { NRWQueueClass } from "./NRWQueueClass";
-import { NRWStackClass } from "./NRWStackClass";
+import { NRWQueueClass, QueueNode } from "./NRWQueueClass";
+import { NRWStackClass, StackNode } from "./NRWStackClass";
 import { NRWVertexClass } from "./NRWVertexClass";
 
 
@@ -20,8 +20,8 @@ export class NRWModule extends JavaLibraryModule {
     constructor() {
         super();
         this.classesInterfacesEnums.push(
-            NRWListClass, NRWQueueClass, NRWStackClass,   // 01 lineare Datenstrukturen
-            NRWComparableContentInterface, NRWBinaryTreeClass, NRWBinarySearchTreeClass,  // 02 Baum            
+            NRWListClass, NRWQueueClass, NRWStackClass, ListNode, QueueNode, StackNode,   // 01 lineare Datenstrukturen
+            NRWComparableContentInterface, NRWBinaryTreeClass, NRWBinarySearchTreeClass, BSTNode, BTNode,  // 02 Baum            
             NRWVertexClass, NRWEdgeClass, NRWGraphClass, // 03 Graph
             NRWQueryResultClass, NRWDatabaseConnectorClass // 04 Database
         )

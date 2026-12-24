@@ -1,3 +1,4 @@
+import type { VisualDebuggerStructure } from "../../../debugger/visual/JavaDataFetcher.ts";
 import { CallbackParameter } from "../../../../common/interpreter/CallbackParameter.ts";
 import { Thread } from "../../../../common/interpreter/Thread.ts";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType.ts";
@@ -6,22 +7,48 @@ import { ObjectClass, ObjectClassOrNull } from "../../system/javalang/ObjectClas
 import { NRWComparableContentInterface } from "./NRWComparableContentInterface.ts";
 import { NRWLang } from "./NRWLang.ts";
 
-class BSTNode {
+/**
+ * java: private static nested class BinarySearchTree.BSTNode. Has to be registered in NRWModule after
+ * NRWBinarySearchTreeClass.
+ */
+export class BSTNode extends ObjectClass implements VisualDebuggerStructure {
+    static __javaDeclarations: LibraryDeclarations = [
+        { type: "declaration", package: "nrw", signature: "private static class BinarySearchTree.BSTNode<CT extends nrw.ComparableContent<CT>>", comment: NRWLang.binarySearchTreeNodeComment },
+
+        { type: "field", signature: "private CT content", nativeIdentifier: "content" },
+        { type: "field", signature: "private BinarySearchTree<CT> left", nativeIdentifier: "left" },
+        { type: "field", signature: "private BinarySearchTree<CT> right", nativeIdentifier: "right" },
+    ]
+
+    static type: NonPrimitiveType;
+
     left: NRWBinarySearchTreeClass;
     right: NRWBinarySearchTreeClass;
 
     constructor(public content: NRWComparableContentInterface) {
+        super();
         this.left = new NRWBinarySearchTreeClass();
         this.right = new NRWBinarySearchTreeClass();
     }
+
+    _visualDebuggerFields() {
+        // let subtree = (tree: NRWBinarySearchTreeClass) => tree._isEmpty() ? null : tree;
+        return [
+            { name: "content", value: this.content, caption: true },
+            { name: "left", value: this.left },
+            { name: "right", value: this.right },
+        ];
+    }
+
 }
 
 
-export class NRWBinarySearchTreeClass extends ObjectClass {
+export class NRWBinarySearchTreeClass extends ObjectClass implements VisualDebuggerStructure {
     static __javaDeclarations: LibraryDeclarations = [
         { type: "declaration", package: "nrw", signature: "class BinarySearchTree<ContentType extends nrw.ComparableContent<ContentType>>", comment: NRWLang.binarySearchTreeClassComment },
 
         { type: "method", signature: "BinarySearchTree()", native: NRWBinarySearchTreeClass.prototype._constructor, comment: NRWLang.binarySearchTreeConstructorComment1 },
+        { type: "field", signature: "private BinarySearchTree.BSTNode<ContentType> node", nativeIdentifier: "node", comment: NRWLang.binarySearchTreeNodeComment },
 
         { type: "method", signature: "ContentType getContent()", native: NRWBinarySearchTreeClass.prototype._getContent, comment: NRWLang.binarySearchTreeGetContentComment },
 
@@ -77,6 +104,13 @@ export class NRWBinarySearchTreeClass extends ObjectClass {
 
     _isEmpty(): boolean {
         return this.node == null;
+    }
+
+    _visualDebuggerFields() {
+        if (this.node == null) return [];
+        return [
+            { name: "node", value: this.node }
+        ];
     }
 
     _mj$insert$void$ContentType(t: Thread, callback: CallbackParameter, pContent: NRWComparableContentInterface) {

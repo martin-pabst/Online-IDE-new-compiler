@@ -1,3 +1,4 @@
+import type { VisualDebuggerStructure } from "../../../debugger/visual/JavaDataFetcher.ts";
 import type { JavaThread } from "../../JavaThread";
 import { BaseListType, FOR_EACH_VIA_GET_ELEMENTS } from "../../../../common/BaseType.ts";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
@@ -14,7 +15,7 @@ import { NiedersachsenLang } from "./NiedersachsenLang.ts";
 /**
  * @see https://github.com/karlgerd/mk-nds-adt
  */
-export class NiedersachsenQueueClass extends ObjectClass implements BaseListType {
+export class NiedersachsenQueueClass extends ObjectClass implements BaseListType, VisualDebuggerStructure {
     static __javaDeclarations: LibraryDeclarations = [
         { type: "declaration", package: 'nds', signature: "class Queue<ContentType>", comment: NiedersachsenLang.queueClassComment },
 
@@ -26,7 +27,8 @@ export class NiedersachsenQueueClass extends ObjectClass implements BaseListType
         { type: "method", signature: "ContentType dequeue()", native: NiedersachsenQueueClass.prototype._dequeue, comment: NiedersachsenLang.queueClassDequeueComment },
 
         { type: "method", signature: "String toString()", java: NiedersachsenQueueClass.prototype._mj$toString$String$, comment: JRC.objectToStringComment },
-        //
+        { type: "field", signature: "private nds.Stack.Element head", nativeIdentifier: "head" },
+        { type: "field", signature: "private nds.Stack.Element tail", nativeIdentifier: "tail" },
     ]
 
     static type: NonPrimitiveType;
@@ -40,6 +42,13 @@ export class NiedersachsenQueueClass extends ObjectClass implements BaseListType
 
     constructor() {
         super();
+    }
+
+    _visualDebuggerFields() {
+        return [
+            { name: "head", value: this.head },
+            { name: "tail", value: this.tail },
+        ];
     }
 
     _constructor() {

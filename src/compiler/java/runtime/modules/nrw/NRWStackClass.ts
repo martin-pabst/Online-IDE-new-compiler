@@ -1,3 +1,4 @@
+import type { VisualDebuggerStructure } from "../../../debugger/visual/JavaDataFetcher.ts";
 import type { JavaThread } from "../../JavaThread";
 import { BaseListType } from "../../../../common/BaseType.ts";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
@@ -8,16 +9,32 @@ import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
 import { ObjectClass, ObjectClassOrNull, StringClass } from "../../system/javalang/ObjectClassStringClass.ts";
 import { NRWLang } from "./NRWLang.ts";
 
-class StackNode {
-    next: StackNode | null = null;
+/** java: private static nested class Stack.StackNode */
+export class StackNode extends ObjectClass implements VisualDebuggerStructure {
+    static __javaDeclarations: LibraryDeclarations = [
+        { type: "declaration", package: "nrw", signature: "private static class Stack.StackNode<CT>" },
+        { type: "field", signature: "private CT content", nativeIdentifier: "content" },
+        { type: "field", signature: "private nrw.Stack.StackNode<CT> next", nativeIdentifier: "next" },
+    ]
+
+    static type: NonPrimitiveType;
+
+    next: StackNode = null;
 
     constructor(public content: ObjectClassOrNull) {
+        super();
+    }
 
+    _visualDebuggerFields() {
+        return [
+            { name: "content", value: this.content, caption: true },
+            { name: "next", value: this.next },
+        ];
     }
 }
 
 
-export class NRWStackClass extends ObjectClass implements BaseListType {
+export class NRWStackClass extends ObjectClass implements BaseListType, VisualDebuggerStructure {
     static __javaDeclarations: LibraryDeclarations = [
         { type: "declaration", package: "nrw", signature: "class Stack<ContentType>", comment: NRWLang.stackClassComment },
 
@@ -29,7 +46,7 @@ export class NRWStackClass extends ObjectClass implements BaseListType {
         { type: "method", signature: "ContentType top()", native: NRWStackClass.prototype._top, comment: NRWLang.stackClassTopComment },
 
         { type: "method", signature: "String toString()", java: NRWStackClass.prototype._mj$toString$String$, comment: JRC.objectToStringComment },
-        //
+        { type: "field", signature: "private nrw.Stack.StackNode<ContentType> head", nativeIdentifier: "head" },
     ]
 
     static type: NonPrimitiveType;
@@ -39,6 +56,12 @@ export class NRWStackClass extends ObjectClass implements BaseListType {
 
     constructor() {
         super();
+    }
+
+    _visualDebuggerFields() {
+        return [
+            { name: "head", value: this.head },
+        ];
     }
 
     _constructor() {

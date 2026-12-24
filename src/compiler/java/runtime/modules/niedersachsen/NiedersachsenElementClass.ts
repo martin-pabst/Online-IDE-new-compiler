@@ -1,3 +1,4 @@
+import type { VisualDebuggerStructure } from "../../../debugger/visual/JavaDataFetcher.ts";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
 import { Thread } from "../../../../common/interpreter/Thread.ts";
 import { JRC } from "../../../language/JavaRuntimeLibraryComments.ts";
@@ -9,9 +10,9 @@ import { NiedersachsenLang } from "./NiedersachsenLang.ts";
 /**
  * @see https://github.com/karlgerd/mk-nds-adt
  */
-export class NiedersachsenElementClass extends ObjectClass {
+export class NiedersachsenElementClass extends ObjectClass implements VisualDebuggerStructure {
     static __javaDeclarations: LibraryDeclarations = [
-        { type: "declaration", package: 'nds', signature: "class Element", comment: NiedersachsenLang.ElementClassComment },
+        { type: "declaration", package: 'nds', signature: "private static class Stack.Element", comment: NiedersachsenLang.ElementClassComment },
 
         { type: "method", signature: "Element()", native: NiedersachsenElementClass.prototype._constructorEmpty },
         { type: "method", signature: "Element(Object inhalt, Element next)", native: NiedersachsenElementClass.prototype._constructorFull },
@@ -19,7 +20,7 @@ export class NiedersachsenElementClass extends ObjectClass {
         { type: "method", signature: "String toString()", java: NiedersachsenElementClass.prototype._mj$toString$String$, comment: JRC.objectToStringComment },
         //
         { type: "field", signature: "Object inhalt", nativeIdentifier: "inhalt" },
-        { type: "field", signature: "Element next", nativeIdentifier: "next" }
+        { type: "field", signature: "nds.Stack.Element next", nativeIdentifier: "next" }
     ]
 
     static type: NonPrimitiveType;
@@ -30,6 +31,13 @@ export class NiedersachsenElementClass extends ObjectClass {
 
     constructor() {
         super();
+    }
+
+    _visualDebuggerFields() {
+        return [
+            { name: "inhalt", value: this.inhalt, caption: true },
+            { name: "next", value: this.next },
+        ];
     }
 
     _constructorEmpty() {

@@ -1,3 +1,4 @@
+import type { VisualDebuggerStructure } from "../../../debugger/visual/JavaDataFetcher.ts";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
 import { Thread } from "../../../../common/interpreter/Thread.ts";
 import { JRC } from "../../../language/JavaRuntimeLibraryComments.ts";
@@ -10,7 +11,7 @@ import { ObjectClass, ObjectClassOrNull, StringClass } from "../../system/javala
 import { RuntimeExceptionClass } from "../../system/javalang/RuntimeException.ts";
 import { NiedersachsenLang } from "./NiedersachsenLang.ts";
 
-export class NiedersachsenBinTreeClass extends ObjectClass {
+export class NiedersachsenBinTreeClass extends ObjectClass implements VisualDebuggerStructure {
     static __javaDeclarations: LibraryDeclarations = [
         { type: "declaration", package: "nds", signature: "class BinTree<ContentType>", comment: NiedersachsenLang.binTreeClassComment },
 
@@ -32,7 +33,9 @@ export class NiedersachsenBinTreeClass extends ObjectClass {
         { type: "method", signature: "boolean isEmpty()", native: NiedersachsenBinTreeClass.prototype._isEmpty, comment: NiedersachsenLang.binTreeIsEmptyComment },
         { type: "method", signature: "void setEmpty()", native: NiedersachsenBinTreeClass.prototype._setEmpty, comment: NiedersachsenLang.binTreeSetEmptyComment },
         { type: "method", signature: "String toString()", java: NiedersachsenBinTreeClass.prototype._mj$toString$String$, comment: JRC.objectToStringComment },
-
+        { type: "field", signature: "private ContentType inhalt", nativeIdentifier: "inhalt" },
+        { type: "field", signature: "private BinTree<ContentType> left", nativeIdentifier: "left" },
+        { type: "field", signature: "private BinTree<ContentType> right", nativeIdentifier: "right" },
     ]
 
     static type: NonPrimitiveType;
@@ -44,6 +47,15 @@ export class NiedersachsenBinTreeClass extends ObjectClass {
     constructor(inhalt?: ObjectClassOrNull) {
         super();
         this.inhalt = inhalt || null;
+    }
+
+    _visualDebuggerFields() {
+        if (this._isEmpty()) return [];
+        return [
+            { name: "inhalt", value: this.inhalt, caption: true },
+            { name: "left", value: this.left },
+            { name: "right", value: this.right },
+        ];
     }
 
     _constructor() {

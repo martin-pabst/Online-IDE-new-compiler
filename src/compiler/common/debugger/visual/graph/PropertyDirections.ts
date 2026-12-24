@@ -6,7 +6,8 @@ import type { Direction } from "./GraphGeometry";
  */
 export type EdgeMeaning = "forward" | "backward" | "down" | "up" | "left" | "right";
 
-type KeywordGroup = { keywords: string[], directions: Direction[], meaning: EdgeMeaning };
+/** names: identifiers which have to match as a whole (as keywords they would match too much, e.g. "top" in "stop") */
+type KeywordGroup = { keywords: string[], names?: string[], directions: Direction[], meaning: EdgeMeaning };
 
 /**
  * Preferred directions of edges by the identifier of their field (see optimize_visual_debugger.md, A4): an identifier
@@ -26,7 +27,10 @@ const KEYWORD_GROUPS: KeywordGroup[] = [
     },
     { keywords: ["child"], directions: ["S", "SW", "SE"], meaning: "down" },
     { keywords: ["parent"], directions: ["N", "NW", "NE"], meaning: "up" },
-    { keywords: ["root", "wurzel", "anfang", "first", "head", "kopf"], directions: ["S", "SSW", "SSE"], meaning: "down" },
+    {
+        keywords: ["root", "wurzel", "anfang", "first", "head", "kopf"], names: ["top", "node", "knoten"],
+        directions: ["S", "SSW", "SSE"], meaning: "down"
+    },
     { keywords: ["daten", "data", "inhalt", "content"], directions: ["S", "SSW", "SSE"], meaning: "down" },
 ];
 
@@ -40,6 +44,7 @@ export function directionsOfProperty(identifier: string): PropertyDirections | u
     let name = identifier.toLowerCase();
     let best: { index: number, length: number, group: KeywordGroup } | undefined;
     for (let group of KEYWORD_GROUPS) {
+        if (group.names?.includes(name)) return { directions: group.directions, meaning: group.meaning };
         for (let keyword of group.keywords) {
             let index = name.indexOf(keyword);
             if (index < 0) continue;

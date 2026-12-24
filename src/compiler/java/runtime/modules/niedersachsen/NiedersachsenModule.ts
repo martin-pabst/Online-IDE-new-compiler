@@ -5,6 +5,7 @@ import { NiedersachsenDynArrayClass } from "./NiedersachsenDynArrayClass";
 import { NiedersachsenBinTreeClass } from "./NiedersachsenBinTreeClass";
 import { NiedersachsenStackClass } from "./NiedersachsenStackClass";
 import { NiedersachsenQueueClass } from "./NiedersachsenQueueClass";
+import { NiedersachsenElementClass } from "./NiedersachsenElementClass";
 
 
 /**
@@ -19,7 +20,7 @@ export class NiedersachsenModule extends JavaLibraryModule {
         this.classesInterfacesEnums.push(
             NiedersachsenDynArrayClass, 
             NiedersachsenBinTreeClass, NiedersachsenStackClass,
-            NiedersachsenQueueClass    
+            NiedersachsenQueueClass, NiedersachsenElementClass
         )
     }
 

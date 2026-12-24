@@ -241,6 +241,11 @@ export class NRWLang {
         "en": `Creates an empty binary tree.`,
     })
 
+    static binarySearchTreeNodeComment = () => lm({
+        "de": `Die Klasse Node stellt einen einzelnen Knoten eines binären Suchbaums dar. Jedes Objekt dieser Klasse verfügt über ein Inhaltsobjekt, einen linken und einen rechten Teilbaum, die ebenfalls Objekte der Klasse BinarySearchTree sind. Darüber hinaus kann ein Knotenobjekt seinen Elternknoten zurückliefern.`,
+        "en": `Objects of class Node represent a node in a binary search tree. Each node has a content object, a left and a right subtree (both are BinarySearchTree objects) and can return it's parent node.`,
+    })
+
     static binarySearchTreeIsEmptyComment = () => lm({
         "de": `Diese Anfrage liefert den Wahrheitswert true, wenn der Binärbaum leer ist, sonst liefert sie den Wert false.`,
         "en": `Returns true if and only if this tree is empty.`,

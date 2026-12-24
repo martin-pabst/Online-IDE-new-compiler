@@ -1,3 +1,4 @@
+import type { VisualDebuggerStructure } from "../../../debugger/visual/JavaDataFetcher.ts";
 import type { JavaThread } from "../../JavaThread";
 import { BaseListType } from "../../../../common/BaseType.ts";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
@@ -8,16 +9,32 @@ import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
 import { ObjectClass, ObjectClassOrNull, StringClass } from "../../system/javalang/ObjectClassStringClass.ts";
 import { NRWLang } from "./NRWLang.ts";
 
-class QueueNode {
-    next: QueueNode | null = null;
+/** java: private static nested class Queue.QueueNode */
+export class QueueNode extends ObjectClass implements VisualDebuggerStructure {
+    static __javaDeclarations: LibraryDeclarations = [
+        { type: "declaration", package: "nrw", signature: "private static class Queue.QueueNode<CT>" },
+        { type: "field", signature: "private CT contentObject", nativeIdentifier: "contentObject" },
+        { type: "field", signature: "private nrw.Queue.QueueNode<CT> next", nativeIdentifier: "next" },
+    ]
+
+    static type: NonPrimitiveType;
+
+    next: QueueNode = null;
 
     constructor(public contentObject: ObjectClassOrNull) {
+        super();
+    }
 
+    _visualDebuggerFields() {
+        return [
+            { name: "contentObject", value: this.contentObject, caption: true },
+            { name: "next", value: this.next },
+        ];
     }
 }
 
 
-export class NRWQueueClass extends ObjectClass implements BaseListType {
+export class NRWQueueClass extends ObjectClass implements BaseListType, VisualDebuggerStructure {
     static __javaDeclarations: LibraryDeclarations = [
         { type: "declaration", package: "nrw", signature: "class Queue<ContentType>", comment: NRWLang.queueClassComment },
 
@@ -29,7 +46,8 @@ export class NRWQueueClass extends ObjectClass implements BaseListType {
         { type: "method", signature: "ContentType front()", native: NRWQueueClass.prototype._front, comment: NRWLang.queueClassFrontComment },
 
         { type: "method", signature: "String toString()", java: NRWQueueClass.prototype._mj$toString$String$, comment: JRC.objectToStringComment },
-        //
+        { type: "field", signature: "private nrw.Queue.QueueNode<ContentType> head", nativeIdentifier: "head" },
+        { type: "field", signature: "private nrw.Queue.QueueNode<ContentType> tail", nativeIdentifier: "tail" },
     ]
 
     static type: NonPrimitiveType;
@@ -40,6 +58,13 @@ export class NRWQueueClass extends ObjectClass implements BaseListType {
 
     constructor() {
         super();
+    }
+
+    _visualDebuggerFields() {
+        return [
+            { name: "head", value: this.head },
+            { name: "tail", value: this.tail },
+        ];
     }
 
     _constructor() {

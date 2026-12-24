@@ -20,7 +20,7 @@
 
 <body>
     <h1>Erstes Beispiel</h1>
-    
+
     <div class="java-online" style="width: calc(100% - 10px); height: 500px; margin-left: 5px" data-java-online="{
         'id': 'abcd',
         'theme': 'dark',
@@ -28,7 +28,7 @@
         'withFileList': true,
         'hideEditor': false,
         'hideStartPanel': false,
-        'libraries': [''],
+        'libraries': ['nrw'],
         'spritesheetURL': '/assets/test-spritesheets/Campfire.zip',
         'settings': {
             'compiler.shadowedSymbolErrorLevel': 'error',
@@ -39,15 +39,40 @@
         'enableRunExitStatusAccess': true
         
     }">
-    <script type="text/plain" title="Program.java" data-type="java">
+        <script type="text/plain" title="Program.java" data-type="java">
 
-        int f1(int a, int b){
+     BinarySearchTree<IntegerContent> bst = new BinarySearchTree<IntegerContent>();
 
-            return a + b;
+        for (int i = 0; i < 10; i++) {
+        bst.insert(new IntegerContent(Random.randint(0, 100)));
+    }
 
+    VisualDebugger.setType(VisualDebugger.objectType)
+        .setStartObjectExpression("bst");
+
+    println(bst);
+
+
+
+
+    class IntegerContent extends Integer implements ComparableContent<IntegerContent> {
+    
+        public boolean isGreater(IntegerContent pContent) {
+            return super.intValue() > pContent.intValue();
         }
 
-    println(f1(3, f1(4, 5)));
+        public boolean isLess(IntegerContent pContent) {
+            return super.intValue() < pContent.intValue();
+        }
+
+        public boolean isEqual(IntegerContent pContent) {
+            return super.intValue() == pContent.intValue();
+        }
+
+        public String toString() {
+            return super.toString();
+        }
+    }   
 
     </script>
     </div>

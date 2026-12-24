@@ -1,3 +1,4 @@
+import type { VisualDebuggerStructure } from "../../../debugger/visual/JavaDataFetcher.ts";
 import type { JavaThread } from "../../JavaThread";
 import { BaseListType } from "../../../../common/BaseType.ts";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
@@ -9,16 +10,32 @@ import { ObjectClass, ObjectClassOrNull, StringClass } from "../../system/javala
 import { NRWLang } from "./NRWLang.ts";
 
 
-class ListNode {
-    next: ListNode | undefined;
+/** java: private static nested class List.ListNode */
+export class ListNode extends ObjectClass implements VisualDebuggerStructure {
+    static __javaDeclarations: LibraryDeclarations = [
+        { type: "declaration", package: "nrw", signature: "private static class List.ListNode<CT>" },
+        { type: "field", signature: "private CT contentObject", nativeIdentifier: "contentObject" },
+        { type: "field", signature: "private nrw.List.ListNode<CT> next", nativeIdentifier: "next" },
+    ]
+
+    static type: NonPrimitiveType;
+
+    next: ListNode = null;
 
     constructor(public contentObject: ObjectClassOrNull) {
+        super();
+    }
 
+    _visualDebuggerFields() {
+        return [
+            { name: "contentObject", value: this.contentObject, caption: true },
+            { name: "next", value: this.next },
+        ];
     }
 }
 
 
-export class NRWListClass extends ObjectClass implements BaseListType {
+export class NRWListClass extends ObjectClass implements BaseListType, VisualDebuggerStructure {
     static __javaDeclarations: LibraryDeclarations = [
         { type: "declaration", package: "nrw", signature: "class List<ContentType>", comment: NRWLang.listClassComment },
 
@@ -38,7 +55,9 @@ export class NRWListClass extends ObjectClass implements BaseListType {
         // { type: "method", signature: "ContentType getPrevious()", native: NRWListClass.prototype._getPrevious, comment: NRWLang.listClassGetPreviousComment },
 
         { type: "method", signature: "String toString()", java: NRWListClass.prototype._mj$toString$String$, comment: JRC.objectToStringComment },
-        //
+        { type: "field", signature: "private nrw.List.ListNode<ContentType> first", nativeIdentifier: "first" },
+        { type: "field", signature: "private nrw.List.ListNode<ContentType> last", nativeIdentifier: "last" },
+        { type: "field", signature: "private nrw.List.ListNode<ContentType> current", nativeIdentifier: "current" },
     ]
 
     static type: NonPrimitiveType;
@@ -50,6 +69,14 @@ export class NRWListClass extends ObjectClass implements BaseListType {
 
     constructor() {
         super();
+    }
+
+    _visualDebuggerFields() {
+        return [
+            { name: "first", value: this.first },
+            { name: "last", value: this.last },
+            { name: "current", value: this.current },
+        ];
     }
 
     _constructor() {

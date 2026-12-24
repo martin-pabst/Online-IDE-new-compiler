@@ -1,21 +1,22 @@
+import type { VisualDebuggerStructure } from "../../../debugger/visual/JavaDataFetcher.ts";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType";
 import { ObjectClass } from "../../system/javalang/ObjectClassStringClass";
 import { NRWLang } from "./NRWLang";
 import { NRWVertexClass } from "./NRWVertexClass";
 
-export class NRWEdgeClass extends ObjectClass {
+export class NRWEdgeClass extends ObjectClass implements VisualDebuggerStructure {
     static __javaDeclarations: LibraryDeclarations = [
         { type: "declaration", package: "nrw", signature: "class Edge", comment: NRWLang.edgeClassComment },
 
-        { type: "method", signature: "Edge()", native: NRWEdgeClass.prototype._constructor1, comment: NRWLang.edgeConstructorComment },
+        { type: "method", signature: "Edge(nrw.Vertex pVertex, nrw.Vertex pAnotherVertex, double pWeight)", native: NRWEdgeClass.prototype._constructor1, comment: NRWLang.edgeConstructorComment },
 
         { type: "method", signature: "boolean isMarked()", native: NRWEdgeClass.prototype._isMarked, comment: NRWLang.edgeIsMarkedComment },
         { type: "method", signature: "void setMark(boolean pMark)", native: NRWEdgeClass.prototype._setMark, comment: NRWLang.edgeSetMarkComment },
         { type: "method", signature: "nrw.Vertex[] getVertices()", native: NRWEdgeClass.prototype._getVertices, comment: NRWLang.edgeGetVerticesComment },
         
         { type: "method", signature: "void setWeight(double pWeight)", native: NRWEdgeClass.prototype._setWeight, comment: NRWLang.edgeSetWeightComment },
-        { type: "method", signature: "double getWeight(double pWeight)", native: NRWEdgeClass.prototype._getWeight, comment: NRWLang.edgeGetWeightComment },
+        { type: "method", signature: "double getWeight()", native: NRWEdgeClass.prototype._getWeight, comment: NRWLang.edgeGetWeightComment },
 
     ]
 
@@ -33,6 +34,20 @@ export class NRWEdgeClass extends ObjectClass {
         this.vertices = [pVertex, pAnotherVertex];
         this.weight = pWeight;
         this.mark = false;
+        return this;
+    }
+
+    _visualDebuggerMarked() {
+        return this.mark;
+    }
+
+    _visualDebuggerFields() {
+        return [
+            { name: "vertex1", value: this.vertices?.[0] },
+            { name: "vertex2", value: this.vertices?.[1] },
+            { name: "weight", value: this.weight, type: "double", caption: true },
+            { name: "mark", value: this.mark },
+        ];
     }
 
 

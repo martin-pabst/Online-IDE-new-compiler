@@ -1,3 +1,4 @@
+import type { VisualDebuggerStructure } from "../../../debugger/visual/JavaDataFetcher.ts";
 import type { JavaThread } from "../../JavaThread";
 import { BaseListType, FOR_EACH_VIA_GET_ELEMENTS } from "../../../../common/BaseType.ts";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
@@ -12,7 +13,7 @@ import { NoSuchElementExceptionClass } from "../../system/javalang/NoSuchElement
 import { ObjectClass, ObjectClassOrNull, StringClass } from "../../system/javalang/ObjectClassStringClass.ts";
 import { NiedersachsenLang } from "./NiedersachsenLang.ts";
 
-export class NiedersachsenDynArrayClass extends ObjectClass implements BaseListType {
+export class NiedersachsenDynArrayClass extends ObjectClass implements BaseListType, VisualDebuggerStructure {
     static __javaDeclarations: LibraryDeclarations = [
         { type: "declaration", package: 'nds', signature: "class DynArray<ContentType> implements Iterable<ContentType>", comment: NiedersachsenLang.dynArrayClassComment },
 
@@ -49,6 +50,12 @@ export class NiedersachsenDynArrayClass extends ObjectClass implements BaseListT
         this.elements = elements || [];
     }        
     
+    _visualDebuggerFields() {
+        return [
+            { name: "elements", value: this.elements, type: "Object[]" },
+        ];
+    }
+
     _constructor() {
         return this;
     }        
