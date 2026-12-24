@@ -11,11 +11,11 @@ import { NullPointerExceptionClass } from "../javalang/NullPointerExceptionClass
 import { ObjectClass, ObjectClassOrNull, StringClass } from "../javalang/ObjectClassStringClass.ts";
 import { CollectionInterface } from "./CollectionInterface.ts";
 import { ComparatorInterface } from "./ComparatorInterface.ts";
-import { SystemCollection } from "./SystemCollection.ts";
+import { asyncSort, collectionElements, compareWith } from "../AsyncTools.ts";
 import { SystemStreamClass } from "./stream/SystemStreamClass.ts";
 import { createListIterator } from "./ListIterator.ts";
 
-export class ArrayListClass extends SystemCollection implements BaseListType {
+export class ArrayListClass extends ObjectClass implements BaseListType {
     static __javaDeclarations: LibraryDeclarations = [
         { type: "declaration", signature: "class ArrayList<E> implements List<E>, Cloneable", comment: JRC.arrayListClassComment },
 
@@ -149,21 +149,11 @@ export class ArrayListClass extends SystemCollection implements BaseListType {
             throw new NullPointerExceptionClass(JRC.arrayListConstructorNullPointerException());
         }
 
-        if (collection instanceof SystemCollection) {
-            for (let element of collection.getElements().slice()) this.elements.push(element);      // copy: list.addAll(list)
+        collectionElements(t, collection, (elements) => {
+            for (let element of elements) this.elements.push(element);
             t.s.push(this);
             if (callback) callback();
-            return;
-        }
-
-        collection._mj$toArray$Object_I$(t, () => {
-            let newElements = t.s.pop();
-            if (newElements != null && Array.isArray(newElements)) {
-                for (let element of newElements) this.elements.push(element);
-                t.s.push(this);
-                if (callback) callback();
-            }
-        })
+        });
     }
 
     _addAll(t: Thread, callback: CallbackFunction, collection: CollectionInterface) {
@@ -173,21 +163,11 @@ export class ArrayListClass extends SystemCollection implements BaseListType {
             return;
         }
 
-        if (collection instanceof SystemCollection) {
-            for (let element of collection.getElements().slice()) this.elements.push(element);      // copy: list.addAll(list)
+        collectionElements(t, collection, (elements) => {
+            for (let element of elements) this.elements.push(element);
             t.s.push(true);
             if (callback) callback();
-            return;
-        }
-
-        collection._mj$toArray$Object_I$(t, () => {
-            let newElements = t.s.pop();
-            if (newElements != null && Array.isArray(newElements)) {
-                for (let element of newElements) this.elements.push(element);
-                t.s.push(true);
-                if (callback) callback();
-            }
-        })
+        });
 
     }
 
@@ -201,21 +181,11 @@ export class ArrayListClass extends SystemCollection implements BaseListType {
             throw new NullPointerExceptionClass(JRC.collectionAddAllNullPointerException());
         }
 
-        if (collection instanceof SystemCollection) {
-            this.elements.splice(index, 0, ...collection.getElements())
+        collectionElements(t, collection, (elements) => {
+            this.elements.splice(index, 0, ...elements);
             t.s.push(true);
             if (callback) callback();
-            return;
-        }
-
-        collection._mj$toArray$Object_I$(t, () => {
-            let newElements = t.s.pop();
-            if (newElements != null && Array.isArray(newElements)) {
-                this.elements.splice(index, 0, ...newElements)
-                t.s.push(true);
-                if (callback) callback();
-            }
-        })
+        });
 
     }
 
@@ -257,17 +227,7 @@ export class ArrayListClass extends SystemCollection implements BaseListType {
 
         }
 
-        if (collection instanceof SystemCollection) {
-            let elementsToCheck = collection.getElements().slice();
-            f(t, callback, elementsToCheck);
-            return;
-        } else {
-            collection._mj$toArray$Object_I$(t, () => {
-                let elementsToCheck = <any[]>t.s.pop();
-                f(t, callback, elementsToCheck.slice());
-                return;
-            })
-        }
+        collectionElements(t, collection, (elements) => f(t, callback, elements));
     }
 
     _isEmpty() {
@@ -317,17 +277,7 @@ export class ArrayListClass extends SystemCollection implements BaseListType {
 
         }
 
-        if (collection instanceof SystemCollection) {
-            let elementsToRemove = collection.getElements().slice();
-            f(t, callback, elementsToRemove);
-            return;
-        } else {
-            collection._mj$toArray$Object_I$(t, () => {
-                let elementsToRemove = <any[]>t.s.pop();
-                f(t, callback, elementsToRemove.slice());
-                return;
-            })
-        }
+        collectionElements(t, collection, (elements) => f(t, callback, elements));
 
     }
 
@@ -368,81 +318,9 @@ export class ArrayListClass extends SystemCollection implements BaseListType {
         if(callback) callback();
     }
     _mj$sort$void$Comparator(t: Thread, callback: CallbackFunction, comparator: ComparatorInterface) {
-        SystemCollection.sortWithComparator(t, callback, comparator, this);
+        asyncSort(t, this.elements, (a, b, compared) => compareWith(t, comparator, a, b, compared),
+            () => { if (callback) callback(); });
     }
-    // _mj$sort$void$Comparator(t: Thread, callback: CallbackFunction, comparator: ComparatorInterface) {
-
-    //     let that = this;
-
-    //     if (this.elements.length <= 1) {
-    //         if (callback) callback(); // nothing to do
-    //     } else {
-    //         ArrayListClass.prototype.quicksort.call(that, t, callback, comparator, 0, this.elements.length - 1);
-    //     }
-    // }
-
-    // quicksort(t: Thread, callback: CallbackFunction, comparator: ComparatorInterface, fromIndex: number, toIndex: number) {
-    //     let that = this;
-
-    //     if (toIndex - fromIndex <= 1) {
-    //         if (callback) callback(); // nothing to do
-    //         return;
-    //     }
-
-    //     ArrayListClass.prototype.partition.call(that, t, () => {
-
-    //         let partitionIndex: number = t.s.pop();
-    //         ArrayListClass.prototype.quicksort.call(that, t, () => {
-    //             ArrayListClass.prototype.quicksort.call(that, t, () => {
-    //                 if (callback) callback();
-    //                 return;
-    //             }, comparator, partitionIndex + 1, toIndex);
-    //         }, comparator, fromIndex, partitionIndex - 1);
-
-
-    //     }, comparator, fromIndex, toIndex);
-
-    // }
-
-    // private partition(t: Thread, callback: () => void, comparator: ComparatorInterface, begin: number, end: number) {
-
-    //     let that = this;
-
-    //     let pivot: ObjectClass = that.elements[end];
-    //     let i: number = begin - 1;
-
-    //     let j = begin;
-    //     let loop = () => {
-    //         if (j < end) {
-    //             comparator._mj$compare$int$T$T(t, () => {
-    //                 if (t.s.pop() <= 0) {
-    //                     i++;
-
-    //                     let z = that.elements[i];
-    //                     that.elements[i] = that.elements[j];
-    //                     that.elements[j] = z;
-    //                     j++;
-    //                     loop();
-    //                 } else {
-    //                     j++;
-    //                     loop();
-    //                 }
-    //             }, that.elements[j], pivot);
-    //         } else {
-    //             // after for-loop
-    //             let z = that.elements[i + 1];
-    //             that.elements[i + 1] = that.elements[end];
-    //             that.elements[end] = z;
-    //             t.s.push(i + 1);
-    //             callback();
-    //             return;
-    //         }
-    //     }
-
-    //     loop();
-
-
-    // }
 
     _clone() {
         let newArrayList = new ArrayListClass(this.elements.slice());

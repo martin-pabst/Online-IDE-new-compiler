@@ -9,11 +9,10 @@ import { NullPointerExceptionClass } from "../javalang/NullPointerExceptionClass
 import { ObjectClass, ObjectClassOrNull, StringClass } from "../javalang/ObjectClassStringClass.ts";
 import { CollectionInterface } from "./CollectionInterface.ts";
 import { IteratorInterface } from "./IteratorInterface.ts";
-import { SystemCollection } from "./SystemCollection.ts";
 import { SystemStreamClass } from "./stream/SystemStreamClass.ts";
 import { ConcurrentModificationExceptionClass } from "../javalang/ConcurrentModificationException.ts";
 import { NoSuchElementExceptionClass } from "../javalang/NoSuchElementException.ts";
-import { asyncLoop } from "../AsyncTools.ts";
+import { asyncLoop, collectionElements } from "../AsyncTools.ts";
 import { HashIndex, hasUserDefinedHash } from "./HashIndex.ts";
 
 
@@ -104,17 +103,7 @@ export class HashSetClass extends ObjectClass {
 
         }
 
-        if (collection instanceof SystemCollection) {
-            let elementsToCheck = collection.getElements().slice();
-            f(t, callback, elementsToCheck);
-            return;
-        } else {
-            collection._mj$toArray$Object_I$(t, () => {
-                let elementsToCheck = <any[]>t.s.pop();
-                f(t, callback, elementsToCheck.slice());
-                return;
-            })
-        }
+        collectionElements(t, collection, (elements) => f(t, callback, elements));
 
     }
 
@@ -169,17 +158,7 @@ export class HashSetClass extends ObjectClass {
             throw new NullPointerExceptionClass(JRC.collectionAddAllNullPointerException());
         }
 
-        if (collection instanceof SystemCollection) {
-            this.addElements(t, collection.getElements().slice(), callback);
-            return;
-        }
-
-        collection._mj$toArray$Object_I$(t, () => {
-            let newElements = t.s.pop();
-            if (newElements != null && Array.isArray(newElements)) {
-                this.addElements(t, newElements, callback);
-            }
-        })
+        collectionElements(t, collection, (elements) => this.addElements(t, elements, callback));
 
     };
 
@@ -219,17 +198,7 @@ export class HashSetClass extends ObjectClass {
             throw new NullPointerExceptionClass(JRC.collectionAddAllNullPointerException());
         }
 
-        if (collection instanceof SystemCollection) {
-            this.removeElements(t, collection.getElements().slice(), callback);
-            return;
-        }
-
-        collection._mj$toArray$Object_I$(t, () => {
-            let newElements = t.s.pop();
-            if (newElements != null && Array.isArray(newElements)) {
-                this.removeElements(t, newElements, callback);
-            }
-        })
+        collectionElements(t, collection, (elements) => this.removeElements(t, elements, callback));
 
     };
 

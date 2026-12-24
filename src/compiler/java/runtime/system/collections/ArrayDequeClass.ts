@@ -8,7 +8,7 @@ import { ObjectClassOrNull } from "../javalang/ObjectClassStringClass.ts";
 import { LinkedListClass } from "./LinkedListClass.ts";
 
 /** methods of LinkedList which ArrayDeque doesn't have (those of List) */
-const listMethods = ["LinkedList()", "add(int index", "get (int index)", "indexOf (", "remove (int index)", "set (int index", "sort("];
+const listMethods = ["LinkedList()", "add(int index", "addAll(int index", "get (int index)", "indexOf (", "remove (int index)", "set (int index", "sort("];
 
 /**
  * java.util.ArrayDeque: a Deque (stack and queue) without the methods of List. It shares the implementation of

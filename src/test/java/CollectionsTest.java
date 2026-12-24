@@ -122,3 +122,80 @@ println(ll.getLast() + " " + ll.pollFirst() + " " + ll.element());
 Queue<Integer> q = new ArrayDeque<>();
 print(q.poll() + " ");
 try { q.element(); } catch (NoSuchElementException e) { println("nsee"); }
+
+/**::
+ * Collections.shuffle: every order of an ArrayList is about equally likely
+ */
+List<Integer> arrayList = new ArrayList<>();
+int[] count = new int[222];
+for (int i = 0; i < 6000; i++) {
+   arrayList.clear();
+   arrayList.add(0);
+   arrayList.add(1);
+   arrayList.add(2);
+   Collections.shuffle(arrayList);
+   int a = arrayList.get(0);
+   int b = arrayList.get(1);
+   int c = arrayList.get(2);
+   count[100 * a + 10 * b + c]++;
+}
+// expected: 1000 each
+for (int order : new int[]{12, 21, 102, 120, 201, 210}) {
+   assertTrue(count[order] > 800 && count[order] < 1200, "order " + order + " occurs " + count[order] + " times");
+}
+
+/**::
+ * Collections.shuffle of an immutable list
+ * { "expectedOutput": "unsupported [a]" }
+ */
+try {
+   Collections.shuffle(List.of("a", "b"));
+} catch (UnsupportedOperationException e) {
+   print("unsupported ");
+}
+
+List<String> single = List.of("a");
+Collections.shuffle(single);
+print(single);
+
+/**::
+ * LinkedList is a List and a Deque
+ * { "expectedOutput": "[a, b, c][c, b, a][c, x, y, b, a][a, b, c, x, y]truetruefalse" }
+ */
+List<String> list = new LinkedList<>();
+list.add("c");
+list.add("a");
+list.add("b");
+
+Collections.sort(list);
+print(list);
+Collections.reverse(list);
+print(list);
+
+ArrayList<String> more = new ArrayList<>();
+more.add("x");
+more.add("y");
+list.addAll(1, more);
+print(list);
+
+sortList(list);
+print(list);
+
+Object o = list;
+print(o instanceof List);
+print(o instanceof Deque);
+
+Object deque = new ArrayDeque<String>();
+print(deque instanceof List);
+
+Collections.shuffle(list);
+assertEquals(5, list.size(), "size after shuffle");
+assertTrue(list.contains("x"), "element after shuffle");
+
+Deque<String> queue = new LinkedList<>();
+queue.addFirst("first");
+assertEquals("first", queue.peek(), "LinkedList as Deque");
+
+void sortList(List<String> strings) {
+   strings.sort(null);
+}

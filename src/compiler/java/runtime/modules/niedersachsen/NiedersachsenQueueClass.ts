@@ -1,21 +1,20 @@
 import type { JavaThread } from "../../JavaThread";
-import { FOR_EACH_VIA_GET_ELEMENTS } from "../../../../common/BaseType.ts";
+import { BaseListType, FOR_EACH_VIA_GET_ELEMENTS } from "../../../../common/BaseType.ts";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
 import { Thread } from "../../../../common/interpreter/Thread.ts";
 import { JRC } from "../../../language/JavaRuntimeLibraryComments.ts";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType.ts";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
-import { SystemCollection } from "../../system/collections/SystemCollection.ts";
 import { IllegalArgumentExceptionClass } from "../../system/javalang/IllegalArgumentException.ts";
 import { NoSuchElementExceptionClass } from "../../system/javalang/NoSuchElementException.ts";
-import { ObjectClassOrNull, StringClass } from "../../system/javalang/ObjectClassStringClass.ts";
+import { ObjectClass, ObjectClassOrNull, StringClass } from "../../system/javalang/ObjectClassStringClass.ts";
 import { NiedersachsenElementClass } from "./NiedersachsenElementClass.ts";
 import { NiedersachsenLang } from "./NiedersachsenLang.ts";
 
 /**
  * @see https://github.com/karlgerd/mk-nds-adt
  */
-export class NiedersachsenQueueClass extends SystemCollection {
+export class NiedersachsenQueueClass extends ObjectClass implements BaseListType {
     static __javaDeclarations: LibraryDeclarations = [
         { type: "declaration", package: 'nds', signature: "class Queue<ContentType>", comment: NiedersachsenLang.queueClassComment },
 

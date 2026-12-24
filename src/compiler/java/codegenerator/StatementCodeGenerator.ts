@@ -394,7 +394,7 @@ export abstract class StatementCodeGenerator extends PatternCodeGenerator {
         /*
         * There are 3 cases:
         * a) loop over array (using an index)
-        * b) loop over a SystemCollection
+        * b) loop over a library class with getElements()
         * c) loop over an Iterable
         */
 
@@ -445,7 +445,7 @@ export abstract class StatementCodeGenerator extends PatternCodeGenerator {
             if (elementType == this.stringType) elementType = this.stringNonPrimitiveType;
 
             /*
-             * Loop over SystemCollection
+             * Loop over a library class with getElements()
             */
             code.push(...statement(collectionExpression, value => `${Helpers.elementRelativeToStackbase(stackIndexForCollection)} = ${Helpers.checkNPE(value, collectionRange)}.getElements();\n`, collectionRange));
 

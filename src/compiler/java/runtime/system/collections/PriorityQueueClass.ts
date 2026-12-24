@@ -19,8 +19,8 @@ import { NumberClass } from "../primitiveTypes/wrappers/NumberClass.ts";
 import { CollectionInterface } from "./CollectionInterface.ts";
 import { ComparableInterface } from "./ComparableInterface.ts";
 import { ComparatorInterface } from "./ComparatorInterface.ts";
-import { SystemCollection } from "./SystemCollection.ts";
 import { SystemStreamClass } from "./stream/SystemStreamClass.ts";
+import { collectionElements } from "../AsyncTools.ts";
 
 /**
  * Elements whose natural ordering (and equality) can be evaluated synchronously, i.e.
@@ -39,7 +39,7 @@ type SynchronousKind = "string" | "number" | "char" | "boolean";
  * Comparator.compare respectively Comparable.compareTo is called with callbacks as it
  * may be user-written java code.
  */
-export class PriorityQueueClass extends SystemCollection implements BaseListType {
+export class PriorityQueueClass extends ObjectClass implements BaseListType {
     static __javaDeclarations: LibraryDeclarations = [
         { type: "declaration", signature: "class PriorityQueue<E> implements Queue<E>", comment: JRC.priorityQueueClassComment },
 
@@ -115,7 +115,7 @@ export class PriorityQueueClass extends SystemCollection implements BaseListType
             return;
         }
 
-        this.getElementsOfCollection(t, collection, (newElements) => {
+        collectionElements(t, collection, (newElements) => {
             this.insertAll(t, newElements, () => {
                 t.s.push(this);
                 if (callback) callback();
@@ -176,7 +176,7 @@ export class PriorityQueueClass extends SystemCollection implements BaseListType
             throw new IllegalArgumentExceptionClass(JRC.priorityQueueAddAllToItselfException());
         }
 
-        this.getElementsOfCollection(t, collection, (newElements) => {
+        collectionElements(t, collection, (newElements) => {
             this.insertAll(t, newElements, () => {
                 t.s.push(newElements.length > 0);
                 if (callback) callback();
@@ -216,7 +216,7 @@ export class PriorityQueueClass extends SystemCollection implements BaseListType
             throw new NullPointerExceptionClass(JRC.collectionContainsAllNullPointerException());
         }
 
-        this.getElementsOfCollection(t, collection, (elementsToCheck) => {
+        collectionElements(t, collection, (elementsToCheck) => {
             PriorityQueueClass.loop(elementsToCheck.length, (index, next) => {
                 this.indexOf(t, this.elements, elementsToCheck[index], (foundAt) => { next(foundAt >= 0) });
             }, (stopIndex) => {
@@ -246,7 +246,7 @@ export class PriorityQueueClass extends SystemCollection implements BaseListType
             throw new NullPointerExceptionClass(JRC.collectionRemoveAllNullPointerException());
         }
 
-        this.getElementsOfCollection(t, collection, (elementsToRemove) => {
+        collectionElements(t, collection, (elementsToRemove) => {
             let oldElements = this.elements.slice();
             let elementsToKeep: ObjectClassOrNull[] = [];
 
@@ -440,21 +440,6 @@ export class PriorityQueueClass extends SystemCollection implements BaseListType
             element._mj$equals$boolean$Object(t, () => { next(!t.s.pop()) }, array[index]);
         }, (stopIndex) => {
             then(stopIndex < array.length ? stopIndex : -1);
-        })
-    }
-
-    /**
-     * Gets a copy of all elements of collection and calls then(elements).
-     */
-    private getElementsOfCollection(t: Thread, collection: CollectionInterface, then: (elements: ObjectClassOrNull[]) => void) {
-        if (collection instanceof SystemCollection) {
-            then(collection.getElements().slice());
-            return;
-        }
-
-        collection._mj$toArray$Object_I$(t, () => {
-            let elements = t.s.pop();
-            then(Array.isArray(elements) ? elements.slice() : []);
         })
     }
 

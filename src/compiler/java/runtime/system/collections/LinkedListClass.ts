@@ -5,7 +5,7 @@ import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
 import { NullPointerExceptionClass } from "../javalang/NullPointerExceptionClass.ts";
 import { ObjectClass, ObjectClassOrNull, StringClass } from "../javalang/ObjectClassStringClass.ts";
 import { CollectionInterface } from "./CollectionInterface.ts";
-import { SystemCollection } from "./SystemCollection.ts";
+import { asyncSort, collectionElements, compareWith } from "../AsyncTools.ts";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType.ts";
 import { ConsumerInterface } from "../functional/ConsumerInterface.ts";
 import { BaseListType, CHECK_CONCURRENT_MODIFICATION } from "../../../../common/BaseType.ts";
@@ -18,7 +18,7 @@ import { SystemStreamClass } from "./stream/SystemStreamClass.ts";
 
 export class LinkedListClass extends ObjectClass implements BaseListType {
     static __javaDeclarations: LibraryDeclarations = [
-        { type: "declaration", signature: "class LinkedList<E> implements Deque<E>" },
+        { type: "declaration", signature: "class LinkedList<E> implements List<E>, Deque<E>" },
 
         { type: "method", signature: "LinkedList()", native: LinkedListClass.prototype._constructor, comment: JRC.linkedListConstructorComment },
 
@@ -62,6 +62,7 @@ export class LinkedListClass extends ObjectClass implements BaseListType {
 
         // from ListInterface
         { type: "method", signature: "boolean add(int index, E element)", native: LinkedListClass.prototype._addWithIndex, comment: JRC.listAddElementComment },
+        { type: "method", signature: "boolean addAll(int index, Collection<? extends E> c)", java: LinkedListClass.prototype._addAllWithIndex, comment: JRC.listAddAllElementsComment },
         { type: "method", signature: "E get (int index)", native: LinkedListClass.prototype._getWithIndex, comment: JRC.listGetComment },
         { type: "method", signature: "int indexOf (E Element)", java: LinkedListClass.prototype._mj$indexOf$int$E, comment: JRC.listIndexOfComment },
         { type: "method", signature: "E remove (int index)", native: LinkedListClass.prototype._removeWithIndex, comment: JRC.listRemoveComment },
@@ -293,24 +294,29 @@ export class LinkedListClass extends ObjectClass implements BaseListType {
             return;
         }
 
-        if (collection instanceof SystemCollection) {
-            for (let element of collection.getElements().slice()) this.elements.push(element);      // copy: list.addAll(list)
+        collectionElements(t, collection, (elements) => {
+            for (let element of elements) this.elements.push(element);
             t.s.push(true);
             if (callback) callback();
-            return;
-        }
-
-        collection._mj$toArray$Object_I$(t, () => {
-            let newElements = t.s.pop();
-            if (newElements != null && Array.isArray(newElements)) {
-                for (let element of newElements) this.elements.push(element);
-                t.s.push(true);
-                if (callback) callback();
-            }
-        })
+        });
 
     }
 
+
+    _addAllWithIndex(t: Thread, callback: CallbackFunction, index: number, collection: CollectionInterface) {
+        if (index < 0 || index > this.elements.length) {
+            throw new IndexOutOfBoundsExceptionClass(JRC.indexOutOfBoundsException(index, this.elements.length - 1));
+        }
+        if (collection == null) {
+            throw new NullPointerExceptionClass(JRC.collectionAddAllNullPointerException());
+        }
+
+        collectionElements(t, collection, (elements) => {
+            this.elements.splice(index, 0, ...elements);
+            t.s.push(true);
+            if (callback) callback();
+        });
+    }
 
     _clear() {
         this.elements.length = 0;
@@ -350,17 +356,7 @@ export class LinkedListClass extends ObjectClass implements BaseListType {
 
         }
 
-        if (collection instanceof SystemCollection) {
-            let elementsToCheck = collection.getElements().slice();
-            f(t, callback, elementsToCheck);
-            return;
-        } else {
-            collection._mj$toArray$Object_I$(t, () => {
-                let elementsToCheck = <any[]>t.s.pop();
-                f(t, callback, elementsToCheck.slice());
-                return;
-            })
-        }
+        collectionElements(t, collection, (elements) => f(t, callback, elements));
     }
 
     _isEmpty() {
@@ -435,24 +431,12 @@ export class LinkedListClass extends ObjectClass implements BaseListType {
             return;
         }
 
-        if (collection instanceof SystemCollection) {
+        collectionElements(t, collection, (elements) => {
             let oldLength = this.elements.length;
-            let elementsToRemove = collection.getElements();
-            this.removeElementsIn(elementsToRemove);
+            this.removeElementsIn(elements);
             t.s.push(this.elements.length != oldLength);
             if (callback) callback();
-            return;
-        }
-
-        collection._mj$toArray$Object_I$(t, () => {
-            let elementsToRemove = t.s.pop();
-            let oldLength = this.elements.length;
-            if (elementsToRemove != null && Array.isArray(elementsToRemove)) {
-                this.removeElementsIn(elementsToRemove);
-                t.s.push(this.elements.length != oldLength);
-                if (callback) callback();
-            }
-        })
+        });
 
     }
 
@@ -505,6 +489,7 @@ export class LinkedListClass extends ObjectClass implements BaseListType {
 
 
     _mj$sort$void$Comparator(t: Thread, callback: CallbackFunction, comparator: ComparatorInterface) {
-        SystemCollection.sortWithComparator(t, callback, comparator, this);
+        asyncSort(t, this.elements, (a, b, compared) => compareWith(t, comparator, a, b, compared),
+            () => { if (callback) callback(); });
     }
 }

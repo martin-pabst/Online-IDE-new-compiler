@@ -5,8 +5,7 @@ import { Thread } from "../../../../common/interpreter/Thread.ts";
 import { JRC } from "../../../language/JavaRuntimeLibraryComments.ts";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType.ts";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
-import { SystemCollection } from "../../system/collections/SystemCollection.ts";
-import { ObjectClassOrNull, StringClass } from "../../system/javalang/ObjectClassStringClass.ts";
+import { ObjectClass, ObjectClassOrNull, StringClass } from "../../system/javalang/ObjectClassStringClass.ts";
 import { NRWLang } from "./NRWLang.ts";
 
 class QueueNode {
@@ -18,7 +17,7 @@ class QueueNode {
 }
 
 
-export class NRWQueueClass extends SystemCollection implements BaseListType {
+export class NRWQueueClass extends ObjectClass implements BaseListType {
     static __javaDeclarations: LibraryDeclarations = [
         { type: "declaration", package: "nrw", signature: "class Queue<ContentType>", comment: NRWLang.queueClassComment },
 

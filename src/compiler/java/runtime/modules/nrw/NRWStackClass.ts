@@ -5,8 +5,7 @@ import { Thread } from "../../../../common/interpreter/Thread.ts";
 import { JRC } from "../../../language/JavaRuntimeLibraryComments.ts";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType.ts";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
-import { SystemCollection } from "../../system/collections/SystemCollection.ts";
-import { ObjectClassOrNull, StringClass } from "../../system/javalang/ObjectClassStringClass.ts";
+import { ObjectClass, ObjectClassOrNull, StringClass } from "../../system/javalang/ObjectClassStringClass.ts";
 import { NRWLang } from "./NRWLang.ts";
 
 class StackNode {
@@ -18,7 +17,7 @@ class StackNode {
 }
 
 
-export class NRWStackClass extends SystemCollection implements BaseListType {
+export class NRWStackClass extends ObjectClass implements BaseListType {
     static __javaDeclarations: LibraryDeclarations = [
         { type: "declaration", package: "nrw", signature: "class Stack<ContentType>", comment: NRWLang.stackClassComment },
 
