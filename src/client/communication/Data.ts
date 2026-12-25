@@ -260,7 +260,6 @@ export type SendUpdatesResponse = {
     success: boolean,
     message: string,
     workspaces: Workspaces,
-    filesToForceUpdate: FileData[],
     activePruefung: Pruefung
 }
 
