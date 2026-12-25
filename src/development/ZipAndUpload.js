@@ -44,6 +44,11 @@ await ssh.putFile('intern/tmp/dist.zip', '/var/www/online-ide/htdocs-new/dist.zi
 console.log(chalk.blue('Unzipping the file on the server...'));
 await ssh.execCommand('unzip ./dist.zip', {cwd: '/var/www/online-ide/htdocs-new'});
 
+
+console.log(chalk.blue('Gzipping files on the server for nginx (gzip_static on)...'));
+await ssh.execCommand('gzip -k *.js *.css *.map *.mp3', {cwd: '/var/www/online-ide/htdocs-new/assets'});
+await ssh.execCommand('gzip -k *.whl', {cwd: '/var/www/online-ide/htdocs-new/assets/pyodide'});
+
 console.log(chalk.blue('tidying up...'));
 await ssh.execCommand('rm dist.zip', {cwd: '/var/www/online-ide/htdocs-new'});
 await ssh.execCommand('mv htdocs htdocs-old', {cwd: '/var/www/online-ide'});
