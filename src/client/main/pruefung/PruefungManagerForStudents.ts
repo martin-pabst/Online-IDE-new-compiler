@@ -99,6 +99,9 @@ export class PruefungManagerForStudents {
 
         this.main.getInterpreter().resetRuntime();
 
+        // during the exam only the settings of the exam's class count (a student may be member of several classes)
+        this.main.getSettings()?.setPruefungKlasseId?.(pruefung.klasse_id);
+
         if (this.main.getSettings().getValue("pruefung.showClassDiagram") == "no") {
             this.main.rightDiv.setClassDiagramTabVisible(false);
         }
@@ -159,6 +162,8 @@ export class PruefungManagerForStudents {
         if (this.main.getSettings().getValue("pruefung.showClassDiagram") == "no") {
             this.main.rightDiv.setClassDiagramTabVisible(true);
         }
+
+        this.main.getSettings()?.setPruefungKlasseId?.(null);
 
         this.main.projectExplorer.workspaceTreeview.setVisible(true);
         jQuery('#pruefunglaeuft').css('display', 'none');

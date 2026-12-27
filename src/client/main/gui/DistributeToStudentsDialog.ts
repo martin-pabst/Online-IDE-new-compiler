@@ -62,17 +62,28 @@ export class DistributeToStudentsDialog {
         let $studentList = jQuery('.jo_ds_student_list');
         let that = this;
 
-        let students: UserData[] = [];
+        // a student may be member of several classes of the teacher: she/he is listed only once,
+        // with the names of all these classes
+        let studentMap: Map<number, UserData> = new Map();
+        let classNamesMap: Map<number, string[]> = new Map();
 
         for (let klass of this.classes) {
             for (let student of klass.students) {
-                students.push(student);
-                student["klass"] = klass;
+                if (!studentMap.has(student.id)) {
+                    studentMap.set(student.id, student);
+                    classNamesMap.set(student.id, []);
+                }
+                classNamesMap.get(student.id).push(klass.name);
             }
         }
 
+        let students: UserData[] = Array.from(studentMap.values());
+        let classLabel = (student: UserData) => classNamesMap.get(student.id).slice().sort((a, b) => a.localeCompare(b)).join(", ");
+
         students.sort((a, b) => {
-            if (a.klasse_id != b.klasse_id) return a.klasse_id - b.klasse_id;
+            let labelA = classLabel(a);
+            let labelB = classLabel(b);
+            if (labelA != labelB) return labelA.localeCompare(labelB);
             if (a.familienname != b.familienname) return a.familienname.localeCompare(b.familienname);
             return a.rufname.localeCompare(b.rufname);
         })
@@ -81,7 +92,7 @@ export class DistributeToStudentsDialog {
         let studentLines: JQuery<HTMLElement>[] = [];
         for (let student of students) {
             let $studentLine = jQuery('<div class="jo_ds_student_line">');
-            let $studentClass = jQuery('<div class="jo_repo_badge jo_ds_student_class"></div>').text(student["klass"].name);
+            let $studentClass = jQuery('<div class="jo_repo_badge jo_ds_student_class"></div>').text(classLabel(student));
             let $studentName = jQuery('<div class="jo_ds_student_name"></div>').text(`${student.rufname} ${student.familienname}`);
             $studentLine.append($studentClass, $studentName);
             $studentList.append($studentLine);
@@ -114,7 +125,7 @@ export class DistributeToStudentsDialog {
                 jQuery('.jo_ds_selected_message').text(`${that.studentCount} ${DistributeToStudentsDialogMessages.studentsSelected()}`);
             });
             $studentLine.data('student', student);
-            $studentLine.data('klass', student["klass"]);
+            $studentLine.data('classLabel', classLabel(student));
         }
 
         jQuery('.jo_ds_count').text(String(students.length));
@@ -128,9 +139,9 @@ export class DistributeToStudentsDialog {
                 let filterTextLowerCase = filterText.toLocaleLowerCase();
                 jQuery('.jo_ds_student_line').each((index, element) => {
                     let $element = jQuery(element);
-                    let klass: ClassData = $element.data('klass');
+                    let label: string = $element.data('classLabel');
                     let student: UserData = $element.data('student');
-                    let text = klass.name + " " + student.rufname + " " + student.familienname;
+                    let text = label + " " + student.rufname + " " + student.familienname;
                     if (text.toLocaleLowerCase().indexOf(filterTextLowerCase) >= 0) {
                         $element.show();
                     } else {

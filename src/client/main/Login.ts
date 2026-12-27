@@ -236,8 +236,10 @@ export class Login {
                 }
 
                 that.main.user = user;
+                // students: settings of all their classes are merged; during an exam only the exam's class counts
                 that.main.settings = new Settings(user,
-                    user.settings, response.classSettings, response.schoolSettings);
+                    user.settings, response.classSettingsList ?? response.classSettings, response.schoolSettings,
+                    response.activePruefung?.klasse_id);
 
                 that.main.languagemanager.setLanguage(this.main.guiState.language);
 

@@ -106,7 +106,8 @@ export type Workspaces = {
 
 export type UserData = {
     id: number,
-    klasse_id: number,
+    klasse_ids?: number[],  // ids of all classes the user (a student) is member of, sorted
+    klasse_id?: number,     // deprecated: first of klasse_ids (the server sends it one version long)
     schule_id: number,
     is_teacher: boolean,
     is_admin: boolean,
@@ -230,7 +231,8 @@ export type LoginResponse = {
     workspaces: Workspaces,
     isTestuser: boolean,
     activePruefung: Pruefung,
-    classSettings: string, // settings for class if user is student; serialized SettingValues
+    classSettings: string, // deprecated (old clients): settings of the student's first class; serialized SettingValues
+    classSettingsList?: {classId: number, className?: string, settings: string}[], // settings of all active classes of a student
     schoolSettings: string, // settings for school; serialized SettingValues
     vidis_id_token?: string,
     penaltyTimeInSeconds: number,
@@ -336,12 +338,14 @@ export type GetWorkspacesResponse = {
     workspaces: Workspaces
 }
 
-export type ChangeClassOfStudentsRequest = {
+export type ChangeClassMembershipRequest = {
+    class_id: number,
     student_ids: number[],
-    new_class_id: number
+    action: "add" | "remove",
+    from_class_id?: number
 }
 
-export type ChangeClassOfStudentsResponse = {
+export type ChangeClassMembershipResponse = {
     success: boolean,
     message: string
 }
@@ -1003,7 +1007,7 @@ export type GetSettingsRequest = {
 export type GetSettingsResponse = {
     success: boolean,
     message: string,
-    classSettings: {classId: number, className: string, settings: string}[] | null, // settings for classes if user is teacher
+    classSettings: {classId: number, className: string, settings: string}[] | null, // teacher: classes she/he teaches; student: her/his active classes
     schoolSettings: string | null // settings for school if user is schooladmin
 }
 

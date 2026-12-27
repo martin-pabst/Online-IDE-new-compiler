@@ -32,6 +32,12 @@ export type SettingMetadata = {
     type: 'enumeration' | 'string' | 'boolean';
     optionValues?: SettingValue[]; // For string settings with predefined options
     optionTexts?: TranslatedText[]; // For string settings with translated options
+    /**
+     * Values ordered from the most restrictive to the most generous one. If a student's classes have different
+     * values, the most restrictive one wins (see ClassSettingsMerger). Required for settings whose class value is
+     * binding (SettingPrecedenceValues 'classSchoolUserDefault').
+     */
+    restrictiveness?: SettingValue[];
     action?: SettingsAction; // Optional action to perform when the setting is changed
     image?: string;
     imageWidth?: string;
@@ -65,6 +71,7 @@ export var AllSettingsMetadata: GroupOfSettingMetadata[] = [
                 settings: [
                     {
                         key: "editor.hoverVerbosity.showHelpOnKeywordsAndOperators",
+                        restrictiveness: [false, true],
                         settingType: 'setting',
                         name: SettingsMessages.ShowHelpOnKeywordsAndOperators,
                         description: undefined,
@@ -73,6 +80,7 @@ export var AllSettingsMetadata: GroupOfSettingMetadata[] = [
                     },
                     {
                         key: "editor.hoverVerbosity.showMethodDeclaration",
+                        restrictiveness: ['none', 'declarations', 'declarationsAndComments'],
                         settingType: 'setting',
                         name: SettingsMessages.ShowMethodDeclaration,
                         description: undefined,
@@ -87,6 +95,7 @@ export var AllSettingsMetadata: GroupOfSettingMetadata[] = [
                     },
                     {
                         key: "editor.hoverVerbosity.showClassDeclaration",
+                        restrictiveness: ['none', 'declarations', 'declarationsAndComments'],
                         settingType: 'setting',
                         name: SettingsMessages.ShowClassDeclaration,
                         description: undefined,
@@ -109,6 +118,7 @@ export var AllSettingsMetadata: GroupOfSettingMetadata[] = [
                 settings: [
                     {
                         key: "editor.contextSensitiveHelp.StructureStatements",
+                        restrictiveness: ['false', 'true'],
                         settingType: 'setting',
                         name: SettingsMessages.ShowStructureStatementHelp,
                         description: undefined,
@@ -123,6 +133,7 @@ export var AllSettingsMetadata: GroupOfSettingMetadata[] = [
                     },
                     {
                         key: "editor.contextSensitiveHelp.ParameterHints",
+                        restrictiveness: ['false', 'true'],
                         settingType: 'setting',
                         name: SettingsMessages.ContextSensitiveHelpParameterHintsName,
                         description: SettingsMessages.ContextSensitiveHelpParameterHintsDescription,
@@ -302,6 +313,7 @@ export var AllSettingsMetadata: GroupOfSettingMetadata[] = [
                 settings: [
                     {
                         key: "editor.quickFix.getterAndSetter",
+                        restrictiveness: ['dontOffer', 'offer'],
                         settingType: 'setting',
                         name: SettingsMessages.EditorQuickFixGetterSetterName,
                         description: SettingsMessages.EditorQuickFixGetterSetterDescription,
@@ -314,6 +326,7 @@ export var AllSettingsMetadata: GroupOfSettingMetadata[] = [
                     },
                     {
                         key: "editor.quickFix.generateConstructor",
+                        restrictiveness: ['dontOffer', 'offer'],
                         settingType: 'setting',
                         name: SettingsMessages.EditorQuickFixGenerateConstructorName,
                         description: SettingsMessages.EditorQuickFixGenerateConstructorDescription,
@@ -472,6 +485,7 @@ export var AllSettingsMetadata: GroupOfSettingMetadata[] = [
             },
             {
                 key: "compiler.equalityOperatorForStringsCompares",
+                restrictiveness: ['references', 'values'],
                 settingType: 'setting',
                 name: SettingsMessages.EqualityOperatorForStringsComparesName,
                 description: SettingsMessages.EqualityOperatorForStringsComparesDescription,
@@ -640,6 +654,7 @@ export var AllSettingsMetadata: GroupOfSettingMetadata[] = [
         settings: [
             {
                 key: "pruefung.showClassDiagram",
+                restrictiveness: ['no', 'yes'],
                 settingType: 'setting',
                 name: SettingsMessages.ShowClassDiagramName,
                 description: SettingsMessages.ShowClassDiagramDescription,

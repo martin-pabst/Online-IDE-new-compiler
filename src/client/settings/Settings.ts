@@ -4,6 +4,7 @@ import { AllSettingsMetadata, GroupOfSettingMetadata, SettingMetadata, SettingVa
 import type { UserData } from "../communication/Data";
 import { SettingDefaultValues, SettingKey, SettingsScope, SettingsStore, SettingValue, SettingPrecedenceValues, SettingPrecedence, SettingsPrecedenceArrays } from "./SettingsStore";
 import { SecureJSON } from "../../tools/SecureJSON";
+import { ClassSettingsEntry, ClassSettingsMerger } from "./ClassSettingsMerger";
 
 
 export class Settings implements SettingsStore {
@@ -21,9 +22,21 @@ export class Settings implements SettingsStore {
         default: {}
     }
 
+    /**
+     * Settings of all classes of a student (null: values.class was given as one serialized string).
+     */
+    private classSettingsList: ClassSettingsEntry[] | null = null;
+    private pruefungKlasseId: number | null = null;
+
+    /**
+     * @param classSettings serialized settings of the class or settings of all classes of a student
+     *  (they are merged, see ClassSettingsMerger)
+     * @param pruefungKlasseId class of the running exam: only its settings count
+     */
     constructor(private user: UserData | undefined,
         userSettings: string | undefined,
-        classSettings: string | undefined, schoolSettings: string | undefined) {
+        classSettings: string | ClassSettingsEntry[] | undefined, schoolSettings: string | undefined,
+        pruefungKlasseId?: number | null) {
         // Initialize default values
 
         for (let key in SettingDefaultValues) {
@@ -31,9 +44,46 @@ export class Settings implements SettingsStore {
         }
 
         this.values.user = userSettings ? SecureJSON.parse(userSettings) : {};
-        this.values.class = classSettings ? SecureJSON.parse(classSettings) : {};
+        if (Array.isArray(classSettings)) {
+            this.classSettingsList = classSettings;
+            this.pruefungKlasseId = pruefungKlasseId ?? null;
+            this.mergeClassSettings();
+        } else {
+            this.values.class = classSettings ? SecureJSON.parse(classSettings) : {};
+        }
         this.values.school = schoolSettings ? SecureJSON.parse(schoolSettings) : {};
 
+    }
+
+    /**
+     * Called when an exam starts (class id of the exam) or stops (null): during an exam only the settings of the
+     * exam's class count.
+     */
+    public setPruefungKlasseId(pruefungKlasseId: number | null | undefined) {
+        this.pruefungKlasseId = pruefungKlasseId ?? null;
+        if (this.classSettingsList != null) this.mergeClassSettings();
+    }
+
+    private mergeClassSettings() {
+        this.values.class = ClassSettingsMerger.merge(this.classSettingsList,
+            (key) => Settings.findSettingMetadata(key)?.restrictiveness, this.pruefungKlasseId);
+    }
+
+    private static settingMetadataMap: Map<string, SettingMetadata> | null = null;
+
+    public static findSettingMetadata(key: string): SettingMetadata | undefined {
+        if (Settings.settingMetadataMap == null) {
+            let map = new Map<string, SettingMetadata>();
+            let collect = (group: GroupOfSettingMetadata) => {
+                for (let s of group.settings) {
+                    if (s.settingType == 'setting') map.set(s.key, s);
+                    if (s.settingType == 'group') collect(s);
+                }
+            };
+            AllSettingsMetadata.forEach(collect);
+            Settings.settingMetadataMap = map;
+        }
+        return Settings.settingMetadataMap.get(key);
     }
 
     public setValue(scope: SettingsScope, key: SettingKey, value: SettingValue) {
