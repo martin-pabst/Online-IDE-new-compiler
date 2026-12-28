@@ -1578,6 +1578,9 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
 
     #ignoreLibraryVisibility: boolean = false;
 
+    /** expressions of the visual debugger may access all fields (obj.field), regardless of their visibility */
+    ignoreFieldVisibility: boolean = false;
+
     /**
      * Members of user libraries declared without visibility modifier are only accessible from inside the library
      */
@@ -1686,9 +1689,9 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             }
         }
 
-        let field = objectType.getField(node.attributeIdentifier, visibility);
+        let field = objectType.getField(node.attributeIdentifier, this.ignoreFieldVisibility ? Number.MAX_SAFE_INTEGER : visibility);
 
-        if (field && !this.isAccessibleLibraryMember(field)) {
+        if (field && !this.ignoreFieldVisibility && !this.isAccessibleLibraryMember(field)) {
             this.pushError(JCM.libraryInternalMember(node.attributeIdentifier), "error", node);
             return undefined;
         }

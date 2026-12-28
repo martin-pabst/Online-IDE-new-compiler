@@ -175,3 +175,96 @@ inspector = Inspector([sys._getframe()])
 variables = by_name(ask(inspector, kind="frame", frame=0)["variables"])
 response = ask(inspector, kind="set", edit=variables["counter"]["edit"], expression="counter + 41", frame=0)
 assert response == {"id": 1} and counter == 42, (response, counter)
+"""::
+Debugger view: visualizers and expressions of values (context menu, visual debugger)
+"""
+import enum
+import json
+import sys
+from ide_inspect import Inspector
+
+class Color(enum.Enum):
+    RED = 1
+
+class Node:
+    def __init__(self, value):
+        self.value = value
+        self.next = None
+        self.__secret = [1]
+
+def ask(inspector, **request):
+    return json.loads(inspector.handle(json.dumps({"id": 1, **request})))
+
+def by_name(variables):
+    return {v["name"]: v for v in variables}
+
+def menu(variable):
+    """visualizers and expression, None: no context menu"""
+    return (variable["visualizers"], variable["expression"]) if "visualizers" in variable else None
+
+ARRAY = ["array", "objects"]
+MATRIX = ["array", "adjacencyMatrix", "objects"]
+
+numbers = [1, 2]
+hidden = [5]
+
+def f(hidden):
+    matrix = [[0, 1], [1.5, None], None]
+    flags = ((True, False), (False, True))
+    texts = [["a"]]
+    empty = []
+    head = Node(1)
+    head.next = Node(2)
+    table = {"a b": [1], (1, "x"): [2], Color.RED: [3], 7: 7}
+    group = {frozenset([1])}
+    color = Color.RED
+    text = "abc"
+    count = 3
+    nothing = None
+    frame = sys._getframe()
+    inspector = Inspector([frame, frame.f_back])
+
+    def children(variable):
+        return by_name(ask(inspector, kind="children", ref=variable["ref"])["variables"])
+
+    response = ask(inspector, kind="frame", frame=0)
+    local = by_name(response["variables"])
+    assert menu(local["matrix"]) == (MATRIX, "matrix"), local["matrix"]
+    assert menu(local["flags"]) == (MATRIX, "flags"), local["flags"]
+    assert menu(local["texts"]) == (ARRAY, "texts") and menu(local["empty"]) == (ARRAY, "empty")
+    for name in ("color", "text", "count", "nothing"):
+        assert menu(local[name]) is None, local[name]
+    assert menu(children(local["matrix"])["[1]"]) == (ARRAY, "matrix[1]")
+
+    assert menu(local["head"]) == (["objects"], "head")
+    fields = children(local["head"])
+    assert menu(fields["value"]) is None
+    assert menu(fields["next"]) == (["objects"], "head.next")
+    secret = children(fields["next"])["_Node__secret"]
+    assert menu(secret) == (ARRAY, "head.next._Node__secret"), secret
+
+    entries = children(local["table"])
+    assert menu(entries["'a b'"]) == (ARRAY, "table['a b']"), entries
+    assert menu(entries["(1, 'x')"]) == (ARRAY, "table[(1, 'x')]"), entries
+    # no expression for this key resp. for elements of sets
+    assert all(menu(v) is None for name, v in entries.items() if "Color" in name or name == "7"), entries
+    assert menu(local["group"]) == (["objects"], "group")
+    assert menu(children(local["group"])[""]) is None
+
+    # a local variable hides the global one
+    globals_ = by_name(response["globals"])
+    assert menu(globals_["numbers"]) == (ARRAY, "numbers")
+    assert menu(globals_["hidden"]) == (ARRAY, "globals()['hidden']"), globals_["hidden"]
+    assert menu(local["hidden"]) == (ARRAY, "hidden")
+    for variable in (globals_["hidden"], secret):
+        value = ask(inspector, kind="evaluate", expression=variable["expression"], frame=0)["variables"][0]
+        assert value["value"] == variable["value"], value
+
+    # watch expressions and their children
+    watch = ask(inspector, kind="evaluate", expression="matrix + [[1]]", frame=0)["variables"][0]
+    assert menu(watch) == (MATRIX, "matrix + [[1]]"), watch
+    assert menu(children(watch)["[0]"]) == (ARRAY, "(matrix + [[1]])[0]")
+    # values of console statements belong to no expression
+    assert menu(inspector.describe_result(numbers)) is None
+
+f([6])

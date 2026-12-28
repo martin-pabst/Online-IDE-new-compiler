@@ -13,6 +13,7 @@
  */
 import { createPygameEventBuffer } from "./pygame/PygameEventQueue";
 import type { FetchResult } from "../../common/debugger/visual/DataFetcher";
+import type { VisualizerType } from "../../common/debugger/visual/VisualDebuggerConfiguration";
 
 export type BlockingMode = "sab" | "jspi" | "basic";
 
@@ -175,6 +176,12 @@ export interface DebugVariable {
     edit?: number;
     /** placeholder for further children which aren't sent */
     more?: number;
+    /**
+     * context menu of the debugger view: visualizers of the visual debugger which can show the value and the expression
+     * which leads to it in the selected frame (both missing if there are none)
+     */
+    expression?: string;
+    visualizers?: VisualizerType[];
 }
 
 export interface DebugResponse {

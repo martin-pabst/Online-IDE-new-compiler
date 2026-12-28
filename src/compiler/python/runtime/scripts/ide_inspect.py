@@ -19,10 +19,16 @@ Values are described by a short repr. Containers and objects of the program's ow
 value (variable, list element, dict value, attribute) get a number for request "set" (edit > 0) if their short
 repr shows the whole value: the user edits this text, so an omission ("...") would end up in the new value.
 References and places are valid during one pause.
+
+Values which the visual debugger can show get the visualizers which fit to them ("visualizers") and the expression
+which leads to them in the frame ("expression"): the context menu of the debugger view offers them.
 """
 import ast
+import enum
 import itertools
 import json
+import keyword
+import math
 import reprlib
 import sys
 import types
@@ -89,6 +95,63 @@ def _visible(name: str, value) -> bool:
     return not name.startswith("__") and not isinstance(value, _HIDDEN_TYPES)
 
 
+# The visual debugger shows these values as text (like None and enum members)
+_TEXT_VALUES = (bool, int, float, complex, str, bytes, bytearray, enum.Enum)
+
+# at most this many rows and columns are shown as adjacency matrix (MAX_NODES in AdjacencyMatrixExtractor.ts)
+_MAX_NODES = 100
+
+
+def _is_matrix(value) -> bool:
+    """All rows are lists or tuples (or None) of numbers or boolean values (or None), at least one entry isn't None."""
+    found = False
+    for row in value[:_MAX_NODES]:
+        if row is None:
+            continue
+        if not isinstance(row, (list, tuple)):
+            return False
+        for entry in row[:_MAX_NODES]:
+            if entry is None:
+                continue
+            if not isinstance(entry, (int, float)) or isinstance(entry, enum.Enum):
+                return False
+            found = True
+    return found
+
+
+def _visualizers(value) -> list:
+    """Visualizers of the visual debugger which can show the value (VisualizerType in VisualDebuggerConfiguration.ts)"""
+    if value is None or isinstance(value, _TEXT_VALUES) or isinstance(value, _HIDDEN_TYPES):
+        return []
+    if isinstance(value, (list, tuple)):
+        return ["array", "adjacencyMatrix", "objects"] if _is_matrix(value) else ["array", "objects"]
+    return ["objects"]
+
+
+def _is_name(name) -> bool:
+    return isinstance(name, str) and name.isidentifier() and not keyword.iskeyword(name)
+
+
+def _is_literal(key) -> bool:
+    """repr(key) is an expression for the dict key."""
+    if type(key) is tuple:
+        return all(_is_literal(k) for k in key)
+    if type(key) is float:
+        return math.isfinite(key)
+    return key is None or type(key) in (str, int, bool, bytes)
+
+
+def _as_operand(expression: str) -> str:
+    """The expression in parentheses if .name or [index] can't be appended to it (a + b)"""
+    try:
+        node = ast.parse(expression.strip(), mode="eval").body
+    except SyntaxError:
+        return expression
+    if isinstance(node, (ast.Name, ast.Attribute, ast.Subscript, ast.Call, ast.List, ast.Dict)):
+        return expression.strip()
+    return f"({expression.strip()})"
+
+
 def execute_statement(statement: str, globals_: dict, locals_):
     """Executes a console statement (one or more statements, like a cell of a Jupyter notebook). If it ends with an
     expression, the expression's value is returned (as in python's interactive mode), otherwise NO_VALUE."""
@@ -108,6 +171,7 @@ class Inspector:
         self.frames = frames
         self.namespace = namespace
         self.objects = [None]       # ref -> value
+        self.expressions = [None]   # ref -> expression for the value, None: there's none (e.g. elements of sets)
         self.places = [None]        # edit -> (container, key, is_attribute): place of a value
 
     def handle(self, request_json: str) -> str:
@@ -136,17 +200,22 @@ class Inspector:
         response["id"] = request.get("id")
         return json.dumps(response)
 
-    def describe(self, name: str, value, place: tuple = None) -> dict:
-        """place: (container, key, is_attribute) if the value can be replaced there"""
+    def describe(self, name: str, value, place: tuple = None, expression: str = None) -> dict:
+        """place: (container, key, is_attribute) if the value can be replaced there; expression: leads to the value"""
         ref = 0
         if (isinstance(value, _CONTAINERS) and len(value) > 0) or (_is_own_object(value) and _attributes(value)):
             self.objects.append(value)
+            self.expressions.append(expression)
             ref = len(self.objects) - 1
         text, complete = _short(value)
         description = {"name": name, "value": text, "type": type(value).__name__, "ref": ref}
         if place is not None and complete:
             self.places.append(place)
             description["edit"] = len(self.places) - 1
+        visualizers = _visualizers(value) if expression is not None else None
+        if visualizers:
+            description["expression"] = expression
+            description["visualizers"] = visualizers
         return description
 
     def describe_result(self, value):
@@ -168,30 +237,44 @@ class Inspector:
         if frame.f_code.co_name == "<module>":
             return {"variables": self._namespace(frame.f_globals), "globals": None}
         # since python 3.13 (PEP 667) f_locals of a function frame writes through to the frame's variables
-        return {"variables": self._namespace(frame.f_locals), "globals": self._namespace(frame.f_globals)}
+        return {"variables": self._namespace(frame.f_locals),
+                "globals": self._namespace(frame.f_globals, set(frame.f_locals))}
 
-    def _namespace(self, namespace) -> list:
-        return [self.describe(name, value, (namespace, name, False))
+    def _namespace(self, namespace, hidden_by=()) -> list:
+        """hidden_by: names of local variables which hide global variables"""
+        def expression(name):
+            if name in hidden_by:
+                return f"globals()[{name!r}]"
+            return name if _is_name(name) else None
+        return [self.describe(name, value, (namespace, name, False), expression(name))
                 for name, value in list(namespace.items()) if _visible(name, value)]
 
     def _children(self, ref: int) -> list:
         value = self.objects[ref]
+        parent = None if self.expressions[ref] is None else _as_operand(self.expressions[ref])
+
+        def expression(suffix: str):
+            return None if parent is None else parent + suffix
+
         if isinstance(value, dict):
-            items = ((_text(key), v, (value, key, False)) for key, v in value.items())
+            items = ((_text(key), v, (value, key, False), expression(f"[{key!r}]") if _is_literal(key) else None)
+                     for key, v in value.items())
             count = len(value)
         elif isinstance(value, (list, tuple)):
             # elements of tuples can't be replaced
             is_list = isinstance(value, list)
-            items = ((f"[{index}]", v, (value, index, False) if is_list else None) for index, v in enumerate(value))
+            items = ((f"[{index}]", v, (value, index, False) if is_list else None, expression(f"[{index}]"))
+                     for index, v in enumerate(value))
             count = len(value)
         elif isinstance(value, (set, frozenset)):
-            items = (("", v, None) for v in value)
+            items = (("", v, None, None) for v in value)
             count = len(value)
         else:
             attributes = _attributes(value)
-            items = ((name, v, (value, name, True)) for name, v in attributes.items())
+            items = ((name, v, (value, name, True), expression(f".{name}") if _is_name(name) else None)
+                     for name, v in attributes.items())
             count = len(attributes)
-        children = [self.describe(name, v, place) for name, v, place in itertools.islice(items, MAX_CHILDREN)]
+        children = [self.describe(*item) for item in itertools.islice(items, MAX_CHILDREN)]
         if count > MAX_CHILDREN:
             children.append({"name": "", "value": "", "type": "", "ref": 0, "more": count - MAX_CHILDREN})
         return children
@@ -201,7 +284,7 @@ class Inspector:
             value = eval(expression, *self._scope(frame_index))
         except Exception as error:
             return {"error": f"{type(error).__name__}: {error}"}
-        return {"variables": [self.describe(expression, value)]}
+        return {"variables": [self.describe(expression, value, None, expression)]}
 
     def _set(self, edit: int, expression: str, frame_index: int) -> dict:
         container, key, is_attribute = self.places[edit]

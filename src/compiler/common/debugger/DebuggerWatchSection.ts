@@ -46,6 +46,7 @@ export class DebuggerWatchSection {
 
         let valueAsString: string = "---"
         let value = repl.executeSynchronously(debuggerWatchEntry.term);
+        debuggerWatchEntry.value = value;
         if(value && value.text != '---'){
             valueAsString = ValueRenderer.renderValue(value, 20);
         }

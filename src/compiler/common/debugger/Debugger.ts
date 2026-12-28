@@ -1,11 +1,12 @@
 import { Main } from "../../../client/main/Main";
 import { GUIFile } from "../../../client/workspace/File";
-import { Treeview } from "../../../tools/components/treeview/Treeview";
+import { Treeview, TreeviewContextMenuItem } from "../../../tools/components/treeview/Treeview";
 import { TreeviewAccordion } from "../../../tools/components/treeview/TreeviewAccordion";
 import { IMain } from "../IMain";
 import { FileTypeManager } from "../module/FileTypeManager";
 import { DebM } from "./DebuggerMessages";
 import type { VisualDebugger } from "./visual/VisualDebugger";
+import { VisualizableValue, visualizeMenuItems } from "./visual/VisualizableValue";
 import type { Thread } from "../interpreter/Thread";
 
 export type DebuggerType = "java" | "assembly" | "python";
@@ -44,6 +45,13 @@ export abstract class Debugger {
 
     protected notifyFrameSelected() {
         this.#frameSelectionListeners.forEach(listener => listener());
+    }
+
+    /**
+     * Context menu entries of a variable or watch expression which show its value in the visual debugger
+     */
+    protected visualizeMenuItems(value: VisualizableValue | undefined): TreeviewContextMenuItem<any, any>[] {
+        return visualizeMenuItems(this.visualDebugger, value);
     }
 
     public remove(){

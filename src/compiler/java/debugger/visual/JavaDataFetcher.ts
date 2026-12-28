@@ -28,6 +28,11 @@ export interface VisualDebuggerStructure {
 /** border of marked library objects, unless the program has set one (VisualDebugger.setObjectBorder) */
 export const MARKED_BORDER_COLOR = 0xff3030;
 
+/** lists, but also queues, stacks, ...: library objects whose elements are shown by the array visualizer */
+export function isListObject(value: any): boolean {
+    return typeof value?.getElements == "function" && !(value instanceof HashMapClass) && !(value instanceof HashSetClass);
+}
+
 type QueueEntry = { raw: any, id: string, depth: number, typeHint?: string };
 
 const WRAPPER_TYPES: Record<string, "int" | "float" | "char" | "boolean"> = {
@@ -279,7 +284,7 @@ export class JavaDataFetcher implements DataFetcher {
                     object.elements = Array.from(raw.map.values()).map(element => toValue(element, typeArgs[0], childDepth));
                     object.str = toStringOf(raw);
                 }
-            } else if (!structure && typeof raw.getElements == "function") {
+            } else if (!structure && isListObject(raw)) {
                 object.kind = "list";
                 if (expanded) {
                     object.elements = (raw.getElements() as any[]).map(element => toValue(element, typeArgs[0], childDepth));

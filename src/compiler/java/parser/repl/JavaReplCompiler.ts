@@ -11,7 +11,8 @@ export type ProgramAndModule = { module: JavaReplCompiledModule, program: Progra
 
 export class JavaReplCompiler {
 
-    compile(code: string, symbolTable: JavaSymbolTable, executable: JavaExecutable, withToStringCall: boolean, isStandalone: boolean)
+    compile(code: string, symbolTable: JavaSymbolTable, executable: JavaExecutable, withToStringCall: boolean, isStandalone: boolean,
+        ignoreFieldVisibility: boolean = false)
         : ProgramAndModule {
         let replCompiledModule: JavaReplCompiledModule = new JavaReplCompiledModule(code);
         replCompiledModule.moduleManager = executable.getModuleManager();
@@ -29,6 +30,7 @@ export class JavaReplCompiler {
 
         let replCodeGenerator = new JavaReplCodeGenerator(replCompiledModule, libraryTypestore,
             compiledTypesTypestore);
+        replCodeGenerator.ignoreFieldVisibility = ignoreFieldVisibility;
 
         if(isStandalone){
             let stackframe = symbolTable.getStackFrame();

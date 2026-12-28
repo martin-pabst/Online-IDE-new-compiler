@@ -10,6 +10,7 @@ import { PythonMessages } from "../language/PythonMessages";
 import type { PythonRepl } from "../repl/PythonRepl";
 import type { DebugVariable, PauseSnapshot, StackEntry } from "../runtime/PythonProtocol";
 import { PythonRuntime } from "../runtime/PythonRuntime";
+import type { VisualizableValue } from "../../common/debugger/visual/VisualizableValue";
 import type { DebugInfoSource } from "./DebugInfoSource";
 import '/assets/css/debugger.css';
 
@@ -20,8 +21,14 @@ import '/assets/css/debugger.css';
 type ValueEntry = {
     path: string,
     /** only for the root entries of the watch treeview */
-    expression?: string
+    expression?: string,
+    /** context menu: how the visual debugger can show the value (undefined: it can't) */
+    visualizable?: VisualizableValue
 };
+
+function visualizableOf(value: DebugVariable): VisualizableValue | undefined {
+    return value.expression && value.visualizers ? { expression: value.expression, visualizers: value.visualizers } : undefined;
+}
 
 type ValueNode = TreeviewNode<ValueEntry, ValueEntry>;
 
@@ -102,6 +109,9 @@ export class PythonDebugger extends Debugger {
             orderBy: "comparator"
         });
         this.#initWatches();
+        for (const treeview of [this.#variablesTreeview, this.#watchTreeview]) {
+            treeview.contextMenuProvider = (entry) => this.visualizeMenuItems(entry?.visualizable);
+        }
 
         if (withFileTreeview) {
             this.initFileTreeview();
@@ -277,7 +287,7 @@ export class PythonDebugger extends Debugger {
         parentPath: string, identifierClass?: string) {
         values.forEach((value, index) => {
             const path = `${parentPath}/${value.name || index}`;
-            const entry: ValueEntry = { path: path };
+            const entry: ValueEntry = { path: path, visualizable: visualizableOf(value) };
             const node = this.#addNode(treeview, value.ref > 0, this.#caption(value, path, identifierClass), entry, parent);
             if (value.type) node.setTooltip(value.type);
             if (value.ref > 0) this.#makeExpandable(node, entry, value.ref);
@@ -447,6 +457,7 @@ export class PythonDebugger extends Debugger {
 
         const expressionHtml = `<span class="jo_debugger_localVariableIdentifier">${escapeHtml(expression)}</span>`;
         const value = response?.variables?.[0];
+        entry.visualizable = value ? visualizableOf(value) : undefined;
         if (!value) {
             const text = response?.error ? `<span class="jo_debugger_error">${escapeHtml(response.error)}</span>` : "---";
             node.caption = `${expressionHtml} = ${text}`;

@@ -10,6 +10,7 @@ import { JavaRepl } from "../../parser/repl/JavaRepl";
 import { JavaDebugger } from "../JavaDebugger";
 import { JavaDataFetcher } from "./JavaDataFetcher";
 import type { JavaEvaluationContext } from "./JavaExpressionEvaluator";
+import { JavaVisualizableValues } from "./JavaVisualizableValues";
 
 /** below this speed the visual debugger is updated after each step (like the debugger view) */
 const MAX_STEPS_PER_SECOND_FOR_UPDATES = 20;
@@ -51,6 +52,11 @@ export class JavaVisualDebuggerSupport implements VisualDebuggerLanguageSupport 
             return { kind: "standalone", repl: repl };
         }
         return undefined;
+    }
+
+    /** for the context menu of the debugger view's variables and watch expressions */
+    getVisualizableValues(): JavaVisualizableValues {
+        return new JavaVisualizableValues(this.main, this.fetcher.getEvaluator(), () => this.getContext());
     }
 
     toSource(configuration: VisualDebuggerConfiguration): string {

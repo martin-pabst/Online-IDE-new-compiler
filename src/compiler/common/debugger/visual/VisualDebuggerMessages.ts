@@ -46,6 +46,11 @@ export class VDM {
         "en": "Not locked: the expression is evaluated each time. Click to lock."
     });
 
+    // context menu of variables and watch expressions
+    static visualizeAsArray = () => lm({ "de": "Als Array visualisieren", "en": "Visualize as array" });
+    static visualizeAsGraph = () => lm({ "de": "Als Objektgraph visualisieren", "en": "Visualize as graph" });
+    static visualizeAsAdjacencyMatrix = () => lm({ "de": "Als Adjazenzmatrix visualisieren", "en": "Visualize as adjacency matrix" });
+
     // panel
     static noData = () => lm({ "de": "Die Visualisierung wird angezeigt, wenn das Programm pausiert.", "en": "The visualization is shown when the program pauses." });
     static legend = () => lm({ "de": "Legende:", "en": "Legend:" });

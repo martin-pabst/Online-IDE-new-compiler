@@ -20,6 +20,7 @@ import { JavaSymbolTable } from "../codegenerator/JavaSymbolTable.ts";
 import { IRange } from "monaco-editor";
 import { JavaRepl } from "../parser/repl/JavaRepl.ts";
 import { Debugger } from "../../common/debugger/Debugger.ts";
+import type { JavaVisualizableValues } from "./visual/JavaVisualizableValues.ts";
 
 export class JavaDebugger extends Debugger {
 
@@ -61,6 +62,14 @@ export class JavaDebugger extends Debugger {
             this.treeviewAccordion.onResize(true);
         }, 100);
 
+    }
+
+    /**
+     * Variables and watch expressions get a context menu to show them in the visual debugger
+     */
+    public enableVisualizeMenu(values: JavaVisualizableValues) {
+        this.showVariablesTreeview.contextMenuProvider = (entry) => this.visualizeMenuItems(entry ? values.ofVariable(entry) : undefined);
+        this.watchTreeview.contextMenuProvider = (entry) => this.visualizeMenuItems(entry ? values.ofWatchExpression(entry) : undefined);
     }
 
     private initWatchTreeview() {

@@ -18,7 +18,9 @@ export function createDebugger(main: IMain, debuggerDiv: HTMLDivElement, withFil
         case "java": {
             let tabs = new DebuggerTabs(debuggerDiv);
             let debugger_ = new JavaDebugger(tabs.symbolicDiv, withFileTreeview, main);
-            tabs.createVisualDebugger(main, debugger_, new JavaVisualDebuggerSupport(main), "java");
+            let support = new JavaVisualDebuggerSupport(main);
+            tabs.createVisualDebugger(main, debugger_, support, "java");
+            debugger_.enableVisualizeMenu(support.getVisualizableValues());
             return { debugger: debugger_, tabs: tabs };
         }
         case "python": {

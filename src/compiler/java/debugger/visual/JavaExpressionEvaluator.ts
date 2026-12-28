@@ -25,7 +25,8 @@ export type EvaluationResult = { ok: true, value: any, type: JavaType } | { ok: 
 /**
  * Evaluates expressions of the visual debugger: they are compiled with the console's compiler in the symbol table of
  * the frame (compiled programs are cached per symbol table, as the visual debugger may evaluate them after each step)
- * and run synchronously by a JavaSynchronousRunner.
+ * and run synchronously by a JavaSynchronousRunner. They may access private and protected fields everywhere, as the
+ * debugger view shows these fields, too.
  */
 export class JavaExpressionEvaluator {
 
@@ -42,8 +43,8 @@ export class JavaExpressionEvaluator {
     #compile(expression: string, context: JavaEvaluationContext): ProgramAndModule | undefined {
         let repl = this.getRepl();
         if (!repl) return undefined;
-        if (context.kind == "frame") return repl.compileInFrame(expression, context.frame, false);
-        return repl.compileStandalone(expression, false);
+        if (context.kind == "frame") return repl.compileInFrame(expression, context.frame, false, true);
+        return repl.compileStandalone(expression, false, true);
     }
 
     #getCompiled(expression: string, context: JavaEvaluationContext): CompiledExpression {

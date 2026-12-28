@@ -162,8 +162,9 @@ export class JavaRepl extends Repl {
     /**
      * Compiles statement in the context of a frame of the current program, e.g. a frame selected in
      * the call stack of the debugger view (used by the visual debugger). Doesn't change getCurrentModule().
+     * @param ignoreFieldVisibility private and protected fields are accessible everywhere
      */
-    compileInFrame(statement: string, frame: Frame, withToStringCall: boolean): ProgramAndModule | undefined {
+    compileInFrame(statement: string, frame: Frame, withToStringCall: boolean, ignoreFieldVisibility: boolean = false): ProgramAndModule | undefined {
         let interpreter = this.getInterpreter();
         let symbolTable = JavaRepl.getSymbolTableOfFrame(frame);
         if (!interpreter.executable || !(interpreter.executable instanceof JavaExecutable) || !symbolTable) return undefined;
@@ -173,7 +174,7 @@ export class JavaRepl extends Repl {
         let classContext = symbolTable.classContext;
         let oldNumberOfInnerTypes = classContext?.innerTypes.length ?? 0;
 
-        let programAndModule = this.replCompiler.compile(statement, symbolTable, interpreter.executable, withToStringCall, false);
+        let programAndModule = this.replCompiler.compile(statement, symbolTable, interpreter.executable, withToStringCall, false, ignoreFieldVisibility);
 
         symbolTable.childTables.splice(oldNumberOfChildTables, symbolTable.childTables.length - oldNumberOfChildTables);
         classContext?.innerTypes.splice(oldNumberOfInnerTypes);
@@ -185,9 +186,9 @@ export class JavaRepl extends Repl {
      * Compiles statement in the console's standalone context (no program is running). Doesn't change
      * getCurrentModule().
      */
-    compileStandalone(statement: string, withToStringCall: boolean): ProgramAndModule | undefined {
+    compileStandalone(statement: string, withToStringCall: boolean, ignoreFieldVisibility: boolean = false): ProgramAndModule | undefined {
         if (!this.standaloneSymbolTable || !this.standaloneExecutable) return undefined;
-        return this.replCompiler.compile(statement, this.standaloneSymbolTable, this.standaloneExecutable, withToStringCall, true);
+        return this.replCompiler.compile(statement, this.standaloneSymbolTable, this.standaloneExecutable, withToStringCall, true, ignoreFieldVisibility);
     }
 
     /**

@@ -371,6 +371,26 @@ export class VisualDebugger {
         this.#onConfigurationEdited();
     }
 
+    /**
+     * The user chose an entry of the context menu of a variable or watch expression (tab "Symbolic"): shows the value of
+     * expression in the tab "Visualized". If the visualizer is already in use, only its first datasource changes
+     * (indices, references, node names and options stay), otherwise a new configuration starts.
+     */
+    visualize(type: VisualizerType, expression: string) {
+        if (type != this.#type) {
+            this.#clearRenderers();
+            this.#applyConfiguration(emptyConfiguration(type));
+        }
+        let line = this.#lines[0];
+        line.expression = expression;
+        // locked: the visualization stays with the object the user clicked
+        line.lock = undefined;
+        this.#renderLines();
+        this.activateTab();
+        // releases the stored value even if the expression is the same as before: it may lead to another object now
+        this.#onConfigurationEdited(line);
+    }
+
     #addLine() {
         if (this.#lines.length >= MAX_LINES[this.#type]) return;
         let role: DatasourceRole = this.#lines.length == 0 ? FIRST_ROLE[this.#type] : ROLES[this.#type][0];

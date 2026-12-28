@@ -31,6 +31,8 @@ export class DebuggerSymbolEntry {
     oldValue?: any; // old value if value is primitive type
     oldLength?: number; // old length if value is array
     isLocalVariable: boolean = true;
+    /** value shown by this entry */
+    value?: any;
 
     static MAXCHILDREN: number = 30;
     static MAXARRAYSECTIONLENGTH: number = 100;
@@ -38,7 +40,7 @@ export class DebuggerSymbolEntry {
     static quickArrayOutputMaxLength = 100;
 
     constructor(protected symbolTableSection: SymbolTableSection,
-        parent: DebuggerSymbolEntry | undefined, protected type: BaseType | undefined,
+        public readonly parent: DebuggerSymbolEntry | undefined, protected type: BaseType | undefined,
         public identifier: string
     ) {
 
@@ -52,7 +54,17 @@ export class DebuggerSymbolEntry {
         }
     }
 
+    /**
+     * Java expressions which may lead to the value of this entry, the simplest one first (see JavaVisualizableValues)
+     * @param parent expression of the parent entry
+     */
+    getExpressions(parent: string): string[] {
+        return [];
+    }
+
     render(value: any, changeValueFunction?: (newValue) => void) {
+
+        this.value = value;
 
         if (value == null) {
             // a String variable/field/array element with value null may get a new value in the debugger, too.
@@ -450,6 +462,10 @@ export class StackElementDebuggerEntry extends DebuggerSymbolEntry {
         }
     }
 
+    getExpressions(): string[] {
+        return [this.identifier];
+    }
+
     fetchValueFromStackAndRender(stack: any[], stackBase: number, position: IPosition) {
 
         let notYetDefined: boolean = true;
@@ -488,6 +504,11 @@ export class MainProgramVariableDebuggerEntry extends DebuggerSymbolEntry {
         private field: JavaField) {
         super(symbolTableSection, undefined, field.getType(), field.identifier);
 
+    }
+
+    getExpressions(): string[] {
+        // a parameter or local variable may have the same identifier
+        return [this.identifier, `this.${this.identifier}`];
     }
 
     fetchValueAndRender(position: IPosition, interpreter: Interpreter) {
@@ -530,6 +551,19 @@ export class ObjectFieldDebuggerEntry extends DebuggerSymbolEntry {
         this.isLocalVariable = false;
     }
 
+    getExpressions(parent: string): string[] {
+        let expressions = [`${parent}.${this.identifier}`];
+        // the static type of the parent may be a base class (or Object), or the field is hidden by one of a subclass
+        let declaringClass = (<JavaField>this.field).classEnum;
+        if (declaringClass) {
+            let qualifiedIdentifier = declaringClass.getBinaryName().replaceAll("$", ".");
+            for (let identifier of new Set([declaringClass.identifier, qualifiedIdentifier])) {
+                expressions.push(`((${identifier}) ${parent}).${this.identifier}`);
+            }
+        }
+        return expressions;
+    }
+
     fetchValueFromObjectAndRender(object: RuntimeObject) {
         let value: any;
         let identifier = this.field.getFieldIndentifier();
@@ -551,6 +585,10 @@ export class ArrayElementDebuggerEntry extends DebuggerSymbolEntry {
         private index: number,
         elementType: BaseType) {
         super(symbolTableSection, parent, elementType, parent.identifier + '[<span class="jo_debugger_index">' + index + '</span>]');
+    }
+
+    getExpressions(parent: string): string[] {
+        return [`${parent}[${this.index}]`];
     }
 
     fetchValueFromArrayAndRender(a: any[]) {
@@ -637,6 +675,11 @@ export class ListElementDebuggerEntry extends DebuggerSymbolEntry {
         parent: DebuggerSymbolEntry,
         private index: number) {
         super(symbolTableSection, parent, undefined, parent.identifier + '[<span class="jo_debugger_index">' + index + '</span>]');
+    }
+
+    getExpressions(parent: string): string[] {
+        // getItem: class DynArray (niedersachsen). Queues, stacks, ... have no method for the i-th element.
+        return [`${parent}.get(${this.index})`, `((List) ${parent}).get(${this.index})`, `${parent}.getItem(${this.index})`];
     }
 
     fetchValueFromArrayAndRender(a: any[]) {
