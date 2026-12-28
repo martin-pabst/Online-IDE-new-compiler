@@ -54,7 +54,11 @@ export class PruefungManagerForStudents {
 
     async startPruefung(pruefung: Pruefung) {
 
-        if (this.pruefung != null) return;
+        if (this.pruefung != null) {
+            if (this.pruefung.id == pruefung.id) return;
+            // another exam of one of the student's classes counts now: leave the current one
+            await this.stopPruefung(true);
+        }
 
 
         let wss: Workspace[] = [];
