@@ -1,4 +1,5 @@
 import * as monaco from 'monaco-editor';
+import { lifecycleAnnotations } from "../../testrunner/JUnitTestClass";
 import { TokenType } from "../../TokenType";
 import { IJavaClass } from "../../types/JavaClass";
 import { NonPrimitiveType } from "../../types/NonPrimitiveType";
@@ -149,10 +150,11 @@ export class JavaCompletionService {
     /**
      * The static methods of class Assertions (assertEquals, assertTrue, fail, ...) can be called without
      * "Assertions." (see TermCodeGenerator.searchMethodOutsideReceiver). They are offered in test methods
-     * (annotated with @Test), after the members of the current class, which hide them.
+     * (annotated with @Test) and in the methods which run before and after them (@BeforeEach, ...), after the members of the current class, which hide them.
      */
     private static assertionItems(context: ContextOfKind<"identifier">, request: CompletionRequest): monaco.languages.CompletionItem[] {
-        if (!context.methodContext?.hasAnnotation("Test")) return [];
+        let method = context.methodContext;
+        if (!method || !["Test", ...lifecycleAnnotations].some(annotation => method.hasAnnotation(annotation))) return [];
         let assertionsType = request.compiler.libraryModuleManager.typestore.getType("Assertions");
         if (!assertionsType || assertionsType.kind != "class") return [];
         return MemberCompletions.ofType(assertionsType, {

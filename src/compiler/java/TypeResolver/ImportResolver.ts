@@ -1,4 +1,5 @@
 import { JCM } from "../language/JavaCompilerMessages.ts";
+import { JavaAnnotationsArray } from "../types/JavaAnnotations";
 import { NonPrimitiveType } from "../types/NonPrimitiveType";
 import { ResolverContext } from "./ResolverContext";
 
@@ -20,6 +21,7 @@ export class ImportResolver {
                 module.imports.push(importStatement.importedPath);
                 let types = resolver.findTypesMatchingImportPath(importStatement.importedPath, module, importStatement.pathRanges);
                 if (types.length == 0) {
+                    if (ImportResolver.isAnnotation(importStatement.importedPath)) continue;
                     this.ctx.pushError(JCM.importedTypesNotFound(importStatement.importedPath.join(".")), importStatement.range, module, "error");
                 } else {
                     let onDemand = importStatement.importedPath[importStatement.importedPath.length - 1] == "*";
@@ -30,6 +32,14 @@ export class ImportResolver {
                 }
             }
         }
+    }
+
+    /**
+     * e.g. import org.junit.jupiter.api.Test; Annotations aren't types in the IDE, they are known everywhere.
+     */
+    private static isAnnotation(importedPath: string[]): boolean {
+        let path = importedPath.join(".");
+        return JavaAnnotationsArray.some(annotation => annotation.package && annotation.package + "." + annotation.identifier == path);
     }
 
 }

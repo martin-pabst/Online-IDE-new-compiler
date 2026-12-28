@@ -11,6 +11,7 @@ import { ImportResolver } from "./ImportResolver.ts";
 import { InheritanceChecker } from "./InheritanceChecker.ts";
 import { MemberBuilder } from "./MemberBuilder.ts";
 import { ResolverContext } from "./ResolverContext.ts";
+import { TestAnnotationValidator } from "./TestAnnotationValidator.ts";
 import { TypeNodeResolver } from "./TypeNodeResolver.ts";
 import { WellFormednessChecker } from "./WellFormednessChecker.ts";
 
@@ -28,6 +29,7 @@ import { WellFormednessChecker } from "./WellFormednessChecker.ts";
  *   5  InheritanceChecker     default methods are added, abstract/interface methods checked, overrides linked
  *   6  WellFormednessChecker  type arguments are checked against the bounds of their type parameters
  *   7  DIValidator            dependency injection annotations are checked
+ *      TestAnnotationValidator  methods annotated with @Test, @BeforeEach, ... are checked
  *
  * The phases change the AST only by storing results in it (resolvedType, method, resolvedField).
  */
@@ -62,6 +64,7 @@ export class TypeResolver {
         new WellFormednessChecker(ctx).run();
 
         DependencyInjectionValidator.validate(declarations.classes, declarations.interfaces, declarations.enums, ctx.pushError);
+        TestAnnotationValidator.validate(declarations.classes, ctx.pushError);
 
         return true;
     }

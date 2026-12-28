@@ -1751,6 +1751,37 @@ export class JCM {
     })
 
     /**
+     * Test annotations (@Test, @BeforeEach, ...)
+     */
+    static lifecycleMethodSignature = (annotation: string, method: string) => le({
+        "id": "lifecycleMethodSignature",
+        "de": `Die mit @${annotation} annotierte Methode ${method} muss den Rückgabetyp void haben, darf keine Parameter besitzen und darf nicht abstrakt sein.`,
+        "en": `Method ${method} annotated with @${annotation} must have return type void, must not have parameters and must not be abstract.`,
+        "fr": `La méthode ${method} annotée avec @${annotation} doit avoir le type de retour void, ne doit pas avoir de paramètres et ne doit pas être abstraite.`,
+    })
+
+    static lifecycleMethodMustBeStatic = (annotation: string, method: string) => le({
+        "id": "lifecycleMethodMustBeStatic",
+        "de": `Die mit @${annotation} annotierte Methode ${method} muss static sein, denn für jeden Test wird ein eigenes Objekt der Testklasse erzeugt.`,
+        "en": `Method ${method} annotated with @${annotation} must be static because each test gets an object of the test class of its own.`,
+        "fr": `La méthode ${method} annotée avec @${annotation} doit être static, car un objet distinct de la classe de test est créé pour chaque test.`,
+    })
+
+    static lifecycleMethodMustNotBeStatic = (annotation: string, method: string) => le({
+        "id": "lifecycleMethodMustNotBeStatic",
+        "de": `Die mit @${annotation} annotierte Methode ${method} darf nicht static sein.`,
+        "en": `Method ${method} annotated with @${annotation} must not be static.`,
+        "fr": `La méthode ${method} annotée avec @${annotation} ne doit pas être static.`,
+    })
+
+    static testMethodSignature = (method: string) => le({
+        "id": "testMethodSignature",
+        "de": `Die Methode ${method} wird nicht als Test ausgeführt: Eine Testmethode muss den Rückgabetyp void haben, darf keine Parameter besitzen und darf nicht abstrakt sein.`,
+        "en": `Method ${method} isn't executed as a test: a test method must have return type void, must not have parameters and must not be abstract.`,
+        "fr": `La méthode ${method} n'est pas exécutée comme test : une méthode de test doit avoir le type de retour void, ne doit pas avoir de paramètres et ne doit pas être abstraite.`,
+    })
+
+    /**
      * Records, record patterns, exhaustive switch (see documentation/claude-tasks/records.md)
      */
 

@@ -2,7 +2,6 @@ import { JCM } from "./language/JavaCompilerMessages.ts";
 import { JavaModuleManager } from "./module/JavaModuleManager.ts";
 import { JavaLibraryModuleManager } from "./module/libraries/JavaLibraryModuleManager.ts";
 import { JavaClass } from "./types/JavaClass.ts";
-import { JavaMethod } from "./types/JavaMethod.ts";
 import { NonPrimitiveType } from "./types/NonPrimitiveType.ts";
 import { Error } from "../common/Error.ts";
 import { KlassObjectRegistry } from "../common/interpreter/StepFunction.ts";
@@ -14,6 +13,7 @@ import type { Interpreter } from "../common/interpreter/Interpreter.ts";
 import type { Scheduler } from "../common/interpreter/Scheduler.ts";
 import { JavaRuntime } from "./runtime/JavaRuntime.ts";
 import { JavaThread } from "./runtime/JavaThread.ts";
+import { JUnitTestClass } from "./testrunner/JUnitTestClass.ts";
 import { JavaTypeWithInstanceInitializer } from "./types/JavaTypeWithInstanceInitializer.ts";
 
 
@@ -22,7 +22,7 @@ type TypeDeclarationNode = ASTClassDefinitionNode | ASTEnumDefinitionNode | ASTI
 export class JavaExecutable extends Executable {
     
     
-    #testClassToTestMethodMap?: Map<JavaClass, JavaMethod[]>
+    #testClasses?: JUnitTestClass[];
     
     constructor(public classObjectRegistry: KlassObjectRegistry,
         public moduleManager: JavaModuleManager,
@@ -160,33 +160,19 @@ export class JavaExecutable extends Executable {
     }
 
     hasTests(): boolean {
-        if(!this.#testClassToTestMethodMap) this.getTestMethods();
-        return this.#testClassToTestMethodMap.size > 0;
+        return this.getTestClasses().length > 0;
     }
 
-    getTestMethods(): Map<JavaClass, JavaMethod[]> {
-        if (this.#testClassToTestMethodMap) return this.#testClassToTestMethodMap;
-        this.#testClassToTestMethodMap = new Map();
+    /**
+     * Classes with test methods, also the main classes of files with test methods outside of classes
+     */
+    getTestClasses(): JUnitTestClass[] {
         // test methods of user libraries are ignored in workspaces which use them
-        for (const module of this.moduleManager.getWorkspaceModules()) {
-            for (const type of module.types) {
-                if (type instanceof JavaClass) {
-                    const testMethods2 = type.getOwnMethods()
-                        .filter(m => !m.isConstructor && m.hasAnnotation("Test") && m.returnParameterType?.identifier == "void" && m.parameters.length == 0);
-
-                    if(testMethods2.length == 0) continue;
-
-                    let list = this.#testClassToTestMethodMap.get(type);
-                    if(!list){
-                        list = [];
-                        this.#testClassToTestMethodMap.set(type, list);
-                    }
-                    list.push(...testMethods2);
-                }
-            }
-        }
-
-        return this.#testClassToTestMethodMap;
+        return this.#testClasses ??= this.moduleManager.getWorkspaceModules()
+            .flatMap(module => module.types)
+            .filter(type => type instanceof JavaClass)
+            .map(type => new JUnitTestClass(type))
+            .filter(testClass => testClass.tests.length > 0);
     }
 
 }

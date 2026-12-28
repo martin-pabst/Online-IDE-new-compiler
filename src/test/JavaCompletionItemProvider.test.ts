@@ -202,6 +202,14 @@ describe("completion of identifiers", () => {
         `), { contains: assertions });
         expectCompletions(await complete(`
             class A {
+               @BeforeEach
+               void f() {
+                  assertE§
+               }
+            }
+        `), { contains: assertions });
+        expectCompletions(await complete(`
+            class A {
                void f() {
                   §
                }
@@ -921,7 +929,7 @@ describe("completion in class body", () => {
                void f() {}
             }
         `);
-        expectCompletions(r, { contains: ["@Override", "@Test"] });
+        expectCompletions(r, { contains: ["@Override", "@Test", "@BeforeEach", "@AfterEach", "@BeforeAll", "@AfterAll"] });
 
         r = await complete(`
             class A {

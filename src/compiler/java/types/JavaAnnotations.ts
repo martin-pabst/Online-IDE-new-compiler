@@ -2,6 +2,10 @@ import { lm } from "../../../tools/language/LanguageManager";
 
 type JavaAnnotationType = {
     identifier: string;
+
+    /** Java programs import the annotation from this package. The import statement is allowed, but not necessary. */
+    package?: string;
+
     description: string;
 
     /*
@@ -28,6 +32,26 @@ class AnnotationDescriptions {
     static test = () => lm({
         'de': `Zeigt an, dass eine Methode eine Testmethode ist oder eine Klasse Testmethoden enthält.`,
         'en': `Indicates that a method is a test method or that a class contains test methods.`
+    });
+
+    static beforeEach = () => lm({
+        'de': `Die Methode wird vor jeder Testmethode der Klasse ausgeführt, z.B. um die Objekte für den Test zu erzeugen.`,
+        'en': `The method is executed before each test method of the class, e.g. to create the objects for the test.`
+    });
+
+    static afterEach = () => lm({
+        'de': `Die Methode wird nach jeder Testmethode der Klasse ausgeführt, auch wenn der Test fehlgeschlagen ist.`,
+        'en': `The method is executed after each test method of the class, even if the test has failed.`
+    });
+
+    static beforeAll = () => lm({
+        'de': `Die statische Methode wird einmal vor allen Testmethoden der Klasse ausgeführt.`,
+        'en': `The static method is executed once before all test methods of the class.`
+    });
+
+    static afterAll = () => lm({
+        'de': `Die statische Methode wird einmal nach allen Testmethoden der Klasse ausgeführt.`,
+        'en': `The static method is executed once after all test methods of the class.`
     });
 
     static instance = () => lm({
@@ -61,8 +85,45 @@ export var JavaAnnotations = {
     },
     "Test": {
         identifier: "Test",
+        package: "org.junit.jupiter.api",
         description: AnnotationDescriptions.test(),
         beforeClass: true,
+        beforeMethod: true,
+        beforeMethodOfMainClass: true,
+        beforeField: false
+    },
+    "BeforeEach": {
+        identifier: "BeforeEach",
+        package: "org.junit.jupiter.api",
+        description: AnnotationDescriptions.beforeEach(),
+        beforeClass: false,
+        beforeMethod: true,
+        beforeMethodOfMainClass: true,
+        beforeField: false
+    },
+    "AfterEach": {
+        identifier: "AfterEach",
+        package: "org.junit.jupiter.api",
+        description: AnnotationDescriptions.afterEach(),
+        beforeClass: false,
+        beforeMethod: true,
+        beforeMethodOfMainClass: true,
+        beforeField: false
+    },
+    "BeforeAll": {
+        identifier: "BeforeAll",
+        package: "org.junit.jupiter.api",
+        description: AnnotationDescriptions.beforeAll(),
+        beforeClass: false,
+        beforeMethod: true,
+        beforeMethodOfMainClass: true,
+        beforeField: false
+    },
+    "AfterAll": {
+        identifier: "AfterAll",
+        package: "org.junit.jupiter.api",
+        description: AnnotationDescriptions.afterAll(),
+        beforeClass: false,
         beforeMethod: true,
         beforeMethodOfMainClass: true,
         beforeField: false
