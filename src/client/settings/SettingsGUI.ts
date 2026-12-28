@@ -133,7 +133,7 @@ export class SettingsGUI {
             this.classSettings = response.classSettings.map(cs => ({
                 classId: cs.classId,
                 className: cs.className,
-                settings: SecureJSON.parse(cs.settings)
+                settings: SecureJSON.parse(cs.settings) ?? {}  // null as long as nothing has been set for the class
             }));
         }
     }
@@ -215,6 +215,13 @@ export class SettingsGUI {
                         await this.storeAndSave(setting, setting.key, selectedValue, $savingMessage);
                     }, isDisabled)
                 break;
+            case 'checkboxlist':
+                this.appendCheckboxList($settingDiv, setting.optionTexts.map(t => t()), <string[]>setting.optionValues,
+                    <string[] | undefined>currentSettingValue, <string[]>defaultSettingValue.value ?? [],
+                    async (selectedValue, $savingMessage) => {
+                        await this.storeAndSave(setting, setting.key, selectedValue, $savingMessage);
+                    }, isDisabled)
+                break;
         }
 
         if(setting.image){
@@ -228,7 +235,7 @@ export class SettingsGUI {
 
     }
 
-    async storeAndSave(setting: SettingMetadata, key: string, selectedValue: string | number | boolean, $savingMessage: JQuery<HTMLDivElement>) {
+    async storeAndSave(setting: SettingMetadata, key: string, selectedValue: SettingValue, $savingMessage: JQuery<HTMLDivElement>) {
         let oldValue = this.getCurrentSettingValues()[key];
         if (oldValue !== selectedValue) {
             this.getCurrentSettingValues()[key] = selectedValue;
@@ -328,6 +335,49 @@ export class SettingsGUI {
     }
 
 
+    /**
+     * One checkbox per option below a checkbox "default". As long as "default" is checked, the setting has no value of
+     * its own (undefined) and the options show the default; changing an option unchecks "default".
+     */
+    appendCheckboxList($parent: JQuery<HTMLElement>,
+        optionCaptions: string[],
+        optionValues: string[],
+        checkedValues: string[] | undefined,   // undefined -> default
+        defaultValues: string[],
+        onChangedCallback: (checkedValues: string[] | undefined, $savingMessage: JQuery<HTMLDivElement>) => Promise<void>,
+        isDisabled: boolean = false
+    ) {
+        let $list: JQuery<HTMLElement> = jQuery('<div class="jo_settingsCheckboxList"></div>');
+
+        let addCheckbox = (caption: string): HTMLInputElement => {
+            let $checkbox: JQuery<HTMLInputElement> = jQuery('<input type="checkbox">');
+            $checkbox.prop('disabled', isDisabled);
+            $list.append(jQuery('<label></label>').append($checkbox, jQuery('<span></span>').text(caption)));
+            return $checkbox[0];
+        }
+
+        let defaultCaptions = optionCaptions.filter((_, i) => defaultValues.includes(optionValues[i]));
+        let defaultCheckbox = addCheckbox(SettingsMessages.OptionDefault() + ": "
+            + (defaultCaptions.join(", ") || SettingsMessages.CheckboxListNothingChecked()));
+        defaultCheckbox.parentElement.classList.add('jo_settingsCheckboxList_default');
+        let optionCheckboxes = optionCaptions.map(addCheckbox);
+
+        let showValues = (values: string[] | undefined) => {
+            defaultCheckbox.checked = values === undefined;
+            optionCheckboxes.forEach((cb, i) => cb.checked = (values ?? defaultValues).includes(optionValues[i]));
+        }
+        showValues(checkedValues);
+
+        let $savingMessage = this.wrapWithSavingMessageAndAppendToParent($list, $parent);
+
+        $list.on('change', async (event) => {
+            let useDefault = event.target === defaultCheckbox && defaultCheckbox.checked;
+            let values = useDefault ? undefined : optionValues.filter((_, i) => optionCheckboxes[i].checked);
+            showValues(values);
+            await onChangedCallback(values, $savingMessage);
+        });
+    }
+
     getDefaultSettingValue(key: string, userIsStudent: boolean):{value: SettingValue, isForced: boolean} {
         let value: SettingValue = undefined;
         let settingsPrecedence: SettingPrecedence = SettingPrecedenceValues[key] || 'userClassSchoolDefault';
@@ -338,7 +388,7 @@ export class SettingsGUI {
             value = this.ownClassSettings[key];
             if(typeof value != 'undefined' && settingsPrecedence === 'classSchoolUserDefault') isForced = true;
         }
-        if (typeof value == 'undefined') {
+        if (typeof value == 'undefined' && this.currentScope != 'school') {
             value = this.schoolSettings[key];
             if(typeof value != 'undefined' && settingsPrecedence === 'classSchoolUserDefault') isForced = true;
         }

@@ -74,4 +74,15 @@ describe("ClassSettingsMerger", () => {
         settings.setPruefungKlasseId(null);
         expect(settings.getValue("editor.quickFix.getterAndSetter")).toBe("dontOffer");
     });
+
+    test("checkboxlist: an empty list is a value of its own and overrides classes and school", () => {
+        const key = "compiler.defaultLibraries";
+        const teacher = <any>{ is_teacher: true };
+        const school = JSON.stringify({ [key]: ["nrw"] });
+        expect(new Settings(teacher, undefined, undefined, undefined).getValue(key)).toEqual([]);
+        expect(new Settings(teacher, undefined, undefined, school).getValue(key)).toEqual(["nrw"]);
+        expect(new Settings(teacher, JSON.stringify({ [key]: [] }), undefined, school).getValue(key)).toEqual([]);
+        const student = new Settings(<any>{}, undefined, [cs(1, {}), cs(2, { [key]: ["gng", "nrw"] })], school);
+        expect(student.getValue(key)).toEqual(["gng", "nrw"]);
+    });
 });

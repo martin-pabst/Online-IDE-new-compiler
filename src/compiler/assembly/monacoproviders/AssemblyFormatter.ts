@@ -4,6 +4,7 @@ import { ByAssemblyLanguage } from '../byassembly/ByAssemblyLanguage';
 import { AssemblyLexer, AssemblyToken } from '../AssemblyLexer';
 import { AssemblyTokenType } from '../AssemblyTokenType';
 import type { IMain } from '../../common/IMain';
+import type { SettingValue } from '../../../client/settings/SettingsStore';
 
 type LineInfo = {
     lineNumber: number;
@@ -106,7 +107,7 @@ export class AssemblyFormatter extends BaseMonacoProvider
         );
     }
 
-    getFormattingEdits(model: monaco.editor.ITextModel, maximum?: string | number | boolean): monaco.languages.TextEdit[] {
+    getFormattingEdits(model: monaco.editor.ITextModel, maximum?: SettingValue): monaco.languages.TextEdit[] {
         let edits: monaco.languages.TextEdit[] = [];
 
         let text = model.getValue(monaco.editor.EndOfLinePreference.LF);
@@ -151,7 +152,7 @@ export class AssemblyFormatter extends BaseMonacoProvider
 
     }
 
-    getCommonIndentLevel(lineInfos: LineInfo[], maximum?: string | number | boolean): number {
+    getCommonIndentLevel(lineInfos: LineInfo[], maximum?: SettingValue): number {
         let maxIndentLevel = -1;
         let leftMostInstructionColumn = Number.MAX_SAFE_INTEGER;
 
@@ -172,7 +173,7 @@ export class AssemblyFormatter extends BaseMonacoProvider
         return indentLevel;
     }
 
-    getCommonIndentLevelFromText(text: string, maximum?: string | number | boolean): number {
+    getCommonIndentLevelFromText(text: string, maximum?: SettingValue): number {
         let tokens = new AssemblyLexer().tokenize(text, new Set(), false).tokens;
         return this.getCommonIndentLevel(this.generateLineInfos(tokens), maximum);
     }

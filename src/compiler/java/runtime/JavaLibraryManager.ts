@@ -6,27 +6,12 @@ import { JavaLibraryModule } from "../module/libraries/JavaLibraryModule";
 import { GNGModule } from "./graphics/gng/GNGModule";
 import { NiedersachsenModule } from "./modules/niedersachsen/NiedersachsenModule";
 import { NRWModule } from "./modules/nrw/NRWModule";
+import { JavaSystemLibraries } from "./JavaSystemLibraries";
 
 
 export class JavaLibraryManager implements LibraryManager {
 
-    static libraries: LibraryData[] = [
-        {
-            identifier: 'Graphics and Games Library',
-            description: 'Graphische Klassenbibliothek für die bayerischen Informatikbücher des Cornelsen-Verlages',
-            id: 'gng'
-        },
-        {
-            identifier: 'Abiturklassen Nordrhein-Westfalen',
-            description: 'Klassenbibliothek zur Verwendung im Zentralabitur Nordrhein-Westfalen',
-            id: 'nrw'
-        },
-        {
-            identifier: 'Abiturklassen Niedersachsen',
-            description: 'Klassenbibliothek zur Verwendung im Abitur Niedersachsen',
-            id: 'niedersachsen'
-        },
-    ];
+    static libraries: LibraryData[] = JavaSystemLibraries;
 
     libraryIds: string[] = [];
 

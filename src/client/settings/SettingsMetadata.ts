@@ -15,6 +15,7 @@ import showHelpForKeywords from '/assets/graphics/settings/show_help_for_keyword
 import type * as monaco from 'monaco-editor'
 import { SettingKey, SettingsScope, SettingValue } from "./SettingsStore";
 import { ByArchitecture } from "../../compiler/assembly/byassembly/ByArchitecture";
+import { JavaSystemLibraries } from "../../compiler/java/runtime/JavaSystemLibraries";
 
 
 export type SettingValues = Partial<Record<SettingKey, SettingValue>>;
@@ -29,7 +30,8 @@ export type SettingMetadata = {
     scopes?: SettingsScope[]; // Optional scopes for the setting
     name: TranslatedText;
     description: TranslatedText | undefined;
-    type: 'enumeration' | 'string' | 'boolean';
+    /** checkboxlist: any number of optionValues can be checked, the setting's value is the array of the checked ones */
+    type: 'enumeration' | 'string' | 'boolean' | 'checkboxlist';
     optionValues?: SettingValue[]; // For string settings with predefined options
     optionTexts?: TranslatedText[]; // For string settings with translated options
     /**
@@ -498,6 +500,22 @@ export var AllSettingsMetadata: GroupOfSettingMetadata[] = [
                 action: (main, value) => {
                     main.getCompiler().forceRecompilation();
                 }
+            },
+            {
+                settingType: 'group',
+                name: SettingsMessages.DefaultLibrariesGroupName,
+                description: SettingsMessages.DefaultLibrariesGroupDescription,
+                settings: [
+                    {
+                        key: "compiler.defaultLibraries",
+                        settingType: 'setting',
+                        name: SettingsMessages.DefaultLibrariesName,
+                        description: SettingsMessages.DefaultLibrariesDescription,
+                        type: 'checkboxlist',
+                        optionValues: JavaSystemLibraries.map(library => library.id),
+                        optionTexts: JavaSystemLibraries.map(library => () => library.identifier)
+                    }
+                ]
             },
             {
                 settingType: 'group',

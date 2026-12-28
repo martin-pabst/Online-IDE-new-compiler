@@ -209,6 +209,36 @@ export class SettingsMessages {
         'fr': 'Si le curseur se trouve sur un attribut d\'une classe, une ampoule apparaît à côté, offrant de créer automatiquement une méthode getter et setter pour cet attribut.'
     });
 
+    static DefaultLibrariesGroupName = () => lm({
+        'de': 'Default-Bibliotheken',
+        'en': 'Default libraries',
+        'fr': 'Bibliothèques par défaut'
+    });
+
+    static DefaultLibrariesGroupDescription = () => lm({
+        'de': 'Hier können Sie einstellen, welche Systembibliotheken in neuen Java-Workspaces voreingestellt sind.',
+        'en': 'Here you can set which system libraries are preselected in new Java workspaces.',
+        'fr': 'Ici, vous pouvez définir les bibliothèques système présélectionnées dans les nouveaux espaces de travail Java.'
+    });
+
+    static DefaultLibrariesName = () => lm({
+        'de': 'Systembibliotheken für neue Java-Workspaces',
+        'en': 'System libraries for new Java workspaces',
+        'fr': 'Bibliothèques système pour les nouveaux espaces de travail Java'
+    });
+
+    static DefaultLibrariesDescription = () => lm({
+        'de': 'Die angekreuzten Bibliotheken werden beim Anlegen eines Java-Workspace automatisch eingebunden. Sie können danach für jeden Workspace einzeln geändert werden. Bestehende Workspaces bleiben unverändert. Die Standardbibliothek ist immer eingebunden.',
+        'en': 'The checked libraries are added automatically when a Java workspace is created. They can be changed for each workspace afterwards. Existing workspaces remain unchanged. The standard library is always included.',
+        'fr': 'Les bibliothèques cochées sont ajoutées automatiquement lors de la création d\'un espace de travail Java. Elles peuvent ensuite être modifiées pour chaque espace de travail. Les espaces de travail existants restent inchangés. La bibliothèque standard est toujours incluse.'
+    });
+
+    static CheckboxListNothingChecked = () => lm({
+        'de': 'keine',
+        'en': 'none',
+        'fr': 'aucune'
+    });
+
     static DebuggerSettingsName = () => lm({
         'de': 'Debugger',
         'en': 'Debugger',

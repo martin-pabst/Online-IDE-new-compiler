@@ -343,6 +343,34 @@
         background-color: var(--backgroundDark);
     }
 
+    .jo_settingsCheckboxList {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .jo_settingsCheckboxList > label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: fit-content;
+        cursor: pointer;
+    }
+
+    .jo_settingsCheckboxList > label:has(:disabled) {
+        opacity: 0.55;
+        cursor: not-allowed;
+    }
+
+    .jo_settingsCheckboxList input {
+        margin: 0;
+        cursor: inherit;
+    }
+
+    .jo_settingsCheckboxList > .jo_settingsCheckboxList_default {
+        margin-bottom: 4px;
+    }
+
     .jo_settingsSavingMessage {
         margin: 0;
         font-size: 9pt;

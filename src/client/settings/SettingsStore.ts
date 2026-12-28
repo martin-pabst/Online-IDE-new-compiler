@@ -48,6 +48,8 @@ export type SettingsType = {
     /** "no": code of user libraries runs at full speed and single steps don't stop in it */
     "debugger.stepIntoLibraries": "yes" | "no",
     "compiler.optimize.fuseStepsOnlyWithSingleThread": "yes" | "no",
+    /** ids of the system libraries (JavaSystemLibraries) a new Java workspace uses */
+    "compiler.defaultLibraries": string[],
 
     "output.clearOutputAfterWorkspaceChange": "yes" | "no",
 
@@ -89,6 +91,7 @@ export var SettingDefaultValues: SettingsType = {
     "compiler.optimize.fuseSteps": "yes",
     "debugger.stepIntoLibraries": "no",
     "compiler.optimize.fuseStepsOnlyWithSingleThread": "yes",
+    "compiler.defaultLibraries": [],
 
     "output.clearOutputAfterWorkspaceChange": "no",
 
@@ -119,7 +122,8 @@ export var SettingPrecedenceValues: Partial<{ [key in SettingKey]: SettingPreced
 
 }
 
-export type SettingValue = string | number | boolean | undefined;
+/** string[]: values of the checked options of a setting of type 'checkboxlist' */
+export type SettingValue = string | number | boolean | string[] | undefined;
 
 
 

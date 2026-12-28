@@ -29,6 +29,7 @@ import { ProgrammingLanguageManager } from '../../../compiler/common/programming
 import { ProgrammingLanguage } from '../../../compiler/common/programminglanguage/ProgrammingLanguage.js';
 import { ProgrammingLanguageData } from '../../../compiler/common/programminglanguage/ProgrammingLanguageData.js';
 import { ByArchitecture } from '../../../compiler/assembly/byassembly/ByArchitecture.js';
+import { JavaSystemLibraries } from '../../../compiler/java/runtime/JavaSystemLibraries.js';
 import { AccordionMessages } from '../../../tools/components/treeview/AccordionMessages.js';
 import { LibraryTreeview } from "../../userlibraries/gui/LibraryTreeview.js";
 import { PublishLibraryDialog } from "../../userlibraries/gui/PublishLibraryDialog.js";
@@ -425,6 +426,10 @@ export class ProjectExplorer {
                 }
             } else {
                 w.settings.language = "Java";
+            }
+            if (!w.isFolder && w.settings.language == ProgrammingLanguageData.Java.name) {
+                let defaultLibraries = <string[]>this.main.getSettings().getValue("compiler.defaultLibraries") ?? [];
+                w.settings.libraries = JavaSystemLibraries.map(library => library.id).filter(id => defaultLibraries.includes(id));
             }
             this.main.workspaceList.push(w);
             if (!node.isFolder) node.iconClass = w.getIconClass();
