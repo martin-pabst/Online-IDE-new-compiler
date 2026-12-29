@@ -16,11 +16,11 @@ const MAX_FIT_ZOOM = 1;
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 4;
 
-const CAPTION_FONT_SIZE = 0.46;
+const CAPTION_FONT_SIZE = 0.55;
 /** captions with less than SHORT_CAPTION_LENGTH characters (numbers, single letters, ...) are written larger */
-const SHORT_CAPTION_FONT_SIZE = 0.75;
+const SHORT_CAPTION_FONT_SIZE = 0.9;
 const SHORT_CAPTION_LENGTH = 6;
-const VALUE_FONT_SIZE = 0.4;
+const VALUE_FONT_SIZE = 0.48;
 const EDGE_LABEL_FONT_SIZE = 0.36;
 const TEXT_PADDING = 0.18;
 const ARROW_LENGTH = 0.34;
@@ -317,7 +317,7 @@ export class ObjectGraphRenderer {
         caption.setAttribute("font-size", format(CAPTION_FONT_SIZE));
         let value = svg(group, "text", ["jo_vd_objectValue"]);
         value.setAttribute("font-size", format(VALUE_FONT_SIZE));
-        value.setAttribute("y", "0.42");
+        value.setAttribute("y", "0.48");
         group.addEventListener("pointerenter", () => this.#setHovered(id));
         group.addEventListener("pointerleave", () => this.#setHovered(undefined));
         return { group: group, rect: rect, marks: marks, caption: caption, value: value, title: title };
@@ -365,7 +365,7 @@ export class ObjectGraphRenderer {
         }
         element.caption.setAttribute("font-size", format(captionSize));
         element.caption.textContent = this.#measure.truncate(object.caption, captionSize, maxWidth);
-        element.caption.setAttribute("y", object.value === undefined ? "0" : "-0.24");
+        element.caption.setAttribute("y", object.value === undefined ? "0" : "-0.29");
         element.value.textContent = object.value === undefined ? "" : this.#measure.truncate(object.value, VALUE_FONT_SIZE, maxWidth);
         element.title.textContent = object.tooltip.join("\n");
         this.#updateMarks(element, object);
