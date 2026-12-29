@@ -1,4 +1,3 @@
-import { eosRound } from "../EosMath";
 import { EosRuntimeException } from "../EosRuntimeException";
 import { EosRuntimeMessages } from "../../language/EosRuntimeMessages";
 import type { Painter } from "../graphics/Painter";
@@ -76,7 +75,7 @@ export class Gruppe extends GefuellteFigur {
 
     get breite(): number {
         const bounds = this.getBounds();
-        return eosRound(bounds.right - bounds.left);
+        return this.context.measure(bounds.right - bounds.left);
     }
     set breite(value: number) {
         const bounds = this.getBounds();
@@ -85,7 +84,7 @@ export class Gruppe extends GefuellteFigur {
 
     get hoehe(): number {
         const bounds = this.getBounds();
-        return eosRound(bounds.top - bounds.bottom);
+        return this.context.measure(bounds.top - bounds.bottom);
     }
     set hoehe(value: number) {
         const bounds = this.getBounds();

@@ -1,4 +1,4 @@
-import { eosRound } from "../EosMath";
+import { realToString } from "../EosMath";
 import type { Painter } from "../graphics/Painter";
 import { GefuellteFigur } from "./Figur";
 import { boundsOf, distanceToSegment, isInsideConvexPolygon, type Bounds, type Point, type Transform } from "./Transform";
@@ -37,7 +37,8 @@ export class Dreieck extends GefuellteFigur {
     }
 
     describe(): string {
-        return this.#points.map(p => `(${eosRound(p.x)}, ${eosRound(p.y)})`).join(" ");
+        const text = (coordinate: number) => realToString(this.context.measure(coordinate));
+        return this.#points.map(p => `(${text(p.x)}, ${text(p.y)})`).join(" ");
     }
 
     eckenSetzen(x1: number, y1: number, x2: number, y2: number, x3: number, y3: number) {

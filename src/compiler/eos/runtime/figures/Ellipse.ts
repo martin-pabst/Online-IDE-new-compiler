@@ -1,4 +1,4 @@
-import { eosRound } from "../EosMath";
+import { realToString } from "../EosMath";
 import type { Painter } from "../graphics/Painter";
 import { GefuellteFigur } from "./Figur";
 import { cosDegrees, sinDegrees, type Bounds, type Point, type Transform } from "./Transform";
@@ -65,10 +65,10 @@ abstract class Rundfigur extends GefuellteFigur {
 
     // ----------------- attributes and methods of EOS --------------------------------------
 
-    get mitteX(): number { return eosRound(this.center.x); }
+    get mitteX(): number { return this.context.measure(this.center.x); }
     set mitteX(value: number) { this.mittelpunktSetzen(value, this.center.y); }
 
-    get mitteY(): number { return eosRound(this.center.y); }
+    get mitteY(): number { return this.context.measure(this.center.y); }
     set mitteY(value: number) { this.mittelpunktSetzen(this.center.x, value); }
 
     mittelpunktSetzen(x: number, y: number) {
@@ -79,23 +79,23 @@ abstract class Rundfigur extends GefuellteFigur {
 
 export class Ellipse extends Rundfigur {
 
-    get radiusX(): number { return eosRound(this.rx); }
+    get radiusX(): number { return this.context.measure(this.rx); }
     set radiusX(value: number) { this.rx = Math.abs(value); this.changed(); }
 
-    get radiusY(): number { return eosRound(this.ry); }
+    get radiusY(): number { return this.context.measure(this.ry); }
     set radiusY(value: number) { this.ry = Math.abs(value); this.changed(); }
 
     describe(): string {
-        return `(mitteX: ${this.mitteX}, mitteY: ${this.mitteY}, radiusX: ${this.radiusX}, radiusY: ${this.radiusY})`;
+        return `(mitteX: ${realToString(this.mitteX)}, mitteY: ${realToString(this.mitteY)}, radiusX: ${realToString(this.radiusX)}, radiusY: ${realToString(this.radiusY)})`;
     }
 }
 
 export class Kreis extends Rundfigur {
 
-    get radius(): number { return eosRound(this.rx); }
+    get radius(): number { return this.context.measure(this.rx); }
     set radius(value: number) { this.rx = this.ry = Math.abs(value); this.changed(); }
 
     describe(): string {
-        return `(mitteX: ${this.mitteX}, mitteY: ${this.mitteY}, radius: ${this.radius})`;
+        return `(mitteX: ${realToString(this.mitteX)}, mitteY: ${realToString(this.mitteY)}, radius: ${realToString(this.radius)})`;
     }
 }

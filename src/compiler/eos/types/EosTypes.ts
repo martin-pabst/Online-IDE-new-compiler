@@ -54,6 +54,20 @@ export class EosType extends BaseType {
     }
 }
 
+/** Setting programmingLanguages.EOS.attributeType: type of the attributes which describe position and size of a figure */
+export type MeasureTypeName = "Integer" | "Real";
+
+let measureType: MeasureTypeName = "Real";
+
+/**
+ * All IDE instances of a page share the class table, but each has settings of its own. So everything which is going to
+ * read the types of attributes says before which ones it needs (see EosCompiler). Running programs don't depend on this,
+ * see EosRuntime.measureType.
+ */
+export function setMeasureType(name: MeasureTypeName) {
+    measureType = name;
+}
+
 /** Groups of constants which an attribute accepts, see EosConstants.ts */
 export type ConstantGroup = "color" | "lineStyle" | "fillStyle" | "horizontalAlignment" | "verticalAlignment";
 
@@ -79,11 +93,11 @@ export class EosAttribute extends BaseField {
     getFieldIndentifier(): string { return this.propertyName; }
     isStatic(): boolean { return false; }
     isFinal(): boolean { return false; }
-    getType(): EosType { return this.type; }
+    getType(): EosType { return this.type === EosTypes.measure ? EosTypes[measureType] : this.type; }
 
     /** Declaration without class */
     get signature(): string {
-        return `${this.identifier}: ${this.type}`;
+        return `${this.identifier}: ${this.getType()}`;
     }
 
     getDeclaration(): string {
@@ -212,6 +226,8 @@ export const EosTypes = {
     error: new EosType("error", "?"),
     Integer: new EosType("Integer", "Integer"),
     Real: new EosType("Real", "Real"),
+    /** Only in EosClassTable: Integer or Real, see setMeasureType */
+    measure: new EosType("Real", "Measure"),
     Boolean: new EosType("Boolean", "Boolean"),
     Char: new EosType("Char", "Char"),
     String: new EosType("String", "String")

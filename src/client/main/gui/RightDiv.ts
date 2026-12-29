@@ -190,7 +190,7 @@ export class RightDiv {
         }
 
         if (this.withClassDiagram) {
-            this.tabManager.addTab(this.eosClassesTab = new EosClassesTab());
+            this.tabManager.addTab(this.eosClassesTab = new EosClassesTab(this.main));
             this.tabManager.addTab(this.eosObjectsTab = new EosObjectsTab(this.main));
             this.setEosTabsVisible(false);
         }

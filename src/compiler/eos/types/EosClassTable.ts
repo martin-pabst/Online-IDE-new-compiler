@@ -23,8 +23,9 @@ type ClassDeclaration = {
     /** undefined: programs can't create objects */
     implementation?: new (...args: any[]) => EosObject,
     /**
-     * e.g. "breite, höhe: Integer". Each attribute also gets a method, e.g. breiteSetzen(breite: Integer).
+     * e.g. "breite, höhe: Real". Each attribute also gets a method, e.g. breiteSetzen(breite: Real).
      * "randart: Integer lineStyle": constants of this group are offered
+     * "breite: Measure": Integer or Real, depending on the settings (see setMeasureType)
      */
     attributes?: string[],
     /** e.g. "drehenUm(x, y: Real; winkel: Real)", "aufPunkt(): Boolean" */
@@ -44,7 +45,7 @@ const declarations: ClassDeclaration[] = [
     },
     {
         name: "Figur",
-        attributes: ["links, oben, rechts, unten, breite, höhe: Integer", "randfarbe: Farbe color", "randstärke: Integer",
+        attributes: ["links, oben, rechts, unten, breite, höhe: Measure", "randfarbe: Farbe color", "randstärke: Integer",
             "randart: Integer lineStyle", "sichtbar: Boolean"],
         methods: ["verschieben(dx, dy: Real)", "verschiebenNach(links, oben: Real)", "drehen(winkel: Real)",
             "drehenUm(x, y, winkel: Real)", "strecken(faktor: Real)", "streckenAn(x, y, faktor: Real)",
@@ -58,18 +59,18 @@ const declarations: ClassDeclaration[] = [
     { name: "Rechteck", base: "GefüllteFigur", implementation: Rechteck },
     {
         name: "Quadrat", base: "Rechteck", implementation: Quadrat,
-        attributes: ["seitenlänge: Integer"],
+        attributes: ["seitenlänge: Measure"],
         hidden: EDGES.filter(name => name != "linksObenSetzen")
     },
     {
         name: "Kreis", base: "GefüllteFigur", implementation: Kreis,
-        attributes: ["radius, mitteX, mitteY: Integer"],
+        attributes: ["radius, mitteX, mitteY: Measure"],
         methods: ["mittelpunktSetzen(x, y: Real)"],
         hidden: [...EDGES, "verschiebenNach"]
     },
     {
         name: "Ellipse", base: "GefüllteFigur", implementation: Ellipse,
-        attributes: ["radiusX, radiusY, mitteX, mitteY: Integer"],
+        attributes: ["radiusX, radiusY, mitteX, mitteY: Measure"],
         methods: ["mittelpunktSetzen(x, y: Real)"],
         hidden: [...EDGES, "verschiebenNach"]
     },
@@ -80,7 +81,7 @@ const declarations: ClassDeclaration[] = [
     },
     {
         name: "Linie", base: "Figur", implementation: Linie,
-        attributes: ["x1, y1, x2, y2: Integer", "farbe: Farbe color", "linienstärke: Integer", "linienart: Integer lineStyle"],
+        attributes: ["x1, y1, x2, y2: Measure", "farbe: Farbe color", "linienstärke: Integer", "linienart: Integer lineStyle"],
         methods: ["punkt1Setzen(x, y: Real)", "punkt2Setzen(x, y: Real)", "endpunkteSetzen(x1, y1, x2, y2: Real)"],
         hidden: [...EDGES, "randfarbe", "randstärke", "randart"]
     },
@@ -125,7 +126,7 @@ function parseVariables(text: string): EosParameterDescription[] {
     return text.split(";").filter(group => group.trim() != "").flatMap(group => {
         const [names, typeAndConstants] = group.split(":").map(s => s.trim());
         const [typeName, constants] = typeAndConstants.split(" ");
-        const type = findType(typeName)!;
+        const type = typeName == "Measure" ? EosTypes.measure : findType(typeName)!;
         return names.split(",").map(name => ({ identifier: name.trim(), type, constants: <ConstantGroup | undefined>constants }));
     });
 }
@@ -153,7 +154,8 @@ for (const declaration of declarations) {
         const attribute = new EosAttribute(identifier, attributeType, type, description, constants);
         type.attributes.push(attribute);
 
-        const setter = new EosLibraryMethod(identifier + "Setzen", [{ identifier, type: attributeType, constants }],
+        const parameter: EosParameterDescription = { identifier, constants, get type() { return attribute.getType(); } };
+        const setter = new EosLibraryMethod(identifier + "Setzen", [parameter],
             EosTypes.void, type, setterDocumentation(identifier, description));
         setter.attribute = attribute;
         type.methods.push(setter);

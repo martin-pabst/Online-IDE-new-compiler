@@ -103,7 +103,12 @@ can forbid assignments to attributes (`r.breite := 5`), so that pupils have to u
 
 Origin in the center, y axis upwards, grid every 10 units, thick axes. Positive angles turn counterclockwise.
 
-- Integer attributes keep exact values internally, so many small rotations or stretchings don't add up rounding errors.
+- Positions and lengths of figures (`links oben rechts unten breite höhe`, `seitenlänge`, `radius radiusX radiusY mitteX
+  mitteY`, `x1 y1 x2 y2`) are `Real` by default (Integer in the original), because turned or stretched figures rarely have
+  whole numbers there. The setting `programmingLanguages.EOS.attributeType` ("Integer" / "Real") switches between both
+  (type `Measure` in `EosClassTable`, `setMeasureType`, `EosContext.measure`). As Real they are read rounded to 10 decimal places (`withoutRoundingErrors`), so that comparisons still work
+  after turning; internally the values stay exact, so many small rotations or stretchings don't add up errors.
+  `schriftgröße`, line widths and the attributes of `Fenster` are Integer.
 - A rotated rectangle keeps its own side lengths. Groups and turtles rotate about a fixed pivot. `strecken` and `drehen`
   of a triangle refer to its centroid, `spiegleX`/`spiegleY` to the center of its bounding box.
 - The text of a text field rotates and scales with the field.
@@ -125,6 +130,7 @@ Origin in the center, y axis upwards, grid every 10 units, thick axes. Positive 
 | Drawing is slow (at most about 600 painted statements per second, computed) | no limit; the speed control slows a program down |
 | Several windows | one window |
 | Dashed borders only with line width 1 | with every line width |
+| Positions and lengths of figures (`breite`, `radius`, `x1`, ...) are Integer | Real (a setting switches back to Integer); `n := r.breite` with `n: Integer` needs `round` (compile error) |
 | `links(w)`, `rechts(w)` of the turtle (missing in the class, but used by some old programs) | compile error which names `linksdrehen`/`rechtsdrehen` |
 
 ## 4. How EOS fits into the IDE
@@ -184,7 +190,7 @@ To add a member: line in the table, property or method in `runtime/figures/` (um
 | `common/repl/InterpreterRepl.ts` | what the consoles of Java and EOS have in common, taken out of `JavaRepl` |
 | `common/debugger/Debugger.ts`, `client/main/gui/DebuggerFactory.ts` | type `"eos"`: `JavaDebugger` without the tab "Visualized" |
 | `common/BaseSymbolTable.ts`, `common/BaseType.ts`, `common/debugger/*` | the debugger view no longer depends on Java types |
-| `client/settings/Settings{Store,Metadata,Messages}.ts` | `programmingLanguages.EOS.enabled` (default "yes"), `programmingLanguages.EOS.attributeAssignment` |
+| `client/settings/Settings{Store,Metadata,Messages}.ts` | `programmingLanguages.EOS.enabled` (default "yes"), `programmingLanguages.EOS.attributeAssignment`, `programmingLanguages.EOS.attributeType` (default "Real") |
 | `assets/css/eos.css`, `icons.css`, `assets/icons/{dark,light}/` | drawing window, icons |
 | `tools/outline/EosOutlineBuilder.ts`, `client/main/gui/OutlineTab.ts` | outline: global variables and methods |
 | `client/workspace/EosFileImporter.ts`, `client/main/gui/ImportWorkspaceGUI.ts` | import of `.eos` files (section 6) |

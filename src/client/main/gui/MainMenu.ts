@@ -33,7 +33,8 @@ type MenuItem = {
     identifier: string;
     $element?: JQuery<HTMLElement>;
     action?: Action;
-    link?: string;
+    /** function: called again when the user clicks the menu item */
+    link?: string | (() => string);
     subMenu?: Menu;
     noHoverAnimation?: boolean
 }
@@ -254,7 +255,8 @@ export class MainMenu {
                             { identifier: "-" },
                             {
                                 identifier: GuiMessages.EosAPIReference(),
-                                link: serverURL + "eos_api_documentation.html?csrfToken=" + csrfToken + "&lang=" + language
+                                link: () => serverURL + "eos_api_documentation.html?csrfToken=" + csrfToken + "&lang=" + language
+                                    + "&attributeType=" + this.main.getSettings()?.getValue("programmingLanguages.EOS.attributeType")
                             },
                             { identifier: "-" },
                             {
@@ -427,9 +429,11 @@ export class MainMenu {
                 let noHoverKlass = mi.noHoverAnimation ? ' class="jo_menuitem_nohover"' : '';
                 mi.$element = jQuery(`<div${noHoverKlass}>${mi.identifier}</div>`);
                 if (mi.link != null) {
-                    let $link = jQuery('<a href="' + mi.link + '" target="_blank" class="jo_menulink"></a>');
+                    const getLink = () => typeof mi.link == "function" ? mi.link() : mi.link;
+                    let $link = jQuery('<a href="' + getLink() + '" target="_blank" class="jo_menulink"></a>');
                     $link.attr('style', 'color: var(--fontColorNormal) !important');
                     $link.on("pointerdown", (event) => {
+                        $link.attr('href', getLink());
                         event.stopPropagation();
                     })
                     $link.on("pointerup", (ev) => {

@@ -46,11 +46,11 @@ ausgabe(x + ' ' + y)      //> 2 1
 zweimal(x)
 ausgabe(x)                //> 4
 lokal(5)                  //> 7 12
-k.radius := 30
-erhoehe(k.radius)
-ausgabe(k.radius)         //> 31
-für k erhoehe(radius) *für
-ausgabe(k.radius)         //> 32
+k.randstärke := 30
+erhoehe(k.randstärke)
+ausgabe(k.randstärke)         //> 31
+für k erhoehe(randstärke) *für
+ausgabe(k.randstärke)         //> 32
 
 //:: Objects as parameters
 methode faerbe(var f: Figur; var k: Kreis)

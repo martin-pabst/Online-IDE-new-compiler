@@ -927,6 +927,57 @@ export class SettingsMessages {
         'fr': `interdites`
     });
 
+    static EosAttributeTypeName = () => lm({
+        'de': `Datentypen von Attributwerten`,
+        'en': `Data types of attribute values`,
+        'fr': `Types de données des valeurs d'attributs`
+    });
+
+    static EosAttributeTypeDescription = () => lm({
+        'de': `Legt fest, welchen Datentyp die Attribute haben, die Lage und Größe einer Figur beschreiben: <code>links</code>, <code>rechts</code>,
+            <code>oben</code>, <code>unten</code>, <code>breite</code>, <code>höhe</code>, <code>seitenlänge</code>, <code>radius</code>,
+            <code>radiusX</code>, <code>radiusY</code>, <code>mitteX</code>, <code>mitteY</code> sowie <code>x1</code>, <code>y1</code>,
+            <code>x2</code> und <code>y2</code> einer Linie.
+            <br>Im ursprünglichen EOS haben sie den Datentyp Integer. Sobald eine Figur gedreht oder gestreckt wird, sind ihre Maße und
+            Koordinaten aber meist keine ganzen Zahlen mehr: Ein Quadrat mit Seitenlänge 5 hat nach <code>strecken(0.5)</code> die Seitenlänge 2.5.
+            <ul>
+                <li><b>Integer</b>: Die Attribute liefern gerundete Werte (im Beispiel 2) und nehmen nur ganze Zahlen an. Programme, die für das
+                    ursprüngliche EOS geschrieben wurden, laufen unverändert.</li>
+                <li><b>Real</b>: Die Attribute liefern Kommazahlen (im Beispiel 2.5) und nehmen sie auch an. Um einen Wert in einer Variablen vom
+                    Typ Integer zu speichern, muss man ihn runden, z. B. <code>n := round(kreis1.radius)</code>. Ältere Programme müssen
+                    deshalb eventuell angepasst werden.</li>
+            </ul>
+            Gezeichnet wird in beiden Fällen gleich, denn intern rechnet EOS immer mit den genauen Werten.`,
+        'en': `Determines the data type of the attributes which describe position and size of a figure: <code>links</code>, <code>rechts</code>,
+            <code>oben</code>, <code>unten</code>, <code>breite</code>, <code>höhe</code>, <code>seitenlänge</code>, <code>radius</code>,
+            <code>radiusX</code>, <code>radiusY</code>, <code>mitteX</code>, <code>mitteY</code> and <code>x1</code>, <code>y1</code>,
+            <code>x2</code>, <code>y2</code> of a line.
+            <br>In the original EOS their data type is Integer. But as soon as a figure is turned or stretched, its lengths and coordinates
+            usually aren't whole numbers any more: a square with side length 5 has side length 2.5 after <code>strecken(0.5)</code>.
+            <ul>
+                <li><b>Integer</b>: The attributes return rounded values (2 in the example) and only accept whole numbers. Programs written for
+                    the original EOS run unchanged.</li>
+                <li><b>Real</b>: The attributes return decimal numbers (2.5 in the example) and accept them, too. To store a value in a variable
+                    of type Integer you have to round it, e.g. <code>n := round(kreis1.radius)</code>. So older programs may have to be
+                    adapted.</li>
+            </ul>
+            Figures are drawn the same way in both cases, because internally EOS always calculates with the exact values.`,
+        'fr': `Détermine le type de données des attributs qui décrivent la position et la taille d'une figure : <code>links</code>, <code>rechts</code>,
+            <code>oben</code>, <code>unten</code>, <code>breite</code>, <code>höhe</code>, <code>seitenlänge</code>, <code>radius</code>,
+            <code>radiusX</code>, <code>radiusY</code>, <code>mitteX</code>, <code>mitteY</code> ainsi que <code>x1</code>, <code>y1</code>,
+            <code>x2</code> et <code>y2</code> d'une ligne.
+            <br>Dans la version originale d'EOS, leur type est Integer. Mais dès qu'une figure est tournée ou étirée, ses dimensions et ses
+            coordonnées ne sont en général plus des nombres entiers : un carré de côté 5 a un côté de 2.5 après <code>strecken(0.5)</code>.
+            <ul>
+                <li><b>Integer</b> : les attributs fournissent des valeurs arrondies (2 dans l'exemple) et n'acceptent que des nombres entiers. Les
+                    programmes écrits pour la version originale d'EOS fonctionnent sans modification.</li>
+                <li><b>Real</b> : les attributs fournissent des nombres décimaux (2.5 dans l'exemple) et les acceptent aussi. Pour enregistrer une
+                    valeur dans une variable de type Integer, il faut l'arrondir, p. ex. <code>n := round(kreis1.radius)</code>. Il peut donc être
+                    nécessaire d'adapter des programmes plus anciens.</li>
+            </ul>
+            Le dessin est identique dans les deux cas, car EOS calcule toujours en interne avec les valeurs exactes.`
+    });
+
     static ProgrammingLanguagesSettingsName = () => lm({
         'de': `Programmiersprachen`,
         'en': `Programming Languages`,

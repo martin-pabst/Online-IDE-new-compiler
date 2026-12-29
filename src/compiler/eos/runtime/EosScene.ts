@@ -1,4 +1,5 @@
-import type { EosClassType } from "../types/EosTypes";
+import type { EosClassType, MeasureTypeName } from "../types/EosTypes";
+import { eosRound, withoutRoundingErrors } from "./EosMath";
 import type { EosContext, EosObject } from "./EosObject";
 import { Fenster } from "./figures/Fenster";
 import { Figur } from "./figures/Figur";
@@ -17,7 +18,7 @@ export class EosScene implements EosContext {
     /** undefined: nothing to see so far */
     window?: Fenster;
 
-    constructor(private onChange: () => void) {
+    constructor(private onChange: () => void, private getMeasureType: () => MeasureTypeName) {
     }
 
     createObject(type: EosClassType): EosObject {
@@ -34,6 +35,10 @@ export class EosScene implements EosContext {
 
     changed() {
         if (this.window) this.onChange();
+    }
+
+    measure(value: number): number {
+        return this.getMeasureType() == "Integer" ? eosRound(value) : withoutRoundingErrors(value);
     }
 
     measureText(text: string, font: string, size: number): TextSize {

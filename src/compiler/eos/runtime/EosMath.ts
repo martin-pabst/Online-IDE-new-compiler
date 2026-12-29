@@ -10,6 +10,14 @@ export function eosRound(value: number): number {
 }
 
 /**
+ * Value of an attribute of type Real which is computed from the exact geometry: without the tiny errors that turning and
+ * stretching leave behind, so that r.breite = 40 is still true after r.drehen(30).
+ */
+export function withoutRoundingErrors(value: number): number {
+    return Math.round(value * 1e10) / 1e10 + 0;     // no -0
+}
+
+/**
  * Text of a number of type Real: up to 15 significant digits, so that rounding errors don't show (0.1 + 0.2 = 0.3)
  */
 export function realToString(value: number): string {

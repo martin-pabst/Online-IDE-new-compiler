@@ -8,6 +8,7 @@ import { ModuleManager } from "../common/module/ModuleManager";
 import type { EosModule } from "./EosModule";
 import { EosRuntime } from "./runtime/EosRuntime";
 import { EosThread } from "./runtime/EosThread";
+import type { MeasureTypeName } from "./types/EosTypes";
 
 export class EosModuleManager extends ModuleManager {
 
@@ -32,7 +33,7 @@ export class EosModuleManager extends ModuleManager {
 
 export class EosExecutable extends Executable {
 
-    constructor(private moduleManager: EosModuleManager) {
+    constructor(private moduleManager: EosModuleManager, private measureType: MeasureTypeName) {
         super({}, []);
     }
 
@@ -49,6 +50,8 @@ export class EosExecutable extends Executable {
     }
 
     getLanguageRuntime(interpreter: Interpreter): LanguageRuntime {
-        return EosRuntime.of(interpreter);
+        const runtime = EosRuntime.of(interpreter);
+        runtime.measureType = this.measureType;
+        return runtime;
     }
 }

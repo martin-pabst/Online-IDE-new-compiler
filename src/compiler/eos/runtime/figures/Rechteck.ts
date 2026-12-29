@@ -1,4 +1,4 @@
-import { eosRound } from "../EosMath";
+import { realToString } from "../EosMath";
 import type { Painter } from "../graphics/Painter";
 import { GefuellteFigur } from "./Figur";
 import { boundsOf, cosDegrees, distanceToSegment, isInsideConvexPolygon, sinDegrees, type Bounds, type Point, type Transform } from "./Transform";
@@ -97,10 +97,10 @@ export class Rechteck extends GefuellteFigur {
 
     // ----------------- attributes and methods of EOS --------------------------------------
 
-    get breite(): number { return eosRound(this.width); }
+    get breite(): number { return this.context.measure(this.width); }
     set breite(value: number) { this.setSize(value, this.height); }
 
-    get hoehe(): number { return eosRound(this.height); }
+    get hoehe(): number { return this.context.measure(this.height); }
     set hoehe(value: number) { this.setSize(this.width, value); }
 
     // An edge which is moved beyond the opposite one pushes it along. A rotated rectangle is moved as a whole.
@@ -150,6 +150,6 @@ export class Quadrat extends Rechteck {
     set seitenlaenge(value: number) { this.setSize(Math.abs(value), Math.abs(value)); }
 
     describe(): string {
-        return `(seitenlänge: ${this.seitenlaenge}, links: ${this.links}, oben: ${this.oben})`;
+        return `(seitenlänge: ${realToString(this.seitenlaenge)}, links: ${realToString(this.links)}, oben: ${realToString(this.oben)})`;
     }
 }

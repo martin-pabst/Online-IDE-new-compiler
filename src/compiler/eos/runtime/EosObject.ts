@@ -8,6 +8,11 @@ import type { TextSize } from "./graphics/TextMeasurement";
 export interface EosContext {
     /** Something visible may have changed. */
     changed(): void;
+    /**
+     * Position or length as the program sees it: an attribute of type Integer or Real, depending on the settings. The
+     * figures themselves always calculate with exact values.
+     */
+    measure(value: number): number;
     measureText(text: string, font: string, size: number): TextSize;
     /** Is a figure (turtles don't count) drawn at this position? */
     isCovered(point: Point): boolean;

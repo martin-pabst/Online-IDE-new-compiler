@@ -671,6 +671,18 @@ export var AllSettingsMetadata: GroupOfSettingMetadata[] = [
                         action: (main) => {
                             main.getCompiler()?.triggerCompile();
                         }
+                    },
+                    {
+                        key: "programmingLanguages.EOS.attributeType",
+                        settingType: 'setting',
+                        name: SettingsMessages.EosAttributeTypeName,
+                        description: SettingsMessages.EosAttributeTypeDescription,
+                        type: 'enumeration',
+                        optionValues: ["Integer", "Real"],
+                        optionTexts: [() => "Integer", () => "Real"],
+                        action: (main) => {
+                            main.getCompiler()?.triggerCompile();
+                        }
                     }
                 ]
             }

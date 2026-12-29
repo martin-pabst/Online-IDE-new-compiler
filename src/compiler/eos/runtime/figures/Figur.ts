@@ -1,13 +1,13 @@
 import { EosObject, type EosContext } from "../EosObject";
-import { eosRound } from "../EosMath";
+import { realToString } from "../EosMath";
 import type { Painter, ShapeStyle } from "../graphics/Painter";
 import { Farbe } from "./Farbe";
 import { FillStyle, LineStyle } from "./Styles";
 import { centerOf, Transform, type Bounds, type Point } from "./Transform";
 
 /**
- * Base class of everything which can be drawn. Positions and lengths are exact (double); the attributes of type Integer
- * show rounded values.
+ * Base class of everything which can be drawn. Positions and lengths are exact (double); the attributes
+ * show them as EosContext.measure says.
  */
 export abstract class Figur extends EosObject {
 
@@ -83,8 +83,7 @@ export abstract class Figur extends EosObject {
     }
 
     describe(): string {
-        const bounds = this.getBounds();
-        return `(links: ${eosRound(bounds.left)}, oben: ${eosRound(bounds.top)}, rechts: ${eosRound(bounds.right)}, unten: ${eosRound(bounds.bottom)})`;
+        return `(links: ${realToString(this.links)}, oben: ${realToString(this.oben)}, rechts: ${realToString(this.rechts)}, unten: ${realToString(this.unten)})`;
     }
 
     // ----------------- attributes ---------------------------------------------------------
@@ -103,16 +102,16 @@ export abstract class Figur extends EosObject {
 
     // Moving an edge moves the whole figure. (Unrotated rectangles behave differently.)
 
-    get links(): number { return eosRound(this.getBounds().left); }
+    get links(): number { return this.context.measure(this.getBounds().left); }
     set links(value: number) { this.verschieben(value - this.getBounds().left, 0); }
 
-    get rechts(): number { return eosRound(this.getBounds().right); }
+    get rechts(): number { return this.context.measure(this.getBounds().right); }
     set rechts(value: number) { this.verschieben(value - this.getBounds().right, 0); }
 
-    get oben(): number { return eosRound(this.getBounds().top); }
+    get oben(): number { return this.context.measure(this.getBounds().top); }
     set oben(value: number) { this.verschieben(0, value - this.getBounds().top); }
 
-    get unten(): number { return eosRound(this.getBounds().bottom); }
+    get unten(): number { return this.context.measure(this.getBounds().bottom); }
     set unten(value: number) { this.verschieben(0, value - this.getBounds().bottom); }
 
     // ----------------- methods ------------------------------------------------------------

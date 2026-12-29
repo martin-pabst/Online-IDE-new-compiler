@@ -5,9 +5,9 @@ import { getVisibleClasses } from '../../compiler/eos/diagrams/EosDiagrams.js';
 import { EosLanguage } from '../../compiler/eos/EosLanguage.js';
 import { getAllTypes } from '../../compiler/eos/types/EosClassTable.js';
 import { getAllFunctions, getConstantsOfGroup } from '../../compiler/eos/types/EosConstants.js';
-import { EosClassType, type ConstantGroup, type EosAttribute, type EosLibraryMethod } from '../../compiler/eos/types/EosTypes.js';
+import { EosClassType, setMeasureType, type ConstantGroup, type EosAttribute, type EosLibraryMethod } from '../../compiler/eos/types/EosTypes.js';
 import { downloadFile } from '../../tools/HtmlTools.js';
-import { extractLanguageFromGetRequest } from "../communication/AjaxHelper.js";
+import { extractLanguageFromGetRequest, fetchGetParameterValue } from "../communication/AjaxHelper.js";
 import { ApiDocPage, initMonacoEditor } from './ApiDocPage.js';
 import { HelpMessages } from './HelpMessages.js';
 
@@ -35,6 +35,7 @@ export class EosApiDoc extends ApiDocPage<EosApiItem> {
 
     start() {
         extractLanguageFromGetRequest();
+        setMeasureType(fetchGetParameterValue("attributeType") == "Integer" ? "Integer" : "Real");     // see MainMenu
         EosLanguage.getInstance();      // registers the language at monaco
         this.initEditor();
         this.initStaticGUI();

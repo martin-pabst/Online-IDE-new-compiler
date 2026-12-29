@@ -34,15 +34,15 @@ describe("class diagram", () => {
     test("own and inherited attributes and methods", () => {
         const { heading, sections: [attributes, methods] } = classDiagramOf(getVisibleClasses().find(c => c.identifier == "Kreis")!);
         expect(heading).toMatchObject({ text: "Kreis", italic: false });
-        expect(attributes.map(a => a.text)).toEqual(["radius: Integer", "mitteX: Integer", "mitteY: Integer", "füllfarbe: Farbe",
+        expect(attributes.map(a => a.text)).toEqual(["radius: Real", "mitteX: Real", "mitteY: Real", "füllfarbe: Farbe",
             "füllart: Integer", "randfarbe: Farbe", "randstärke: Integer", "randart: Integer", "sichtbar: Boolean"]);
         expect(methods.map(m => m.text)).toEqual(expect.arrayContaining(
-            ["mittelpunktSetzen(x: Real; y: Real)", "radiusSetzen(radius: Integer)", "verschieben(dx: Real; dy: Real)"]));
+            ["mittelpunktSetzen(x: Real; y: Real)", "radiusSetzen(radius: Real)", "verschieben(dx: Real; dy: Real)"]));
     });
 
     test("tab shows the chosen class", () => {
         const manager = new TabManager(container);
-        const tab = new EosClassesTab();
+        const tab = new EosClassesTab(<IMain><unknown>{ getCompiler: () => undefined });
         manager.addTab(tab);
         tab.show();
         const heading = () => tab.bodyDiv.querySelector(".jo_eosDiagram_heading")!.textContent;
@@ -58,9 +58,9 @@ describe("class diagram", () => {
         select.value = "Kreis";
         select.dispatchEvent(new Event("change"));
         const attribute = tab.bodyDiv.querySelector(".jo_eosDiagram_attribute")!;
-        expect([attribute.textContent, attribute.parentElement!.textContent]).toEqual(["radius", "radius: Integer"]);
+        expect([attribute.textContent, attribute.parentElement!.textContent]).toEqual(["radius", "radius: Real"]);
         const methods = [...tab.bodyDiv.querySelectorAll(".jo_eosDiagram_method")];
-        expect(methods.find(m => m.textContent == "radiusSetzen")!.parentElement!.textContent).toBe("radiusSetzen(radius: Integer)");
+        expect(methods.find(m => m.textContent == "radiusSetzen")!.parentElement!.textContent).toBe("radiusSetzen(radius: Real)");
     });
 });
 

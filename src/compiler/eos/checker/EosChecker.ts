@@ -11,15 +11,17 @@ import type {
 } from "../parser/EosAST";
 import { EosClasses, findType, getAllTypes } from "../types/EosClassTable";
 import { findConstant, findFunction, getAllConstants, getAllFunctions } from "../types/EosConstants";
-import { EosClassType, EosConstant, EosLibraryMethod, EosTypes, type EosType } from "../types/EosTypes";
+import { EosClassType, EosConstant, EosLibraryMethod, EosTypes, setMeasureType, type EosType, type MeasureTypeName } from "../types/EosTypes";
 import { EosMethod, EosSymbolTable, EosVariable } from "./EosSymbols";
 
 export type EosCheckerOptions = {
     /** r.breite := 5 */
-    attributeAssignmentAllowed: boolean
+    attributeAssignmentAllowed: boolean,
+    /** type of positions and lengths (r.breite) */
+    measureType: MeasureTypeName
 };
 
-export const DEFAULT_CHECKER_OPTIONS: EosCheckerOptions = { attributeAssignmentAllowed: true };
+export const DEFAULT_CHECKER_OPTIONS: EosCheckerOptions = { attributeAssignmentAllowed: true, measureType: "Real" };
 
 const MAX_INTEGER = 2147483647;
 
@@ -46,6 +48,7 @@ export class EosChecker {
     private constructor(private module: EosModule, private options: EosCheckerOptions, globals: EosSymbolTable) {
         this.#globals = globals;
         this.#scope = globals;
+        setMeasureType(options.measureType);
     }
 
     static checkProgram(program: ASTProgram, module: EosModule, options: EosCheckerOptions): EosSymbolTable {

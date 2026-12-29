@@ -43,6 +43,8 @@ export type SettingsType = {
     "programmingLanguages.EOS.enabled": "yes" | "no",
     /** "forbid": attributes can only be changed with methods (kreis1.radiusSetzen(20)) */
     "programmingLanguages.EOS.attributeAssignment": "allow" | "forbid",
+    /** type of the attributes which describe position and size of a figure (breite, radius, ...) */
+    "programmingLanguages.EOS.attributeType": "Integer" | "Real",
 
     "compiler.shadowedSymbolErrorLevel": "ignore" | "info" | "warning" | "error",
     "compiler.equalityOperatorForStringsCompares": "values" | "references",
@@ -105,6 +107,7 @@ export var SettingDefaultValues: SettingsType = {
     "programmingLanguages.Python.enabled": "yes",
     "programmingLanguages.EOS.enabled": "yes",
     "programmingLanguages.EOS.attributeAssignment": "allow",
+    "programmingLanguages.EOS.attributeType": "Real",
     "programmingLanguages.ByAssembly.defaultArchitecture": ByArchitecture.getArchitectures()[0].identifier,
     
     "schooladmin.functionality.pruefungen": "enabled",

@@ -150,6 +150,8 @@ export class EosHoverProvider extends EosProvider implements monaco.languages.Ho
         const usagePosition = module.findSymbolAtPosition(position);
         if (!usagePosition) return this.#hoverOfKeyword(main, model, position);
 
+        const compiler = main.getCompiler();
+        if (compiler instanceof EosCompiler) compiler.prepareClassTable();
         const { symbol, range } = usagePosition;
         const documentation = symbol.getDocumentation();
         const contents = [{ value: code(symbol.getDeclaration()) + (documentation ? "\n" + documentation : "") }];

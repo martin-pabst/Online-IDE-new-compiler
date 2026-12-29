@@ -15,6 +15,7 @@ import { EosExecutable, EosModuleManager } from "./EosExecutable";
 import { EosModule } from "./EosModule";
 import { EosLexer } from "./lexer/EosLexer";
 import { EosParser } from "./parser/EosParser";
+import { setMeasureType } from "./types/EosTypes";
 
 const COMPILE_DELAY_MS = 800;
 
@@ -31,7 +32,7 @@ export class EosCompiler implements Compiler {
     #compileTimer?: ReturnType<typeof setTimeout>;
     #timeOfLastCompilation: number = 0;
     /** The modules have been compiled with these options. */
-    #lastOptions: string = "";
+    #lastOptions?: EosCheckerOptions;
 
     /**
      * @param main undefined: test
@@ -39,9 +40,27 @@ export class EosCompiler implements Compiler {
     constructor(public main?: IMain, private errorMarker?: ErrorMarker) {
     }
 
+    /**
+     * Options according to the settings. While a program is running they are those it has been compiled with, so that
+     * statements of the console fit to it.
+     */
     get options(): EosCheckerOptions {
-        const attributeAssignment = this.main?.getSettings().getValue("programmingLanguages.EOS.attributeAssignment");
-        return attributeAssignment ? { attributeAssignmentAllowed: attributeAssignment != "forbid" } : DEFAULT_CHECKER_OPTIONS;
+        if (!this.main) return DEFAULT_CHECKER_OPTIONS;
+        if (this.#lastOptions && this.main.getInterpreter().isRunningOrPaused()) return this.#lastOptions;
+        const settings = this.main.getSettings();
+        return {
+            attributeAssignmentAllowed: settings.getValue("programmingLanguages.EOS.attributeAssignment") != "forbid",
+            measureType: settings.getValue("programmingLanguages.EOS.attributeType") == "Integer" ? "Integer" : "Real"
+        };
+    }
+
+    #optionsHaveChanged(): boolean {
+        return JSON.stringify(this.#lastOptions) != JSON.stringify(this.options);
+    }
+
+    /** To be called before the class table is shown to the user of this IDE instance */
+    prepareClassTable() {
+        setMeasureType(this.options.measureType);
     }
 
     setFiles(files: CompilerFile[]): void {
@@ -138,11 +157,15 @@ export class EosCompiler implements Compiler {
             this.setFiles(workspace.getFiles().filter(file => !file.isFolder
                 && FileTypeManager.filenameToFileType(file.name, this.main!.getCurrentProgrammingLanguage()).language == ProgrammingLanguageData.EOS.monacoLanguageSelector));
         }
-        if (this.#files.length === 0) return;
 
-        const options = this.options;
-        const optionsHaveChanged = this.#lastOptions != JSON.stringify(options);
-        this.#lastOptions = JSON.stringify(options);
+        const optionsHaveChanged = this.#optionsHaveChanged();
+        const options = this.#lastOptions = this.options;
+
+        if (this.#files.length === 0) {
+            // the class diagram is shown in empty workspaces, too
+            if (optionsHaveChanged) this.eventManager.fire("compilationFinished");
+            return;
+        }
 
         const dirtyModules = this.getAllModules().filter(module => optionsHaveChanged || module.isDirty());
         for (const module of dirtyModules) {
@@ -153,7 +176,7 @@ export class EosCompiler implements Compiler {
         this.eventManager.fire("compilationFinished");
         if (dirtyModules.length == 0) return;
 
-        const executable = new EosExecutable(this.#moduleManager);
+        const executable = new EosExecutable(this.#moduleManager, options.measureType);
         this.eventManager.fire("compilationFinishedWithNewExecutable", executable);
 
         // this doesn't hurry, so give browser's main thread time to do its chores
@@ -180,13 +203,14 @@ export class EosCompiler implements Compiler {
     }
 
     /**
-     * Compiles at once if a compilation is scheduled (see triggerCompile) or a file has changed.
+     * Compiles at once if a compilation is scheduled (see triggerCompile) or a file has changed (or the settings, while a
+     * program was running).
      */
     async finishPendingCompilation(): Promise<void> {
         const isScheduled = this.#compileTimer !== undefined;
         clearTimeout(this.#compileTimer);
         this.#compileTimer = undefined;
-        if (isScheduled || this.getAllModules().some(m => m.isDirty())) this.#compileNow();
+        if (isScheduled || this.getAllModules().some(m => m.isDirty()) || this.#optionsHaveChanged()) this.#compileNow();
     }
 
     /**

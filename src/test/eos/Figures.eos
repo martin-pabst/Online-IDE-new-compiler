@@ -32,6 +32,57 @@ r.eckenSetzen(0, 20, 41, 0)
 wiederhole 36 mal r.drehen(10) *wiederhole
 ausgabe('' + r.links + ' ' + r.oben + ' ' + r.rechts + ' ' + r.unten)       //> 0 20 41 0
 
+//:: Edges, width and height are real numbers
+r: Rechteck
+g: Gruppe
+n: Integer
+r.eckenSetzen(0, 10, 10, 0)
+r.drehen(45)
+ausgabe(r.links)                                                            //> -2.0710678119
+ausgabe(r.breite = 10)                                                      //> wahr
+r.drehen(-45)
+r.strecken(0.25)
+ausgabe('' + r.breite + ' ' + r.höhe + ' ' + r.links + ' ' + r.oben)        //> 2.5 2.5 3.75 6.25
+r.breite := 7.5
+r.höheSetzen(1.5)
+r.links := 0.5
+ausgabe('' + r.breite + ' ' + r.höhe + ' ' + r.rechts + ' ' + r.unten)      //> 10.75 1.5 11.25 4.75
+ausgabe(r.breite / 2)                                                       //> 5.375
+g.schlucke(r)
+g.breite := 21.5
+ausgabe('' + g.breite + ' ' + g.höhe)                                       //> 21.5 3
+n := round(r.breite)
+ausgabe(n)                                                                  //> 22
+
+//:: Real numbers have to be rounded for variables of type Integer
+r: Rechteck
+n: Integer
+n := r.breite                                                               //! realToInteger
+
+//:: Side length, radius, center and end points are real numbers
+q: Quadrat
+k: Kreis
+e: Ellipse
+l: Linie
+q.seitenlänge := 5
+q.strecken(0.5)
+ausgabe(q.seitenlänge)                                                      //> 2.5
+k.radius := 2.5
+k.mittelpunktSetzen(10, 0)
+k.drehenUm(0, 0, 30)
+ausgabe('' + k.radius + ' ' + k.mitteX + ' ' + k.mitteY)                    //> 2.5 8.6602540378 5
+k.drehenUm(0, 0, 60)
+ausgabe(k.mitteX = 0)                                                       //> wahr
+k.mitteX := k.mitteX + q.seitenlänge
+ausgabe(k)                                                                  //> Kreis (mitteX: 2.5, mitteY: 10, radius: 2.5)
+e.radiusX := 4.5
+e.radiusYSetzen(1.5)
+e.strecken(0.5)
+ausgabe('' + e.radiusX + ' ' + e.radiusY)                                   //> 2.25 0.75
+l.endpunkteSetzen(0, 0, 5, 1)
+l.strecken(0.5)
+ausgabe('' + l.x1 + ' ' + l.y1 + ' ' + l.x2 + ' ' + l.y2)                   //> 1.25 0.25 3.75 0.75
+
 //:: Square
 q: Quadrat
 g: Gruppe                 // (squares don't have attributes links, oben, ...)

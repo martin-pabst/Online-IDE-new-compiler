@@ -1,4 +1,4 @@
-import { eosRound } from "../EosMath";
+import { realToString } from "../EosMath";
 import type { Painter } from "../graphics/Painter";
 import type { Farbe } from "./Farbe";
 import { Figur } from "./Figur";
@@ -34,7 +34,7 @@ export class Linie extends Figur {
     }
 
     describe(): string {
-        return `(${this.x1}, ${this.y1}) - (${this.x2}, ${this.y2})`;
+        return `(${realToString(this.x1)}, ${realToString(this.y1)}) - (${realToString(this.x2)}, ${realToString(this.y2)})`;
     }
 
     // The attributes of the border have other names.
@@ -48,16 +48,16 @@ export class Linie extends Figur {
     get linienart(): number { return this.randart; }
     set linienart(value: number) { this.randart = value; }
 
-    get x1(): number { return eosRound(this.#from.x); }
+    get x1(): number { return this.context.measure(this.#from.x); }
     set x1(value: number) { this.punkt1Setzen(value, this.#from.y); }
 
-    get y1(): number { return eosRound(this.#from.y); }
+    get y1(): number { return this.context.measure(this.#from.y); }
     set y1(value: number) { this.punkt1Setzen(this.#from.x, value); }
 
-    get x2(): number { return eosRound(this.#to.x); }
+    get x2(): number { return this.context.measure(this.#to.x); }
     set x2(value: number) { this.punkt2Setzen(value, this.#to.y); }
 
-    get y2(): number { return eosRound(this.#to.y); }
+    get y2(): number { return this.context.measure(this.#to.y); }
     set y2(value: number) { this.punkt2Setzen(this.#to.x, value); }
 
     punkt1Setzen(x: number, y: number) {

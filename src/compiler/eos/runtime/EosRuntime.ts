@@ -2,7 +2,7 @@ import type { Interpreter } from "../../common/interpreter/Interpreter";
 import type { LanguageRuntime } from "../../common/interpreter/LanguageRuntime";
 import type { Program } from "../../common/interpreter/Program";
 import type { EosModule } from "../EosModule";
-import type { EosClassType } from "../types/EosTypes";
+import type { EosClassType, MeasureTypeName } from "../types/EosTypes";
 import { EosScene } from "./EosScene";
 import type { EosObject } from "./EosObject";
 import { EosScreen } from "./graphics/EosScreen";
@@ -35,6 +35,9 @@ export class EosRuntime implements LanguageRuntime {
     /** variables of the program which has been started last (the console may use them after its end) */
     programObject?: EosProgramObject;
 
+    /** The current program has been compiled with this type for positions and lengths. */
+    measureType: MeasureTypeName = "Real";
+
     private constructor(private interpreter: Interpreter) {
         interpreter.eventManager.on("resetRuntime", () => this.#reset());
     }
@@ -49,7 +52,7 @@ export class EosRuntime implements LanguageRuntime {
     }
 
     get scene(): EosScene {
-        return this.#scene ??= new EosScene(() => this.#showScene());
+        return this.#scene ??= new EosScene(() => this.#showScene(), () => this.measureType);
     }
 
     /** The window appears as soon as there's something to see. */
