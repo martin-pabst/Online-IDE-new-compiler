@@ -47,6 +47,7 @@ export class PruefungManagerForStudents {
                 projectExplorer.fetchAndRenderOwnWorkspaces();
             })
             this.pruefung = null;
+            this.removeRestrictions();
 
         }
 
@@ -105,11 +106,10 @@ export class PruefungManagerForStudents {
 
         // during the exam only the settings of the exam's class count (a student may be member of several classes)
         this.main.getSettings()?.setPruefungKlasseId?.(pruefung.klasse_id);
+        // restrictions of this exam, configured in the teacher backend
+        this.main.getSettings()?.setPruefungSettings(pruefung.settings);
 
-        if (this.main.getSettings().getValue("pruefung.showClassDiagram") == "no") {
-            this.main.rightDiv.setClassDiagramTabVisible(false);
-        }
-
+        this.main.rightDiv.setClassDiagramAllowed(this.main.getSettings()?.getValue("pruefung.showClassDiagram") != "no");
 
         // this.pruefung = pruefung;
 
@@ -135,6 +135,12 @@ export class PruefungManagerForStudents {
         this.timer = setInterval(sendPruefungState, 5000)
 
 
+    }
+
+    private removeRestrictions() {
+        this.main.getSettings()?.setPruefungKlasseId?.(null);
+        this.main.getSettings()?.setPruefungSettings(null);
+        this.main.rightDiv.setClassDiagramAllowed(true);
     }
 
     /**
@@ -163,11 +169,7 @@ export class PruefungManagerForStudents {
 
         this.pruefung = null;
 
-        if (this.main.getSettings().getValue("pruefung.showClassDiagram") == "no") {
-            this.main.rightDiv.setClassDiagramTabVisible(true);
-        }
-
-        this.main.getSettings()?.setPruefungKlasseId?.(null);
+        this.removeRestrictions();
 
         this.main.projectExplorer.workspaceTreeview.setVisible(true);
         jQuery('#pruefunglaeuft').css('display', 'none');

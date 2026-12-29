@@ -881,7 +881,8 @@ export type Pruefung = {
     pruefungStudentGroups?: {studentGroups: PruefungStudentGroupWithId[]},
     pruefungStudentModes?: {studentModes: PruefungStudentModeWithId[]},
     state: PruefungState,
-    application: Application
+    application: Application,
+    settings?: string // restrictions during the exam; serialized SettingValues
 }
 
 export type CRUDPruefungRequest = {

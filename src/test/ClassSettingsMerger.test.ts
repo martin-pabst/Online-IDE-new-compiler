@@ -75,6 +75,22 @@ describe("ClassSettingsMerger", () => {
         expect(settings.getValue("editor.quickFix.getterAndSetter")).toBe("dontOffer");
     });
 
+    test("restrictions of an exam take precedence over all scopes", () => {
+        const diagram = "pruefung.showClassDiagram";
+        const help = "editor.contextSensitiveHelp.StructureStatements";
+        let settings = new Settings(<any>{}, JSON.stringify({ [help]: "true" }),
+            [cs(1, { [help]: "true", [diagram]: "no" })], JSON.stringify({ [help]: "true" }));
+        settings.setPruefungKlasseId(1);
+        settings.setPruefungSettings(JSON.stringify({ [help]: "false" }));
+        expect(settings.getValue(help)).toBe("false");
+        // the exam doesn't restrict the diagram, but the class does
+        expect(settings.getValue(diagram)).toBe("no");
+        for (let none of [null, undefined, "", "{}"]) {
+            settings.setPruefungSettings(none);
+            expect(settings.getValue(help)).toBe("true");
+        }
+    });
+
     test("checkboxlist: an empty list is a value of its own and overrides classes and school", () => {
         const key = "compiler.defaultLibraries";
         const teacher = <any>{ is_teacher: true };

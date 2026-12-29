@@ -29,6 +29,11 @@ export class Settings implements SettingsStore {
     private pruefungKlasseId: number | null = null;
 
     /**
+     * Restrictions of the exam the student is writing (Pruefung.settings). They take precedence over all scopes.
+     */
+    private pruefungSettings: SettingValues = {};
+
+    /**
      * @param classSettings serialized settings of the class or settings of all classes of a student
      *  (they are merged, see ClassSettingsMerger)
      * @param pruefungKlasseId class of the running exam: only its settings count
@@ -64,6 +69,13 @@ export class Settings implements SettingsStore {
         if (this.classSettingsList != null) this.mergeClassSettings();
     }
 
+    /**
+     * Called when an exam starts (its serialized settings) or stops (null).
+     */
+    public setPruefungSettings(serializedSettings: string | null | undefined) {
+        this.pruefungSettings = SecureJSON.parse(serializedSettings) ?? {};
+    }
+
     private mergeClassSettings() {
         this.values.class = ClassSettingsMerger.merge(this.classSettingsList,
             (key) => Settings.findSettingMetadata(key)?.restrictiveness, this.pruefungKlasseId);
@@ -94,6 +106,8 @@ export class Settings implements SettingsStore {
         if (scope) {
             return this.values[scope][key];
         }
+
+        if (this.pruefungSettings[key] !== undefined) return this.pruefungSettings[key];
 
         let settingsPrecedence: SettingPrecedence = SettingPrecedenceValues[key] || 'userClassSchoolDefault';
 

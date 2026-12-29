@@ -65,6 +65,12 @@ export class LibraryTreeview {
         let settingsButton = this.treeview.captionLineAddIconButton("img_add", "right", openLibrariesDialog, M.chooseLibrariesTooltip());
         settingsButton.setVisible(true);
 
+        // added after the "+" button and therefore left of it (buttons are prepended)
+        let helpButton = this.treeview.captionLineAddIconButton("img_help", "right",
+            () => window.open("https://www.learnj.de/doku.php?id=ide:userlibraries:start", "_blank"),
+            M.helpTooltip());
+        helpButton.setVisible(true);
+
         // context menu of every entry
         this.treeview.deleteCallback = async (node: LibraryNode) => {
             await this.#remove(node);

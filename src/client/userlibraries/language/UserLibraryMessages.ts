@@ -11,6 +11,7 @@ export class UserLibraryMessages {
     static standardLibrary = () => lm({ "de": "Standardbibliothek", "en": "Standard library" });
     static chooseLibraries = () => lm({ "de": "Bibliotheken dieses Workspaces auswählen...", "en": "Choose the libraries of this workspace..." });
     static chooseLibrariesTooltip = () => lm({ "de": "Diesem Workspace Bibliotheken hinzufügen...", "en": "Add libraries to this workspace..." });
+    static helpTooltip = () => lm({ "de": "Hilfe zu Bibliotheken (Wiki)", "en": "Help on libraries (wiki)" });
     static versionCaption = (name: string, version: number) => lm({ "de": `${name} (Version ${version})`, "en": `${name} (version ${version})` });
     static newerVersionAvailable = (version: number) => lm({ "de": `Version ${version} verfügbar`, "en": `version ${version} available` });
     static libraryNotAvailable = () => lm({ "de": "Bibliothek nicht verfügbar (gelöscht oder keine Berechtigung)", "en": "Library not available (deleted or no permission)" });

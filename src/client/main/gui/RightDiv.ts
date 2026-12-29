@@ -41,6 +41,9 @@ export class RightDiv {
 
     rightdiv_width: string = "100%";
 
+    /** false while a student writes an exam without class diagram */
+    private classDiagramAllowed: boolean = true;
+
     constructor(private main: MainBase, private mainElement: HTMLElement, 
         private withClassDiagram: boolean, private withOutline: boolean = false) {
         if (main.isEmbedded()) {
@@ -201,9 +204,23 @@ export class RightDiv {
         return false;
     }
 
-    setClassDiagramTabVisible(visible: boolean) {
+    private setClassDiagramTabVisible(visible: boolean) {
         if (this.classDiagramTab) {
-            this.classDiagramTab.setVisible(visible);
+            this.classDiagramTab.setVisible(visible && this.classDiagramAllowed);
+        }
+    }
+
+    /**
+     * Exams may forbid the class diagram (see PruefungManagerForStudents). Then it stays hidden, also if the
+     * programming language changes.
+     */
+    setClassDiagramAllowed(allowed: boolean) {
+        this.classDiagramAllowed = allowed;
+        let language = this.main.getCurrentProgrammingLanguage();
+        if (language) {
+            this.adaptClassDiagramToLanguage(language);
+        } else {
+            this.setClassDiagramTabVisible(true);
         }
     }
 
