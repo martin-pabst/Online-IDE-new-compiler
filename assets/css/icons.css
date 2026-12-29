@@ -355,6 +355,13 @@
       background-image: url('../icons/dark/file-json.svg');
    }
 
+   .img_file-eos {
+      width: 16px;
+      height: 16px;
+      background-repeat: no-repeat;
+      background-image: url('../icons/dark/file-eos.svg');
+   }
+
    .img_file-python {
       width: 16px;
       height: 16px;
@@ -929,11 +936,25 @@
       background-image: url('../icons/dark/workspace-java-repository.svg');
    }
 
+   .img_workspace-eos {
+      width: 16px;
+      height: 16px;
+      background-repeat: no-repeat;
+      background-image: url('../icons/dark/workspace-eos.svg');
+   }
+
    .img_workspace-python {
       width: 16px;
       height: 16px;
       background-repeat: no-repeat;
       background-image: url('../icons/dark/workspace-python.svg');
+   }
+
+   .img_workspace-eos-repository {
+      width: 16px;
+      height: 16px;
+      background-repeat: no-repeat;
+      background-image: url('../icons/dark/workspace-eos-repository.svg');
    }
 
    .img_workspace-python-repository {
@@ -1009,6 +1030,7 @@
    .img_file-empty { background-image: url('../icons/light/file-empty.svg'); }
    .img_file-java { background-image: url('../icons/light/file-java.svg'); }
    .img_file-json { background-image: url('../icons/light/file-json.svg'); }
+   .img_file-eos { background-image: url('../icons/light/file-eos.svg'); }
    .img_file-python { background-image: url('../icons/light/file-python.svg'); }
    .img_file-text { background-image: url('../icons/light/file-text.svg'); }
    .img_file-xml { background-image: url('../icons/light/file-xml.svg'); }
@@ -1091,7 +1113,9 @@
    .img_workspace-assembly-repository { background-image: url('../icons/light/workspace-assembly-repository.svg'); }
    .img_workspace-java { background-image: url('../icons/light/workspace-java.svg'); }
    .img_workspace-java-repository { background-image: url('../icons/light/workspace-java-repository.svg'); }
+   .img_workspace-eos { background-image: url('../icons/light/workspace-eos.svg'); }
    .img_workspace-python { background-image: url('../icons/light/workspace-python.svg'); }
+   .img_workspace-eos-repository { background-image: url('../icons/light/workspace-eos-repository.svg'); }
    .img_workspace-python-repository { background-image: url('../icons/light/workspace-python-repository.svg'); }
    .img_workspace-repository { background-image: url('../icons/light/workspace-repository.svg'); }
    .img_zoom-fit { background-image: url('../icons/light/zoom-fit.svg'); }

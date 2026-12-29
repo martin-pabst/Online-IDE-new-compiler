@@ -32,6 +32,8 @@ export class ErrorManager {
         let errorCountMap: Map<GUIFile, number> = new Map();
 
         this.$errorDiv.empty();
+        // otherwise moveCurrentFileToTop would show the old errors of a file which has no errors any more
+        this.errorGroupByFile = new WeakMap();
 
         let hasErrors = false;
 

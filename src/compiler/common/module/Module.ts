@@ -1,5 +1,6 @@
 import { Quickfix } from "../../java/monacoproviders/quickfix/Quickfix.ts";
 import { JavaType } from "../../java/types/JavaType.ts";
+import type { BaseType } from "../BaseType";
 import { Error, ErrorLevel } from "../Error";
 import { UsagePosition, UsageTracker } from "../UsagePosition";
 import { CodeFragment } from "../disassembler/CodeFragment.ts";
@@ -28,7 +29,7 @@ export abstract class Module {
 
     systemSymbolsUsageTracker: UsageTracker = new UsageTracker(this);
 
-    returnType?: JavaType;  // for use with Repl
+    returnType?: BaseType;  // for use with Repl
 
     dependsOnModuleWithErrorsFlag: boolean = false;
 

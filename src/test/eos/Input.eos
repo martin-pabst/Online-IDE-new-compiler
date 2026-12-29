@@ -1,0 +1,69 @@
+//:: Input: the type depends on the context
+i: Integer
+r: Real
+s: String
+b: Boolean
+c: Char
+f: Farbe
+i := eingabe('Zahl')
+r := eingabe('Kommazahl')
+s := eingabe('Text')
+b := eingabe('ja oder nein')
+c := eingabe('Zeichen')
+f := eingabe('Farbe')
+ausgabe(i + 1)
+ausgabe(r + 1)
+ausgabe(s + 1)
+ausgabe(b)
+ausgabe(c)
+ausgabe(f)
+//< 12
+//< 1,5
+//< 12
+//< ja
+//< x
+//< grün
+//> 13
+//> 2.5
+//> 121
+//> wahr
+//> x
+//> Farbe grün
+
+//:: Input as argument, operand, condition and count
+methode zeige(a: Integer; s: String)
+   ausgabe(s + (a + 1))
+ende
+k: Kreis
+zeige(eingabe('a'), eingabe('s'))
+k.radius := eingabe('radius')
+k.radiusSetzen(eingabe('radius') + k.radius)
+ausgabe(k.radius)
+wiederhole eingabe('wie oft?') mal
+   ausgabe('.')
+*wiederhole
+wenn eingabe('weiter?') dann ausgabe('weiter') *wenn
+wenn eingabe('Zahl') > 5 dann ausgabe('>') *wenn
+//< 1
+//< x
+//< 10
+//< 20
+//< 2
+//< wahr
+//< 6
+//> x2
+//> 30
+//> .
+//> .
+//> weiter
+//> >
+
+//:: Wrong input is asked for again
+i: Integer
+i := eingabe('Zahl')
+ausgabe(i)
+//< abc
+//< 1.5
+//< 99999999999
+//< -7
+//> -7

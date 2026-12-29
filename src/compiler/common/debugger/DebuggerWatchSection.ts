@@ -1,6 +1,6 @@
 import { Treeview } from "../../../tools/components/treeview/Treeview.ts";
 import { TreeviewNode } from "../../../tools/components/treeview/TreeviewNode.ts";
-import { JavaRepl } from "../../java/parser/repl/JavaRepl.ts";
+import type { InterpreterRepl } from "../repl/InterpreterRepl.ts";
 import { Interpreter } from "../interpreter/Interpreter.ts";
 import { JavaDebugger } from "../../java/debugger/JavaDebugger.ts";
 import { DebuggerWatchEntry } from "./DebuggerWatchEntry.ts";
@@ -10,7 +10,7 @@ import * as monaco from 'monaco-editor'
 
 export class DebuggerWatchSection {
 
-    private lastRepl?: JavaRepl;
+    private lastRepl?: InterpreterRepl;
 
     constructor(private treeview: Treeview<DebuggerWatchEntry, DebuggerWatchEntry>, private debugger_: JavaDebugger){
 
@@ -28,7 +28,7 @@ export class DebuggerWatchSection {
     }
 
     update(interpreter: Interpreter){
-        let repl: JavaRepl | undefined = <JavaRepl> this.debugger_.main.getRepl();
+        let repl: InterpreterRepl | undefined = <InterpreterRepl> this.debugger_.main.getRepl();
         if(!repl){
             repl = this.lastRepl;
         }
@@ -42,16 +42,18 @@ export class DebuggerWatchSection {
         }
     }
 
-    private updateNode(node: TreeviewNode<DebuggerWatchEntry, DebuggerWatchEntry>, debuggerWatchEntry: DebuggerWatchEntry, repl: JavaRepl){
+    private updateNode(node: TreeviewNode<DebuggerWatchEntry, DebuggerWatchEntry>, debuggerWatchEntry: DebuggerWatchEntry, repl: InterpreterRepl){
 
         let valueAsString: string = "---"
         let value = repl.executeSynchronously(debuggerWatchEntry.term);
         debuggerWatchEntry.value = value;
-        if(value && value.text != '---'){
-            valueAsString = ValueRenderer.renderValue(value, 20);
+        if(value?.text !== undefined){
+            valueAsString = repl.returnValueToConsoleText(value) ?? valueAsString;
+        } else if(value){
+            valueAsString = ValueRenderer.renderValue(value.value, 20);
         }
 
-        monaco.editor.colorize(debuggerWatchEntry.term + " = " + valueAsString, 'myJava', { tabSize: 3 }).then((formattedValue) => {
+        monaco.editor.colorize(debuggerWatchEntry.term + " = " + valueAsString, repl.monacoLanguageId, { tabSize: 3 }).then((formattedValue) => {
             node.caption = formattedValue;
         })
 

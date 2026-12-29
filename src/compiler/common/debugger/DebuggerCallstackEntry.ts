@@ -34,7 +34,7 @@ export class DebuggerCallstackEntry {
 
     getCaption(){
         let caption: string = this.program.methodIdentifierWithClass;
-        if(caption == ".main") caption = DebM.mainProgram();
+        if(caption == ".main" || caption == ".$main") caption = DebM.mainProgram();
         if(this.range && this.range.startLineNumber){
             caption += `:${this.range.startLineNumber}`
         }

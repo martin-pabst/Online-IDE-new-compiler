@@ -1,0 +1,180 @@
+//:: Edges of a rectangle
+r: Rechteck
+r.eckenSetzen(-30, 40, 10, -20)
+ausgabe('' + r.links + ' ' + r.oben + ' ' + r.rechts + ' ' + r.unten)       //> -30 40 10 -20
+ausgabe('' + r.breite + ' ' + r.höhe)                                       //> 40 60
+r.links := -10
+ausgabe('' + r.links + ' ' + r.rechts + ' ' + r.breite)                     //> -10 10 20
+r.breite := 50
+ausgabe('' + r.links + ' ' + r.rechts)                                      //> -10 40
+r.verschieben(5, -5)
+ausgabe('' + r.links + ' ' + r.oben)                                        //> -5 35
+r.verschiebenNach(0, 0)
+ausgabe('' + r.links + ' ' + r.oben + ' ' + r.rechts + ' ' + r.unten)       //> 0 0 50 -60
+
+//:: Turning and stretching a rectangle
+r: Rechteck
+r.eckenSetzen(0, 20, 40, 0)
+r.drehen(90)
+ausgabe('' + r.links + ' ' + r.oben + ' ' + r.rechts + ' ' + r.unten)       //> 10 30 30 -10
+ausgabe('' + r.breite + ' ' + r.höhe)                                       //> 40 20
+r.drehen(-90)
+r.strecken(2)
+ausgabe('' + r.links + ' ' + r.oben + ' ' + r.rechts + ' ' + r.unten)       //> -20 30 60 -10
+r.streckenAn(-20, -10, 0.5)
+ausgabe('' + r.links + ' ' + r.oben + ' ' + r.rechts + ' ' + r.unten)       //> -20 10 20 -10
+r.drehenUm(0, 0, 180)
+ausgabe('' + r.links + ' ' + r.oben + ' ' + r.rechts + ' ' + r.unten)       //> -20 10 20 -10
+
+//:: 36 small turns are a full turn
+r: Rechteck
+r.eckenSetzen(0, 20, 41, 0)
+wiederhole 36 mal r.drehen(10) *wiederhole
+ausgabe('' + r.links + ' ' + r.oben + ' ' + r.rechts + ' ' + r.unten)       //> 0 20 41 0
+
+//:: Square
+q: Quadrat
+g: Gruppe                 // (squares don't have attributes links, oben, ...)
+g.schlucke(q)
+q.seitenlänge := 30
+ausgabe('' + g.links + ' ' + g.oben + ' ' + g.rechts + ' ' + g.unten)       //> -10 10 20 -20
+
+//:: Circle and ellipse
+k: Kreis
+e: Ellipse
+g, h: Gruppe
+g.schlucke(k)
+h.schlucke(e)
+k.radius := 25
+k.mittelpunktSetzen(10, 20)
+ausgabe('' + g.links + ' ' + g.oben + ' ' + g.rechts + ' ' + g.unten)       //> -15 45 35 -5
+k.strecken(2)
+ausgabe('' + k.radius + ' ' + k.mitteX + ' ' + k.mitteY)                    //> 50 10 20
+k.drehenUm(0, 0, 90)
+ausgabe('' + k.mitteX + ' ' + k.mitteY)                                     //> -20 10
+e.radiusX := 40
+e.radiusY := 10
+e.mittelpunktSetzen(0, 0)
+e.drehen(90)
+ausgabe('' + h.links + ' ' + h.oben + ' ' + e.radiusX + ' ' + e.radiusY)    //> -10 40 40 10
+
+//:: Triangle
+d: Dreieck
+g: Gruppe
+g.schlucke(d)
+d.eckenSetzen(0, 0, 30, 0, 0, 60)
+ausgabe('' + g.links + ' ' + g.oben + ' ' + g.rechts + ' ' + g.unten)       //> 0 60 30 0
+d.spiegleY()
+d.drehenUm(0, 0, 90)
+ausgabe('' + g.links + ' ' + g.oben + ' ' + g.rechts + ' ' + g.unten)       //> -60 30 0 0
+
+//:: Line
+l: Linie
+g: Gruppe
+g.schlucke(l)
+l.endpunkteSetzen(-10, 0, 30, 40)
+ausgabe('' + g.links + ' ' + g.oben + ' ' + g.breite)                       //> -10 40 40
+l.punkt2Setzen(-10, 20)
+l.drehenUm(-10, 0, -90)
+ausgabe('' + l.x1 + ' ' + l.y1 + ' ' + l.x2 + ' ' + l.y2)                   //> -10 0 10 0
+
+//:: Group
+r: Rechteck
+k: Kreis
+g: Gruppe
+r.eckenSetzen(0, 10, 10, 0)
+k.radius := 5
+k.mittelpunktSetzen(35, 5)
+g.schlucke(r)
+g.kopiere(k)
+g.verschieben(0, 100)
+ausgabe('' + g.links + ' ' + g.oben + ' ' + g.rechts + ' ' + g.unten)       //> 0 110 40 100
+ausgabe(r.unten)                                                            //> 100
+ausgabe(k.mitteY)                                                           //> 5
+g.füllfarbe := rot
+ausgabe(r.füllfarbe = rot)                                                  //> wahr
+ausgabe(k.füllfarbe = rot)                                                  //> falsch
+g.drehen(180)
+ausgabe('' + r.links + ' ' + r.rechts + ' ' + r.oben)                       //> 30 40 110
+
+//:: Moving the edges of a group
+g: Gruppe
+r: Rechteck
+r.eckenSetzen(0, 10, 50, 0)
+g.schlucke(r)
+g.rechtsUntenSetzen(0, 0)
+ausgabe('' + g.links + ' ' + g.oben + ' ' + g.rechts + ' ' + g.unten)       //> -50 10 0 0
+g.links := 5
+g.linksObenSetzen(g.links, 0)
+ausgabe('' + g.links + ' ' + g.oben + ' ' + g.rechts + ' ' + g.unten)       //> 5 0 55 -10
+g.breite := 100
+ausgabe('' + g.breite + ' ' + g.höhe)                                       //> 100 20
+
+//:: A group turns about the same point all the time
+g: Gruppe
+r: Rechteck
+d: Dreieck
+r.eckenSetzen(0, 10, 50, 0)
+d.eckenSetzen(0, 0, 30, 0, 0, 60)
+g.schlucke(r)
+g.schlucke(d)
+wiederhole 24 mal
+   g.drehen(15)
+*wiederhole
+ausgabe('' + g.links + ' ' + g.oben + ' ' + g.rechts + ' ' + g.unten)       //> 0 60 50 0
+
+//:: A group can't contain itself
+g, h: Gruppe
+g.schlucke(h)
+h.schlucke(g)                                                               //!! Gruppe
+
+//:: Turtle
+t: Turtle
+g: Gruppe
+g.schlucke(t)
+t.vor(100)
+t.linksdrehen(90)
+t.vor(50)
+ausgabe('' + t.x + ' ' + t.y + ' ' + t.kurs)                                //> 100 50 90
+t.rechtsdrehen(180)
+ausgabe(t.kurs)                                                             //> 270
+t.zurück(50)
+ausgabe('' + t.x + ' ' + t.y)                                               //> 100 100
+t.setzeXY(0, 0)
+t.kurs := -45
+ausgabe(t.kurs)                                                             //> 315
+ausgabe('' + g.links + ' ' + g.oben + ' ' + g.breite)                       //> 0 100 100
+
+//:: Turtle finds figures
+t: Turtle
+r: Rechteck
+r.eckenSetzen(50, 10, 60, -10)
+wiederhole solange nicht t.vorPunkt()
+   t.vor(1)
+*wiederhole
+ausgabe('' + t.x + ' ' + t.vorPunkt() + ' ' + t.aufPunkt())                 //> 49 wahr falsch
+t.vor(5)
+ausgabe(t.aufPunkt())                                                       //> wahr
+
+//:: Colors
+f: Farbe
+r: Rechteck
+f.setzeRGB(10, 20, 30)
+r.füllfarbe := f
+f.rot := 200
+ausgabe('' + r.füllfarbe.rot + ' ' + r.füllfarbe.blau + ' ' + f.rot)        //> 10 30 200
+r.füllfarbe.grün := 77
+ausgabe('' + r.füllfarbe.grün + ' ' + f.grün)                               //> 77 20
+
+//:: Window
+f: Fenster
+f.breite := 600
+f.name := 'Test'
+f.strichabstand := 20
+ausgabe('' + f.breite + ' ' + f.höhe + ' ' + f.name)                        //> 600 384 Test
+
+//:: Attributes and methods without brackets are no statements
+k: Kreis
+k.radius                  //! attributeIsNoStatement
+k.strecken                //! parenthesesMissing
+k.f                       //! unknownMember

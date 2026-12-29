@@ -8,7 +8,7 @@ type PLData = {
     workspaceCssClass: (withRepository: boolean) => string
 }
 
-export var ProgrammingLanguageData: Record<"Java" | "ByAssembly" | "Python", PLData> = {
+export var ProgrammingLanguageData: Record<"Java" | "ByAssembly" | "Python" | "EOS", PLData> = {
     Java: {
         name: "Java",
         monacoLanguageSelector: "myJava",
@@ -35,6 +35,17 @@ export var ProgrammingLanguageData: Record<"Java" | "ByAssembly" | "Python", PLD
         fileEndingWithOutDot: "py",
         translatedName: () => "Python",
         workspaceCssClass: (withRepository: boolean) => withRepository ? "img_workspace-python-repository" : "img_workspace-python"
+    },
+    EOS: {
+        name: "EOS",
+        monacoLanguageSelector: "myEos",
+        fileEndingWithOutDot: "eos",
+        translatedName: () => lm({
+            "de": "EOS (Einfache Objektorientierte Sprache)",
+            "en": "EOS (simple object-oriented language with German keywords)",
+            "fr": "EOS (langage orienté objet simple avec mots-clés allemands)"
+        }),
+        workspaceCssClass: (withRepository: boolean) => withRepository ? "img_workspace-eos-repository" : "img_workspace-eos"
     }
 };
 

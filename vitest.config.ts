@@ -62,12 +62,34 @@ function pythonTestFilePlugin(): Plugin {
   };
 }
 
+/**
+ * Same for src/test/eos/*.eos files (see src/test/EosTestHarness.ts).
+ */
+function eosTestFilePlugin(): Plugin {
+  const harness = path.resolve(import.meta.dirname, 'src/test/EosTestHarness.ts');
+  return {
+    name: 'eos-test-files',
+    enforce: 'pre',
+    transform(code, id) {
+      const file = id.split('?')[0];
+      if (!file.endsWith('.eos')) return null;
+      let harnessImport = path.relative(path.dirname(file), harness).replace(/\\/g, '/');
+      if (!harnessImport.startsWith('.')) harnessImport = './' + harnessImport;
+      return {
+        code: `import { runEosTestFile } from ${JSON.stringify(harnessImport)};\n` +
+          `runEosTestFile(${JSON.stringify(code)});\n`,
+        map: { mappings: '' }
+      };
+    }
+  };
+}
+
 export default defineConfig({
-  plugins: [javaTestFilePlugin(), pythonTestFilePlugin()],
+  plugins: [javaTestFilePlugin(), pythonTestFilePlugin(), eosTestFilePlugin()],
   test: {
     reporters: [new MyDefaultReporter()],
 
-    include: ['**/*.{test,spec}.?(c|m)[jt]s?(x)', 'src/test/java/*.java', 'src/test/python/*.py'],
+    include: ['**/*.{test,spec}.?(c|m)[jt]s?(x)', 'src/test/java/*.java', 'src/test/python/*.py', 'src/test/eos/*.eos'],
 
     // Without isolation each worker imports compiler and runtime library (and sets up jsdom) only once
     // instead of once per test file. With isolation, this costs ~14 s per .java file.

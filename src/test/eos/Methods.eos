@@ -1,0 +1,167 @@
+//:: Parameters
+methode zeige(a, b: Integer; s: String)
+   ausgabe(s + (a - b))
+ende
+zeige(5, 3, 'd: ')        //> d: 2
+
+//:: Value parameters can be changed without effect on the caller
+methode m(a: Integer)
+   a := a + 1
+   ausgabe(a)
+ende
+i: Integer
+m(i)
+ausgabe(i)
+//> 1
+//> 0
+
+//:: var parameters
+methode tausche(var a, b: Integer)
+   h: Integer
+   h := a
+   a := b
+   b := h
+ende
+methode erhoehe(var a: Integer)
+   a := a + 1
+ende
+methode zweimal(var a: Integer)
+   erhoehe(a)
+   erhoehe(a)
+ende
+methode lokal(p: Integer)
+   l: Integer
+   l := 10
+   zweimal(l)
+   zweimal(p)
+   tausche(l, p)
+   ausgabe(l + ' ' + p)
+ende
+x, y: Integer
+k: Kreis
+x := 1
+y := 2
+tausche(x, y)
+ausgabe(x + ' ' + y)      //> 2 1
+zweimal(x)
+ausgabe(x)                //> 4
+lokal(5)                  //> 7 12
+k.radius := 30
+erhoehe(k.radius)
+ausgabe(k.radius)         //> 31
+für k erhoehe(radius) *für
+ausgabe(k.radius)         //> 32
+
+//:: Objects as parameters
+methode faerbe(var f: Figur; var k: Kreis)
+   f.verschieben(10, 0)
+   k.füllfarbe := rot
+ende
+k: Kreis
+k.mittelpunktSetzen(0, 0)
+faerbe(k, k)
+ausgabe(k.mittex)         //> 10
+ausgabe(k.füllfarbe)      //> Farbe rot
+
+//:: Return values
+methode quadrat(x: Real): Real
+   return x * x
+ende
+methode gerade(i: Integer): Boolean
+   return i / 2 * 2 = i
+ende
+methode name(): String
+   return 'EOS'
+ende
+methode mischung(var a, b: Farbe): Farbe
+   f: Farbe
+   f.setzeRGB((a.rot + b.rot) / 2, (a.grün + b.grün) / 2, (a.blau + b.blau) / 2)
+   return f
+ende
+ausgabe(quadrat(3) + 1)                //> 10
+f, g: Farbe
+f := weiß
+ausgabe(mischung(f, g))                //> Farbe (127, 127, 127)
+ausgabe(quadrat(quadrat(2)))           //> 16
+ausgabe(gerade(3))                     //> falsch
+ausgabe(name() + name())               //> EOSEOS
+k: Kreis
+k.radius := round(quadrat(4.4))
+ausgabe(k.radius)                      //> 19
+
+//:: Recursion
+methode fak(n: Integer): Integer
+   wenn n <= 1 dann return 1 *wenn
+   return n * fak(n - 1)
+ende
+methode fib(n: Integer): Integer
+   wenn n < 2 dann return n *wenn
+   return fib(n - 1) + fib(n - 2)
+ende
+ausgabe(fak(10))          //> 3628800
+ausgabe(fib(15))          //> 610
+
+//:: Endless recursion
+methode m(n: Integer)
+   m(n + 1)               //!!
+ende
+m(1)
+
+//:: Methods use global variables, local ones hide them
+i: Integer
+j: Integer
+methode m()
+   i: Integer
+   i := 5
+   j := j + i
+ende
+i := 1
+m()
+m()
+ausgabe(i + ' ' + j)      //> 1 10
+
+//:: A method uses variables before the program has reached their declaration
+methode m()
+   ausgabe(spaeter)
+   spaeter := spaeter + 1
+   ausgabe(spaeter)
+ende
+m()
+spaeter: Integer
+ausgabe(spaeter)
+//> 0
+//> 1
+//> 0
+
+//:: A method uses an object before its declaration
+methode m()
+   k.radius := 5           //!! k
+ende
+m()
+k: Kreis
+
+//:: The value of a method may be ignored, but there's a warning
+methode m(): Integer
+   ausgabe('m')
+   return 1
+ende
+m()                        //! valueNotUsed
+//> m
+
+//:: Statements after return
+methode m()
+   return
+   ausgabe('never')        //! statementNotReached
+ende
+m()
+
+//:: Missing return
+methode m(a: Integer): Integer      //! missingReturn
+   wenn a > 0 dann return 1 *wenn
+ende
+methode n(a: Integer): Integer
+   return                  //! returnValueMissing
+ende
+methode o()
+   return 5                //! returnValueNotExpected
+ende

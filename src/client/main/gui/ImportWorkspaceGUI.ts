@@ -1,5 +1,6 @@
 import { Workspace } from "../../workspace/Workspace.js";
 import { ExportedWorkspace, WorkspaceImporter } from "../../workspace/WorkspaceImporterExporter.js";
+import { importEosFiles, isEosFile } from "../../workspace/EosFileImporter.js";
 import { Main } from "../Main.js";
 import { Dialog } from "./Dialog.js";
 import jQuery from "jquery";
@@ -135,8 +136,15 @@ export class ImportWorkspaceGUI {
 
     fillSourceTreeview(files: FileList, treeview: Treeview<ExportedWorkspace, number>) {
         treeview.clear();
+
+        let eosFiles = [...files].filter(f => isEosFile(f.name));
+        if (eosFiles.length > 0) {
+            importEosFiles(eosFiles).then(workspace => treeview.addNode(false, workspace.name, 'img_workspace', workspace));
+        }
+
         for (let i = 0; i < files.length; i++) {
             let f = files[i];
+            if (isEosFile(f.name)) continue;
 
             if (f.name.endsWith(".zip")) {
                 let jsZip = new JSZip();

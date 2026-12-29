@@ -639,6 +639,40 @@ export var AllSettingsMetadata: GroupOfSettingMetadata[] = [
                         ]
                     }
                 ]
+            },
+            {
+                settingType: 'group',
+                name: SettingsMessages.EosName,
+                description: SettingsMessages.EosDescription,
+                settings: [
+                    {
+                        key: "programmingLanguages.EOS.enabled",
+                        settingType: 'setting',
+                        name: SettingsMessages.EosEnabledName,
+                        description: SettingsMessages.EosEnabledDescription,
+                        type: 'enumeration',
+                        optionValues: ["yes", "no"],
+                        optionTexts: [
+                            SettingsMessages.yes,
+                            SettingsMessages.no
+                        ]
+                    },
+                    {
+                        key: "programmingLanguages.EOS.attributeAssignment",
+                        settingType: 'setting',
+                        name: SettingsMessages.EosAttributeAssignmentName,
+                        description: SettingsMessages.EosAttributeAssignmentDescription,
+                        type: 'enumeration',
+                        optionValues: ["allow", "forbid"],
+                        optionTexts: [
+                            SettingsMessages.EosAttributeAssignmentAllow,
+                            SettingsMessages.EosAttributeAssignmentForbid
+                        ],
+                        action: (main) => {
+                            main.getCompiler()?.triggerCompile();
+                        }
+                    }
+                ]
             }
         ]
     },

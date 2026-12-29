@@ -58,7 +58,7 @@ export class JavaExpressionEvaluator {
             compiled = { error: VDM.notEvaluated() };
         } else {
             let error = programAndModule.module.errors.find(e => e.level == "error");
-            let type = programAndModule.module.returnType;
+            let type = <JavaType | undefined>programAndModule.module.returnType;
             if (error) {
                 compiled = { error: error.message };
             } else if (!programAndModule.program) {

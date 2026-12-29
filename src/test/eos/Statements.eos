@@ -1,0 +1,160 @@
+//:: Variables, assignments, default values
+a, b: Integer
+r: Real
+s: String
+c: Char
+w: Boolean
+ausgabe(a + b)        //> 0
+ausgabe(r)            //> 0
+ausgabe('[' + s + ']')    //> []
+ausgabe('[' + c + ']')    //> [ ]
+ausgabe(w)            //> falsch
+a := 5; b := a * 2 + 1
+r := a / 2.0
+s := "Hallo"
+c := 'x'
+w := a < b
+ausgabe(b)            //> 11
+ausgabe(r)            //> 2.5
+ausgabe(s + ' ' + c + ' ' + w + ' ' + a)   //> Hallo x wahr 5
+
+//:: Case and umlauts of keywords and library names don't matter
+WIEDERHOLE 2 Mal
+   Ausgabe('x')
+*Wiederhole
+Kreis1: KREIS
+kreis1.Füllfarbe := GRÜN
+KREIS1.fuellfarbe := gruen
+FUER kreis1
+   RadiusSetzen(7)
+*FUER
+ausgabe(kreis1.radius)
+//> x
+//> x
+//> 7
+
+//:: Repeat n times
+n: Integer
+n := 3
+wiederhole n mal
+   n := n + 10
+   ausgabe(n)
+*wiederhole
+wiederhole 0 mal
+   ausgabe('never')
+*wiederhole
+wiederhole 0 - 2 mal
+   ausgabe('never')
+*wiederhole
+wiederhole 2 mal wiederhole 2 mal ausgabe('*') *wiederhole *wiederhole
+//> 13
+//> 23
+//> 33
+//> *
+//> *
+//> *
+//> *
+
+//:: Loops with conditions
+i: Integer
+wiederhole solange i < 2
+   ausgabe('a' + i)
+   i := i + 1
+*wiederhole
+wiederhole
+   ausgabe('b' + i)
+   i := i + 1
+*wiederhole solange i < 2
+wiederhole
+   ausgabe('c' + i)
+   i := i - 1
+*wiederhole bis i <= 1
+solange i > 0 tue
+   ausgabe('d' + i)
+   i := i - 1
+*solange
+wiederhole solange falsch
+   ausgabe('never')
+*wiederhole
+//> a0
+//> a1
+//> b2
+//> c3
+//> c2
+//> d1
+
+//:: Loop forever, ended by return
+methode zaehle(bis_: Integer): Integer
+   i: Integer
+   wiederhole immer
+      i := i + 1
+      wenn i * i > bis_ dann return i *wenn
+   *wiederhole
+ende
+ausgabe(zaehle(50))      //> 8
+
+//:: If, else
+methode vorzeichen(a: Integer): Integer
+   wenn a > 0 dann
+      return 1
+   sonst
+      wenn a = 0 dann return 0 sonst return -1 *wenn
+   *wenn
+ende
+i: Integer
+i := -1
+wiederhole 3 mal
+   ausgabe(vorzeichen(i))
+   i := i + 1
+*wiederhole
+wenn i = 2 dann ausgabe('two') *wenn
+wenn i = 3 dann ausgabe('three') *wenn
+//> -1
+//> 0
+//> 1
+//> two
+
+//:: Comments
+{ a comment
+  with two lines }
+ausgabe(1) // 1
+ausgabe({ inside } 2)   { end }
+//> 1
+//> 2
+
+//:: für with nested blocks
+k: Kreis
+r: Rechteck
+für k
+   radius := 30
+   mittelpunktSetzen(10, 20)
+   für r
+      breite := radius
+      füllfarbe := rot
+   *für
+   mittex := mittex + r.breite
+*für
+ausgabe(k.mittex)       //> 40
+ausgabe(r.breite)       //> 30
+ausgabe(r.füllfarbe)    //> Farbe rot
+
+//:: Return without value ends the method, return in the main program is an error
+methode m(a: Integer)
+   wenn a > 1 dann return *wenn
+   ausgabe(a)
+ende
+m(1)
+m(2)
+//> 1
+
+//:: Return in the main program
+return    //! returnOutsideOfMethod
+
+//:: Method without brackets and empty method
+methode a
+   ausgabe('a')
+ende
+methode b() ende
+a()
+b()
+//> a

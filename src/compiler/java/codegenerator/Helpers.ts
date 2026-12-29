@@ -1,3 +1,4 @@
+import { replaceMarkers } from "../../common/codegenerator/Code.ts";
 import { Marker } from "../../common/interpreter/StepCode.ts";
 import { StepParams } from "../../common/interpreter/StepFunction.ts";
 import type { IRange } from "../../common/range/Range.ts";
@@ -73,7 +74,7 @@ export class Helpers {
 
     /** Javascript code for the function of a fine step */
     static replaceMarkers(code: string): string {
-        return Marker.replace(code, index => `${StepParams.stack}[${StepParams.stackBase}${index != 0 ? " + " + index : ""}]`, "this");
+        return replaceMarkers(code);
     }
 
     /** Arguments for the position in the source code of runtime functions which throw exceptions, e.g. NPE(...) */

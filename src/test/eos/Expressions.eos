@@ -1,0 +1,111 @@
+//:: Precedence
+ausgabe(2 + 3 * 4)          //> 14
+ausgabe((2 + 3) * 4)        //> 20
+ausgabe(10 - 4 - 3)         //> 3
+ausgabe(-2 * 3 + 1)         //> -5
+ausgabe(2 * -3)             //> -6
+ausgabe(wahr oder falsch und falsch)        //> wahr
+ausgabe(nicht 1 = 2 und 3 > 2)              //> wahr
+ausgabe(1 + 1 = 2)          //> wahr
+ausgabe(nicht wahr oder wahr)               //> wahr
+
+//:: Integer and Real
+ausgabe(7 / 2)              //> 3
+ausgabe(-7 / 2)             //> -3
+ausgabe(7 / 2.0)            //> 3.5
+ausgabe(1.5 + 1)            //> 2.5
+ausgabe(0.1 + 0.2)          //> 0.3
+ausgabe(3.0)                //> 3
+ausgabe(round(2.5))         //> 2
+ausgabe(round(3.5))         //> 4
+ausgabe(round(-2.4))        //> -2
+ausgabe(trunc(2.9))         //> 2
+ausgabe(trunc(-2.9))        //> -2
+ausgabe(sin(30))            //> 0.5
+ausgabe(cos(60))            //> 0.5
+ausgabe(cos(90))            //> 0
+ausgabe(tan(45))            //> 1
+ausgabe(arctan(1))          //> 45
+
+//:: Comparison
+ausgabe(1 < 2.5)            //> wahr
+ausgabe('a' < 'b')          //> wahr
+ausgabe('abc' = "abc")      //> wahr
+ausgabe('a' <> 'b')         //> wahr
+ausgabe(wahr <> falsch)     //> wahr
+ausgabe(2 >= 2)             //> wahr
+ausgabe(2 <= 1)             //> falsch
+ausgabe(rot = rot)          //> wahr
+ausgabe(rot <> blau)        //> wahr
+
+//:: Concatenation as in java
+ausgabe('a' + 1 + 2)        //> a12
+ausgabe(1 + 2 + 'a')        //> 3a
+ausgabe('x' + 1.5)          //> x1.5
+ausgabe('x' + (1 < 2))      //> xwahr
+ausgabe('Farbe: ' + rot)    //> Farbe: Farbe rot
+
+//:: Short circuit
+methode ja(s: String): Boolean
+   ausgabe(s)
+   return wahr
+ende
+methode nein(s: String): Boolean
+   ausgabe(s)
+   return falsch
+ende
+wenn nein('1') und ja('2') dann ausgabe('wrong') *wenn
+wenn ja('3') oder ja('4') dann ausgabe('ok') *wenn
+wenn ja('5') und nein('6') oder ja('7') dann ausgabe('ok') *wenn
+b: Boolean
+b := nicht nein('8') und (nein('9') oder ja('10')) und ja('11')
+ausgabe(b)
+//> 1
+//> 3
+//> ok
+//> 5
+//> 6
+//> 7
+//> ok
+//> 8
+//> 9
+//> 10
+//> 11
+//> wahr
+
+//:: Order of evaluation with methods
+g: Integer
+methode naechste(): Integer
+   g := g + 1
+   return g
+ende
+ausgabe(naechste() - naechste() * naechste())     //> -5
+ausgabe(g + naechste())                           //> 7
+ausgabe('' + naechste() + ',' + naechste())       //> 5,6
+
+//:: Division by zero
+a: Integer
+a := 5 / a                  //!! 0
+
+//:: Division of real numbers by zero
+a: Real
+a := 5.0 / a                //!! 0
+
+//:: Overflow
+a: Integer
+a := 2000000000
+a := a + a                  //!! Integer
+
+//:: Random numbers
+i: Integer
+wiederhole 50 mal
+   i := zufall(3, 5)
+   wenn i < 3 oder i > 5 dann ausgabe('wrong') *wenn
+*wiederhole
+ausgabe(zufall(4, 4))        //> 4
+
+//:: Boolean attributes and values
+k: Kreis
+ausgabe(k.sichtbar)          //> wahr
+k.sichtbar := nicht k.sichtbar
+wenn nicht k.sichtbar dann ausgabe('invisible') *wenn    //> invisible

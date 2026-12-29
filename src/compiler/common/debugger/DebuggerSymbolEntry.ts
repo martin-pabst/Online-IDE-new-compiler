@@ -230,27 +230,33 @@ export class DebuggerSymbolEntry {
     renderPrimitiveValue(value: any, changeValueFunction?: (newValue) => void) {
         let setChangedValue: ((text: string) => string | undefined) | undefined;
         if (changeValueFunction) {
-            if (typeof value == "string" && this.type?.identifier != "char") {
+            if (typeof value == "string" && this.type?.identifier != "char" && this.type?.identifier != "Char") {
                 setChangedValue = this.getStringChangeFunction(changeValueFunction, false);
             } else {
                 setChangedValue = (newValue: string) => {
                     let parsed = this.parsePrimitiveValue(newValue, value);
                     if (!parsed) return undefined;
                     changeValueFunction(parsed.value);
-                    return "" + parsed.value;
+                    return this.primitiveValueToString(parsed.value);
                 };
             }
         }
 
-        let caption = typeof value == "string" ? `"${value}"` : "" + value;
+        let caption = typeof value == "string" ? `"${value}"` : this.primitiveValueToString(value);
         this.setCaption(" = ", caption, "jo_debugger_value", true, false, setChangedValue);
         this.removeChildren();
+    }
+
+    private primitiveValueToString(value: any): string {
+        if (typeof value == "boolean" && this.type?.booleanTexts) return this.type.booleanTexts[value ? "true" : "false"];
+        return "" + value;
     }
 
     static integerRanges: { [typeIdentifier: string]: [number, number] } = {
         "byte": [-128, 127],
         "short": [-32768, 32767],
         "int": [-2147483648, 2147483647],
+        "Integer": [-2147483648, 2147483647],   // EOS
         "long": [Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]  // long values are js numbers
     }
 
@@ -265,8 +271,8 @@ export class DebuggerSymbolEntry {
         switch (typeof currentValue) {
             case "boolean":
                 text = text.trim();
-                if (text == "true") return { value: true };
-                if (text == "false") return { value: false };
+                if (text == "true" || text == this.type?.booleanTexts?.true) return { value: true };
+                if (text == "false" || text == this.type?.booleanTexts?.false) return { value: false };
                 return undefined;
             case "number":
                 text = text.trim();
@@ -468,23 +474,14 @@ export class StackElementDebuggerEntry extends DebuggerSymbolEntry {
 
     fetchValueFromStackAndRender(stack: any[], stackBase: number, position: IPosition) {
 
-        let notYetDefined: boolean = true;
-        let symbolRange = this.symbol.identifierRange;
-
-        if (symbolRange.endLineNumber < position.lineNumber) {
-            notYetDefined = false;
-        } else if (symbolRange.endLineNumber == position.lineNumber && symbolRange.endColumn < position.column) {
-            notYetDefined = false;
-        }
-
-        if (notYetDefined) {
+        if (!this.symbol.isDefinedAt(position, stack, stackBase)) {
             this.treeViewNode.getMainDiv().style.display = 'none';
         } else {
             this.treeViewNode.getMainDiv().style.display = '';
             let value = this.symbol.getValue(stack, stackBase);
 
             this.render(value, (newValue: any) => {
-                stack[stackBase + this.symbol.stackframePosition] = newValue;
+                this.symbol.setValue(stack, stackBase, newValue);
             });
         }
 

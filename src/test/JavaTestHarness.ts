@@ -17,84 +17,9 @@ import { JavaRuntime } from "../compiler/java/runtime/JavaRuntime";
 import { CompilerFile } from "../compiler/common/module/CompilerFile";
 import { StoreOutputPrintManager } from "./StoreOutputPrintManager";
 import type { Error as CompilerError } from "../compiler/common/Error";
-import { Thread } from "../compiler/common/interpreter/Thread";
 import { SchedulerState } from "../compiler/common/interpreter/SchedulerState";
-import { StepFuser } from "../compiler/common/interpreter/StepFuser";
-import type { Executable } from "../compiler/common/Executable";
+import { getRunProtocol, runWithChecks, type RunProtocol } from "./InterpreterChecks";
 import type { CompilerUserLibrary } from "../compiler/common/module/CompilerUserLibrary";
-
-/**
- * Operand stack check: when a method returns, its part of the thread's stack has to consist of exactly
- * this object, parameters and local variables. Values left over by the generated code (e.g. the return
- * value of a method called as a statement) would pile up in long running loops.
- */
-let unbalancedStackMessages: string[] | undefined;
-const originalThreadReturn = Thread.prototype.return;
-Thread.prototype.return = function (this: Thread, returnValue: any) {
-    if (unbalancedStackMessages) {
-        let frame = this.currentFrame!;
-        let program = frame.program;
-        let expectedSize = frame.stackBase + program.numberOfThisObjects + program.numberOfParameters + program.numberOfLocalVariables;
-        let leftover = this.s.length - expectedSize;
-        if (leftover != 0 && unbalancedStackMessages.length < 5) {
-            unbalancedStackMessages.push(`${program.methodIdentifierWithClass}: ${leftover} value(s) left over on operand stack when returning`);
-        }
-    }
-    return originalThreadReturn.call(this, returnValue);
-}
-
-/**
- * Only steps which are marked (CALL_STEP in Code.ts) may call java methods, return or stop the thread: fused steps look at
- * the state of the thread only after marked steps. Reports all others when they are executed.
- */
-function checkCallsAreMarked(executable: Executable, messages: string[]) {
-    const programs = executable.getModuleManager().getModules().flatMap(module => module.programsToCompileToFunctions);
-    for (const program of programs) {
-        for (const step of program.stepsSingle) {
-            const changesFrame = step.parts?.some(part => typeof part == "object" && (part.kind != "jump" || part.via));
-            if (!step.parts || step.endsWithCall || changesFrame) continue;
-
-            const run = step.run!;
-            step.run = function (thread, stack, stackBase) {
-                const frame = thread.currentFrame;
-                const nextStep = run.call(step, thread, stack, stackBase);
-                if ((thread.currentFrame !== frame || thread.result !== 0) && messages.length < 5) {
-                    messages.push(`${program.methodIdentifierWithClass}: ${step.codeAsString}`);
-                }
-                return nextStep;
-            }
-        }
-    }
-}
-
-/** What a program has done, for comparing a run with fine steps and one with fused steps */
-type RunProtocol = { output: string, steps: number, exception: string | undefined };
-
-function getProtocol(interpreter: Interpreter, output: string): RunProtocol {
-    const exception = interpreter.exception;
-    const positionToString = (range: any) => range ? `${range.startLineNumber}:${range.startColumn}` : "";
-    return {
-        output: output,
-        steps: interpreter.scheduler.stepCountSinceStartOfProgram,
-        exception: exception && [exception.message, ...(exception.stacktrace ?? [])
-            .map(s => `${s.methodIdentifierWithClass} ${positionToString(s.range)}`)].join("\n")
-    };
-}
-
-/** Both runs of a program get the same random numbers, e.g. for the order of threads. */
-function withReproducibleRandomNumbers(action: () => void) {
-    const random = Math.random;
-    let seed = 12345;
-    Math.random = () => {
-        seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
-        return seed / 0x80000000;
-    };
-    try {
-        action();
-    } finally {
-        Math.random = random;
-    }
-}
 
 /**
  * Splits the content of a .java test file at the /**:: markers and registers one vitest test per block.
@@ -339,33 +264,13 @@ function compileAndTest(name: string, program: string, lineOffset: number,
                 return;
             }
 
-            const unmarkedCalls: string[] = [];
-            if (!withFusedSteps) checkCallsAreMarked(executable, unmarkedCalls);
-            const fusionErrors: string[] = [];
-            const { threshold, onError } = StepFuser;
-            StepFuser.threshold = 1;
-            StepFuser.onError = message => fusionErrors.push(message);
-
             interpreter.attachAssertionObserver(new ViteTestAssertions(context, lineOffset));
 
-            unbalancedStackMessages = [];
-            try {
-                withReproducibleRandomNumbers(() => interpreter.runMainProgramSynchronously());
-            } finally {
-                StepFuser.threshold = threshold;
-                StepFuser.onError = onError;
-                for (const message of [...unmarkedCalls.map(code => "Call has to be followed by CALL_STEP: " + code), ...fusionErrors]) {
-                    console.log(chalk.red("Test failed: ") + message + chalk.gray(" (test beginning with line " + lineOffset + ")"));
-                    //@ts-ignore
-                    context.task.fails = 1;
-                }
-                if (unbalancedStackMessages.length > 0) {
-                    console.log(chalk.red("Test failed: ") + "Operand stack not balanced" + mode + chalk.gray(" (test beginning with line " + lineOffset + ")"));
-                    unbalancedStackMessages.forEach(m => console.log(chalk.gray("Details:     ") + m));
-                    //@ts-ignore
-                    context.task.fails = 1;
-                }
-                unbalancedStackMessages = undefined;
+            const errors = runWithChecks(executable, withFusedSteps, () => interpreter.runMainProgramSynchronously());
+            for (const message of errors) {
+                console.log(chalk.red("Test failed: ") + message + mode + chalk.gray(" (test beginning with line " + lineOffset + ")"));
+                //@ts-ignore
+                context.task.fails = 1;
             }
 
             if (interpreter.exception) {
@@ -403,7 +308,7 @@ function compileAndTest(name: string, program: string, lineOffset: number,
 
             }
 
-            return interpreter.state == SchedulerState.running ? undefined : getProtocol(interpreter, printManager.output);
+            return interpreter.state == SchedulerState.running ? undefined : getRunProtocol(interpreter, printManager.output);
         }
 
         reportMissingMessages("Expected Error", expectedCompiliationErrors);

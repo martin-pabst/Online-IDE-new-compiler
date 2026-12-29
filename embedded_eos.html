@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset='utf-8'>
+    <title>Embedded-Test (EOS)</title>
+    <meta name='viewport' content='width=device-width, initial-scale=1'>
+
+    <script type="module" src="/src/client/embedded/EmbeddedStarter.ts"></script>
+</head>
+
+<body>
+    <h1>EOS</h1>
+
+    <div class="java-online" style="width: calc(100% - 10px); height: 700px; margin-left: 5px" data-java-online="{
+        'id': 'abcd-eos',
+        'speed': 'max',
+        'withFileList': true,
+        'withConsole': true,
+        'hideEditor': false,
+        'hideStartPanel': false,
+        'libraries': [],
+        'programmingLanguage': 'EOS'
+    }">
+        <script type="text/plain" title="Schneemann.eos" data-type="java">
+k1,k2,k3:KREIS      //Rumpf, Bauch, Kopf
+a1,a2:KREIS         //Augen
+d:DREIECK           //Nase
+r1,r2:RECHTECK      //Hut
+m1,m2,m3,m4,m5:KREIS
+Mund:GRUPPE
+s:GRUPPE
+
+
+k1.Radius := 60
+k1.MittelpunktSetzen(0,-60)
+
+k2.Radius := 40
+k2.MittelpunktSetzen(0,-10)
+
+k3.Radius := 30
+k3.MittelpunktSetzen(0,40)
+
+d.EckenSetzen(0,0,0,5,20,0)
+d.Füllfarbe := rot
+d.Verschieben(0,40)
+
+a1.Radius := 3
+a1.MittelpunktSetzen(-10,50)
+a1.Füllfarbe := schwarz
+
+a2.Radius := 3
+a2.MittelpunktSetzen(10,50)
+a2.Füllfarbe := schwarz
+
+r1.EckenSetzen(-20,90,20,70)
+r1.Füllfarbesetzen(schwarz)
+
+r2.EckenSetzen(-30,70,30,65)
+r2.FüllfarbeSetzen(schwarz)
+
+m1.radiusSetzen(4)
+m1.mittelpunktSetzen(-10,30)
+
+m2.radiusSetzen(4)
+m2.mittelpunktSetzen(-5,27)
+
+m3.radiusSetzen(4)
+m3.mittelpunktSetzen(5,27)
+
+m4.radiusSetzen(4)
+m4.mittelpunktSetzen(10,30)
+
+m5.radiusSetzen(4)
+m5.mittelpunktSetzen(0,25)
+
+m1.füllfarbeSetzen(schwarz)
+m2.füllfarbeSetzen(schwarz)
+m3.füllfarbeSetzen(schwarz)
+m4.füllfarbeSetzen(schwarz)
+m5.füllfarbeSetzen(schwarz)
+
+s.schlucke(k1)
+s.schlucke(k2)
+s.schlucke(k3)
+s.schlucke(a1)
+s.schlucke(a2)
+s.schlucke(d)
+s.schlucke(r1)
+s.schlucke(r2)
+Mund.schlucke(m1)
+Mund.schlucke(m2)
+Mund.schlucke(m3)
+Mund.schlucke(m4)
+Mund.schlucke(m5)
+s.schlucke(Mund)
+
+wiederhole 360 mal
+   s.drehen(1)
+*wiederhole
+
+Mund.spiegleY()
+wiederhole 360 mal
+   s.drehen(-1)
+   s.strecken(0.99)
+*wiederhole
+
+wiederhole 360 mal
+   s.drehen(-1)
+   s.strecken(1/0.99)
+*wiederhole
+Mund.spiegleY()
+</script>
+        <script type="text/plain" title="Turtle.eos" data-type="java">
+t: Turtle
+n: Integer
+
+methode vieleck(ecken: Integer; laenge: Real)
+   wiederhole ecken mal
+      t.vor(laenge)
+      t.linksdrehen(360.0 / ecken)
+   *wiederhole
+ende
+
+t.farbe := blau
+n := 3
+wiederhole 6 mal
+   vieleck(n, 60)
+   n := n + 1
+*wiederhole
+</script>
+        <script type="text/plain" title="Eingabe.eos" data-type="java">
+k: Kreis
+anzahl: Integer
+
+methode flaeche(radius: Real): Real
+   return 3.14159 * radius * radius
+ende
+
+k.radius := eingabe("Radius des Kreises?")
+k.füllfarbe := eingabe("Farbe des Kreises?")
+ausgabe("Fläche: " + flaeche(k.radius))
+
+wiederhole
+   k.verschieben(10, 0)
+   anzahl := anzahl + 1
+*wiederhole bis anzahl = 5
+ausgabe("Mittelpunkt: (" + k.mittex + "/" + k.mittey + ")")
+</script>
+    </div>
+</body>
+
+</html>

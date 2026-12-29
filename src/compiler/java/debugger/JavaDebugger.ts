@@ -16,12 +16,14 @@ import { SymbolTableSection } from "../../common/debugger/SymbolTableSection.ts"
 import '/assets/css/debugger.css';
 import { IPosition } from "../../common/range/Position.ts";
 import { Range } from "../../common/range/Range.ts";
-import { JavaSymbolTable } from "../codegenerator/JavaSymbolTable.ts";
 import { IRange } from "monaco-editor";
-import { JavaRepl } from "../parser/repl/JavaRepl.ts";
+import type { InterpreterRepl } from "../../common/repl/InterpreterRepl.ts";
 import { Debugger } from "../../common/debugger/Debugger.ts";
 import type { JavaVisualizableValues } from "./visual/JavaVisualizableValues.ts";
 
+/**
+ * Debugger view of the languages whose programs consist of steps and whose values are javascript objects: Java, EOS
+ */
 export class JavaDebugger extends Debugger {
 
     private currentlyVisibleSymbolTableSections: SymbolTableSection[] = [];
@@ -178,7 +180,7 @@ export class JavaDebugger extends Debugger {
     }
 
     public updateView() {
-        let repl = <JavaRepl> this.main.getRepl();
+        let repl = <InterpreterRepl> this.main.getRepl();
         let currentThread = this.main.getInterpreter().scheduler.getCurrentThread();
         if (currentThread?.currentFrame && !currentThread.currentFrame.program.isReplProgram || repl.state != "standalone") {
             this.showThreadState(this.main.getInterpreter().scheduler.getCurrentThread());
@@ -270,7 +272,7 @@ export class JavaDebugger extends Debugger {
         })
     }
 
-    private showVariablesOfStandaloneRepl(thread: Thread, symbolTable: JavaSymbolTable) {
+    private showVariablesOfStandaloneRepl(thread: Thread, symbolTable: BaseSymbolTable) {
         let symbolTableSection = this.currentlyVisibleSymbolTableSections.length == 1 ? this.currentlyVisibleSymbolTableSections[0] : undefined;
         if (symbolTableSection && symbolTableSection.symbolTable == symbolTable) {
             symbolTableSection.reReadSymbolTable();

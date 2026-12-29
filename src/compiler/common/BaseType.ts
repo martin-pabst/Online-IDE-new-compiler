@@ -17,6 +17,11 @@ export abstract class BaseType extends BaseSymbol {
 
     abstract getCompletionItemDetail(): string;
 
+    /**
+     * Texts of the values true and false of this type, if the language doesn't call them true and false (for the debugger)
+     */
+    booleanTexts?: { true: string, false: string };
+
 }
 
 export interface BaseObjectType {

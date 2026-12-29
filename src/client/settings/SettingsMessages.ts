@@ -879,6 +879,54 @@ export class SettingsMessages {
         'fr': `Paramètres pour le langage de programmation Python.`
     });
 
+    static EosEnabledName = () => lm({
+        'de': `EOS zur Sprachauswahl hinzufügen`,
+        'en': `Add EOS to language selection`,
+        'fr': `Ajouter EOS à la sélection de langue`
+    });
+
+    static EosEnabledDescription = () => lm({
+        'de': `Hier können Sie einstellen, ob die Sprache "EOS" in der Sprachauswahl hinzugefügt werden soll.`,
+        'en': `Here you can set whether the language "EOS" should be added to the language selection.`,
+        'fr': `Ici, vous pouvez définir si le langage "EOS" doit être ajouté à la sélection de langue.`
+    });
+
+    static EosName = () => lm({
+        'de': `EOS`,
+        'en': `EOS`,
+        'fr': `EOS`
+    });
+
+    static EosDescription = () => lm({
+        'de': `Einstellungen zur Programmiersprache EOS (Einfache Objektorientierte Sprache).`,
+        'en': `Settings for the programming language EOS.`,
+        'fr': `Paramètres pour le langage de programmation EOS.`
+    });
+
+    static EosAttributeAssignmentName = () => lm({
+        'de': `Wertzuweisungen an Attribute`,
+        'en': `Assignments to attributes`,
+        'fr': `Affectations aux attributs`
+    });
+
+    static EosAttributeAssignmentDescription = () => lm({
+        'de': `Legt fest, ob Attributwerte direkt zugewiesen werden dürfen (kreis1.radius := 20) oder nur mit Methoden geändert werden können (kreis1.radiusSetzen(20)).`,
+        'en': `Determines whether attributes may be changed by assignments (kreis1.radius := 20) or only by methods (kreis1.radiusSetzen(20)).`,
+        'fr': `Détermine si les attributs peuvent être modifiés par affectation (kreis1.radius := 20) ou seulement par des méthodes (kreis1.radiusSetzen(20)).`
+    });
+
+    static EosAttributeAssignmentAllow = () => lm({
+        'de': `erlaubt`,
+        'en': `allowed`,
+        'fr': `autorisées`
+    });
+
+    static EosAttributeAssignmentForbid = () => lm({
+        'de': `verboten`,
+        'en': `forbidden`,
+        'fr': `interdites`
+    });
+
     static ProgrammingLanguagesSettingsName = () => lm({
         'de': `Programmiersprachen`,
         'en': `Programming Languages`,

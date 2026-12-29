@@ -40,6 +40,9 @@ export type SettingsType = {
     "programmingLanguages.ByAssembly.autoIndentation": true | false,
     "programmingLanguages.ByAssembly.maximumAutoIndentation": "none" | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10,
     "programmingLanguages.Python.enabled": "yes" | "no",
+    "programmingLanguages.EOS.enabled": "yes" | "no",
+    /** "forbid": attributes can only be changed with methods (kreis1.radiusSetzen(20)) */
+    "programmingLanguages.EOS.attributeAssignment": "allow" | "forbid",
 
     "compiler.shadowedSymbolErrorLevel": "ignore" | "info" | "warning" | "error",
     "compiler.equalityOperatorForStringsCompares": "values" | "references",
@@ -100,6 +103,8 @@ export var SettingDefaultValues: SettingsType = {
     "programmingLanguages.ByAssembly.autoIndentation": true,
     "programmingLanguages.ByAssembly.maximumAutoIndentation": 8,
     "programmingLanguages.Python.enabled": "yes",
+    "programmingLanguages.EOS.enabled": "yes",
+    "programmingLanguages.EOS.attributeAssignment": "allow",
     "programmingLanguages.ByAssembly.defaultArchitecture": ByArchitecture.getArchitectures()[0].identifier,
     
     "schooladmin.functionality.pruefungen": "enabled",

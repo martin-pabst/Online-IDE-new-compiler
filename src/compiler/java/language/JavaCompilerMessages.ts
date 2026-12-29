@@ -676,6 +676,13 @@ export class JCM {
         "fr": `Impossible d'utiliser des champs non statiques pour initialiser un champ statique.`,
     })
 
+    static outerLocalVariableInStaticContext = (identifier: string) => le({
+        "id": "outerLocalVariableInStaticContext",
+        "de": `Die lokale Variable ${identifier} der umgebenden Methode kann in einer statischen Methode einer anonymen Klasse nicht verwendet werden.`,
+        "en": `Local variable ${identifier} of the enclosing method can't be used in a static method of an anonymous class.`,
+        "fr": `La variable locale ${identifier} de la méthode englobante ne peut pas être utilisée dans une méthode statique d'une classe anonyme.`,
+    })
+
     static nonStaticFieldInStaticContext = (identifier: string) => le({
         "id": "nonStaticFieldInStaticContext",
         "de": `Das Attribut ${identifier} ist nicht statisch und kann daher in einem statischen Kontext (z.B. statische Methode oder statische innere Klasse) nicht ohne Objekt verwendet werden.`,
@@ -1320,6 +1327,13 @@ export class JCM {
         "fr": `Seules les classes, les interfaces, les énumérations et les paramètres de type génériques peuvent être utilisés comme borne inférieure pour un paramètre générique.`,
     })
 
+    static cyclicTypeParameterBounds = (identifier: string) => le({
+        "id": "cyclicTypeParameterBounds",
+        "de": `Der Typparameter ${identifier} darf nicht (auch nicht indirekt) durch sich selbst beschränkt sein.`,
+        "en": `Type parameter ${identifier} must not be bounded by itself (not even indirectly).`,
+        "fr": `Le paramètre de type ${identifier} ne peut pas être borné par lui-même (même indirectement).`,
+    })
+
     static typeParameterWithSuperBound = () => le({
         "id": "typeParameterWithSuperBound",
         "de": `Ein Typparameter kann nur mit extends beschränkt werden. super ist nur bei Wildcards möglich (z. B. List<? super Integer>).`,
@@ -1499,7 +1513,7 @@ export class JCM {
      */
     static cycleInInheritenceHierarchy = (cycle: string) => le({
         "id": "cycleInInheritenceHierarchy",
-        "de": `In der Vererbungshierarchie gibt es einen Zyklus: ${cycle} + " Daher kann leider nicht weiterkompiliert werden.`,
+        "de": `In der Vererbungshierarchie gibt es einen Zyklus: ${cycle}. Daher kann leider nicht weiterkompiliert werden.`,
         "en": `There's a inheritence-cycle: ${cycle}   ... => compilation had to be cancelled.`,
         "fr": `Il y a un cycle d'héritage : ${cycle} ... => la compilation a dû être annulée.`,
     })
@@ -1811,6 +1825,27 @@ export class JCM {
         "de": "Klassen, Interfaces und Enums innerhalb von Methoden (lokale Klassen) werden nicht unterstützt. Deklariere sie außerhalb der Methode.",
         "en": "Classes, interfaces and enums inside of methods (local classes) aren't supported. Declare them outside of the method.",
         "fr": "Les classes, interfaces et enums à l'intérieur des méthodes (classes locales) ne sont pas pris en charge. Déclarez-les en dehors de la méthode.",
+    })
+
+    static nestedTypeInAnonymousClassNotSupported = (identifier: string) => le({
+        "id": "nestedTypeInAnonymousClassNotSupported",
+        "de": `Die Deklaration von ${identifier} innerhalb einer anonymen Klasse ist korrektes Java, der Compiler der Online-IDE unterstützt sie aber noch nicht. Deklariere ${identifier} außerhalb der anonymen Klasse.`,
+        "en": `Declaring ${identifier} inside of an anonymous class is correct Java, but the compiler of the Online-IDE doesn't support it yet. Declare ${identifier} outside of the anonymous class.`,
+        "fr": `La déclaration de ${identifier} dans une classe anonyme est du Java correct, mais le compilateur de l'Online-IDE ne la prend pas encore en charge. Déclarez ${identifier} en dehors de la classe anonyme.`,
+    })
+
+    static staticFieldInAnonymousClassNotSupported = (identifier: string) => le({
+        "id": "staticFieldInAnonymousClassNotSupported",
+        "de": `Das statische Attribut ${identifier} innerhalb einer anonymen Klasse ist korrektes Java, der Compiler der Online-IDE unterstützt es aber noch nicht. Lass static weg oder deklariere ${identifier} außerhalb der anonymen Klasse.`,
+        "en": `The static field ${identifier} inside of an anonymous class is correct Java, but the compiler of the Online-IDE doesn't support it yet. Leave out static or declare ${identifier} outside of the anonymous class.`,
+        "fr": `Le champ statique ${identifier} dans une classe anonyme est du Java correct, mais le compilateur de l'Online-IDE ne le prend pas encore en charge. Omettez static ou déclarez ${identifier} en dehors de la classe anonyme.`,
+    })
+
+    static staticInitializerInAnonymousClassNotSupported = () => le({
+        "id": "staticInitializerInAnonymousClassNotSupported",
+        "de": `Ein statischer Initialisierungsblock (static { ... }) innerhalb einer anonymen Klasse ist korrektes Java, der Compiler der Online-IDE unterstützt ihn aber noch nicht.`,
+        "en": `A static initializer block (static { ... }) inside of an anonymous class is correct Java, but the compiler of the Online-IDE doesn't support it yet.`,
+        "fr": `Un bloc d'initialisation statique (static { ... }) dans une classe anonyme est du Java correct, mais le compilateur de l'Online-IDE ne le prend pas encore en charge.`,
     })
 
     static recordCantBeAbstract = () => le({

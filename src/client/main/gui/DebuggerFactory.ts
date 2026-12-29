@@ -10,7 +10,7 @@ import { PythonVisualDebuggerSupport } from "../../../compiler/python/debugger/v
 
 /**
  * Creates the debugger view of the language (Main and MainEmbedded, switchProgrammingLanguage). Java and python get
- * the tabs "Symbolic" and "Visualized" (visual debugger), assembly keeps its view without tabs.
+ * the tabs "Symbolic" and "Visualized" (visual debugger), assembly and EOS have a view without tabs.
  */
 export function createDebugger(main: IMain, debuggerDiv: HTMLDivElement, withFileTreeview: boolean,
     language: ProgrammingLanguage): { debugger: Debugger, tabs?: DebuggerTabs } {
@@ -29,6 +29,8 @@ export function createDebugger(main: IMain, debuggerDiv: HTMLDivElement, withFil
             tabs.createVisualDebugger(main, debugger_, new PythonVisualDebuggerSupport(main), "python");
             return { debugger: debugger_, tabs: tabs };
         }
+        case "eos":
+            return { debugger: new JavaDebugger(debuggerDiv, withFileTreeview, main) };
         case "assembly":
         default:
             return { debugger: new AssemblyLanguageDebugger(debuggerDiv, withFileTreeview, main) };

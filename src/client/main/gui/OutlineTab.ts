@@ -3,6 +3,7 @@ import { OutlineView } from "../../../tools/outline/OutlineView.js";
 import type { OutlineNode } from "../../../tools/outline/OutlineNode.js";
 import { buildJavaOutline } from "../../../tools/outline/JavaOutlineBuilder.js";
 import { buildPythonOutline } from "../../../tools/outline/PythonOutlineBuilder.js";
+import { buildEosOutline } from "../../../tools/outline/EosOutlineBuilder.js";
 import type { CompilerFile } from "../../../compiler/common/module/CompilerFile.js";
 import type { IMain } from "../../../compiler/common/IMain.js";
 import { OutlineMessages } from "../../../tools/outline/OutlineMessages.js";
@@ -63,7 +64,8 @@ export class OutlineTab extends Tab {
             let fileNodes: OutlineNode[] = [];
             try {
                 fileNodes = languageName == "Python" ? buildPythonOutline(text)
-                    : languageName == "Java" ? buildJavaOutline(text) : [];
+                    : languageName == "Java" ? buildJavaOutline(text)
+                    : languageName == "EOS" ? buildEosOutline(text) : [];
             } catch (e) {
                 fileNodes = [];
             }

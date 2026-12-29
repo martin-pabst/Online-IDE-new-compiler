@@ -1,0 +1,41 @@
+t:TURTLE
+faktor: real
+f1: real
+
+f1 :=2
+faktor := 3
+t.linienstärkeSetzen(1)
+t.stiftAuf()
+t.zurück(120)
+t.stiftAb()
+farn(8,100)
+
+methode farn (n: integer;laenge: real)
+   
+   
+   wenn n > 0 dann
+      t.vor(laenge*f1/n)
+      
+      t.linksdrehen(80)
+      farn(n-1,laenge/faktor)
+      t.rechtsdrehen(80)
+      
+      t.linksdrehen(5)
+      t.vor(laenge*f1/n)
+      
+      t.rechtsdrehen(80)
+      farn(n-1,laenge/faktor)
+      t.linksdrehen(80)
+      
+      t.stiftAuf()
+      t.zurück(laenge*f1/n)
+      t.stiftAb()
+      
+      t.rechtsdrehen(5)
+      
+      t.stiftAuf()
+      t.zurück(laenge/n)
+      t.stiftAb()
+   *wenn
+   
+ende

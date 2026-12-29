@@ -1565,7 +1565,8 @@ export abstract class StatementCodeGenerator extends PatternCodeGenerator {
             }
 
             // constant variable, e.g. final int K = 3; (JLS 4.12.4)
-            if (variable.isFinal && variable != shadowedSymbol) {
+            // (it has no type if its type is unknown or missing: final x = 3;)
+            if (variable.isFinal && variable.type && variable != shadowedSymbol) {
                 if (variable.type.isPrimitive && isConstant(initValueSnippet)) {
                     variable.constantValue = <number | string | boolean>initValueSnippet.constant;
                 } else if (variable.type == this.stringNonPrimitiveType && stringConstant.value !== undefined) {

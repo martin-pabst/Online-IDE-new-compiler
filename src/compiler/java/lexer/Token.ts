@@ -12,6 +12,8 @@ export type Token = {
      * checked by the parser.
      */
     isMinValueMagnitude?: boolean
+    /** string or char literal without closing quote */
+    isUnterminated?: boolean;
 }
 
 export type TokenList = Token[];

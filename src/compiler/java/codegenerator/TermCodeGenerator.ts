@@ -1110,6 +1110,9 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
         //@ts-ignore
         let dimensionTerms: Expr[] = maybeUndefinedDimensionTerms;
 
+        // new int[ without length: the parser has reported the error
+        if (dimensionTerms.length + dimensionsWithoutLength == 0) return undefined;
+
         let arrayType = TypeFactory.arrayOf(elementType, dimensionTerms.length + dimensionsWithoutLength);
 
 
@@ -1147,6 +1150,10 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
                     }
                     return this.compileSymbolOnStackframeAccess(symbol as SymbolOnStackframe, node.range);
                 } else {
+                    if (this.isStaticMemberInBetween(symbolInformation.outerClassLevel)) {
+                        this.pushError(JCM.outerLocalVariableInStaticContext(node.identifier), "error", node);
+                        return undefined;
+                    }
                     return this.compileOuterClassLocalVariableAccess(symbol as JavaLocalVariable, node.range);
                 }
             } else if (symbol instanceof JavaField) {
@@ -1232,6 +1239,19 @@ export abstract class TermCodeGenerator extends BinopCastCodeGenerator {
             type = type.outerType;
         }
         return true;    // no class context (console): nothing to check
+    }
+
+    /**
+     * Is the current code part of a static method of an anonymous class which is nested less than outerClassLevel
+     * levels deep? Then there is no object which could hold copies of the local variables of the enclosing method.
+     */
+    private isStaticMemberInBetween(outerClassLevel: number): boolean {
+        let type: NonPrimitiveType | StaticNonPrimitiveType | undefined = this.currentSymbolTable.classContext;
+        for (let level = 0; type && level < outerClassLevel; level++) {
+            if (type instanceof StaticNonPrimitiveType) return true;
+            type = type.outerType;
+        }
+        return false;
     }
 
     compileOuterClassLocalVariableAccess(symbol: JavaLocalVariable, range: IRange) {

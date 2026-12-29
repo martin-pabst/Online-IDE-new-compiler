@@ -48,6 +48,8 @@ import { SpritesheetData } from "../spritemanager/SpritesheetData.js";
 import { GUIFile } from "../workspace/File.js";
 import { Workspace } from "../workspace/Workspace.js";
 import { ExportedWorkspace, WorkspaceExporter } from "../workspace/WorkspaceImporterExporter.js";
+import { importEosFiles, isEosFile } from "../workspace/EosFileImporter.js";
+import { ProgrammingLanguageData } from "../../compiler/common/programminglanguage/ProgrammingLanguageData.js";
 import { EmbeddedFileExplorer } from "./EmbeddedFileExplorer.js";
 import { EmbeddedFullpageController } from "./EmbeddedFullpageController.js";
 import { EmbeddedIndexedDB } from "./EmbeddedIndexedDB.js";
@@ -879,9 +881,11 @@ export class MainEmbedded implements MainBase {
         downloadFile(exportedWorkspace, filename)
     }
 
-    loadWorkspaceFromFile(file: globalThis.File) {
+    async loadWorkspaceFromFile(file: globalThis.File) {
         let that = this;
         if (file == null) return;
+        let isEosProgram = isEosFile(file.name) && this.getCurrentProgrammingLanguage().name == ProgrammingLanguageData.EOS.name;
+        let eosWorkspace = isEosProgram ? await importEosFiles([file]) : undefined;
         var reader = new FileReader();
         reader.onload = async (event) => {
             let text: string = <string>event.target.result;
@@ -890,7 +894,7 @@ export class MainEmbedded implements MainBase {
             //     return;
             // }
 
-            let ew: ExportedWorkspace = JSON.parse(text);
+            let ew: ExportedWorkspace = eosWorkspace ?? JSON.parse(text);
 
             if (Array.isArray(ew)) {
                 if (ew.length == 0) {

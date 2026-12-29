@@ -1,0 +1,98 @@
+//:: Unknown names
+a: Integr                 //! unknownType
+b := 5                    //! unknownName
+k: Kreis
+k.radus := 5              //! unknownMember
+k.dreh(5)                 //! unknownMember
+k.farbeSetzen(rot)        //! unknownMember
+zeichne()                 //! unknownMethod
+b.x := 1                  //! unknownName
+
+//:: = instead of :=
+a: Integer
+a = 5                     //! equalsInsteadOfAssignment
+wenn a := 5 dann          //! assignmentInsteadOfEquals
+   a := 6
+*wenn
+
+//:: Types don't fit
+i: Integer
+k: Kreis
+i := 1.5                  //! realToInteger
+i := 'a'                  //! typeMismatch
+k := i                    //! typeMismatch
+i := i + wahr             //! operatorNotFeasible
+wenn i dann i := 1 *wenn  //! conditionExpected
+i := nicht 5              //! operatorNotFeasible
+wiederhole 1.5 mal i := 1 *wiederhole      //! realToInteger
+
+//:: Arguments
+methode m(a: Integer; var b: Integer) ende
+i: Integer
+m(1)                      //! wrongNumberOfArguments
+m(1, 2)                   //! variableExpected
+m(1, i + 1)               //! variableExpected
+i := m(1, i)              //! noValue
+
+//:: Blocks which aren't closed
+wiederhole 5 mal          //! blockNotClosed
+   ausgabe(1)
+
+//:: End without begin
+ausgabe(1)
+*wenn                     //! endWithoutBegin
+ausgabe(2)
+
+//:: Method isn't closed
+methode a()               //! blockNotClosed
+   ausgabe(1)
+methode b()
+   ausgabe(2)
+ende
+
+//:: Declarations
+a: Integer
+a: Real                   //! alreadyDeclared
+ausgabe(b)                //! usedBeforeDeclaration
+b: Integer
+wenn wahr dann
+   c: Integer             //! declarationInsideBlock
+*wenn
+f: Figur                  //! abstractClass
+w, v: Fenster             //! onlyOneWindow
+
+//:: Objects need var
+methode m(k: Kreis)       //! objectParameterWithoutVar
+ende
+
+//:: Loops
+wiederhole                //! repeatWithoutCondition
+   ausgabe(1)
+*wiederhole
+wiederhole 5 mal
+   ausgabe(1)
+*wiederhole bis wahr      //! repeatWithTwoConditions
+
+//:: Constants, windows
+f: Fenster
+rot := blau               //! constantNotAssignable
+f := f                    //! windowNotAssignable
+
+//:: Brackets are missing
+t: Turtle
+t.stiftAuf                //! parenthesesMissing
+t.links(5)                //! turtleTurn
+t.rechts(5)               //! turtleTurn
+
+//:: Texts, comments, characters
+s: String
+s := 'abc                 //! stringNotClosed
+s := 'a' & 'b'            //! unexpectedCharacter statementExpected
+
+//:: Comment isn't closed
+ausgabe(1)
+{ comment                 //! commentNotClosed
+
+//:: Too large
+i: Integer
+i := 3000000000           //! integerTooLarge

@@ -47,6 +47,20 @@ export abstract class SymbolOnStackframe extends BaseSymbol {
     getValue(stack: any[], stackframeStart: number): any {
         return stack[stackframeStart + this.stackframePosition!];
     }
+
+    /** The user has changed the value in the debugger. */
+    setValue(stack: any[], stackframeStart: number, value: any) {
+        stack[stackframeStart + this.stackframePosition!] = value;
+    }
+
+    /**
+     * Has the program reached the declaration of the variable? (If not, the debugger doesn't show it.)
+     * @param position of the statement which is executed next
+     */
+    isDefinedAt(position: IPosition, stack: any[], stackframeStart: number): boolean {
+        return this.identifierRange.endLineNumber < position.lineNumber
+            || this.identifierRange.endLineNumber == position.lineNumber && this.identifierRange.endColumn < position.column;
+    }
 }
 
 /**

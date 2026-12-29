@@ -1,0 +1,29 @@
+/* Drawing window of EOS programs (EosScreen) */
+.jo_eosScreen {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+}
+
+.jo_eosScreen canvas {
+    display: block;
+}
+
+/* a window without name has no title bar */
+.jo_eosScreen_title:empty {
+    display: none;
+}
+
+.jo_eosScreen_title {
+    box-sizing: border-box;
+    min-height: 20px;
+    padding: 2px 6px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    line-height: 16px;
+    color: #ffffff;
+    background-color: #2f5d8c;
+}

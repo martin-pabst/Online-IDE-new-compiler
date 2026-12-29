@@ -638,16 +638,18 @@ export class Lexer {
         let char = this.currentChar;
         if (char == "\\") {
             char = this.parseStringLiteralEscapeCharacter();
-        } else {
+        } else if (char != "\n" && char != endChar) {     // (the line break is a token of its own)
             this.next();
         }
-        if (this.currentChar != "'") {
+        let isUnterminated = this.currentChar != "'";
+        if (isUnterminated) {
             this.pushError(JCM.expectingEndOfCharConstant(), 1);
         } else {
             this.next();
         }
 
         this.pushToken(TokenType.charLiteral, char, line, column, this.line, this.column);
+        if (isUnterminated) this.tokens[this.tokens.length - 1].isUnterminated = true;
 
     }
 
@@ -655,6 +657,7 @@ export class Lexer {
         let line = this.line;
         let column = this.column;
         let text = "";
+        let isUnterminated = false;
 
         this.next();
 
@@ -669,15 +672,17 @@ export class Lexer {
                 break;
             } else if (char == "\n" || char == endChar) {
                 this.pushError(JCM.endOfLineInsideStringLiteral(), text.length + 1, "error", line, column);
-                text += " "; // make open string literal longer so that JavaCompletionItemProvider realizes that cursor is inside string literal
-                this.next();
-                break;
+                text += " ";
+                isUnterminated = true;
+                break;      // the line break is a token of its own: it counts the lines
             }
             text += char;
             this.next();
         }
 
-        this.pushToken(TokenType.stringLiteral, text, line, column, this.line, this.column);
+        // make open string literal longer so that JavaCompletionItemProvider realizes that cursor is inside string literal
+        this.pushToken(TokenType.stringLiteral, text, line, column, this.line, this.column + (isUnterminated ? 1 : 0));
+        if (isUnterminated) this.tokens[this.tokens.length - 1].isUnterminated = true;
 
         let color = this.colorLexer.getColorInfo(text);
 
@@ -690,10 +695,20 @@ export class Lexer {
 
     }
 
+    /**
+     * Text block (JLS 3.10.6). The common indentation of its lines is removed, also counting the last line if there is
+     * only whitespace in front of the closing """ (then the string ends with a line break). Whitespace at the end of
+     * the lines is removed, too. A backslash at the end of a line joins it with the next one. Escape sequences are no
+     * whitespace, e.g. \t or \s.
+     */
     lexTripleQuoteStringConstant() {
         let line = this.line;
         let column = this.column;
-        let StringLines: string[] = [];
+        // indentation: number of spaces and tabs at the beginning of the line
+        // length: length of text without spaces and tabs at the end of the line
+        type Line = { text: string, indentation: number, length: number, isBlank: boolean, isJoinedWithNext: boolean };
+        let newLine = (): Line => ({ text: "", indentation: 0, length: 0, isBlank: true, isJoinedWithNext: false });
+        let lines: Line[] = [];
 
         // skip """ and all characters in same line
 
@@ -722,49 +737,59 @@ export class Lexer {
             this.column = 1;
         }
 
-        let currentStringLine: string = "";
+        let currentLine = newLine();
 
         while (true) {
             let char = this.currentChar;
             if (char == "\\") {
-                currentStringLine += this.parseStringLiteralEscapeCharacter();
+                currentLine.isBlank = false;
+                if (this.nextChar == "\n" || this.nextChar == "\r") {
+                    currentLine.isJoinedWithNext = true;
+                    this.next();
+                } else {
+                    currentLine.text += this.parseStringLiteralEscapeCharacter();
+                }
+                currentLine.length = currentLine.text.length;
+                continue;   // the current character is the first one after the escape sequence
             } else if (char == '"' && this.nextChar == '"' && this.pos + 2 < this.input.length && this.input[this.pos + 2] == '"') {
                 this.next();
                 this.next();
                 this.next();
-                StringLines.push(currentStringLine);
+                lines.push(currentLine);
                 break;
             } else if (char == endChar) {
                 let length = 0;
-                for (let s of StringLines) length += s.length;
+                for (let l of lines) length += l.text.length;
                 this.pushError(JCM.endOfTextInsideStringLiteral(), length, "error", line, column);
-                StringLines.push(currentStringLine);
+                lines.push(currentLine);
                 break;
             } else
                 if (char == "\r" || char == "\n") {
                     if(char == "\r") this.next();
                     if (this.currentChar == "\n") this.next();
-                    char = this.currentChar;
-                    StringLines.push(currentStringLine);
-                    currentStringLine = "";
+                    lines.push(currentLine);
+                    currentLine = newLine();
                     this.line++;
                     this.column = 1;
                     continue;
                 } else {
-                    currentStringLine += char;
+                    let isWhitespace = char == " " || char == "\t";
+                    currentLine.text += char;
+                    if (!isWhitespace) {
+                        currentLine.isBlank = false;
+                        currentLine.length = currentLine.text.length;
+                    } else if (currentLine.isBlank) {
+                        currentLine.indentation++;
+                    }
                 }
             this.next();
         }
 
-        if (StringLines.length == 0) return;
-        let lastLine = StringLines.pop()!;
-        let indent = 0;
-        while (lastLine.length > indent && lastLine.charAt(indent) == " ") {
-            indent++;
-        }
+        let lastLine = lines[lines.length - 1];
+        let indentation = Math.min(...lines.filter(l => !l.isBlank || l == lastLine).map(l => l.indentation));
 
-        let text: string = "";
-        text = StringLines.map(s => s.substring(indent)).join("\n");
+        let text: string = lines.map(l => (l.isBlank ? "" : l.text.substring(indentation, l.length)) +
+            (l == lastLine || l.isJoinedWithNext ? "" : "\n")).join("");
 
         this.pushToken(TokenType.stringLiteral, text, line, column, this.line, this.column);
 

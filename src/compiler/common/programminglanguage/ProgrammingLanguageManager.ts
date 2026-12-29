@@ -5,6 +5,7 @@ import { ErrorMarker } from "../monacoproviders/ErrorMarker";
 import { ByAssemblyLanguage } from "../../assembly/byassembly/ByAssemblyLanguage";
 import { ProgrammingLanguageData } from "./ProgrammingLanguageData";
 import { PythonLanguage } from "../../python/PythonLanguage";
+import { EosLanguage } from "../../eos/EosLanguage";
 
 export class ProgrammingLanguageManager {
     private languages: ProgrammingLanguage[] = [];
@@ -15,6 +16,7 @@ export class ProgrammingLanguageManager {
         this.languages.push(JavaLanguage.getInstance());
         this.languages.push(ByAssemblyLanguage.getInstance());
         this.languages.push(PythonLanguage.getInstance());
+        this.languages.push(EosLanguage.getInstance());
     }
 
     public static getInstance(): ProgrammingLanguageManager {
@@ -52,6 +54,9 @@ export class ProgrammingLanguageManager {
         }
         if(includeAll || settings.getValue("programmingLanguages.Python.enabled") == "yes"){
             languages.push(this.getLanguageByName(ProgrammingLanguageData.Python.name));
+        }
+        if(includeAll || settings.getValue("programmingLanguages.EOS.enabled") == "yes"){
+            languages.push(this.getLanguageByName(ProgrammingLanguageData.EOS.name));
         }
         return languages;
     }

@@ -9,7 +9,7 @@ import type { VisualDebugger } from "./visual/VisualDebugger";
 import { VisualizableValue, visualizeMenuItems } from "./visual/VisualizableValue";
 import type { Thread } from "../interpreter/Thread";
 
-export type DebuggerType = "java" | "assembly" | "python";
+export type DebuggerType = "java" | "assembly" | "python" | "eos";
 
 export abstract class Debugger {
     protected treeviewAccordion: TreeviewAccordion;
