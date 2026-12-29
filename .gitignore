@@ -24,3 +24,6 @@ upload*.cmd
 /package-lock.json
 /.playwright-mcp
 CLAUDE.local.md
+
+# MCP server configuration (contains access tokens)
+.mcp.json
