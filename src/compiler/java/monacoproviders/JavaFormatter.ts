@@ -66,6 +66,27 @@ export class JavaFormatter extends BaseMonacoProvider
     }
 
 
+    /**
+     * Edits which still overlap (e.g. two operators next to each other both format the space in between) make monaco
+     * throw an exception: only the first of them is kept. The formatter only changes whitespace, so an edit which would
+     * delete anything else (possible if code is unfinished) is dropped, too.
+     */
+    private withoutConflictingEdits(edits: monaco.languages.TextEdit[], model: monaco.editor.ITextModel): monaco.languages.TextEdit[] {
+        let result: monaco.languages.TextEdit[] = [];
+        let end: monaco.IPosition = { lineNumber: 1, column: 1 };
+
+        let startOf = (edit: monaco.languages.TextEdit) => monaco.Range.getStartPosition(model.validateRange(edit.range));
+
+        for (let edit of edits.slice().sort((a, b) => monaco.Position.compare(startOf(a), startOf(b)))) {
+            let range = model.validateRange(edit.range);
+            if (monaco.Position.isBefore(startOf(edit), end) || model.getValueInRange(range).trim() != "") continue;
+            result.push(edit);
+            end = monaco.Range.getEndPosition(range);
+        }
+
+        return result;
+    }
+
     provideDocumentFormattingEdits(model: monaco.editor.ITextModel,
         options: monaco.languages.FormattingOptions,
         token: monaco.CancellationToken): monaco.languages.ProviderResult<monaco.languages.TextEdit[]> {
@@ -129,13 +150,6 @@ export class JavaFormatter extends BaseMonacoProvider
                 case TokenType.keywordSwitch:
                     switchHappend = true;
                     break;
-                case TokenType.keywordCase:
-                case TokenType.keywordDefault:
-                    // outdent: line with case:
-                    if (t.range.startColumn > 3) {
-                        this.deleteSpaces(edits, t.range.startLineNumber, 1, 3);
-                    }
-                    break;
                 case TokenType.leftCurlyBracket:
                     oneTimeIndent = false;
                     if (switchHappend) {
@@ -164,9 +178,6 @@ export class JavaFormatter extends BaseMonacoProvider
                     if (indentLevelAtSwitchStatements && indentLevelAtSwitchStatements[indentLevelAtSwitchStatements.length - 1] == indentLevel) {
                         indentLevelAtSwitchStatements.pop();
                         indentLevel--;
-                        // if(t.range.startColumn >= 3){
-                        this.deleteSpaces(edits, t.range.startLineNumber, 1, 3);
-                        // }
                     }
                     let openedAtLine = curlyBracesOpenAtLines.pop();
                     if (openedAtLine != null && openedAtLine != t.range.startLineNumber) {
@@ -181,7 +192,7 @@ export class JavaFormatter extends BaseMonacoProvider
                             }
                         }
                     }
-                    indentLevel--;
+                    if (indentLevel > 0) indentLevel--;     // there may be too many closing brackets
                     break;
                 case TokenType.leftBracket:
                     roundBracketsOpen++;
@@ -265,6 +276,12 @@ export class JavaFormatter extends BaseMonacoProvider
                         let il = indentLevel + delta;
                         if (roundBracketsOpen > 0) {
                             il++;
+                        }
+                        // the lines with case and default and the closing bracket of the switch statement are outdented
+                        let firstToken = beginNextLine.tt == TokenType.space ? token2 : beginNextLine;
+                        if ([TokenType.keywordCase, TokenType.keywordDefault, TokenType.rightCurlyBracket].includes(firstToken.tt) &&
+                            indentLevelAtSwitchStatements[indentLevelAtSwitchStatements.length - 1] == indentLevel) {
+                            il--;
                         }
                         if (il < 0) il = 0;
 
@@ -389,7 +406,7 @@ export class JavaFormatter extends BaseMonacoProvider
 
         this.deleteOverlappingRanges(edits);
 
-        return edits;
+        return this.withoutConflictingEdits(edits, model);
 
     }
     getNextNonSpaceToken(currentIndex: number, tokenlist: TokenList): Token {

@@ -542,8 +542,10 @@ export class Parser extends StatementParser {
         this.nextToken(); // skip {
 
         while (!this.isEnd() && this.tt != TokenType.rightCurlyBracket) {
+            let pos = this.pos;
             let statement = this.parseStatementOrExpression();
             if (statement) blockNode.statements.push(statement);
+            if (pos == this.pos) this.nextToken(); // prevent endless loop
         }
 
         this.expect(TokenType.rightCurlyBracket, true);
@@ -561,8 +563,10 @@ export class Parser extends StatementParser {
         this.isInStaticContext = true;
 
         while (!this.isEnd() && this.tt != TokenType.rightCurlyBracket) {
+            let pos = this.pos;
             let statement = this.parseStatementOrExpression();
             if (statement) blockNode.statements.push(statement);
+            if (pos == this.pos) this.nextToken(); // prevent endless loop
         }
 
         this.isInStaticContext = isInStaticContextBefore;
@@ -1097,6 +1101,23 @@ export class Parser extends StatementParser {
         }
     }
 
+    /**
+     * The static initializer of an anonymous class and the types nested in it aren't compiled (see
+     * CodeGenerator.collectTypeDeclarations). Static methods work, and so does everything in the bodies of enum constants.
+     */
+    private reportUnsupportedMembersOfAnonymousClass(classNode: ASTClassDefinitionNode) {
+        for (let type of classNode.innerTypes) {
+            if (!type.isAnonymousInnerType) this.pushError(JCM.nestedTypeInAnonymousClassNotSupported(type.identifier), "error", type.identifierRange);
+        }
+        for (let member of classNode.fieldsOrInstanceInitializers) {
+            if (member.kind == TokenType.staticInitializerBlock) {
+                this.pushError(JCM.staticInitializerInAnonymousClassNotSupported(), "error", member.range);
+            } else if (member.kind == TokenType.fieldDeclaration && member.isStatic) {
+                this.pushError(JCM.staticFieldInAnonymousClassNotSupported(member.identifier), "error", member.identifierRange);
+            }
+        }
+    }
+
     anonymousInnerClassCounter: number = 0;
     parseAnonymousInnerClassBody(newObjectNode: ASTNewObjectNode): ASTAnonymousClassNode | undefined {
 
@@ -1125,6 +1146,7 @@ export class Parser extends StatementParser {
         this.currentMethod = undefined;
 
         this.parseClassBody(classNode);
+        this.reportUnsupportedMembersOfAnonymousClass(classNode);
 
         this.currentClassOrInterface = enclosingClassOrInterface;
         this.currentMethod = enclosingMethod;

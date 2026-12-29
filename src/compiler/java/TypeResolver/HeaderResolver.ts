@@ -111,6 +111,25 @@ export class HeaderResolver {
                 this.ctx.pushError(JCM.typeParameterWithSuperBound(), gpNode.super.range, module);
             }
         }
+
+        // <T extends U, U extends T>: algorithms which follow the bounds would never come to an end
+        for (let gpNode of node.genericParameterDeclarations) {
+            let gpType = gpNode.resolvedType;
+            if (!gpType || !this.isBoundedByItself(gpType)) continue;
+            gpType.bounds = [this.ctx.objectType];
+            this.ctx.pushError(JCM.cyclicTypeParameterBounds(gpType.identifier), gpNode.range, module);
+        }
+    }
+
+    private isBoundedByItself(typeVariable: TypeVariable): boolean {
+        let visited: Set<TypeVariable> = new Set([typeVariable]);
+        for (let tv of visited) {       // also visits the elements added meanwhile
+            for (let bound of tv.bounds) {
+                if (bound === typeVariable) return true;
+                if (bound instanceof TypeVariable) visited.add(bound);
+            }
+        }
+        return false;
     }
 
     private resolveClassExtendsImplements(declNode: ASTClassDefinitionNode, klass: JavaClass, module: JavaBaseModule) {

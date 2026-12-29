@@ -633,6 +633,7 @@ export abstract class StatementParser extends TermParser {
         this.nestingLevel++;
 
         while (this.comesToken([TokenType.keywordCase, TokenType.keywordDefault], false) || this.isCaseKeywordMissing()) {
+            let labelPos = this.pos;
             let caseNode = this.parseSwitchLabel(switchNode);
 
             if (firstCaseIsArrow === undefined) {
@@ -646,12 +647,15 @@ export abstract class StatementParser extends TermParser {
                 this.parseSwitchRuleBody(caseNode);
             } else {
                 while (!this.isEnd() && !this.comesToken([TokenType.keywordCase, TokenType.keywordDefault, TokenType.rightCurlyBracket], false) && !this.isCaseKeywordMissing()) {
+                    let pos = this.pos;
                     let statement = this.parseStatementOrExpression();
                     if (statement) caseNode.statements.push(statement);
+                    if (pos == this.pos) this.nextToken(); // prevent endless loop
                 }
             }
             this.setEndOfRange(caseNode);
             switchNode.caseNodes.push(caseNode);
+            if (labelPos == this.pos) this.nextToken(); // prevent endless loop, e.g. switch (x) { . -> 3; }
         }
 
         this.nestingLevel--;

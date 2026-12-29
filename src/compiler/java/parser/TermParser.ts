@@ -841,13 +841,16 @@ export abstract class TermParser extends TokenIterator {
         let dimension: number = 0;
         if (this.comesToken(TokenType.leftSquareBracket, false)) {
             do {
-                if (this.comesToken(TokenType.leftRightSquareBracket, false)) {
+                // [] or [ ]
+                let withSpace = this.tt == TokenType.leftSquareBracket && this.lookahead(1).tt == TokenType.rightSquareBracket;
+                if (withSpace || this.comesToken(TokenType.leftRightSquareBracket, false)) {
                     if (dimension == 0) {
                         this.pushError(JCM.firstArrayDimensionMustNotBeZero(), "error");
                     } else {
                         newArrayNode.dimensionsWithoutLength = (newArrayNode.dimensionsWithoutLength ?? 0) + 1;
                     }
                     this.nextToken();
+                    if (withSpace) this.nextToken();
                 } else {
                     this.nextToken();
                     let termNode = this.parseTerm();
@@ -874,6 +877,9 @@ export abstract class TermParser extends TokenIterator {
 
             if (this.expect(TokenType.leftCurlyBracket, false)) {
                 newArrayNode.initialization = this.parseArrayLiteral();
+            } else {
+                // the error has been reported; new int[] without elements still has type int[]
+                newArrayNode.initialization = this.nodeFactory.buildArrayLiteralNode();
             }
 
         } else {

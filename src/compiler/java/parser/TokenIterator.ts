@@ -239,6 +239,10 @@ export class TokenIterator {
             let range: IRange = this.cct.range;
             if (this.lastToken != null) {
 
+                // String s = "abc     The lexer has reported the missing quote. A semicolon inserted at the end of the
+                // line (see SemicolonInserter) would become part of the string.
+                if (this.lastToken.isUnterminated) return false;
+
                 if (this.lastToken.range.endLineNumber < this.cct.range.startLineNumber) {
                     range = {
                         startLineNumber: this.lastToken.range.endLineNumber,
