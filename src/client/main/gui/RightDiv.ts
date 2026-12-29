@@ -13,6 +13,8 @@ import { transferElements } from '../../../tools/HtmlTools.js';
 import { MainEmbedded } from '../../embedded/MainEmbedded.js';
 import { MemoryTab } from '../../../compiler/assembly/debugger/MemoryTab.js';
 import { OutlineTab } from './OutlineTab.js';
+import { EosClassesTab } from '../../../compiler/eos/diagrams/EosClassesTab.js';
+import { EosObjectsTab } from '../../../compiler/eos/diagrams/EosObjectsTab.js';
 import type { ProgrammingLanguage } from '../../../compiler/common/programminglanguage/ProgrammingLanguage.js';
 
 
@@ -30,6 +32,10 @@ export class RightDiv {
     classDiagramTab: Tab;
     memoryTab: Tab;
     outlineTab: OutlineTab;
+
+    /** only visible in EOS workspaces */
+    eosClassesTab?: EosClassesTab;
+    eosObjectsTab?: EosObjectsTab;
 
     rightDivElement: HTMLElement;
     originalControlsContainer: HTMLElement;
@@ -183,6 +189,12 @@ export class RightDiv {
             this.tabManager.addTab(this.outlineTab = new OutlineTab(this.main));
         }
 
+        if (this.withClassDiagram) {
+            this.tabManager.addTab(this.eosClassesTab = new EosClassesTab());
+            this.tabManager.addTab(this.eosObjectsTab = new EosObjectsTab(this.main));
+            this.setEosTabsVisible(false);
+        }
+
         this.outputTab.show();
 
         this.wholeWindowButton = new IconButtonComponent(this.tabManager.tabheadingRightDiv,
@@ -230,6 +242,12 @@ export class RightDiv {
      */
     adaptClassDiagramToLanguage(language: ProgrammingLanguage) {
         this.setClassDiagramTabVisible(language.getClassDiagramProvider(this.main) != null);
+    }
+
+    /** Called by EosLanguage */
+    setEosTabsVisible(visible: boolean) {
+        this.eosClassesTab?.setVisible(visible);
+        this.eosObjectsTab?.setVisible(visible);
     }
 
 

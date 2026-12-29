@@ -189,8 +189,11 @@ To add a member: line in the table, property or method in `runtime/figures/` (um
 | `tools/outline/EosOutlineBuilder.ts`, `client/main/gui/OutlineTab.ts` | outline: global variables and methods |
 | `client/workspace/EosFileImporter.ts`, `client/main/gui/ImportWorkspaceGUI.ts` | import of `.eos` files (section 6) |
 | `client/embedded/MainEmbedded.ts`, `embedded_eos.html` | embedded IDE (`'programmingLanguage': 'EOS'`) and its dev page |
+| `client/main/gui/RightDiv.ts` | tabs "Klassen" and "Objekte" (section 6) |
+| `client/help/EosApiDoc.ts`, `eos_api_documentation.html` | API reference, generated from the class table, constants and texts; menu "Hilfe" |
 
-EOS has no test runner, class diagram, disassembler and user libraries.
+EOS has no test runner, disassembler and user libraries, and no class diagram of the workspace: programs can't declare
+classes. The tab "Klassen" shows the classes of the library instead.
 
 ## 5. Drawing window
 
@@ -221,6 +224,10 @@ EOS has no test runner, class diagram, disassembler and user libraries.
   their attributes. Style constants are shown as numbers.
 - **Console:** statements and terms. While a program is paused, they run in the paused method and can't declare variables;
   afterwards they see the global variables and methods of the last program. Methods and windows can't be declared.
+- **Tab "Klassen":** the chosen class as UML box with all attributes and methods, inherited ones included.
+- **Tab "Objekte":** the object of the chosen variable with its current values. It follows every step while the program is
+  stepped or runs with at most 20 steps/s; at higher speeds it is updated when the program pauses or ends. Variables of
+  simple types (Integer, String, ...) aren't listed. In the embedded IDE both tabs need the option `withClassDiagram`.
 - **Opening old files:** they are stored in Windows-1252 and begin with `// EOS 1.5 - Programm`. The import decodes them
   (UTF-8 if valid, otherwise Windows-1252) and removes this line.
 
@@ -235,12 +242,13 @@ EOS has no test runner, class diagram, disassembler and user libraries.
 - `EosRepl.test.ts` (console; checks every prefix of a statement, as the IDE does while the user types) and
   `EosEditorSupport.test.ts` (completion, signature help, outline, indentation, import, class table against
   implementation, compiler with a workspace).
+- `EosDiagrams.test.ts`: tabs "Klassen" and "Objekte", API reference.
 - `InterpreterChecks.ts` has the checks of generated code which the harnesses of Java and EOS share.
 - The drawings of 24 example programs were compared by eye with captures of the original window, not pixel by pixel.
 
 ## 8. Open
 
-- Wiki pages: language, reference (could be generated from the class table), examples.
+- Wiki pages: language, examples.
 
 ## 9. Decisions
 

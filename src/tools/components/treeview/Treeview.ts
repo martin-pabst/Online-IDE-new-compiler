@@ -52,7 +52,11 @@ export type TreeviewConfig<E, K> = {
     buttonAddElementsCaption?: string,
     addElementsOptions?: () => { object: any, caption: string, iconClass?: string }[],
 
-    defaultIconClass?: string,
+    /**
+     * Icon of a new node while the user enters its caption. Function: called with the option of addElementsOptions
+     * which the user has chosen (undefined: none)
+     */
+    defaultIconClass?: string | ((optionObject?: any) => string),
 
     initialExpandCollapseState?: ExpandCollapseState,
     withSelection: boolean,
@@ -823,7 +827,9 @@ export class Treeview<E, K> extends AccordionElement {
             parentFolder.expand();
         }
 
-        let node = this.addNode(isFolder, "", isFolder ? undefined : this.config.defaultIconClass, null,
+        let defaultIconClass = this.config.defaultIconClass;
+        if (typeof defaultIconClass == "function") defaultIconClass = defaultIconClass(optionObject);
+        let node = this.addNode(isFolder, "", isFolder ? undefined : defaultIconClass, null,
             parentFolder.isRootNode() ? undefined : parentFolder.ownKey);
         parentFolder.insertChildAt(node, index);
         if (this.scrollToSelectedElementEnabled()) node.scrollIntoView("nearest");

@@ -14,6 +14,7 @@ export default {
             input: {
                 main: './index.html',
                 api: './api_documentation.html',
+                eosApi: './eos_api_documentation.html',
                 spriteLibrary: './spriteLibrary.html',
                 shortcuts: './shortcuts.html',
                 register: './register.html',

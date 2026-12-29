@@ -49,7 +49,7 @@ export class ProjectExplorer {
     /** shown instead of the file treeview when toggle "Bibliotheken" is checked */
     libraryTreeview: LibraryTreeview;
     #showingLibraries: boolean = false;
-    #viewToggles: { files: GUIToggleButton, libraries: GUIToggleButton }[] = [];
+    #viewToggles: { files: GUIToggleButton, libraries: GUIToggleButton, container: HTMLElement }[] = [];
     #libraryFileBanner?: HTMLDivElement;
 
     constructor(private main: Main, private $projectexplorerDiv: JQuery<HTMLElement>) {
@@ -94,7 +94,7 @@ export class ProjectExplorer {
             buttonFilter: true,
             withDeleteButtons: true,
             confirmDelete: true,
-            defaultIconClass: "img_file-java",
+            defaultIconClass: () => FileTypeManager.iconClassOfNewFile(this.main.getCurrentProgrammingLanguage()),
             buttonAddElementsCaption: ProjectExplorerMessages.newFile(),
             comparator: (a, b) => {
                 return a.name > b.name ? 1 : a.name < b.name ? -1 : 0;
@@ -396,7 +396,9 @@ export class ProjectExplorer {
             buttonFilter: true,
             minHeight: 150,
             flexWeight: "1",
-            defaultIconClass: "img_workspace",
+            // without chosen language the new workspace is a Java workspace, see newNodeCallback
+            defaultIconClass: (language?: ProgrammingLanguage) => language?.getWorkspaceCssClass(false)
+                ?? ProgrammingLanguageData.Java.workspaceCssClass(false),
             comparator: (a, b) => {
                 return a.name > b.name ? 1 : a.name < b.name ? -1 : 0;
             },
@@ -880,7 +882,7 @@ export class ProjectExplorer {
         }
 
         this.main.currentWorkspace = w;
-
+        this.#adaptViewToggles(w);
 
         if (w == null) {
             this.fileTreeview.addElementsButton.setVisible(false);
@@ -956,8 +958,20 @@ export class ProjectExplorer {
         files.linkTo(libraries);
         files.onChange(checked => { if (checked) this.showLibraries(false) });
         libraries.onChange(checked => { if (checked) this.showLibraries(true) });
-        this.#viewToggles.push({ files, libraries });
+        // shown instead of the buttons if there are no libraries
+        $container.append(jQuery('<span class="joe_explorerFilesCaption"></span>').text(UserLibraryMessages.files()));
+        this.#viewToggles.push({ files, libraries, container: $container[0] });
         return $container[0];
+    }
+
+    /**
+     * Languages without libraries don't need the buttons "Dateien"/"Bibliotheken".
+     */
+    #adaptViewToggles(workspace: Workspace | null) {
+        let language = workspace && ProgrammingLanguageManager.getInstance().getLanguageByName(workspace.settings.language);
+        for (let toggle of this.#viewToggles) {
+            toggle.container.classList.toggle("joe_withoutLibraries", !!language && !language.hasLibraries());
+        }
     }
 
     /**

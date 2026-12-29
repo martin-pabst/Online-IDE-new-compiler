@@ -476,3 +476,12 @@ describe('Drag and drop: insert position', () => {
     });
 
 });
+
+test("the icon of a new node depends on the chosen option while its caption is entered", () => {
+    let tv = makeTreeview("comparator");
+    tv.config.defaultIconClass = (option?: string) => "img_" + (option ?? "default");
+    tv.addNewNode(false, undefined, "eos");
+    expect(tv.nodes.at(-1)!.iconClass).toBe("img_eos");
+    tv.addNewNode(false);
+    expect(tv.nodes.at(-1)!.iconClass).toBe("img_default");
+});

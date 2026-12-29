@@ -364,6 +364,12 @@ export class GuiMessages {
         "fr": "Référence API Java",
     })
 
+    static EosAPIReference = () => lm({
+        "de": "EOS API-Verzeichnis",
+        "en": "EOS API reference",
+        "fr": "Référence API EOS",
+    })
+
     static Shortcuts = () => lm({
         "de": "Tastaturkommandos (shortcuts)",
         "en": "Shortcuts",

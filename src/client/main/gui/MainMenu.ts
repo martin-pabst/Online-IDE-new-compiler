@@ -253,6 +253,11 @@ export class MainMenu {
                             },
                             { identifier: "-" },
                             {
+                                identifier: GuiMessages.EosAPIReference(),
+                                link: serverURL + "eos_api_documentation.html?csrfToken=" + csrfToken + "&lang=" + language
+                            },
+                            { identifier: "-" },
+                            {
                                 identifier: GuiMessages.AssemblerTutorial(),
                                 link: "https://www.learnj.de/1213/doku.php?id=rechner:assembler:start"
                             },

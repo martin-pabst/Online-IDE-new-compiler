@@ -27,3 +27,83 @@
     color: #ffffff;
     background-color: #2f5d8c;
 }
+
+/* Tabs "Klassen" and "Objekte" */
+.joeCssFence {
+
+    .jo_tab.jo_eosDiagramTab {
+        flex-direction: column;
+        color: var(--fontColorNormal);
+        background-color: var(--classdiagram-background, #ffffff);
+    }
+
+    .jo_eosDiagramTab_header {
+        display: flex;
+        align-items: center;
+        flex-shrink: 0;
+        gap: 8px;
+        padding: 6px 10px;
+        font-size: 10pt;
+        background-color: var(--backgroundLight);
+        border-bottom: 1px solid var(--slider);
+    }
+
+    .jo_eosDiagramTab_header>.jo_settingsSelect {
+        flex: 1;
+        min-width: 0;
+        max-width: 300px;
+    }
+
+    .jo_eosDiagramTab_content {
+        flex: 1;
+        min-height: 0;
+        padding: 12px;
+        overflow: auto;
+        box-sizing: border-box;
+        color: var(--classdiagram-foreground, #000000);
+    }
+
+    .jo_eosDiagramTab_hint {
+        margin-bottom: 12px;
+        font-size: 10pt;
+        line-height: 1.4;
+        opacity: 0.75;
+    }
+
+    .jo_eosDiagramTab_hint:empty {
+        display: none;
+    }
+
+    .jo_eosDiagram {
+        width: max-content;
+        min-width: 150px;
+        font: 10pt/1.45 Roboto, Arial, sans-serif;
+        border: 1.5px solid currentColor;
+    }
+
+    .jo_eosDiagram_object {
+        border-radius: 12px;
+    }
+
+    .jo_eosDiagram_line {
+        padding: 0 10px;
+        min-height: 1.45em;
+        white-space: pre;
+    }
+
+    .jo_eosDiagram_heading {
+        padding: 4px 10px;
+        font-weight: bold;
+        text-align: center;
+    }
+
+    .jo_eosDiagram_abstract {
+        font-style: italic;
+    }
+
+    .jo_eosDiagram_section {
+        min-height: 6px;
+        padding: 4px 0;
+        border-top: 1.5px solid currentColor;
+    }
+}

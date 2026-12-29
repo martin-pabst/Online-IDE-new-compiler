@@ -369,6 +369,15 @@ body.joeCssFence {
         line-height: 1.5;
     }
 
+    .api_colorSample {
+        display: inline-block;
+        width: 28px;
+        height: 12px;
+        margin-right: 8px;
+        border: 1px solid var(--api-border);
+        vertical-align: middle;
+    }
+
     .jo_api_emptyTitle {
         max-width: 1120px;
         margin: 20px auto 6px;

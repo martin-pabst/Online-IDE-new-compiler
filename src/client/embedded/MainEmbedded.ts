@@ -68,6 +68,7 @@ type JavaOnlineConfig = {
     withConsole?: boolean,
     withErrorList?: boolean,
     withBottomPanel?: boolean,
+    /** shows the class diagram in the right panel. EOS: tabs "Klassen" and "Objekte" */
     withClassDiagram?: boolean,
     /** shows the tab with the outline (classes, methods, ...) of the workspace's files in the right panel. Default: false */
     withOutline?: boolean,

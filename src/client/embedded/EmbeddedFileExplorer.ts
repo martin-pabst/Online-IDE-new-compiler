@@ -27,6 +27,7 @@ export class EmbeddedFileExplorer {
             buttonAddElements: true,
             buttonAddElementsCaption: "Dateien hinzufügen",
             buttonAddFolders: false,
+            defaultIconClass: () => FileTypeManager.iconClassOfNewFile(this.main.getCurrentProgrammingLanguage()),
             comparator: ((a, b) => a.name.localeCompare(b.name)),
             keyExtractor: (file) => file.id,
             parentKeyExtractor: (file) => file.parent_folder_id,

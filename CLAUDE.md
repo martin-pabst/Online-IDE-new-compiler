@@ -150,12 +150,14 @@ Visual debugger (specs: `documentation/claude-tasks/done/visual_debugger/visual_
 - `embedded_python.html` is the dev test page for the embedded variant.
 
 ### EOS (`src/compiler/eos/`)
-A small German teaching language (objects, attributes, methods, drawn in a coordinate system), originally a Delphi program of 2004. Language, deviations from the original and decisions: `documentation/claude-tasks/eos/eos.md`.
+A small German teaching language (objects, attributes, methods, drawn in a coordinate system), originally a Delphi program of 2004. Language, deviations from the original and decisions: `documentation/claude-tasks/done/eos/eos.md`.
 - Pipeline: `EosLexer` → `EosParser` (tolerates incomplete programs) → `EosChecker` (names, types, conversions, stored in the syntax tree) → `EosCodeGenerator` (only for programs without errors) → `Program`s for the common interpreter. The main program and all methods share one program object as `this`; its fields `$f_<name>` are the global variables. Helpers for generated code: `runtime/EosThread`, state per interpreter: `runtime/EosRuntime`.
 - `types/EosClassTable.ts` is the only place where classes, attributes and methods are declared (checker, completion, hover, signature help and debugger read it; each attribute `x` also gets a method `xSetzen`); constants and functions: `EosConstants.ts`, texts: `language/EosLibraryDocs.ts`. The implementations in `runtime/figures/` are pure geometry without DOM; their property names have no umlauts (`höhe` → `hoehe`, `EosNames.replaceUmlauts`).
 - Names and keywords aren't case-sensitive; compare them only via the functions in `EosNames.ts`.
 - Drawing: `EosScene` (what is drawn, also without screen in tests) → `runtime/graphics/EosScreen` (a `GraphicSystem`, at most one drawing per browser frame) → `EosCanvasPainter`. There is one window; without declared `Fenster` it shows all figures.
-- Debugger view: `JavaDebugger` with type `"eos"` (no tab "Visualized"). Console: `repl/EosRepl`. No test runner, class diagram or user libraries.
+- Debugger view: `JavaDebugger` with type `"eos"` (no tab "Visualized"). Console: `repl/EosRepl`. No test runner, class diagram or user libraries (`ProgrammingLanguage.hasLibraries()` is false, so the explorer hides the buttons "Dateien"/"Bibliotheken").
+- Tabs "Klassen" and "Objekte" (`diagrams/`, shown by `RightDiv.setEosTabsVisible`; embedded IDE: only with `withClassDiagram`): `EosDiagrams` builds the boxes from the class table and from values, `EosVisibleVariables` finds the variables of the current frame and the global ones which contain objects (simple types aren't listed). "Objekte" is updated by the interpreter events `slowStepsExecuted` (only while `Interpreter.isSlow()`, at most 20 steps/s), `stateChanged` and `speedChanged`. Tests: `src/test/EosDiagrams.test.ts`.
+- API reference `eos_api_documentation.html` (`client/help/EosApiDoc.ts`), generated from the class table, constants and library docs. It shares the base class `ApiDocPage` with the Java page (`ApiDoc.ts`).
 - Setting `programmingLanguages.EOS.attributeAssignment` ("forbid": pupils have to use `breiteSetzen(5)` instead of `breite := 5`).
 - `embedded_eos.html` is the dev test page for the embedded variant.
 

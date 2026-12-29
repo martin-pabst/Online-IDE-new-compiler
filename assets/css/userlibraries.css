@@ -16,6 +16,15 @@
         cursor: pointer;
     }
 
+    .joe_explorerFilesCaption,
+    .joe_explorerViewToggle.joe_withoutLibraries>.joe_toggleButton {
+        display: none;
+    }
+
+    .joe_explorerViewToggle.joe_withoutLibraries>.joe_explorerFilesCaption {
+        display: inline;
+    }
+
     .joe_explorerViewToggle>.joe_toggleButton.checked {
         background-color: var(--treeview-selected-background, #114c74c0);
         border-color: var(--treeview-focus-border, #66b6ecab);

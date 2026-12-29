@@ -27,7 +27,7 @@ class EosLibraryManager implements LibraryManager {
 
 /**
  * EOS (Einfache Objektorientierte Sprache), a language with German keywords for beginners: they draw geometric figures.
- * See documentation/claude-tasks/eos/eos.md.
+ * See documentation/claude-tasks/done/eos/eos.md.
  */
 export class EosLanguage extends ProgrammingLanguage {
 
@@ -136,6 +136,7 @@ export class EosLanguage extends ProgrammingLanguage {
         bottomDiv?.jUnitTab?.setVisible(false);
         bottomDiv?.disassemblerTab?.setVisible(false);
         main.getRightDiv()?.memoryTab?.setVisible(false);
+        main.getRightDiv()?.setEosTabsVisible(true);
         main.getInterpreter().showTriangleAtProgramPointer = true;
 
         setTimeout(() => {
@@ -146,6 +147,7 @@ export class EosLanguage extends ProgrammingLanguage {
     }
 
     disable(main: IMain) {
+        main.getRightDiv()?.setEosTabsVisible(false);
     }
 
     beforeWorkspaceChange(main: IMain) {
@@ -153,6 +155,10 @@ export class EosLanguage extends ProgrammingLanguage {
 
     getLibraryManager(): LibraryManager {
         return this.#libraryManager;
+    }
+
+    hasLibraries(): boolean {
+        return false;
     }
 
     getDebuggerType(): DebuggerType {

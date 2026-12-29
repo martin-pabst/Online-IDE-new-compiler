@@ -29,7 +29,10 @@ import type { Throwable } from "./ThrowableType.ts";
 
 
 type InterpreterEvents = "stop" | "done" | "resetRuntime" | "stateChanged" |
-    "showProgramPointer" | "hideProgramPointer" | "afterExcecutableInitialized" | "start";
+    "showProgramPointer" | "hideProgramPointer" | "afterExcecutableInitialized" | "start" |
+    /** The program has executed steps at a speed which allows to show each of them (see isSlow). */
+    "slowStepsExecuted" |
+    "speedChanged";
 
 /** All of them are optional: tests run without GUI. */
 export type InterpreterComponents = {
@@ -701,10 +704,16 @@ export class Interpreter {
         if (!isMaxSpeed && this.stepsPerSecondGoal! > MAX_STEPS_PER_SECOND_WITH_PROGRAM_POINTER) {
             this.hideProgrampointerPosition();
         }
+        this.eventManager.fire("speedChanged");
     }
 
     getStepsPerSecond(): number {
         return this.isMaxSpeed ? -1 : this.stepsPerSecondGoal!;
+    }
+
+    /** Is the speed so low (at most 20 steps/s) that each step can be shown? */
+    isSlow(): boolean {
+        return !this.isMaxSpeed && this.stepsPerSecondGoal! <= MAX_STEPS_PER_SECOND_WITH_PROGRAM_POINTER;
     }
 
     /**
@@ -721,6 +730,8 @@ export class Interpreter {
         } else {
             this.hideProgrampointerPosition();
         }
+
+        if (thread.maxStepsPerSecond! <= MAX_STEPS_PER_SECOND_WITH_PROGRAM_POINTER) this.eventManager.fire("slowStepsExecuted");
     }
 
     // ----------------- program pointer, debugger --------------------------------------

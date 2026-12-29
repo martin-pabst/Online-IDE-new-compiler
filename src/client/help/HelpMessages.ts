@@ -104,6 +104,102 @@ export class HelpMessages {
     });
     
 
+    static eosApiDocMainHeading = () => lm({
+        "de": "Online-IDE: API-Verzeichnis für EOS",
+        "en": "Online-IDE: EOS API reference",
+        "fr": "Online-IDE : Référence API EOS"
+    })
+
+    static eosApiDocSubtitle = () => lm({
+        "de": "Klassen, Funktionen, Konstanten und Datentypen von EOS durchsuchen.",
+        "en": "Browse the classes, functions, constants and data types of EOS.",
+        "fr": "Parcourez les classes, fonctions, constantes et types de données d'EOS."
+    })
+
+    static eosApiDocSearch = () => lm({
+        "de": "Klasse, Funktion, ... suchen",
+        "en": "Search class, function, ...",
+        "fr": "Rechercher une classe, une fonction, ..."
+    })
+
+    static eosApiDocSearchPlaceholder = () => lm({
+        "de": "z. B. Kreis oder zufall",
+        "en": "e.g. Kreis or zufall",
+        "fr": "p. ex. Kreis ou zufall"
+    })
+
+    static eosApiDocNoMatches = () => lm({
+        "de": "Nichts Passendes gefunden.",
+        "en": "No matches found.",
+        "fr": "Aucun résultat."
+    })
+
+    static eosApiDocFunctions = () => lm({
+        "de": "Funktionen",
+        "en": "Functions",
+        "fr": "Fonctions"
+    })
+
+    static eosApiDocConstants = () => lm({
+        "de": "Konstanten",
+        "en": "Constants",
+        "fr": "Constantes"
+    })
+
+    static eosApiDocSimpleTypes = () => lm({
+        "de": "Datentypen",
+        "en": "Data types",
+        "fr": "Types de données"
+    })
+
+    static eosApiDocColors = () => lm({
+        "de": "Farben",
+        "en": "Colors",
+        "fr": "Couleurs"
+    })
+
+    static eosApiDocLineStyles = () => lm({
+        "de": "Linienarten",
+        "en": "Line styles",
+        "fr": "Styles de ligne"
+    })
+
+    static eosApiDocFillStyles = () => lm({
+        "de": "Füllarten",
+        "en": "Fill styles",
+        "fr": "Styles de remplissage"
+    })
+
+    static eosApiDocHorizontalAlignments = () => lm({
+        "de": "Ausrichtung horizontal",
+        "en": "Horizontal alignment",
+        "fr": "Alignement horizontal"
+    })
+
+    static eosApiDocVerticalAlignments = () => lm({
+        "de": "Ausrichtung vertikal",
+        "en": "Vertical alignment",
+        "fr": "Alignement vertical"
+    })
+
+    static eosApiDocValues = () => lm({
+        "de": "Werte",
+        "en": "Values",
+        "fr": "Valeurs"
+    })
+
+    static eosApiDocAbstractClass = () => lm({
+        "de": "Von dieser Klasse kann man keine Objekte erzeugen.",
+        "en": "Programs can't create objects of this class.",
+        "fr": "On ne peut pas créer d'objets de cette classe."
+    })
+
+    static eosApiDocBaseClass = (name: string) => lm({
+        "de": `Oberklasse: ${name}`,
+        "en": `Base class: ${name}`,
+        "fr": `Classe de base : ${name}`
+    })
+
     static apiDocMainHeading = () => lm({
         "de": "Online-IDE: Dokumentation der Java-API",
         "en": "Online-IDE: Java-API documentation",

@@ -81,8 +81,13 @@ export class EosAttribute extends BaseField {
     isFinal(): boolean { return false; }
     getType(): EosType { return this.type; }
 
+    /** Declaration without class */
+    get signature(): string {
+        return `${this.identifier}: ${this.type}`;
+    }
+
     getDeclaration(): string {
-        return `${this.owner.displayName}.${this.identifier}: ${this.type}`;
+        return `${this.owner.displayName}.${this.signature}`;
     }
 }
 
@@ -111,10 +116,14 @@ export class EosLibraryMethod extends BaseSymbol {
         return this.parameters.map(p => `${p.identifier}: ${p.type}`).join("; ");
     }
 
-    getDeclaration(): string {
-        const owner = this.owner ? this.owner.displayName + "." : "";
+    /** Declaration without class */
+    get signature(): string {
         const returnType = this.returnType.kind == "void" ? "" : ": " + this.returnType;
-        return `${owner}${this.identifier}(${this.parameterText})${returnType}`;
+        return `${this.identifier}(${this.parameterText})${returnType}`;
+    }
+
+    getDeclaration(): string {
+        return (this.owner ? this.owner.displayName + "." : "") + this.signature;
     }
 }
 

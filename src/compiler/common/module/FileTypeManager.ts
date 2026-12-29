@@ -73,6 +73,11 @@ export class FileTypeManager {
         node.iconTooltip = inactive ? this.inactiveFileMessage(filename, currentLanguage) : "";
     }
 
+    /** Icon while the user enters the name of a new file: a source file of the workspace's language */
+    static iconClassOfNewFile(currentLanguage: ProgrammingLanguage): string {
+        return this.filenameToFileType("", currentLanguage).iconclass;
+    }
+
     static filenameToFileType(filename: string, currentLanguage: ProgrammingLanguage): FileType {
         for (let ft of this.filetypes) {
             if (filename.endsWith(ft.suffix)) return ft;
