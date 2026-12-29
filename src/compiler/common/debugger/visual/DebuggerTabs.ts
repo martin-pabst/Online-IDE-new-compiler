@@ -38,7 +38,7 @@ export class DebuggerTabs {
         helpIcon.style.cursor = "pointer";
         helpIcon.title = VDM.help();
         helpIcon.onclick = () => {
-            window.open("https://www.learnj.de/doku.php?id=api:ide_manual:start#visueller_debugger_0136_min", "_blank");
+            window.open("https://www.learnj.de/doku.php?id=ide:visualdebugger:start", "_blank");
         };
         this.tabManager.insertIntoRightDiv(helpIcon);
 
