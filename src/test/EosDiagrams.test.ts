@@ -53,6 +53,14 @@ describe("class diagram", () => {
         select.dispatchEvent(new Event("change"));
         expect(heading()).toBe("Turtle");
         expect(tab.bodyDiv.querySelectorAll(".jo_eosDiagram_section").length).toBe(2);
+
+        // identifiers are shown in color
+        select.value = "Kreis";
+        select.dispatchEvent(new Event("change"));
+        const attribute = tab.bodyDiv.querySelector(".jo_eosDiagram_attribute")!;
+        expect([attribute.textContent, attribute.parentElement!.textContent]).toEqual(["radius", "radius: Integer"]);
+        const methods = [...tab.bodyDiv.querySelectorAll(".jo_eosDiagram_method")];
+        expect(methods.find(m => m.textContent == "radiusSetzen")!.parentElement!.textContent).toBe("radiusSetzen(radius: Integer)");
     });
 });
 

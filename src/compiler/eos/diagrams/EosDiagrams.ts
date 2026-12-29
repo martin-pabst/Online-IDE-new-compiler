@@ -8,13 +8,16 @@ import '/assets/css/eos.css';
 
 type DiagramLine = { text: string, tooltip?: string };
 
+/** Line of an attribute or method: its text begins with the identifier, which is shown in color. */
+type DiagramMemberLine = DiagramLine & { kind: "attribute" | "method", identifier: string };
+
 /**
  * Content of a class diagram or object diagram: a heading and sections below it, separated by lines
  */
 export type EosDiagram = {
     kind: "class" | "object",
     heading: DiagramLine & { italic?: boolean },
-    sections: DiagramLine[][]
+    sections: DiagramMemberLine[][]
 };
 
 /** Classes which are shown to the user, in alphabetical order */
@@ -29,8 +32,8 @@ export function classDiagramOf(type: EosClassType): EosDiagram {
         kind: "class",
         heading: { text: type.identifier, tooltip: type.getDocumentation(), italic: type.isAbstract },
         sections: [
-            type.getAllAttributes().map(a => ({ text: a.signature, tooltip: a.getDocumentation() })),
-            type.getAllMethods().map(m => ({ text: m.signature, tooltip: m.getDocumentation() }))
+            type.getAllAttributes().map(a => ({ kind: "attribute", identifier: a.identifier, text: a.signature, tooltip: a.getDocumentation() })),
+            type.getAllMethods().map(m => ({ kind: "method", identifier: m.identifier, text: m.signature, tooltip: m.getDocumentation() }))
         ]
     };
 }
@@ -42,6 +45,7 @@ export function objectDiagramOf(variable: EosVariable, object: EosObject): EosDi
         heading: { text: `${variable.identifier}: ${type}` },
         sections: [
             type.getAllAttributes().map(a => ({
+                kind: "attribute", identifier: a.identifier,
                 text: `${a.identifier} = ${valueToText((<any>object)[a.propertyName])}`, tooltip: a.getDocumentation()
             }))
         ]
@@ -75,7 +79,12 @@ export function renderDiagram(parent: HTMLElement, diagram: EosDiagram) {
 
     for (const lines of diagram.sections) {
         const section = DOM.makeDiv(box, "jo_eosDiagram_section");
-        lines.forEach(line => addLine(section, line));
+        for (const line of lines) {
+            const identifier = document.createElement("span");
+            identifier.className = "jo_eosDiagram_" + line.kind;
+            identifier.textContent = line.identifier;
+            addLine(section, line).replaceChildren(identifier, line.text.substring(line.identifier.length));
+        }
     }
 }
 

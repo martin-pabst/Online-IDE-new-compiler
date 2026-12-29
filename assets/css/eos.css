@@ -106,4 +106,13 @@
         padding: 4px 0;
         border-top: 1.5px solid currentColor;
     }
+
+    /* identifiers; colors are set by ThemeManager */
+    .jo_eosDiagram_attribute {
+        color: var(--eosdiagram-attribute);
+    }
+
+    .jo_eosDiagram_method {
+        color: var(--eosdiagram-method);
+    }
 }

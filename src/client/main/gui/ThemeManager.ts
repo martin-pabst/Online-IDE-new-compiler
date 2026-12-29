@@ -238,6 +238,8 @@ export class ThemeManager {
                 "--classdiagram-arrow-8": "#b57aff",
                 "--classdiagram-arrow-9": "#e8739f",
                 "--classdiagram-arrow-10": "#ff5c5c",
+                "--eosdiagram-attribute": "#6fa8ff",
+                "--eosdiagram-method": "#e7e543",
 
                 //run
                 "--defaultOutputColor": "#ffffff",
@@ -388,6 +390,8 @@ export class ThemeManager {
                 "--classdiagram-arrow-8": "#740aff",
                 "--classdiagram-arrow-9": "#990000",
                 "--classdiagram-arrow-10": "#ff0000",
+                "--eosdiagram-attribute": "#0040ff",
+                "--eosdiagram-method": "#008000",
 
                 //run
                 "--defaultOutputColor": "#303030",
