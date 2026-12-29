@@ -154,6 +154,7 @@ export class TokenIterator {
     /**
      * Looks n tokens ahead, omitting space, comments and newLine
      * n == 0 => return current token
+     * Beyond the last token: endToken, so that loops which look further and further ahead come to an end.
      * @param n
      */
     lookahead(n: number): Token {
@@ -170,7 +171,7 @@ export class TokenIterator {
             }
         }
 
-        return token;
+        return k > 0 ? this.endToken : token;
     }
 
     pushErrorAndSkipToken() {
@@ -273,6 +274,10 @@ export class TokenIterator {
 
     }
 
+    /**
+     * Skips everything up to and including the next token of one of the given types. If there is none, the end token
+     * becomes the current token (isEnd() is true).
+     */
     skipTillNextTokenAfter(tt: TokenType[]) {
 
         while (this.pos < this.tokenList.length - 1) {
@@ -286,6 +291,12 @@ export class TokenIterator {
                 return;
             }
             this.pos++;
+        }
+
+        if (!this.isEnd()) {
+            this.lastToken = this.cct;
+            this.cct = this.endToken;
+            this.tt = this.cct.tt;
         }
     }
 
