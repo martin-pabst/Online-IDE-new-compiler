@@ -11,6 +11,7 @@ export class Diagram {
     zoomControl: ZoomControl;
     zoomfactor: number = 1.0;
 
+    $scrollpane: JQuery<HTMLElement>;
     $canvas: JQuery<HTMLElement>;
     svgElement: SVGElement;
 
@@ -32,7 +33,7 @@ export class Diagram {
         this.$menuButton = jQuery('<div class="jo_classDiagram_Menubutton jo_button jo_active img_menu-three-bars"></div>');
         $htmlElement.append(this.$menuButton);
 
-        let $scrollpane = jQuery('<div></div>');
+        let $scrollpane = this.$scrollpane = jQuery('<div></div>');
         $htmlElement.append($scrollpane);
         $scrollpane.addClass('jo_scrollable jo_diagram-scrollpane');
         $scrollpane.css({overflow: "auto", position: "relative", width: "100%", height: "100%"});
@@ -113,6 +114,15 @@ export class Diagram {
         this.heightCm = heightCm;
 
         this.adjustCenterRectangle();
+    }
+
+    /** Size of the visible area at the current zoom factor (including the space for scrollbars) */
+    getVisibleSizeCm(): { width: number, height: number } {
+        let pxPerCm = 96 / 2.54 * this.zoomfactor;
+        return {
+            width: Math.max(1, this.$scrollpane[0].offsetWidth / pxPerCm),
+            height: Math.max(1, this.$scrollpane[0].offsetHeight / pxPerCm)
+        };
     }
 
     adjustSizeAndElements(diagramElements: DiagramElement[]): {isAdjusted: boolean}{

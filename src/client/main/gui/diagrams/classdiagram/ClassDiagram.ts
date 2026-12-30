@@ -539,7 +539,7 @@ export class ClassDiagram extends Diagram {
 
     /**
      * Places all boxes of the current workspace's classes anew (menu item "Automatisch anordnen"), as if they
-     * were new boxes (see ClassDiagramLayout).
+     * were new boxes, so that they fit into the visible area as well as possible (see ClassDiagramLayout).
      */
     arrangeAutomatically() {
         let classBoxes = this.currentClassBoxes;
@@ -548,6 +548,7 @@ export class ClassDiagram extends Diagram {
         this.layoutBoxes(classBoxes.active, classBoxes.active);
         this.dirty = true;
         this.adjustClassDiagramSize();
+        this.$scrollpane[0].scrollTo(0, 0);
         this.updateArrows();
     }
 
@@ -562,7 +563,11 @@ export class ClassDiagram extends Diagram {
         let edges: LayoutEdge[] = this.getRelations(allBoxes).map(r => ({
             source: allBoxes.indexOf(r.source), dest: allBoxes.indexOf(r.dest), type: r.arrowType
         }));
-        placeBoxes(nodes, edges, { margin: this.marginCm, gapX: this.boxGapCm, gapY: this.boxGapCm, raster: DiagramUnitCm });
+        let visibleSize = this.getVisibleSizeCm();
+        placeBoxes(nodes, edges, {
+            margin: this.marginCm, gapX: this.boxGapCm, gapY: this.boxGapCm, raster: DiagramUnitCm,
+            visibleWidth: visibleSize.width, visibleHeight: visibleSize.height
+        });
 
         boxesToPlace.forEach(cb => {
             let node = nodes[allBoxes.indexOf(cb)];

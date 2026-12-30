@@ -6,7 +6,7 @@ import { LayoutEdge, LayoutNode, placeBoxes } from "../client/main/gui/diagrams/
  */
 
 const gap = 1.6;
-const options = { margin: 1, gapX: gap, gapY: gap, raster: 0.2 };
+const options = { margin: 1, gapX: gap, gapY: gap, raster: 0.2, visibleWidth: 30, visibleHeight: 20 };
 
 function box(width = 2.4, height = 0.8): LayoutNode {
     return { width, height, left: 0, top: 0, placed: false };
@@ -122,6 +122,40 @@ describe("Class diagram layout", () => {
         for (const n of nodes) {
             expect(n.left).toBeLessThan(10);
             expect(n.top).toBeLessThan(10);
+        }
+    });
+
+    /** size of the diagram including its margins */
+    const size = (nodes: LayoutNode[]) => ({
+        width: Math.max(...nodes.map(n => n.left + n.width)) + 1,
+        height: Math.max(...nodes.map(n => n.top + n.height)) + 1
+    });
+
+    it("splits a wide row of subclasses if the visible area is high and narrow", () => {
+        const create = () => [box(3), ...Array.from({ length: 12 }, () => box(3, 3))];
+        const edges = Array.from({ length: 12 }, (_, i) => inheritance(i + 1, 0));
+
+        const portrait = create();
+        placeBoxes(portrait, edges, { ...options, visibleWidth: 16, visibleHeight: 30 });
+        checkPlacement(portrait);
+        expect(size(portrait).width).toBeLessThanOrEqual(16);
+        expect(size(portrait).height).toBeLessThanOrEqual(30);
+        for (const n of portrait.slice(1)) expect(n.top).toBeGreaterThan(portrait[0].top);
+
+        // enough space: all subclasses stay in one row
+        const wide = create();
+        placeBoxes(wide, edges, { ...options, visibleWidth: 60, visibleHeight: 20 });
+        checkPlacement(wide);
+        expect(new Set(wide.slice(1).map(n => n.top)).size).toBe(1);
+    });
+
+    it("spreads unrelated boxes according to the aspect ratio of the visible area", () => {
+        for (const [visibleWidth, visibleHeight] of [[40, 10], [10, 40], [20, 20]]) {
+            const nodes = Array.from({ length: 16 }, () => box(2.4, 2.4));
+            placeBoxes(nodes, [], { ...options, visibleWidth, visibleHeight });
+            checkPlacement(nodes);
+            expect(size(nodes).width).toBeLessThanOrEqual(visibleWidth);
+            expect(size(nodes).height).toBeLessThanOrEqual(visibleHeight);
         }
     });
 

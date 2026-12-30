@@ -9,6 +9,10 @@
  * placed boxes it has arrows to (a new subclass below its superclass, ...), or else as near as possible to
  * the top left corner.
  *
+ * Layers may be much wider than the visible area (e.g. many subclasses of one class). So several variants are
+ * computed in which wide layers are split into two or more rows. The one that fits best into the visible area
+ * is taken. Groups without arrows to each other are spread according to its aspect ratio.
+ *
  * All lengths are cm.
  */
 
@@ -31,14 +35,41 @@ export type LayoutOptions = {
     gapX: number,
     gapY: number,
     /** positions are multiples of raster */
-    raster: number
+    raster: number,
+    /** size of the visible area, which the layout should fit into */
+    visibleWidth: number,
+    visibleHeight: number
 };
 
-const defaultOptions: LayoutOptions = { margin: 1, gapX: 1.6, gapY: 1.6, raster: 0.2 };
-
 /** Sets left and top of all nodes that aren't placed yet. */
-export function placeBoxes(nodes: LayoutNode[], edges: LayoutEdge[], options: Partial<LayoutOptions> = {}) {
-    new BoxPlacer(nodes, edges, { ...defaultOptions, ...options }).place();
+export function placeBoxes(nodes: LayoutNode[], edges: LayoutEdge[], options: LayoutOptions) {
+    if (nodes.every(node => node.placed)) return;
+
+    let best: LayoutNode[];
+    let bestScale = 0;
+    let widestLayer = Infinity;
+    for (let rows = 1; rows <= 8; rows++) {
+        const variant = nodes.map(node => ({ ...node }));
+        const placer = new BoxPlacer(variant, edges, options, widestLayer / rows);
+        placer.place();
+        if (rows == 1) widestLayer = placer.widestLayer;
+        const scale = getScaleToFit(variant, options);
+        // The first variant has the shortest arrows, so the others must be clearly better.
+        if (best == null || scale > bestScale * 1.05) {
+            best = variant;
+            bestScale = scale;
+        }
+    }
+    nodes.forEach((node, i) => Object.assign(node, best[i]));
+}
+
+/** Zoom factor at which the whole diagram is visible, at most 1 */
+function getScaleToFit(nodes: LayoutNode[], options: LayoutOptions): number {
+    // if there are boxes beyond the left or top margin, ClassDiagram moves the whole diagram
+    const left = Math.min(options.margin, ...nodes.map(n => n.left)), top = Math.min(options.margin, ...nodes.map(n => n.top));
+    const width = Math.max(...nodes.map(n => n.left + n.width)) - left + 2 * options.margin;
+    const height = Math.max(...nodes.map(n => n.top + n.height)) - top + 2 * options.margin;
+    return Math.min(1, options.visibleWidth / width, options.visibleHeight / height);
 }
 
 type Rect = { left: number, top: number, width: number, height: number };
@@ -61,7 +92,12 @@ class BoxPlacer {
 
     private readonly edges: LayoutEdge[];
 
-    constructor(private readonly nodes: LayoutNode[], edges: LayoutEdge[], private readonly options: LayoutOptions) {
+    /** width of the widest layer before splitting it */
+    widestLayer: number = 0;
+
+    /** @param maxLayerWidth wider layers are split into several rows */
+    constructor(private readonly nodes: LayoutNode[], edges: LayoutEdge[], private readonly options: LayoutOptions,
+        private readonly maxLayerWidth: number) {
         const seen = new Set<string>();
         this.edges = edges.filter(e => {
             const key = e.source + "/" + e.dest;
@@ -84,7 +120,8 @@ class BoxPlacer {
             || g1.layout.nodes[0] - g2.layout.nodes[0]);
 
         for (const { layout, preferred } of groups) {
-            const position = this.freePosition(layout, preferred, obstacles);
+            const position = preferred.anchored ? this.freePosition(layout, preferred, obstacles) :
+                this.freePositionInCorner(layout, obstacles);
             layout.nodes.forEach((n, i) => {
                 this.nodes[n].left = position.left + layout.positions[i].left;
                 this.nodes[n].top = position.top + layout.positions[i].top;
@@ -144,7 +181,7 @@ class BoxPlacer {
         }
 
         // order within the layers: depth first from the top, so that related boxes are next to each other ...
-        const layers: number[][] = [];
+        let layers: number[][] = [];
         for (let i = 0; i <= Math.max(...layer); i++) layers.push([]);
         const visited: boolean[] = new Array(n).fill(false);
         const visit = (i: number) => {
@@ -169,6 +206,8 @@ class BoxPlacer {
             for (let l = 1; l < layers.length; l++) sortLayer(l, up);
             for (let l = layers.length - 2; l >= 0; l--) sortLayer(l, down);
         }
+
+        layers = layers.flatMap(l => this.splitLayer(l, width));
 
         // x: each box centered below (above) the boxes it is connected to, as far as the order and gaps allow
         const left: number[] = new Array(n).fill(0);
@@ -208,6 +247,27 @@ class BoxPlacer {
             width: Math.max(...positions.map((p, i) => p.left + width(i))),
             height: Math.max(...positions.map((p, i) => p.top + height(i)))
         };
+    }
+
+    /**
+     * Splits a layer that is wider than maxLayerWidth into rows of similar width. The order of the boxes is kept. There are
+     * about two boxes or more in a row: if all boxes are in one column, then most arrows have to run around other boxes.
+     */
+    private splitLayer(layer: number[], width: (i: number) => number): number[][] {
+        const totalWidth = layer.reduce((sum, i) => sum + width(i) + this.options.gapX, 0);
+        this.widestLayer = Math.max(this.widestLayer, totalWidth);
+
+        const rowCount = Math.min(Math.ceil(layer.length / 2), Math.ceil(totalWidth / this.maxLayerWidth - 1e-6));
+        if (rowCount <= 1) return [layer];
+
+        const rows: number[][] = Array.from({ length: rowCount }, () => []);
+        let x = 0;
+        for (const i of layer) {
+            const boxWidth = width(i) + this.options.gapX;
+            rows[Math.floor((x + boxWidth / 2) / totalWidth * rowCount)].push(i);
+            x += boxWidth;
+        }
+        return rows.filter(row => row.length > 0);
     }
 
     /** Is box `to` above box `from` (along the edges in up)? */
@@ -274,15 +334,17 @@ class BoxPlacer {
 
     /**
      * The position (on the raster) nearest to one of the preferred ones where no box of the group comes closer
-     * than gapX/gapY to an obstacle. Not left of the margin, and not above it unless the group belongs above a
-     * placed box (then ClassDiagram moves the whole diagram down). A group that belongs next to placed boxes
-     * rather moves sideways than up or down.
+     * than gapX/gapY to an obstacle. Not left of the margin, but maybe above it if the group belongs above a placed
+     * box (then ClassDiagram moves the whole diagram down). The group rather moves sideways than up or down, unless it
+     * would then reach beyond the visible area and the diagram as it is.
      */
     private freePosition(layout: GroupLayout, preferred: Preferred, obstacles: Rect[]): Position {
         const r = this.options.raster;
         const minX = Math.ceil(this.options.margin / r - 1e-9);
-        const minY = preferred.anchored ? -Infinity : minX;
-        const yWeight = preferred.anchored ? 3 : 1;
+        const yWeight = 3, outsideWeight = 10;
+        const { margin, visibleWidth, visibleHeight } = this.options;
+        const maxRight = Math.max(visibleWidth - margin, ...obstacles.map(o => o.left + o.width));
+        const maxBottom = Math.max(visibleHeight - margin, ...obstacles.map(o => o.top + o.height));
 
         let best: { x: number, y: number } = null;
         let bestDistance = Infinity;   // squared, in raster units
@@ -290,8 +352,9 @@ class BoxPlacer {
             const x0 = Math.round(target.left / r), y0 = Math.round(target.top / r);
             const check = (dx: number, dy: number) => {
                 const x = x0 + dx, y = y0 + dy;
-                const distance = dx * dx + yWeight * yWeight * dy * dy;
-                if (x < minX || y < minY || distance >= bestDistance) return;
+                const outside = outsideWeight / r * (Math.max(0, x * r + layout.width - maxRight) + Math.max(0, y * r + layout.height - maxBottom));
+                const distance = dx * dx + yWeight * yWeight * dy * dy + outside * outside;
+                if (x < minX || distance >= bestDistance) return;
                 if (this.fits(layout, x * r, y * r, obstacles)) {
                     best = { x, y };
                     bestDistance = distance;
@@ -305,6 +368,33 @@ class BoxPlacer {
             }
         }
         return { left: best.x * r, top: best.y * r };
+    }
+
+    /**
+     * The position nearest to the top left corner where no box of the group comes closer than gapX/gapY to an obstacle.
+     * Distances are measured in relation to the size of the visible area, so that it is filled evenly.
+     */
+    private freePositionInCorner(layout: GroupLayout, obstacles: Rect[]): Position {
+        const { margin, gapX, gapY, raster, visibleWidth, visibleHeight } = this.options;
+        const onRaster = (value: number) => Math.ceil(value / raster - 1e-6) * raster;
+        // The best position is always next to an obstacle or at the margin. There's always one below all obstacles.
+        const lefts = [margin, ...obstacles.map(o => o.left + o.width + gapX)].map(onRaster).filter(x => x >= margin);
+        const tops = [margin, ...obstacles.map(o => o.top + o.height + gapY)].map(onRaster).filter(y => y >= margin);
+
+        let best: Position = null;
+        let bestDistance = Infinity;
+        for (const top of new Set(tops)) {
+            for (const left of new Set(lefts)) {
+                const right = (left + layout.width) / visibleWidth, bottom = (top + layout.height) / visibleHeight;
+                // the smaller one of the two only decides between otherwise equal positions
+                const distance = Math.max(right, bottom) + 0.001 * Math.min(right, bottom);
+                if (distance < bestDistance && this.fits(layout, left, top, obstacles)) {
+                    best = { left, top };
+                    bestDistance = distance;
+                }
+            }
+        }
+        return best;
     }
 
     private fits(layout: GroupLayout, left: number, top: number, obstacles: Rect[]): boolean {
