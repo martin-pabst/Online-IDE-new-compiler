@@ -8,7 +8,9 @@ import { GNGFigur } from "./GNGFigur.ts";
 import { GNGKreis } from "./GNGKreis.ts";
 import { GNGRechteck } from "./GNGRechteck.ts";
 import { GNGText } from "./GNGText.ts";
+import { GNGTextAlias } from "./GNGTextAlias.ts";
 import { GNGTurtle } from "./GNGTurtle.ts";
+import { GNGTurtleAlias } from "./GNGTurtleAlias.ts";
 import { GNGZeichenfensterClass } from "./GNGZeichenfenster.ts";
 
 export class GNGModule extends JavaLibraryModule {
@@ -19,7 +21,8 @@ export class GNGModule extends JavaLibraryModule {
         this.classesInterfacesEnums.push(
             // Graphics'n'Games (GNG)
             GNGBaseFigur, GNGKreis, GNGRechteck, GNGDreieck, GNGText, GNGFigur,
-            GNGAktionsempfaenger, GNGZeichenfensterClass, GNGTurtle, GNGEreignisbehandlung
+            GNGAktionsempfaenger, GNGZeichenfensterClass, GNGTurtle, GNGEreignisbehandlung,
+            GNGTextAlias, GNGTurtleAlias
         )
         this.setPackage("gng", ...this.classesInterfacesEnums);
     }
