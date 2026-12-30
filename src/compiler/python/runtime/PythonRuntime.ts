@@ -450,6 +450,7 @@ export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
                 tests: this.testRun?.tests,
                 control: control,
                 userSpritesheet: this.#userSpritesheetForRun(),
+                ownSounds: this.interpreter.soundPlayer.getOwnSoundNames(),
                 systemState: systemState,
                 languageId: currentLanguageId
             }

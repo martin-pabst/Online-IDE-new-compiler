@@ -2,6 +2,9 @@ import { base64ToBytes, bytesToBase64 } from "../../tools/Base64";
 import { WorkspaceSettings } from "../communication/Data";
 import { Main } from "../main/Main";
 import { SpritesheetData } from "../spritemanager/SpritesheetData";
+import { getSuffixOfSound } from "../sounds/SoundFileType";
+import { type ExportedSound, WorkspaceSounds } from "../sounds/WorkspaceSounds";
+import { SoundManagerMessages } from "../sounds/gui/SoundManagerMessages";
 import { GUIFile } from "./File";
 import { Workspace } from "./Workspace";
 import { Treeview } from "../../tools/components/treeview/Treeview";
@@ -24,6 +27,8 @@ export type ExportedWorkspace = {
     modules: ExportedFile[];
     settings: WorkspaceSettings;
     spritesheetBase64?: string;
+    /** own sounds (optional, older export files don't have it) */
+    sounds?: ExportedSound[];
     parent_folder_id?: number;
     isFolder?: boolean;
     isSelected?: boolean;
@@ -148,7 +153,7 @@ export class WorkspaceExporter {
         if (workspace.spritesheetId) {
             try {
                 let sd: SpritesheetData = new SpritesheetData();
-                await sd.load(workspace.spritesheetId, false);
+                await sd.loadOfWorkspace(workspace, false);
                 if (sd.zipFile != null) spritesheetBase64 = bytesToBase64(sd.zipFile);
             } catch (ex) {
                 console.log("Hier!");
@@ -161,6 +166,7 @@ export class WorkspaceExporter {
             modules: workspace.getFiles().map(file => WorkspaceExporter.exportFile(file)),
             settings: workspace.settings,
             spritesheetBase64: spritesheetBase64,
+            sounds: await WorkspaceSounds.exportSoundsOfWorkspace(workspace),
             parent_folder_id: workspace.parent_folder_id,
             isFolder: workspace.isFolder,
             userLibraries: await WorkspaceExporter.exportUserLibraries(workspace)
@@ -221,10 +227,15 @@ export class WorkspaceExporter {
         if (workspace.spritesheetId) {
             try {
                 let sd: SpritesheetData = new SpritesheetData();
-                await sd.load(workspace.spritesheetId, false);
+                await sd.loadOfWorkspace(workspace, false);
                 if (sd.zipFile != null) zipFile.file("spritesheet.zip", sd.zipFile);
             } catch (ex) {
             }
+        }
+
+        for (let sound of workspace.sounds) {
+            let blob = await WorkspaceSounds.fetchSound({ workspace_id: workspace.id }, sound);
+            if (blob) zipFile.folder("sounds").file(sound.identifier + "." + getSuffixOfSound(sound.mime_type), await blob.arrayBuffer());
         }
 
         let uniqueFileNames: Map<number, string> = WorkspaceExporter.getUniqueNames(workspace.getFiles());
@@ -327,6 +338,7 @@ export class WorkspaceImporter {
 
             let workspace = await this.importWorkspaceWithoutSpritesheet(wse, parent_folder_id);
             await this.importSpritesheet(wse, workspace);
+            await this.importSounds(wse, workspace);
             await this.importUserLibraries(wse, workspace);
 
             if (workspace) {
@@ -360,9 +372,19 @@ export class WorkspaceImporter {
         if (this.networkManager && !wse.isFolder && wse.spritesheetBase64 && ws != null) {
             let zipFile = base64ToBytes(wse.spritesheetBase64);
             try {
-                let spritesheetId = await uploadSpritesheet(zipFile, ws.id, false);
-                ws.spritesheetId = spritesheetId;
+                let spritesheet = await uploadSpritesheet(zipFile, ws.id, false);
+                ws.spritesheetId = spritesheet.id;
+                ws.spritesheetHash = spritesheet.hash;
             } catch (e) { }
+        }
+    }
+
+    private async importSounds(wse: ExportedWorkspace, ws: Workspace) {
+        if (!this.networkManager || wse.isFolder || !ws || !wse.sounds?.length) return;
+        try {
+            ws.sounds = await WorkspaceSounds.importSounds({ workspace_id: ws.id }, wse.sounds);
+        } catch (e) {
+            alert(SoundManagerMessages.soundsNotImported(ws.name, (<Error>e).message));
         }
     }
 

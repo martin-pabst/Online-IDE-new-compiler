@@ -1,0 +1,243 @@
+.joeCssFence #dialog.jo_soundManager {
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    padding: 24px;
+    color: var(--fontColorNormal);
+    font-size: 10pt;
+    background: rgba(20, 20, 20, 0.94);
+}
+
+.joeCssFence #dialog.jo_soundManager > div:first-child,
+.joeCssFence #dialog.jo_soundManager .dialog-footer {
+    display: none;
+}
+
+.joeCssFence #dialog.jo_soundManager .dialog-main {
+    display: flex;
+    flex: 0 1 720px;
+    flex-direction: column;
+    gap: 14px;
+    box-sizing: border-box;
+    width: min(960px, 100%);
+    min-height: 0;
+    padding: 18px;
+    overflow: auto;
+    background-color: var(--backgroundLight);
+    border: 1px solid var(--slider);
+    border-radius: 8px;
+    box-shadow: 0 14px 48px rgba(0, 0, 0, 0.55);
+}
+
+.joeCssFence #dialog.jo_soundManager .dialog-main > * {
+    margin: 0;
+}
+
+.joeCssFence .jo_sm_header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.joeCssFence .jo_sm_caption {
+    margin: 0;
+    color: var(--fontColorLight);
+    font-size: 17pt;
+    font-weight: 500;
+}
+
+.joeCssFence .jo_sm_buttons,
+.joeCssFence .jo_sm_detailButtons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.joeCssFence .jo_sm_detailButtons {
+    margin-top: 16px;
+}
+
+.joeCssFence .jo_sm_description {
+    line-height: 1.45;
+}
+
+.joeCssFence #dialog.jo_soundManager .jo_sm_button {
+    padding: 6px 13px;
+    color: var(--fontColorLight);
+    font: inherit;
+    line-height: 1.3;
+    background-color: var(--backgroundHeading);
+    border: 1px solid var(--slider);
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.joeCssFence #dialog.jo_soundManager .jo_sm_button_primary {
+    color: white;
+    background-color: var(--speedcontrol-grip, #588555);
+}
+
+.joeCssFence #dialog.jo_soundManager .jo_sm_button:disabled {
+    opacity: 0.45;
+    cursor: default;
+    filter: none;
+}
+
+.joeCssFence #dialog.jo_soundManager .jo_sm_button:focus-visible,
+.joeCssFence .jo_sm_sound:focus-visible {
+    outline: 2px solid var(--file-active-border, #007fd4);
+    outline-offset: 1px;
+}
+
+.joeCssFence .jo_sm_error {
+    padding: 8px 12px;
+    color: var(--fontColorLight);
+    border: 1px solid #c04040;
+    border-radius: 5px;
+}
+
+.joeCssFence .jo_sm_readonly .jo_sm_upload,
+.joeCssFence .jo_sm_readonly .jo_sm_button_primary {
+    display: none;
+}
+
+.joeCssFence .jo_sm_panel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    padding: 12px;
+    background-color: var(--backgroundDark);
+    border: 1px solid var(--slider);
+    border-radius: 6px;
+}
+
+.joeCssFence .jo_sm_upload {
+    flex-shrink: 0;
+    align-items: flex-start;
+}
+
+.joeCssFence .jo_sm_panelCaption {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    color: var(--fontColorLight);
+    font-weight: bold;
+}
+
+.joeCssFence .jo_sm_size {
+    font-weight: normal;
+    opacity: 0.7;
+}
+
+.joeCssFence .jo_sm_dropArea {
+    align-self: stretch;
+    margin-top: 10px;
+    padding: 22px 10px;
+    text-align: center;
+    border: 2px dashed gray;
+    border-radius: 10px;
+}
+
+.joeCssFence .jo_sm_dropActive {
+    background-color: var(--backgroundHeading);
+    border-color: var(--file-active-border, #007fd4);
+}
+
+.joeCssFence .jo_sm_columns {
+    display: grid;
+    flex: 1 1 260px;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    min-height: 220px;
+}
+
+.joeCssFence .jo_sm_list,
+.joeCssFence .jo_sm_details {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.joeCssFence .jo_sm_sound {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.joeCssFence .jo_sm_sound:hover {
+    background-color: var(--backgroundLight);
+}
+
+.joeCssFence .jo_sm_sound.jo_active {
+    color: var(--fontColorLight);
+    background-color: var(--backgroundHeading);
+}
+
+.joeCssFence .jo_sm_soundIdentifier {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.joeCssFence .jo_sm_sound.jo_sm_invalid .jo_sm_soundIdentifier {
+    text-decoration: underline wavy #e05050;
+}
+
+.joeCssFence .jo_sm_soundLength {
+    opacity: 0.75;
+    white-space: nowrap;
+}
+
+.joeCssFence .jo_sm_hint {
+    opacity: 0.7;
+}
+
+.joeCssFence .jo_sm_label {
+    display: block;
+    margin: 12px 0 4px;
+    opacity: 0.8;
+}
+
+.joeCssFence .jo_sm_label:first-child {
+    margin-top: 0;
+}
+
+.joeCssFence #dialog.jo_soundManager .jo_sm_input {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 6px 9px;
+    color: var(--fontColorLight);
+    font: inherit;
+    background-color: var(--backgroundLight);
+    border: 1px solid var(--slider);
+    border-radius: 5px;
+}
+
+.joeCssFence #dialog.jo_soundManager .jo_sm_input.jo_sm_invalid {
+    border-color: #e05050;
+}
+
+.joeCssFence .jo_sm_problem {
+    margin-top: 5px;
+    color: #e05050;
+    line-height: 1.35;
+}
+
+.joeCssFence .jo_sm_usage {
+    font-family: monospace;
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+
+@media (max-width: 640px) {
+    .joeCssFence .jo_sm_columns {
+        grid-template-columns: 1fr;
+    }
+}

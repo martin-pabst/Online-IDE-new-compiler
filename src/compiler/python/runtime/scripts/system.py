@@ -175,26 +175,42 @@ class Gamepad:
 # ---------------------------------------------------------------------------------------------------------------------
 # Sound
 
-_SOUNDS = tuple(json.loads(str(ide_system_ctl.soundNames())))
+def _sound_names() -> list:
+    """Built-in sounds and own ones of the workspace. They may be different in each run, while this module stays loaded."""
+    return json.loads(str(ide_system_ctl.soundNames()))
 
 
-class Sound:
+class _SoundConstants(type):
+    """The sounds are attributes of class Sound: Sound.short_bell == "short_bell"."""
+
+    def __getattr__(cls, name: str) -> str:
+        if name in _sound_names():
+            return name
+        raise AttributeError(f"type object 'Sound' has no attribute {name!r}")
+
+    def __dir__(cls):
+        return sorted({*super().__dir__(), *_sound_names()})
+
+
+class Sound(metaclass=_SoundConstants):
     """Plays sounds (Sound.play_sound(Sound.short_bell)) and measures the volume of the microphone."""
 
     @staticmethod
     def play_sound(sound: str) -> None:
         """Plays a sound: one of the constants of class Sound, e.g. Sound.short_bell."""
         _text(sound, "sound")
-        if _SOUNDS and sound not in _SOUNDS:
-            raise ValueError(f"Unknown sound {sound!r}. Sounds: {', '.join(_SOUNDS)}")
+        names = _sound_names()
+        if names and sound not in names:
+            raise ValueError(f"Unknown sound {sound!r}. Sounds: {', '.join(names)}")
         ide_system_ctl.playSound(sound)
+
+    @staticmethod
+    def stop_all_sounds() -> None:
+        """Stops all sounds which are playing."""
+        ide_system_ctl.stopAllSounds()
 
     @staticmethod
     def get_volume() -> float:
         """Returns the current volume of the microphone. The first call asks the user for permission to use the
         microphone, until then the volume is -1.0."""
         return float(ide_system_ctl.volume())
-
-
-for _name in _SOUNDS:
-    setattr(Sound, _name, _name)

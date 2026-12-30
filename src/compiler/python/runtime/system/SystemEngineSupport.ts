@@ -30,14 +30,17 @@ export class SystemEngineSupport {
 
     #requested: Set<SystemInput> = new Set();
 
+    /** json array: built-in sounds and own ones of the workspace */
+    #soundNames: string = "[]";
+
     #logging: boolean = false;
     #log: string = "";
 
     /**
-     * @param sounds names of the sounds (Sound.play_sound)
+     * @param builtInSounds names of the built-in sounds (Sound.play_sound)
      */
     constructor(pyodide: PyodideAPI, private post: (message: FromEngine) => void, buffer?: SharedArrayBuffer,
-        private sounds: string[] = []) {
+        private builtInSounds: string[] = []) {
         if (buffer) this.#state = new Int32Array(buffer, 0, SYS_SIZE);
         pyodide.registerJsModule("ide_system_ctl", this.#moduleFunctions());
     }
@@ -69,9 +72,12 @@ export class SystemEngineSupport {
             gamepadButton: (gamepad: number, button: number) => this.#gamepadButton(gamepad, button),
             gamepadAxis: (gamepad: number, axis: number) => this.#gamepadAxis(gamepad, axis),
             // Sound
-            soundNames: () => JSON.stringify(this.sounds),
+            soundNames: () => this.#soundNames,
             playSound: (sound: string) => {
                 this.post({ type: "playSound", runId: this.#runId, sound: sound });
+            },
+            stopAllSounds: () => {
+                this.post({ type: "stopAllSounds", runId: this.#runId });
             },
             volume: () => {
                 this.#request("volume");
@@ -83,9 +89,11 @@ export class SystemEngineSupport {
     /**
      * @param state gamepads and microphone at the start of the program (modes "jspi" and "basic"; in mode "sab"
      * the main thread has written them into the shared buffer)
+     * @param ownSounds names of the workspace's own sounds
      */
-    startRun(runId: number, state: SystemState | undefined) {
+    startRun(runId: number, state: SystemState | undefined, ownSounds: string[] = []) {
         this.#runId = runId;
+        this.#soundNames = JSON.stringify(Array.from(new Set([...this.builtInSounds, ...ownSounds])));
         this.#requested.clear();
         this.#receivedState = state ?? { volume: -1, gamepads: [] };
         this.#logging = false;

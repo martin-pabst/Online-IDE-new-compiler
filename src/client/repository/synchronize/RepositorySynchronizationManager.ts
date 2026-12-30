@@ -4,6 +4,7 @@ import { ajax } from "../../communication/AjaxHelper.js";
 import { GainRepositoryLockRequest, GainRepositoryLockResponse, GetRepositoryRequest, GetRepositoryResponse, LeaseRepositoryLockRequest, LeaseRepositoryLockResponse, Repository } from "../../communication/Data.js";
 import { Slider } from "../../../tools/components/Slider.js";
 import { Main } from "../../main/Main.js";
+import { WorkspaceSounds } from "../../sounds/WorkspaceSounds.js";
 import { SpritesheetData } from "../../spritemanager/SpritesheetData.js";
 import { Workspace } from "../../workspace/Workspace.js";
 import { HistoryElement } from "./HistoryElement.js";
@@ -144,23 +145,34 @@ export class SynchronizationManager {
         ajax("getRepository", request, (response: GetRepositoryResponse) => {
 
             that.attachToRepository(response.repository);
-            if (response.repository.spritesheet_id && response.repository.spritesheet_id != workspace.spritesheetId) {
-                {
-                    workspace.spritesheetId = response.repository.spritesheet_id;
-                    let spritesheet = new SpritesheetData();
-                    spritesheet.initializeSpritesheetForWorkspace(workspace, this.main).then(() => {
-                        for (let file of workspace.getFiles()) {
-                            this.main.getCompiler().setFileDirty(file);
-                        }
-                    });
-                }
-            }
+            this.updateSpritesAndSounds(workspace, response);
 
         }, (message: string) => {
             alert(message);
             window.history.back();
         })
 
+    }
+
+    /**
+     * Sprites and sounds of the workspace belong to the repository: other users may have changed them
+     */
+    async updateSpritesAndSounds(workspace: Workspace, response: GetRepositoryResponse) {
+        let spritesheetChanged = response.repository.spritesheet_id && response.repository.spritesheet_id != workspace.spritesheetId;
+        if (spritesheetChanged) {
+            workspace.spritesheetId = response.repository.spritesheet_id;
+            workspace.spritesheetHash = response.spritesheet_hash;
+        }
+        let soundsChanged = response.sounds && JSON.stringify(response.sounds) != JSON.stringify(workspace.sounds);
+        if (soundsChanged) workspace.sounds = response.sounds;
+
+        if (!(spritesheetChanged || soundsChanged) || workspace != this.main.getCurrentWorkspace()) return;
+        if (soundsChanged) WorkspaceSounds.activate(workspace, this.main);
+        if (spritesheetChanged) await new SpritesheetData().initializeSpritesheetForWorkspace(workspace, this.main);
+        for (let file of workspace.getFiles()) {
+            this.main.getCompiler().setFileDirty(file);
+        }
+        this.main.getCompiler().triggerCompile();
     }
 
     attachToRepository(repository: Repository) {

@@ -1392,15 +1392,19 @@ side `system/SystemEngineSupport.ts` registers the JavaScript module `ide_system
 
 | Python | how |
 |---|---|
-| `clear_screen`, `play_sound`, `Files.write/append` | messages `clearScreen`, `playSound`, `writeFile` (the main thread calls `printManager.clear()`, `SoundTools.play`, `CompilerFile.setText`); `Files` also writes the file in Pyodide's file system, so the program reads the new content at once |
+| `clear_screen`, `play_sound`, `stop_all_sounds`, `Files.write/append` | messages `clearScreen`, `playSound`, `stopAllSounds`, `writeFile` (the main thread calls `printManager.clear()`, `interpreter.soundPlayer`, `CompilerFile.setText`); `Files` also writes the file in Pyodide's file system, so the program reads the new content at once |
 | `Files.read` | reads the file in `/home/pyodide/project/` (`ide_base.RUN_FILES` maps the IDE's paths to these paths; as in Java the bare file name is enough) |
 | `set_speed` | message `setSpeed` → `interpreter.setStepsPerSecond`; `ide_debugger.set_speed` switches paced mode on/off at once |
 | `get_speed` | `ControlState.speed` (`CTL_SPEED` in mode "sab"); `PythonRuntime.#updatePacedMode` sends it whenever the speed changes |
 | `Gamepad.*`, `Sound.get_volume` | the state at the program's start comes with the run request (mode "sab": shared buffer `system`). The first call sends `systemInput`, from then on the main thread polls once per animation frame and writes the state into the shared buffer (mode "sab") or sends `systemState` messages when it changes |
 | `start_logging_print_output`, `get_print_log` | the engine keeps the log: all output passes `PythonEngine.#write` |
 
-The sound names (`SoundTools.sounds`) come with `EngineConfig.sounds`; the language server stub
-(`languageserver/SystemStub.ts`) declares them as well, with the documentation of the Java classes (`JRC`).
+The names of the built-in sounds (`SoundTools.sounds`) come with `EngineConfig.sounds`, those of the workspace's own
+sounds (menu "Eigene Sounds zum Workspace hinzufügen...") with each run request (`RunRequest.ownSounds`), because the
+module stays loaded when the workspace changes. The attributes of class `Sound` are therefore looked up dynamically
+(metaclass `_SoundConstants`). The language server stub (`languageserver/SystemStub.ts`) declares all of them, with the
+documentation of the Java classes (`JRC`); when the own sounds change, `PythonLanguageServer.setOwnSounds` replaces it.
+Sounds go on when the program ends; the stop button, a restart and changing the workspace stop them.
 Tests: `src/test/python/SystemTest.py`.
 
 ### 7.2 The library Graphics and Games

@@ -26,6 +26,9 @@ export type SoundType = {
     description: string
 }
 
+/**
+ * Built-in sounds and the volume of the microphone. Programs play sounds with SoundPlayer.
+ */
 export class SoundTools {
 
     static sounds: SoundType[] = [
@@ -127,13 +130,6 @@ export class SoundTools {
             }
         }
 
-    }
-
-    public static play(name: string) {
-        let st: SoundType | undefined = SoundTools.soundMap.get(name);
-        if (st) {
-            st.player.play();
-        }
     }
 
     static volumeDetectionRunning: boolean = false;

@@ -3,6 +3,7 @@ import { downloadFile } from "../../../tools/HtmlTools.js";
 import { dateToString } from "../../../tools/StringTools.js";
 import { ajaxAsync } from '../../communication/AjaxHelper.js';
 import { ClassData, DuplicateWorkspaceResponse, FileData, GetWorkspacesRequest, GetWorkspacesResponse, Pruefung, UserData } from "../../communication/Data.js";
+import { WorkspaceSounds } from "../../sounds/WorkspaceSounds.js";
 import { SpritesheetData } from "../../spritemanager/SpritesheetData.js";
 import { Workspace } from "../../workspace/Workspace.js";
 import { Main } from "../Main.js";
@@ -881,6 +882,8 @@ export class ProjectExplorer {
             this.main.interpreter.stop(false);
         }
 
+        this.main.interpreter.soundPlayer.setOwnSounds([]);     // also stops the sounds which are playing
+
         this.main.currentWorkspace = w;
         this.#adaptViewToggles(w);
 
@@ -929,8 +932,10 @@ export class ProjectExplorer {
 
         let spritesheet = new SpritesheetData();
         // compile after the user libraries are loaded: otherwise their classes would be reported as missing for a moment
-        Promise.all([spritesheet.initializeSpritesheetForWorkspace(w, this.main), librariesLoaded]).then(() => {
+        let soundListLoaded = w.repository_id != null || w.sounds.length > 0 ? WorkspaceSounds.updateList(w) : undefined;
+        Promise.all([spritesheet.initializeSpritesheetForWorkspace(w, this.main), librariesLoaded, soundListLoaded]).then(() => {
             if (this.main.getCurrentWorkspace() !== w) return;
+            WorkspaceSounds.activate(w, this.main);
             for (let file of files) {
                 this.main.getCompiler().setFileDirty(file);
             }

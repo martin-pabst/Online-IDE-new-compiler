@@ -1,6 +1,7 @@
 import { createWorkerCrossOriginSafe } from "../../../tools/WorkerTools";
 import { JsonRpcConnection } from "./JsonRpcConnection";
-import { getPythonLibraryStubFiles } from "./PythonLibraryStubs";
+import { getPythonLibraryStubFiles, SYSTEM_STUB_PATH } from "./PythonLibraryStubs";
+import { getSystemStub, setOwnSoundsOfSystemStub } from "./SystemStub";
 import { BUILTINS_STUB_PATH, getBuiltinsStub } from "./BuiltinsStub";
 import type { LspDiagnostic } from "./LspTypes";
 
@@ -50,6 +51,9 @@ export class PythonLanguageServer {
     #ready: Promise<void>;
     #isReady: boolean = false;
     #diagnosticsListeners: Map<string, DiagnosticsListener> = new Map();
+
+    /** 0: the document hasn't been opened, see #updateSystemStub */
+    #systemStubVersion: number = 0;
 
     serverCapabilities: any = {};
 
@@ -207,6 +211,28 @@ export class PythonLanguageServer {
             this.#connection.notify("textDocument/didClose", { textDocument: { uri: uri } });
             this.#connection.notify("pyright/deleteFile", { uri: uri });
         });
+    }
+
+    /**
+     * Own sounds of the workspace: they are constants of class Sound in the stub of module system. The server only gets
+     * the contents of its files when it starts, afterwards it can be changed by opening the file as document.
+     * @param ide identifies the IDE instance
+     */
+    static setOwnSounds(ide: object, names: string[]) {
+        const server = PythonLanguageServer.#instance;
+        if (setOwnSoundsOfSystemStub(ide, names) && server) server.#updateSystemStub();
+    }
+
+    async #updateSystemStub() {
+        await this.#ready;
+        const uri = "file://" + SYSTEM_STUB_PATH, text = getSystemStub();
+        if (this.#systemStubVersion++ == 0) {
+            this.#connection.notify("textDocument/didOpen", { textDocument: { uri: uri, languageId: "python", version: 1, text: text } });
+        } else {
+            this.#connection.notify("textDocument/didChange", {
+                textDocument: { uri: uri, version: this.#systemStubVersion }, contentChanges: [{ text: text }]
+            });
+        }
     }
 
     // ----------------- requests --------------------------------------------------------

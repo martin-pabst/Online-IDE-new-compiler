@@ -139,7 +139,12 @@ export class ImportRepositoryGUI {
             }
 
             var importer = new RepositoryImporter(this.main)
-            await importer.importRepository(er);
+            try {
+                await importer.importRepository(er);
+            } catch (e) {
+                alert(RepositoryImportMessages.importFailed(file.name, (<Error>e).message));
+                return;
+            }
             alert(RepositoryImportMessages.importSuccessfully(file.name))
             this.exit();
         };

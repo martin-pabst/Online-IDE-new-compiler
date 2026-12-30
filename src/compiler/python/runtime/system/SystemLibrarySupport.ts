@@ -67,10 +67,10 @@ export class SystemLibrarySupport {
                 }
                 return true;
             case "playSound":
-                if (this.#canUseAudio()) {
-                    SoundTools.init();
-                    SoundTools.play(message.sound);
-                }
+                if (this.#canUseAudio()) this.interpreter.soundPlayer.play(message.sound);
+                return true;
+            case "stopAllSounds":
+                this.interpreter.soundPlayer.stopAll();
                 return true;
             case "writeFile": {
                 const file = this.files[message.file]?.file;

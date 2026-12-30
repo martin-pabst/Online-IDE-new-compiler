@@ -1,9 +1,11 @@
-import { base64ToBytes, bytesToBase64 } from "../../tools/Base64";
+import { bytesToBase64 } from "../../tools/Base64";
 import { ajaxAsync } from "../communication/AjaxHelper";
-import { GetRepositoryRequest, GetRepositoryResponse } from "../communication/Data";
+import { GetRepositoryRequest, GetRepositoryResponse, ImportRepositoryResponse } from "../communication/Data";
 import { MainBase } from "../main/MainBase";
-import { uploadSpritesheet } from "../spritemanager/gui/SpritesheetUploader";
+import { SoundManagerMessages } from "../sounds/gui/SoundManagerMessages";
+import { type ExportedSound, WorkspaceSounds } from "../sounds/WorkspaceSounds";
 import { SpritesheetData } from "../spritemanager/SpritesheetData";
+import { Workspace } from "./Workspace";
 
 export type ExportedRepository = {
     name: string,
@@ -11,7 +13,7 @@ export type ExportedRepository = {
     history: string,
     description: string,
     spritesheetBase64?: string;
-    spritesheet_id?: number;        // for uploading onto server
+    sounds?: ExportedSound[];
 }
 
 
@@ -29,7 +31,15 @@ export class RepositoryExporter {
         if (repository.spritesheet_id) {
             try {
                 let sd: SpritesheetData = new SpritesheetData();
-                await sd.load(repository.spritesheet_id);
+                if (workspace_id != null) {
+                    let workspace = new Workspace("", undefined, undefined);
+                    workspace.id = workspace_id;
+                    workspace.spritesheetId = repository.spritesheet_id;
+                    workspace.spritesheetHash = getRepositoryResponse.spritesheet_hash;
+                    await sd.loadOfWorkspace(workspace);
+                } else {
+                    await sd.loadOfRepository(repository_id, getRepositoryResponse.spritesheet_hash);
+                }
                 if(sd.zipFile != null) spritesheetBase64 = bytesToBase64(sd.zipFile);
             } catch (ex){
                 console.log("Fehler beim Laden des Spritesheets.");
@@ -41,7 +51,9 @@ export class RepositoryExporter {
             files: repository.files,
             history: repository.history,
             description: repository.description,
-            spritesheetBase64: spritesheetBase64    
+            spritesheetBase64: spritesheetBase64,
+            sounds: await WorkspaceSounds.exportSounds(
+                workspace_id != null ? { workspace_id: workspace_id } : { repository_id: repository_id }, getRepositoryResponse.sounds)
         }
     }
 
@@ -55,16 +67,18 @@ export class RepositoryImporter {
 
 
     public async importRepository(repositoryToImport: ExportedRepository) {
-        if(repositoryToImport.spritesheetBase64){
-            let zipFile = base64ToBytes(repositoryToImport.spritesheetBase64); 
-            try {
-                let spritesheetId = await uploadSpritesheet(zipFile, null, false);
-                repositoryToImport.spritesheet_id = spritesheetId;
-                repositoryToImport.spritesheetBase64 = undefined; // no longer needed
-            } catch (e) { }
-        }
+        // (the server stores the spritesheet; the sounds are uploaded afterwards)
+        let { sounds, ...request } = repositoryToImport;
+        let response = await ajaxAsync("/servlet/importRepository", request) as ImportRepositoryResponse;
+        if (!response.success) throw new Error(response.message);
 
-        let response = await ajaxAsync("/servlet/importRepository", repositoryToImport);
+        if (sounds?.length > 0) {
+            try {
+                await WorkspaceSounds.importSounds({ repository_id: response.repository_id }, sounds);
+            } catch (e) {
+                alert(SoundManagerMessages.soundsNotImported(repositoryToImport.name, (<Error>e).message));
+            }
+        }
     }
 
 

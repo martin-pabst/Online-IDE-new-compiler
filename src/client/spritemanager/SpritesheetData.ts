@@ -1,8 +1,7 @@
 import { MainBase } from "../main/MainBase.js";
 import { Workspace } from "../workspace/Workspace.js";
 import { PixiSpritesheetData } from "./PixiSpritesheetData.js";
-import jQuery from 'jquery';
-import { ajaxAsync, csrfToken } from "../communication/AjaxHelper.js";
+import { ajaxAsync, fetchBinary } from "../communication/AjaxHelper.js";
 import { JavaEnum } from "../../compiler/java/types/JavaEnum.js";
 import * as UPNG from 'upng-js'
 import JSZip from 'jszip'
@@ -25,17 +24,16 @@ export class SpritesheetData {
         let newSpritesheetLoaded: boolean = false;
 
 
-        if (workspace.spritesheetId != null || ((typeof spritesheetURLOrBlob == "string") && spritesheetURLOrBlob != null)) {
-            
-            if(workspace.repository_id != null){
-                let request: GetSpritesheetIdForWorkspaceRequest = {workspace_id: workspace.id};
-                let response = await ajaxAsync('servlet/getSpritesheetIdForWorkspace', request) as GetSpritesheetIdForWorkspaceResponse;
-                workspace.spritesheetId = response.spritesheet_id;
-            }
-
+        if (workspace.spritesheetId != null || typeof spritesheetURLOrBlob == "string") {
             try {
-            await this.load(workspace.spritesheetId != null ? workspace.spritesheetId : <string>spritesheetURLOrBlob);
-            newSpritesheetLoaded = true;
+                if (workspace.spritesheetId != null) {
+                    // other users may have changed the sprites of the repository
+                    if (workspace.repository_id != null) await SpritesheetData.updateSpritesheetId(workspace);
+                    await this.loadOfWorkspace(workspace);
+                } else {
+                    await this.loadFromURL(<string>spritesheetURLOrBlob);
+                }
+                newSpritesheetLoaded = true;
             } catch(e) {
                 console.log("Fehler beim Laden des Spritesheets vom Server!");
                 return;
@@ -79,24 +77,57 @@ export class SpritesheetData {
     }
 
 
-    async load(spritesheetIdOrURL: number | string, alertIfSpritesheetMissing: boolean = true): Promise<void> {
-        if (spritesheetIdOrURL == null) return;
+    /**
+     * Loads the spritesheet of a workspace. The server only sends it to users who may open the workspace. The browser
+     * caches it; the url contains the hash, so it never gets an outdated one.
+     */
+    async loadOfWorkspace(workspace: Workspace, alertIfSpritesheetMissing: boolean = true): Promise<void> {
+        if (workspace.spritesheetId == null) return;
 
-        if (typeof spritesheetIdOrURL == "number") {
-            spritesheetIdOrURL = "sprites/" + ('0' + (spritesheetIdOrURL % 256).toString(16)).slice(-2).toUpperCase() + "/" + spritesheetIdOrURL + ".zip";
+        let result = await SpritesheetData.#fetch({ workspace_id: workspace.id, hash: workspace.spritesheetHash });
+        if (result.status == 404) {
+            // the sprites have been changed in another tab or by another user
+            await SpritesheetData.updateSpritesheetId(workspace);
+            if (workspace.spritesheetId == null) return;
+            result = await SpritesheetData.#fetch({ workspace_id: workspace.id, hash: workspace.spritesheetHash });
         }
+        await this.#unpackLoadedZip(result, alertIfSpritesheetMissing);
+    }
 
-        // let cacheManager = new CacheManager();
-        // this.zipFile = await cacheManager.fetchUint8ArrayFromCache(spritesheetIdOrURL);
-        // if (this.zipFile == null) {
-            await this.loadFromServer(spritesheetIdOrURL, alertIfSpritesheetMissing);
-            // if (this.zipFile != null) {
-            //     cacheManager.store(spritesheetIdOrURL, this.zipFile);
-            // }
-        // }
-        if(this.zipFile != null) await this.unpackZip(this.zipFile)
+    /**
+     * Only for the owner of the repository
+     */
+    async loadOfRepository(repositoryId: number, hash: string, alertIfSpritesheetMissing: boolean = true): Promise<void> {
+        await this.#unpackLoadedZip(await SpritesheetData.#fetch({ repository_id: repositoryId, hash: hash }), alertIfSpritesheetMissing);
+    }
 
-        return;
+    /**
+     * Embedded IDE: spritesheetURL of the configuration
+     */
+    async loadFromURL(url: string, alertIfSpritesheetMissing: boolean = true): Promise<void> {
+        await this.#unpackLoadedZip(await fetchBinary(url), alertIfSpritesheetMissing);
+    }
+
+    static async updateSpritesheetId(workspace: Workspace): Promise<void> {
+        let request: GetSpritesheetIdForWorkspaceRequest = { workspace_id: workspace.id };
+        let response = await ajaxAsync('servlet/getSpritesheetIdForWorkspace', request) as GetSpritesheetIdForWorkspaceResponse;
+        if (!response?.success) return;
+        workspace.spritesheetId = response.spritesheet_id;
+        workspace.spritesheetHash = response.spritesheet_hash;
+    }
+
+    static #fetch(parameters: { workspace_id?: number, repository_id?: number, hash: string | undefined }) {
+        let searchParams = Object.entries(parameters).map(([key, value]) => [key, "" + (value ?? "")]);
+        return fetchBinary("servlet/getSpritesheet?" + new URLSearchParams(searchParams), "application/zip");
+    }
+
+    async #unpackLoadedZip(result: { status: number, bytes?: Uint8Array<ArrayBuffer> }, alertIfSpritesheetMissing: boolean) {
+        if (!result.bytes) {
+            if (alertIfSpritesheetMissing) alert(SpritesheetDataMessages.couldntLoadSpritesheet() + result.status);
+            throw new Error("Couldn't load spritesheet, http status " + result.status);
+        }
+        this.zipFile = result.bytes;
+        await this.unpackZip(this.zipFile);
     }
 
     public unpackPngFile() {
@@ -106,36 +137,6 @@ export class SpritesheetData {
         this.pngImageData = new Uint8Array(rgba8);
         this.pixiSpritesheetData.meta.size.w = img.width;
         this.pixiSpritesheetData.meta.size.h = img.height;
-    }
-
-    private async loadFromServer(path: string, alertIfSpritesheetMissing: boolean = true): Promise<void> {
-
-        let headers: { [key: string]: string; } = {};
-        if (csrfToken != null) headers = { "x-token-pm": csrfToken };
-
-        return new Promise((resolve, reject) => {
-            jQuery.ajax({
-                type: 'GET',
-                async: true,
-                url: path,
-                headers: headers,
-                xhrFields: { responseType: 'arraybuffer' },
-                success: (arrayBuffer: ArrayBuffer) => {
-
-                    this.zipFile = new Uint8Array(arrayBuffer);
-                    resolve();
-
-                },
-                error: (jqXHR, message) => {
-                    if (alertIfSpritesheetMissing) {
-                        alert(SpritesheetDataMessages.couldntLoadSpritesheet() + message);
-                    }
-                    reject();
-                }
-            });
-
-        });
-
     }
 
     async unpackZip(zipData: File | Uint8Array) {

@@ -179,6 +179,41 @@ export async function extractLanguageFromGetRequest(retrieveNewCsrfToken: boolea
     }
 }
 
+/**
+ * GET request for a file
+ * @param expectedContentType beginning of the content type: a servlet may answer with a text instead of the file
+ * @returns bytes: undefined if the file couldn't be loaded; status: http status, 0 if the server isn't reachable
+ */
+export async function fetchBinary(url: string, expectedContentType?: string): Promise<{ status: number, bytes?: Uint8Array<ArrayBuffer> }> {
+    try {
+        const isServlet = url.startsWith("servlet/");
+        const response = await fetch(url, { headers: isServlet && csrfToken ? { "x-token-pm": csrfToken } : {} });
+        const typeOk = !expectedContentType || (response.headers.get("content-type") ?? "").startsWith(expectedContentType);
+        if (!response.ok || !typeOk) return { status: response.status };
+        return { status: response.status, bytes: new Uint8Array(await response.arrayBuffer()) };
+    } catch (exception) {
+        console.log("Couldn't load " + url, exception);
+        return { status: 0 };
+    }
+}
+
+/**
+ * multipart request
+ */
+export async function uploadFormData(url: string, formData: FormData): Promise<BaseResponse> {
+    showNetworkBusy(true);
+    try {
+        const response = await fetch(url, { method: "POST", headers: csrfToken ? { "x-token-pm": csrfToken } : {}, body: formData });
+        if (response.status == 401) return { success: false, message: CommunicationMessages.notLoggedIn() };
+        if (response.status == 409) return { success: false, message: CommunicationMessages.doubleLoginDuringPruefung() };
+        return await response.json();
+    } catch (exception) {
+        return { success: false, message: "" + exception };
+    } finally {
+        showNetworkBusy(false);
+    }
+}
+
 export async function ajaxAsync(url: string, data: any): Promise<BaseResponse> {
     let headers: [string, string][] = [["content-type", "text/json"]];
 

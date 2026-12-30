@@ -1,5 +1,6 @@
 import jQuery from 'jquery';
-import { WorkspaceData, WorkspaceSettings } from "../communication/Data.js";
+import type { ExportedSound } from "../sounds/WorkspaceSounds.js";
+import { SoundData, WorkspaceData, WorkspaceSettings } from "../communication/Data.js";
 import { Main } from "../main/Main.js";
 import { MainBase } from "../main/MainBase.js";
 import { GUIFile } from "./File.js";
@@ -34,6 +35,13 @@ export class Workspace extends CompilerWorkspace {
     has_write_permission_to_repository: boolean; // true if owner of this working copy has write permission to repository workspace
 
     spritesheetId: number;
+    /** see SpritesheetData.loadOfWorkspace */
+    spritesheetHash?: string;
+
+    /** own sounds, see WorkspaceSounds */
+    sounds: SoundData[] = [];
+    /** embedded IDE: own sounds from the workspace file (instead of sounds) */
+    soundsFromFile?: ExportedSound[];
 
     grade?: string;
     points?: string;
@@ -212,6 +220,8 @@ export class Workspace extends CompilerWorkspace {
         w.userLibraryVersionIds = wd.user_library_version_ids ?? [];
 
         w.spritesheetId = wd.spritesheet_id;
+        w.spritesheetHash = wd.spritesheet_hash;
+        w.sounds = wd.sounds ?? [];
         w.readonly = wd.readonly;
 
         w.grade = wd.grade;

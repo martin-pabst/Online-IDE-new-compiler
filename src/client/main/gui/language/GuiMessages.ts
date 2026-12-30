@@ -310,6 +310,12 @@ export class GuiMessages {
         "fr": "Ajouter vos propres sprites à la feuille de sprites ...",
     })
 
+    static AddOwnSounds = () => lm({
+        "de": "Eigene Sounds zum Workspace hinzufügen...",
+        "en": "Add own sounds to workspace ...",
+        "fr": "Ajouter vos propres sons à l'espace de travail ...",
+    })
+
     static SpriteCatalogue = () => lm({
         "de": "Sprite-Bilderübersicht ...",
         "en": "Sprite catalog",

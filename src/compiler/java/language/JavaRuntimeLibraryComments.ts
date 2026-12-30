@@ -5060,6 +5060,16 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
         "en": "Plays given sound. Possible sounds are given by static fields of Sound class.",
     })
 
+    static SoundStopAllSoundsComment = () => lm({
+        "de": "Stoppt alle Sounds, die gerade abgespielt werden.",
+        "en": "Stops all sounds which are playing.",
+    })
+
+    static SoundOwnSoundComment = () => lm({
+        "de": "Eigener Sound dieses Workspaces",
+        "en": "Own sound of this workspace",
+    })
+
     /**
      * FileNotFoundException
      */

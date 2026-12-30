@@ -15,6 +15,7 @@ import { SettingsGUI } from "../../settings/SettingsGUI.js";
 import { UserMenuMessages } from "./language/GUILanguage.js";
 import { ManageLibrariesDialog } from "../../userlibraries/gui/ManageLibrariesDialog.js";
 import { UserLibraryMessages } from "../../userlibraries/language/UserLibraryMessages.js";
+import { SoundManagerDialog } from "../../sounds/gui/SoundManagerDialog.js";
 
 
 declare var BUILD_DATE: string;
@@ -220,6 +221,11 @@ export class MainMenu {
                             {
                                 identifier: GuiMessages.AddOwnSprites(),
                                 action: () => { this.main.spriteManager.show() }
+                            },
+                            { identifier: "-" },
+                            {
+                                identifier: GuiMessages.AddOwnSounds(),
+                                action: () => { SoundManagerDialog.open(this.main) }
                             },
                         ]
                     }

@@ -26,6 +26,7 @@ import { Scheduler, type StartMode } from "./Scheduler";
 import { SchedulerState } from "./SchedulerState.ts";
 import type { Thread } from "./Thread.ts";
 import type { Throwable } from "./ThrowableType.ts";
+import { SoundPlayer } from "../../../tools/SoundPlayer";
 
 
 type InterpreterEvents = "stop" | "done" | "resetRuntime" | "stateChanged" |
@@ -80,6 +81,8 @@ export class Interpreter {
     inputManager?: IInputManager;
     fileManager?: IFileManager;
     exceptionMarker?: ExceptionMarker;
+    /** plays the built-in sounds and the own ones of the workspace */
+    readonly soundPlayer: SoundPlayer = new SoundPlayer(text => this.printManager.print(text, true, 0xff0000));
     private actionManager?: ActionManager;
     private main?: IMain;
 
@@ -334,6 +337,8 @@ export class Interpreter {
         if (!executable || this.#state == SchedulerState.not_initialized) return false;
 
         this.graphicsManager?.shrinkGraphicsDiv();
+        // sounds of the previous run: when a program ends normally, they play to the end
+        this.soundPlayer.stopAll();
         this.#setState(SchedulerState.stopped);
         this.#hideAllProgramPointers();
         // (before Scheduler.init, which may set a breakpoint: the breakpoints are written into the programs anew)
@@ -810,6 +815,7 @@ export class Interpreter {
         register("pause", ['F5'], InterpreterMessages.pause(), () => startOrPause(false));
 
         register("stop", [], InterpreterMessages.stop(), () => {
+            this.soundPlayer.stopAll();
             const repl = this.main?.getRepl();
             if (repl?.state == "standalone") {
                 repl.init(this.executable);
@@ -828,6 +834,7 @@ export class Interpreter {
         register("stepOut", [], InterpreterMessages.stepOut(), () => this.#executeStep("out"));
 
         register("restart", [], InterpreterMessages.restart(), () => {
+            this.soundPlayer.stopAll();
             this.stop(true);
             this.main?.getBottomDiv()?.console?.clear();
         });

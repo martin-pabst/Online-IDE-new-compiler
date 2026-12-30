@@ -326,6 +326,8 @@ export interface RunRequest {
      * engine's previous run, null: none.
      */
     userSpritesheet?: UserSpritesheet | null;
+    /** names of the workspace's own sounds (library system, Sound.play_sound) */
+    ownSounds?: string[];
     /** gamepads and microphone when the program starts (library system, modes "jspi" and "basic") */
     systemState?: SystemState;
 }
@@ -369,7 +371,7 @@ export interface EngineConfig {
     systemSpritesheet?: SystemSpritesheetUrls;
     /** font files for graphics2d: "sans", "sans-bold", "sans-italic", "sans-bold-italic", "mono", ... -> url */
     fonts?: Record<string, string>;
-    /** names of the sounds of the library system (Sound.play_sound, see SoundTools) */
+    /** names of the built-in sounds of the library system (Sound.play_sound, see SoundTools) */
     sounds?: string[];
 }
 
@@ -435,6 +437,8 @@ export type FromEngine =
     | { type: "setSpeed", runId: number, stepsPerSecond: number }
     /** library system: Sound.play_sound */
     | { type: "playSound", runId: number, sound: string }
+    /** library system: Sound.stop_all_sounds */
+    | { type: "stopAllSounds", runId: number }
     /** library system: Files.write/append changed a file of the workspace (file: index into RunRequest.files) */
     | { type: "writeFile", runId: number, file: number, text: string, append: boolean }
     /**

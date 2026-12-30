@@ -2,12 +2,30 @@ import { JRC } from "../../java/language/JavaRuntimeLibraryComments";
 import { SoundTools } from "../../../tools/SoundTools";
 import { j, t } from "./Graphics2dStub";
 
+/** names of the workspaces' own sounds: IDE instance -> names (all instances of a page share the language server) */
+const ownSounds: Map<object, string[]> = new Map();
+
+/**
+ * @param ide any object which identifies the IDE instance
+ * @returns true if the stub has changed
+ */
+export function setOwnSoundsOfSystemStub(ide: object, names: string[]): boolean {
+    if ((ownSounds.get(ide) ?? []).join() == names.join()) return false;
+    ownSounds.set(ide, names);
+    return true;
+}
+
 /**
  * Stub of the IDE's module system (python module ../runtime/scripts/system.py) for the language server. The
  * documentation is the one of the java classes where the methods do the same.
  */
 export function getSystemStub(): string {
-    const sounds = SoundTools.sounds.map(sound => `    ${sound.name}: ClassVar[str]\n    ${t(sound.description, sound.description)}\n`).join("");
+    const own = Array.from(new Set(Array.from(ownSounds.values()).flat()));
+    const sounds = [
+        // own sounds replace built-in ones of the same name
+        ...SoundTools.sounds.filter(sound => !own.includes(sound.name)).map(sound => ({ name: sound.name, doc: t(sound.description, sound.description) })),
+        ...own.map(name => ({ name: name, doc: j(JRC.SoundOwnSoundComment) }))
+    ].map(sound => `    ${sound.name}: ClassVar[str]\n    ${sound.doc}\n`).join("");
     return `${t("Die Klassen SystemTools, Files, Gamepad und Sound der Online-IDE (wie in Java): from system import *",
         "The Online-IDE's classes SystemTools, Files, Gamepad and Sound (as in java): from system import *")}
 from typing import ClassVar
@@ -86,6 +104,9 @@ ${sounds}
     @staticmethod
     def play_sound(sound: str) -> None:
         ${j(JRC.SoundPlaySoundComment)}
+    @staticmethod
+    def stop_all_sounds() -> None:
+        ${j(JRC.SoundStopAllSoundsComment)}
     @staticmethod
     def get_volume() -> float:
         ${t("Gibt die aktuelle Lautstärke des Mikrofons zurück. Beim ersten Aufruf fragt der Browser den Benutzer, ob das Programm das Mikrofon benutzen darf; bis dahin ist die Lautstärke -1.0.",

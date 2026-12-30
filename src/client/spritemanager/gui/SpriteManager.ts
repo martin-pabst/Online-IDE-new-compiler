@@ -107,7 +107,7 @@ export class SpriteManager {
         this.#setBusy(M.loading());
         try {
             let spritesheetData = new SpritesheetData();
-            await spritesheetData.load(workspace.spritesheetId, false);
+            await spritesheetData.loadOfWorkspace(workspace, false);
             let editable = new EditableSpritesheet(spritesheetData);
             this.#model.load(editable.spriteDataList);
         } catch (e) {
@@ -1082,8 +1082,9 @@ export class SpriteManager {
             let zip: Uint8Array = new Uint8Array(0);
             if (!deleteSpritesheet) zip = await this.#generateZip("spritesheet");
 
-            let spritesheetId = await uploadSpritesheet(zip, workspace.id, deleteSpritesheet);
-            workspace.spritesheetId = deleteSpritesheet ? null : spritesheetId;
+            let spritesheet = await uploadSpritesheet(zip, workspace.id, deleteSpritesheet);
+            workspace.spritesheetId = deleteSpritesheet ? null : spritesheet.id;
+            workspace.spritesheetHash = deleteSpritesheet ? undefined : spritesheet.hash;
             this.#model.markSaved();
         } catch (message) {
             this.#setBusy(null);

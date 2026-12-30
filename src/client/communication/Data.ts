@@ -72,6 +72,32 @@ export type FileData = {
     sorting_order: number
 }
 
+/** own sound of a workspace or repository */
+export type SoundData = {
+    sound_id: number,
+    hash: string,
+    mime_type: string,
+    identifier: string
+}
+
+export type GetSoundsOfWorkspaceResponse = {
+    success: boolean,
+    message: string,
+    sounds: SoundData[]
+}
+
+/**
+ * Field "data" of the multipart request saveSounds
+ */
+export type SaveSoundsRequest = {
+    workspace_id?: number,
+    repository_id?: number,
+    /** all sounds, either with sound_id (already contained) or with the name of the multipart field with the new file */
+    sounds: { identifier: string, sound_id?: number, file?: string }[]
+}
+
+export type SaveSoundsResponse = GetSoundsOfWorkspaceResponse;
+
 export type WorkspaceData = {
     name: string,
     isFolder: boolean,
@@ -91,6 +117,10 @@ export type WorkspaceData = {
     readonly: boolean,
 
     spritesheet_id: number,
+    /** hash of the spritesheet file (sent by the server, ignored when sent back), see SpritesheetData */
+    spritesheet_hash?: string,
+    /** own sounds of the workspace (sent by the server, ignored when sent back: see WorkspaceSounds) */
+    sounds?: SoundData[],
     /** user library versions the workspace uses (sent by the server, ignored when sent back: see setWorkspaceUserLibraries) */
     user_library_version_ids?: number[],
     grade?: string,
@@ -503,7 +533,15 @@ export type GetRepositoryRequest = {
 export type GetRepositoryResponse = {
     success: boolean,
     message: string,
-    repository: Repository
+    repository: Repository,
+    spritesheet_hash?: string,
+    sounds?: SoundData[]
+}
+
+export type ImportRepositoryResponse = {
+    success: boolean,
+    message: string,
+    repository_id?: number
 }
 
 export type CommitFilesRequest = {
@@ -850,7 +888,8 @@ export type KeepAliveMessageFromServer = {
 export type UploadSpriteResponse = {
     success: boolean,
     message: string,
-    spriteFileId: number
+    spriteFileId: number,
+    spritesheet_hash: string
 }
 
 export type PruefungState = "preparing" | "running" | "correcting" | "opening";
@@ -998,7 +1037,8 @@ export type GetSpritesheetIdForWorkspaceRequest = {
 export type GetSpritesheetIdForWorkspaceResponse = {
     success: boolean,
     message: string,
-    spritesheet_id: number
+    spritesheet_id: number,
+    spritesheet_hash?: string
 }
 
 export type GetSettingsRequest = {

@@ -24,6 +24,8 @@ import { JavaLibraryModule } from "./module/libraries/JavaLibraryModule.ts";
 import { GenerateGetterAndSetterQuickfixHelper } from "./monacoproviders/quickfix/GenerateGetterAndSetterQuickfix.ts";
 import { SemicolonInserter } from "./monacoproviders/quickfix/SemicolonInserter.ts";
 import { JavaLibraryManager } from "./runtime/JavaLibraryManager.ts";
+import { SoundClass } from "./runtime/system/additional/SoundClass.ts";
+import { JavaClass } from "./types/JavaClass.ts";
 import { JavaExecutable } from "./JavaExecutable.ts";
 import type { CompilerUserLibrary } from "../common/module/CompilerUserLibrary";
 
@@ -53,6 +55,8 @@ export class JavaCompiler implements Compiler {
     #userLibraryFiles: CompilerFile[] = [];
     #userLibrariesKey: string = "";
 
+    #ownSounds: string[] = [];
+
     eventManager: EventManager<CompilerEvents> = new EventManager();
 
     #progressManager = new CompilingProgressManager();
@@ -73,6 +77,20 @@ export class JavaCompiler implements Compiler {
     setAdditionalModules(...modules: JavaLibraryModule[]) {
         this.libraryModuleManager = new JavaLibraryModuleManager(...modules);
         this.moduleManager.typeNameResolver.setLibraryModuleManager(this.libraryModuleManager);
+        this.#addOwnSounds();   // the library's types are new
+    }
+
+    /**
+     * Own sounds of the workspace: they get constants in class Sound. The files have to be compiled again afterwards.
+     */
+    setOwnSounds(names: string[]) {
+        this.#ownSounds = names;
+        this.#addOwnSounds();
+    }
+
+    #addOwnSounds() {
+        const soundClass = this.getType("Sound");
+        if (soundClass instanceof JavaClass) SoundClass.setOwnSounds(soundClass, this.#ownSounds);
     }
 
     getType(identifier: string): BaseType | undefined {

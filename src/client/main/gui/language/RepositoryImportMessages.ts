@@ -66,6 +66,11 @@ export class RepositoryImportMessages {
         'en': `The repository from the file "${fileName}" has been successfully imported.`
     });
 
+    static importFailed = (fileName: string, message: string) => lm({
+        'de': `Das Repository aus der Datei "${fileName}" konnte nicht importiert werden: ${message}`,
+        'en': `The repository from the file "${fileName}" couldn't be imported: ${message}`
+    });
+
     static exportTipp = () => lm({
         'de': `<strong>Tipp:</strong> Sie können ein Repository als Datei exportieren, indem Sie in der Workspace-Liste auf einen Workspace rechtsklicken, der mit dem Repository verbunden ist, und dann "Repository als Datei Exportieren" auswählen.`,
         'en': `<strong>Hint:</strong> To export a repository as a file right-click on a workspace in the workspace list that is connected to the repository and select "Export repository as file".`

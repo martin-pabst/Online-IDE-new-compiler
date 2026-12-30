@@ -724,7 +724,7 @@ export class PythonEngine {
         this.#outputLength = 0;
         this.#lastFlush = 0;
         this.#pygame.startRun(request.runId, request.userSpritesheet);
-        this.#system.startRun(request.runId, request.systemState);
+        this.#system.startRun(request.runId, request.systemState, request.ownSounds);
     }
 
     #requestJson(request: RunRequest): string {

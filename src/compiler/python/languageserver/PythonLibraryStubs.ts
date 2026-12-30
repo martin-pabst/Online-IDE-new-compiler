@@ -108,6 +108,9 @@ def load(library: str, index: int) -> Surface:
 `;
 }
 
+/** the stub of module system changes while the language server runs (own sounds of the workspace) */
+export const SYSTEM_STUB_PATH = "/typeshed-fallback/stubs/online-ide-system/system/__init__.pyi";
+
 export function getPythonLibraryStubFiles(): Record<string, string> {
     const files: Record<string, string> = {};
     const specialStubs = getSpecialStubs();

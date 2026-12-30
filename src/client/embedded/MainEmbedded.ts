@@ -44,6 +44,7 @@ import { LoginMessages } from "../main/language/MainLanguage.js";
 import { MainBase } from "../main/MainBase.js";
 import { Settings } from "../settings/Settings.js";
 import { SettingValues } from "../settings/SettingsMetadata.js";
+import { type ExportedSound, WorkspaceSounds } from "../sounds/WorkspaceSounds.js";
 import { SpritesheetData } from "../spritemanager/SpritesheetData.js";
 import { GUIFile } from "../workspace/File.js";
 import { Workspace } from "../workspace/Workspace.js";
@@ -262,6 +263,9 @@ export class MainEmbedded implements MainBase {
         f();
     }
 
+    /** see tryLoadingWorkspaceFromURL */
+    #soundsFromURL?: ExportedSound[];
+
     async tryLoadingWorkspaceFromURL(): Promise<JOScript[] | undefined> {
         if (!this.config.workspaceURLParameterName) return;
         let url = findGetParameter(this.config.workspaceURLParameterName);
@@ -272,6 +276,7 @@ export class MainEmbedded implements MainBase {
             let workspaces = await response.json();
             if (!Array.isArray(workspaces)) workspaces = [workspaces];
             let exportedWorkspace: ExportedWorkspace = workspaces[0];
+            this.#soundsFromURL = exportedWorkspace.sounds;
             let scriptList: JOScript[] = exportedWorkspace.modules.map(mo => ({
                 title: mo.name,
                 text: mo.text
@@ -290,6 +295,8 @@ export class MainEmbedded implements MainBase {
         this.fileExplorer?.removeAllFiles();
 
         this.initWorkspace(this.scriptListFromHtml);
+        this.currentWorkspace.soundsFromFile = this.#soundsFromURL;
+        WorkspaceSounds.activate(this.currentWorkspace, this);
 
         if (this.config.withFileList) {
             for (let file of this.currentWorkspace.getFiles()) {
@@ -920,6 +927,9 @@ export class MainEmbedded implements MainBase {
             }
 
             that.currentWorkspace = ws;
+
+            ws.soundsFromFile = ew.sounds;
+            WorkspaceSounds.activate(ws, this);
 
             if (ew.spritesheetBase64) {
                 let zipFile = base64ToBytes(ew.spritesheetBase64);
