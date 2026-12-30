@@ -28,7 +28,7 @@ type LibraryInfo = {
     sprites: SpriteInfo[];
 };
 
-const DEFAULT_LIBRARY = "Plattforms";
+const DEFAULT_LIBRARY = "Platforms";
 const TILE_SIZE_KEY = "jo_spritelibrary_tileSize";
 
 export class SpriteLibraryPage {

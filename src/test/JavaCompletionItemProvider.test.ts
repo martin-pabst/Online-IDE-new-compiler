@@ -1115,3 +1115,14 @@ describe("streams and collectors", () => {
     });
 
 });
+
+describe("sprite libraries", () => {
+
+    test("former names of sprite libraries aren't offered", async () => {
+        let r = await complete(`
+            SpriteLibrary s = SpriteLibrary.§
+        `);
+        expectCompletions(r, { contains: ["Platforms"], notContains: ["Plattforms"] });
+    });
+
+});

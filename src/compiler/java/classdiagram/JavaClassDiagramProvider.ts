@@ -99,7 +99,7 @@ export class JavaClassDiagramProvider implements ClassDiagramProvider {
 
         let fields: ClassDiagramField[] | undefined;
         if (klass instanceof JavaClass) {
-            fields = klass.getFields().filter(field => field.type?.identifier != 'Class').map(field => ({
+            fields = klass.getFields().filter(field => field.type?.identifier != 'Class' && !field.isHiddenAlias).map(field => ({
                 identifier: field.identifier,
                 type: field.type?.toString(),
                 visibility: this.getVisibility(field.visibility),

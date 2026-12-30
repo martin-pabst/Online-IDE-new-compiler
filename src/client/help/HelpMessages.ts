@@ -362,7 +362,7 @@ export class HelpMessages {
                 de: 'Schachfiguren, Würfel und ein Spielstein für Brettspiele.',
                 en: 'Chess pieces, dice and a token for board games.'
             },
-            Plattforms: {
+            Platforms: {
                 de: 'Gelände, Blöcke, Gegner und Sammelobjekte für Jump-and-Run-Spiele.',
                 en: 'Terrain, blocks, enemies and pickups for platform games.'
             },

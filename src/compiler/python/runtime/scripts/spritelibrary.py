@@ -1,6 +1,6 @@
 """Images of the Online-IDE's sprite libraries for pygame programs.
 
-They are the same images java programs get with new Sprite(x, y, SpriteLibrary.Plattforms, 10): the sprite
+They are the same images java programs get with new Sprite(x, y, SpriteLibrary.Platforms, 10): the sprite
 libraries of the IDE and the ones of the workspace (sprite manager). A program in the browser can't load image
 files from the computer's disk, this is the way to get images:
 
@@ -8,7 +8,7 @@ files from the computer's disk, this is the way to get images:
     import spritelibrary
     from spritelibrary import SpriteLibrary
 
-    image = spritelibrary.load(SpriteLibrary.Plattforms, 10)    # pygame.Surface with transparency
+    image = spritelibrary.load(SpriteLibrary.Platforms, 10)    # pygame.Surface with transparency
 
 The IDE's spritesheet is read when a program needs it for the first time (see PygameEngineSupport.ts), the one of
 the workspace is sent with each run in which it has changed.
@@ -52,6 +52,9 @@ class _Sheet:
             image = full
         return image
 
+
+# former names of sprite libraries: programs may still use them (copy of formerSpriteLibraryNames, SpriteLibrary.js)
+_FORMER_NAMES = {"Plattforms": "Platforms"}
 
 _system = None                  # _Sheet of the IDE
 _user = (None, None)            # (version, _Sheet) of the workspace
@@ -100,12 +103,13 @@ def _unknown_library(name: str) -> str:
 
 
 class _SpriteLibraries:
-    """Identifiers of the sprite libraries: SpriteLibrary.Plattforms == "Plattforms", ... The sprite libraries of
+    """Identifiers of the sprite libraries: SpriteLibrary.Platforms == "Platforms", ... The sprite libraries of
     the workspace are there as well."""
 
     def __getattr__(self, name: str) -> str:
         if name.startswith("__"):
             raise AttributeError(name)
+        name = _FORMER_NAMES.get(name, name)
         if name in _counts():
             return name
         raise AttributeError(_unknown_library(name))
@@ -125,8 +129,9 @@ SpriteLibrary = _SpriteLibraries()
 
 def load(library: str, index: int) -> pygame.Surface:
     """Image number index of a sprite library as pygame.Surface (with transparency), e.g.
-    load(SpriteLibrary.Plattforms, 10). Each call returns a new surface."""
+    load(SpriteLibrary.Platforms, 10). Each call returns a new surface."""
     library = str(library)
+    library = _FORMER_NAMES.get(library, library)
     index = operator.index(index)
     for sheet in _sheets():
         image = sheet.image(library, index)

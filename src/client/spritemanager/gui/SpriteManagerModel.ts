@@ -1,4 +1,4 @@
-import { SpriteLibrary } from '../../../compiler/java/runtime/graphics/SpriteLibrary.js';
+import { formerSpriteLibraryNames, SpriteLibrary } from '../../../compiler/java/runtime/graphics/SpriteLibrary.js';
 import { SpriteData } from '../ImageFile.js';
 import { SpriteManagerMessages as M } from './SpriteManagerMessages.js';
 
@@ -55,7 +55,7 @@ let systemLibraryNames: Set<string>;
 
 export function getSystemLibraryNames(): Set<string> {
     if (!systemLibraryNames) {
-        systemLibraryNames = new Set(SpriteLibrary.map(sle => <string>sle.name));
+        systemLibraryNames = new Set([...SpriteLibrary.map(sle => <string>sle.name), ...Object.keys(formerSpriteLibraryNames)]);
     }
     return systemLibraryNames;
 }

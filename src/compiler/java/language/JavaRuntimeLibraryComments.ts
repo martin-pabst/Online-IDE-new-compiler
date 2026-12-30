@@ -6362,8 +6362,8 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static basicMaterial3dConstructorSpriteLibraryComment = () => lm({
-        "de": `Erzeugt ein BasicMaterial-Objekt mit einer Textur, z.B. new BasicMaterial(SpriteLibrary.plattforms, 20).`,
-        "en": `Creates a BasicMaterial object with a texture, e.g. new BasicMaterial(SpriteLibrary.plattforms, 20).`,
+        "de": `Erzeugt ein BasicMaterial-Objekt mit einer Textur, z.B. new BasicMaterial(SpriteLibrary.Platforms, 20).`,
+        "en": `Creates a BasicMaterial object with a texture, e.g. new BasicMaterial(SpriteLibrary.Platforms, 20).`,
     })
 
     static lambertMaterial3dConstructorTextureComment = () => lm({
@@ -6372,8 +6372,8 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static lambertMaterial3dConstructorSpriteLibraryComment = () => lm({
-        "de": `Erzeugt ein LambertMaterial-Objekt mit einer Textur, z.B. new LambertMaterial(SpriteLibrary.plattforms, 20).`,
-        "en": `Creates a LambertMaterial object with a texture, e.g. new LambertMaterial(SpriteLibrary.plattforms, 20).`,
+        "de": `Erzeugt ein LambertMaterial-Objekt mit einer Textur, z.B. new LambertMaterial(SpriteLibrary.Platforms, 20).`,
+        "en": `Creates a LambertMaterial object with a texture, e.g. new LambertMaterial(SpriteLibrary.Platforms, 20).`,
     })
 
     static phongMaterial3dConstructorTextureComment = () => lm({
@@ -6382,8 +6382,8 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static phongMaterial3dConstructorSpriteLibraryComment = () => lm({
-        "de": `Erzeugt ein PhongMaterial-Objekt mit einer Textur, z.B. new PhongMaterial(SpriteLibrary.plattforms, 20).`,
-        "en": `Creates a PhongMaterial object with a texture, e.g. new PhongMaterial(SpriteLibrary.plattforms, 20).`,
+        "de": `Erzeugt ein PhongMaterial-Objekt mit einer Textur, z.B. new PhongMaterial(SpriteLibrary.Platforms, 20).`,
+        "en": `Creates a PhongMaterial object with a texture, e.g. new PhongMaterial(SpriteLibrary.Platforms, 20).`,
     })
 
     static physicallyBasedMaterial3dConstructorTextureComment = () => lm({
@@ -6392,8 +6392,8 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static physicallyBasedMaterial3dConstructorSpriteLibraryComment = () => lm({
-        "de": `Erzeugt ein PhysicallyBasedMaterial-Objekt mit einer Textur, z.B. new PhysicallyBasedMaterial(SpriteLibrary.plattforms, 20).`,
-        "en": `Creates a PhysicallyBasedMaterial object with a texture, e.g. new PhysicallyBasedMaterial(SpriteLibrary.plattforms, 20).`,
+        "de": `Erzeugt ein PhysicallyBasedMaterial-Objekt mit einer Textur, z.B. new PhysicallyBasedMaterial(SpriteLibrary.Platforms, 20).`,
+        "en": `Creates a PhysicallyBasedMaterial object with a texture, e.g. new PhysicallyBasedMaterial(SpriteLibrary.Platforms, 20).`,
     })
 
     static colorMustNotBeNull = () => lm({
@@ -6410,8 +6410,8 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static spriteMaterial3dConstructorSpriteLibraryComment = () => lm({
-        "de": `Erzeugt ein Sprite3dMaterial-Objekt mithilfe einer Grafik aus der Sprite Library, z.B. new SpriteMaterial3d(SpriteLibrary.plattforms, 20)`,
-        "en": `Creates a Sprite3dMaterial using a texture from sprite libary, e.g. new SpriteMaterial3d(SpriteLibrary.plattforms, 20)`,
+        "de": `Erzeugt ein Sprite3dMaterial-Objekt mithilfe einer Grafik aus der Sprite Library, z.B. new SpriteMaterial3d(SpriteLibrary.Platforms, 20)`,
+        "en": `Creates a Sprite3dMaterial using a texture from sprite libary, e.g. new SpriteMaterial3d(SpriteLibrary.Platforms, 20)`,
     })
 
     static spriteMaterial3dConstructorTextureComment = () => lm({

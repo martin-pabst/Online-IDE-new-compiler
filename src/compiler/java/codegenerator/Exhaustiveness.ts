@@ -53,7 +53,7 @@ export function checkExhaustiveness(labels: PatternSummary[], selectorType: Java
     if (selectorType.kind == "enum") {
         let enumType = <JavaEnum>selectorType;
         let covered = new Set(labels.filter(l => l.kind == "enum").map(l => (<{ ordinal: number }>l).ordinal));
-        let missing = enumType.fields.filter(f => f.enumOrdinal !== undefined && !covered.has(f.enumOrdinal)).map(f => f.identifier);
+        let missing = enumType.fields.filter(f => f.enumOrdinal !== undefined && !f.isHiddenAlias && !covered.has(f.enumOrdinal)).map(f => f.identifier);
         return { exhaustive: missing.length == 0, missingEnumConstants: missing };
     }
 

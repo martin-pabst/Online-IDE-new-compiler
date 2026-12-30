@@ -136,7 +136,7 @@ export class MemberCompletions {
 
     private addFields(fields: JavaField[], depth: number) {
         for (let field of fields) {
-            if (this.options.onlyStatic && !field.isStatic()) continue;
+            if (field.isHiddenAlias || (this.options.onlyStatic && !field.isStatic())) continue;
             if (this.seenFields.has(field.identifier)) continue;    // field of subclass hides field of base class
             this.seenFields.add(field.identifier);
             this.items.push(...variableItems(field, this.options.range, CompletionCategory.Member, depth));

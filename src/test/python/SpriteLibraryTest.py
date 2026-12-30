@@ -6,7 +6,7 @@ import pygame
 import spritelibrary
 from spritelibrary import SpriteLibrary
 
-image = spritelibrary.load(SpriteLibrary.Plattforms, 10)
+image = spritelibrary.load(SpriteLibrary.Platforms, 10)
 print(image.get_size())
 ship = spritelibrary.load(SpriteLibrary.Ship_1, 0)
 print(ship.get_size())
@@ -22,14 +22,25 @@ spritelibrary: SpriteLibrary has the identifiers of the sprite libraries
 """
 from spritelibrary import SpriteLibrary
 
-assert SpriteLibrary.Plattforms == "Plattforms"
+assert SpriteLibrary.Platforms == "Platforms"
 assert "Explosion_1" in list(SpriteLibrary)
-assert "Plattforms" in repr(SpriteLibrary)
+assert "Platforms" in repr(SpriteLibrary)
 try:
-    SpriteLibrary.Platforms
+    SpriteLibrary.Plattformen
     assert False
 except AttributeError as error:
-    assert "Plattforms" in str(error)
+    assert "Platforms" in str(error)
+
+"""::
+spritelibrary: the former name Plattforms still works, but isn't listed
+"""
+import spritelibrary
+from spritelibrary import SpriteLibrary
+
+assert SpriteLibrary.Plattforms == "Platforms"
+assert "Plattforms" not in list(SpriteLibrary)
+assert "Plattforms" not in dir(SpriteLibrary)
+assert spritelibrary.load("Plattforms", 10).get_size() == (64, 64)
 
 """::
 spritelibrary: unknown library
@@ -45,7 +56,7 @@ spritelibrary: index out of range
 """
 import spritelibrary
 
-spritelibrary.load("Plattforms", 352)
+spritelibrary.load("Platforms", 352)
 
 """::
 spritelibrary: spritesheet from raw pixels (like the workspace's), trimmed frames

@@ -79,15 +79,15 @@ export function getExplicitPythonModuleStub(moduleName: string): string | undefi
 function getSpritelibraryStub(): string {
     const names = Array.from(new Set(SpriteLibrary.filter(entry => entry.index == null || entry.index == 0).map(entry => entry.name)));
     const libraryDoc = lm({
-        "de": 'Bezeichner der Sprite-Bibliotheken: SpriteLibrary.Plattforms == "Plattforms". Die Sprite-Bibliotheken des Workspace (Sprite-Manager) gibt es hier auch.',
-        "en": 'Identifiers of the sprite libraries: SpriteLibrary.Plattforms == "Plattforms". The sprite libraries of the workspace (sprite manager) are here as well.'
+        "de": 'Bezeichner der Sprite-Bibliotheken: SpriteLibrary.Platforms == "Platforms". Die Sprite-Bibliotheken des Workspace (Sprite-Manager) gibt es hier auch.',
+        "en": 'Identifiers of the sprite libraries: SpriteLibrary.Platforms == "Platforms". The sprite libraries of the workspace (sprite manager) are here as well.'
     });
     const loadDoc = lm({
         "de": "Liefert das Bild mit der Nummer index aus einer Sprite-Bibliothek als pygame.Surface (mit Transparenz), z. B. " +
-            "spritelibrary.load(SpriteLibrary.Plattforms, 10). Es ist dasselbe Bild wie bei new Sprite(x, y, SpriteLibrary.Plattforms, 10) " +
+            "spritelibrary.load(SpriteLibrary.Platforms, 10). Es ist dasselbe Bild wie bei new Sprite(x, y, SpriteLibrary.Platforms, 10) " +
             "in Java. Jeder Aufruf liefert eine neue Surface.",
         "en": "Returns image number index of a sprite library as pygame.Surface (with transparency), e.g. " +
-            "spritelibrary.load(SpriteLibrary.Plattforms, 10). It's the same image as new Sprite(x, y, SpriteLibrary.Plattforms, 10) " +
+            "spritelibrary.load(SpriteLibrary.Platforms, 10). It's the same image as new Sprite(x, y, SpriteLibrary.Platforms, 10) " +
             "in java. Each call returns a new surface."
     });
     return `from typing import Iterator

@@ -7,7 +7,7 @@ import { JavaEnum } from '../../types/JavaEnum';
 import { JavaField } from '../../types/JavaField';
 import { EnumClass } from '../system/javalang/EnumClass';
 
-import { SpriteLibrary } from "./SpriteLibrary.js";
+import { formerSpriteLibraryNames, SpriteLibrary } from "./SpriteLibrary.js";
 
 export class SpriteLibraryEnum extends EnumClass {
     static __javaDeclarations: LibraryDeclarations = [
@@ -16,6 +16,13 @@ export class SpriteLibraryEnum extends EnumClass {
     ]
 
     static type: JavaEnum;
+
+    static formerValueNames: Record<string, string> = formerSpriteLibraryNames;
+
+    /** SpriteLibrary.valueOf(...) accepts the former names, too */
+    static valueOfName(name: string, enumName: string): EnumClass {
+        return super.valueOfName(this.formerValueNames[name] ?? name, enumName);
+    }
 
     static values: SpriteLibraryEnum[] = SpriteLibraryEnum.initValues();
     static typeIdToUserSpritesheetsMap: Map<number, Map<string, SpriteLibraryEnum>> = new Map();

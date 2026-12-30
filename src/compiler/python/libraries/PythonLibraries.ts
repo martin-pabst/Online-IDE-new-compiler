@@ -68,8 +68,8 @@ export const PythonLibraries: PythonLibrary[] = [
     {
         id: "spritelibrary", kind: "ide", identifier: "spritelibrary", packages: ["pygame-ce"], importNames: ["spritelibrary"],
         description: () => lm({
-            "de": "Bilder der Sprite-Bibliotheken für pygame: spritelibrary.load(SpriteLibrary.Plattforms, 10)",
-            "en": "Images of the sprite libraries for pygame: spritelibrary.load(SpriteLibrary.Plattforms, 10)"
+            "de": "Bilder der Sprite-Bibliotheken für pygame: spritelibrary.load(SpriteLibrary.Platforms, 10)",
+            "en": "Images of the sprite libraries for pygame: spritelibrary.load(SpriteLibrary.Platforms, 10)"
         })
     },
     {

@@ -1,3 +1,11 @@
+/**
+ * Former names of sprite libraries (old name -> current name). Programs may still use them, but they aren't offered
+ * anywhere. (spritelibrary.py has a copy of this table.)
+ */
+export const formerSpriteLibraryNames = {
+    Plattforms: "Platforms"
+};
+
 export var SpriteLibrary = [
     {filename: "ship_1.png", name: "Ship_1", index: 0, scale: 0.8},
     {filename: "ship_2.png", name: "Ship_1", index: 1, scale: 0.8},
@@ -126,7 +134,7 @@ export var SpriteLibrary = [
     { filename: "classics/wuerfel_6.png", name: "Boardgames", index: 18 },
 
     // Platformer
-    {filename: "plattformer/Tiles_and_enemies_64x64.png", name: "Plattforms", tilesX: 22, tilesY: 16, spacingX: 2, spacingY: 2, scale: 1.0, index: 0, extrudeMarginWidth: 1},
+    {filename: "plattformer/Tiles_and_enemies_64x64.png", name: "Platforms", tilesX: 22, tilesY: 16, spacingX: 2, spacingY: 2, scale: 1.0, index: 0, extrudeMarginWidth: 1},
 
     // Tower defense
     {filename: "tower-defense/tower-defense.png", name: "TowerDefense", tilesX: 18, tilesY: 10, spacingX: 2, spacingY: 2, scale: 1.0, index: 0, extrudeMarginWidth: 1},

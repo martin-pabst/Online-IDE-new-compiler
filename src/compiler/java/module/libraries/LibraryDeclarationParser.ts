@@ -703,6 +703,20 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
             enumType.fields.push(a);
             klass[a.getInternalName()] = value;
         }
+
+        // former names of constants (see JavaField.isHiddenAlias)
+        for (let [formerName, name] of Object.entries(klass.formerValueNames ?? {}) as [string, string][]) {
+            let value = values.find(v => v.name == name)!;
+            let a = new JavaField(formerName, EmptyRange.instance, module, enumType, TokenType.keywordPublic);
+            a._isStatic = true;
+            a._isFinal = true;
+            a.classEnum = enumType;
+            a.enumOrdinal = value.ordinal;
+            a.isHiddenAlias = true;
+
+            enumType.fields.push(a);
+            klass[a.getInternalName()] = value;
+        }
     }
 
 }

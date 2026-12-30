@@ -1028,21 +1028,21 @@ missing.
 
 **Sprite libraries.** A program in the browser can't load image files from the computer. Instead, the IDE module
 `spritelibrary` (`runtime/scripts/spritelibrary.py`) gives the images of the sprite libraries, the same ones java
-programs get with `new Sprite(x, y, SpriteLibrary.Plattforms, 10)`:
+programs get with `new Sprite(x, y, SpriteLibrary.Platforms, 10)`:
 
 ```python
 import pygame
 import spritelibrary
 from spritelibrary import SpriteLibrary
 
-image = spritelibrary.load(SpriteLibrary.Plattforms, 10)    # pygame.Surface with transparency
+image = spritelibrary.load(SpriteLibrary.Platforms, 10)    # pygame.Surface with transparency
 ```
 
 `SpriteLibrary` is an object whose attributes are the identifiers of the sprite libraries
-(`SpriteLibrary.Plattforms == "Plattforms"`): the IDE's ones and the ones of the workspace (sprite manager). As in
+(`SpriteLibrary.Platforms == "Platforms"`): the IDE's ones and the ones of the workspace (sprite manager). As in
 java, the IDE's spritesheet is searched first. Unknown libraries and indices raise errors that list what exists.
 
-- **IDE's spritesheet** (`assets/graphics/spritesheet.png`, 2773 x 2391 pixels, frames `"Plattforms#10"` in
+- **IDE's spritesheet** (`assets/graphics/spritesheet.png`, 2773 x 2391 pixels, frames `"Platforms#10"` in
   `spritesheet.json.txt`): `PythonWorkerHost` passes the URLs in `EngineConfig.systemSpritesheet`. The first time a
   program needs it, `ide_pygame_ctl.systemSpritesheet()` reads both files with a synchronous XMLHttpRequest
   (allowed in web workers, works in all blocking modes) and writes them into pyodide's file system; python reads the
