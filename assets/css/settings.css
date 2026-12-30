@@ -189,9 +189,28 @@
     }
 
     .jo_settingsLeftMenu {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+    }
+
+    /* the filter input stays on top, only the nodes scroll */
+    .jo_settingsLeftMenu .jo_treeview_outer {
+        min-height: 0;
+    }
+
+    .jo_settingsLeftMenu .jo_treeview_nodediv {
         flex: 1;
         min-height: 0;
         overflow-y: auto;
+    }
+
+    /* text of the quick filter in the detail page */
+    .jo_settingsFilterMatch {
+        background-color: var(--treeview-filter-match-background, rgba(234, 92, 0, 0.40));
+        border-radius: 2px;
     }
 
     .jo_settingsLeftMenu .jo_treeviewNode {

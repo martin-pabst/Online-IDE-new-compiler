@@ -114,6 +114,22 @@
         user-select: text;
     }
 
+    /* TreeviewConfig.filterAlwaysVisible: the caption line consists of the filter input and a clear button */
+    .jo_treeview_caption.jo_treeview_caption_permanent_filter {
+        flex-shrink: 0;
+        align-items: center;
+        height: auto;
+        padding: 0 0 4px 0;
+        background-color: transparent;
+    }
+
+    .jo_treeview_caption_permanent_filter .jo_treeview_filter_input {
+        height: 26px;
+        margin: 1px 2px;
+        padding: 0 6px;
+        font-size: 13px;
+    }
+
     /* nodes which neither match the filter text nor contain matching nodes */
     .jo_treeviewNodeWithChildren.jo_treeview_filtered_out {
         display: none !important;

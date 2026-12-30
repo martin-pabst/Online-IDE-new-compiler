@@ -11,6 +11,7 @@ import { getSelectedObject, SelectItem, setSelectItems } from "../../tools/HtmlT
 import { Treeview } from "../../tools/components/treeview/Treeview.ts";
 import { SettingPrecedence, SettingPrecedenceValues, SettingsScope, SettingValue } from "./SettingsStore.ts";
 import { SecureJSON } from "../../tools/SecureJSON.ts";
+import { highlightTextOccurrences, htmlContainsText, removeTextHighlighting, textContainsIgnoringCase } from "../../tools/TextHighlighter.ts";
 
 type ClassSettings = { classId: number, className: string, settings: SettingValues };
 
@@ -25,6 +26,7 @@ export class SettingsGUI {
     currentSettingsGroup: GroupOfSettingMetadata | null = null; // current settings group in the explorer
     currentSettings: SettingValues | null = null; // current settings for the selected scope
     currentClassId: number | null = null; // current class id if scope is class
+    private scopeBeforeSchooladminPage?: SettingsScope; // set while a page for schooladmins only is shown
 
     $settingsLeftMenuDiv: JQuery<HTMLDivElement>; // left menu for settings tabs
     $settingsMainDiv: JQuery<HTMLDivElement>; // main div for settings content
@@ -125,6 +127,9 @@ export class SettingsGUI {
         }
 
         this.initSettingsExplorer();
+
+        // on touch devices focusing the filter would open the on-screen keyboard
+        if (!window.matchMedia('(pointer: coarse)').matches) this.settingsExplorer.openFilter();
     }
 
     async getSettingsFromServer() {
@@ -169,6 +174,8 @@ export class SettingsGUI {
             this.$settingsMainDiv.append($settingDiv);
             this.renderSetting(setting, $settingDiv);
         }
+
+        this.highlightFilterText();
     }
 
     renderSetting(setting: SettingMetadata, $settingDiv: JQuery<HTMLElement>) {
@@ -410,13 +417,60 @@ export class SettingsGUI {
         return {};
     }
 
+    /** true: the detail page of the group contains filterText. Dropdown entries don't count. */
+    settingsPageContains(group: GroupOfSettingMetadata, filterText: string): boolean {
+        let texts: string[] = [group.name(), group.description?.()];   // rendered as text
+        let htmlTexts: string[] = [];
+
+        for (let setting of group.settings) {
+            if (setting.settingType === 'caption') texts.push(setting.identifier());
+            if (setting.settingType !== 'setting') continue;
+            htmlTexts.push(setting.name(), setting.description?.());
+            if (setting.type === 'checkboxlist') texts.push(...setting.optionTexts.map(t => t()));
+        }
+
+        return texts.some(text => text && textContainsIgnoringCase(text, filterText))
+            || htmlTexts.some(html => html && htmlContainsText(html, filterText));
+    }
+
+    /** marks the text of the settings explorer's filter in the detail page */
+    highlightFilterText() {
+        let mainDiv = this.$settingsMainDiv[0];
+        removeTextHighlighting(mainDiv, 'jo_settingsFilterMatch');
+        let filterText = this.settingsExplorer?.getFilterText();
+        if (filterText) highlightTextOccurrences(mainDiv, filterText, 'jo_settingsFilterMatch');
+    }
+
+    /** scrolls the detail page to the first marked text, if none of the marked texts is visible */
+    scrollToFilterMatch() {
+        let mainDiv = this.$settingsMainDiv[0];
+
+        let scroll = () => {
+            let matches = Array.from(mainDiv.querySelectorAll('.jo_settingsFilterMatch'));
+            if (matches.length == 0) return;
+            let viewport = mainDiv.getBoundingClientRect();
+            let isVisible = (rect: DOMRect) => rect.top >= viewport.top && rect.bottom <= viewport.bottom;
+            if (matches.some(match => isVisible(match.getBoundingClientRect()))) return;
+            let first = matches[0].getBoundingClientRect();
+            mainDiv.scrollTop += first.top - viewport.top - (viewport.height - first.height) / 2;
+        }
+
+        scroll();
+        // images which aren't loaded yet move the texts
+        mainDiv.querySelectorAll('img').forEach(img => {
+            if (!img.complete) img.addEventListener('load', scroll, { once: true });
+        });
+    }
+
     initSettingsExplorer() {
         this.settingsExplorer = new Treeview(this.$settingsLeftMenuDiv[0], {
             withSelection: true,
             selectMultiple: false,
             captionLine: {
-                enabled: false
+                enabled: true,
+                text: ""
             },
+            filterAlwaysVisible: true,
             buttonAddElements: false,
             buttonAddFolders: false,
             withFolders: true,
@@ -432,15 +486,24 @@ export class SettingsGUI {
             this.addSettingsToExplorer(settingsGroup);
         }
 
+        this.settingsExplorer.filterMatchCallback = (filterText, group) => this.settingsPageContains(group, filterText);
+        this.settingsExplorer.filterChangedCallback = () => {
+            this.highlightFilterText();
+            this.scrollToFilterMatch();
+        };
+
         this.settingsExplorer.nodeClickedCallback = (element: GroupOfSettingMetadata) => {
+            if (element != this.currentSettingsGroup) this.$settingsMainDiv.scrollTop(0);
             this.currentSettingsGroup = element;
             if(element.isSchooladminOnly){
+                this.scopeBeforeSchooladminPage ??= this.currentScope;
                 this.tabManager.setActive(this.schoolSettingsTab);
                 this.classSettingsTab?.setVisible(false);
                 this.userSettingsTab.setVisible(false);
             } else {
                 this.classSettingsTab?.setVisible(this.main.user.is_teacher);
                 this.userSettingsTab.setVisible(true);
+                this.returnToScopeBeforeSchooladminPage();
             }
             this.showSettingsData();
         }
@@ -451,6 +514,14 @@ export class SettingsGUI {
         if (firstSettingsGroup) {
             this.settingsExplorer.selectElement(firstSettingsGroup, true);
         }
+    }
+
+    private returnToScopeBeforeSchooladminPage() {
+        if (!this.scopeBeforeSchooladminPage) return;
+        let tabs: Record<string, Tab | undefined> = { user: this.userSettingsTab, class: this.classSettingsTab, school: this.schoolSettingsTab };
+        let tab = tabs[this.scopeBeforeSchooladminPage];
+        this.scopeBeforeSchooladminPage = undefined;
+        if (tab) this.tabManager.setActive(tab);
     }
 
     findFirstSettingsGroup(groups: GroupOfSettingMetadata[]): GroupOfSettingMetadata | null {

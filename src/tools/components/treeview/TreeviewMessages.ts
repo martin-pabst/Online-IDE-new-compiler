@@ -62,6 +62,16 @@ export class TreeviewMessages {
         'en': 'Filter... (↑↓ choose, Enter open)'
     });
 
+    static clearFilter = () => lm({
+        'de': 'Filter löschen (Esc)',
+        'en': 'Clear filter (Esc)'
+    });
+
+    static quickFilterPlaceholder = () => lm({
+        'de': 'Schnellfilter (↑↓, Enter)',
+        'en': 'Quick filter (↑↓, Enter)'
+    });
+
     static elementsFolders = () => lm({
         'de': 'Elemente/Ordner',
         'en': 'elements/folders'

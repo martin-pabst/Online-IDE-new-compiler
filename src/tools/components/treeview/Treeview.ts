@@ -48,6 +48,13 @@ export type TreeviewConfig<E, K> = {
      */
     buttonFilter?: boolean,
 
+    /**
+     * true: the filter input is always shown in the caption line (which has to be enabled), the filter is active
+     * while the input isn't empty. Clicking a node keeps the filter, typing and arrow up/down select nodes,
+     * Enter and Escape clear the filter. See also Treeview.filterChangedCallback. Default: false
+     */
+    filterAlwaysVisible?: boolean,
+
     buttonAddElements?: boolean,
     buttonAddElementsCaption?: string,
     addElementsOptions?: () => { object: any, caption: string, iconClass?: string }[],
@@ -91,6 +98,7 @@ export type TreeviewRenameCallback<E, K> = (element: E, newName: string, node: T
     Promise<{ correctedName: string, success: boolean }>;
 export type TreeviewDeleteCallback<E, K> = (element: E | null, node: TreeviewNode<E, K>) => Promise<boolean>;
 export type TreeviewNewNodeCallback<E, K> = (name: string, node: TreeviewNode<E, K>, optionObject?: any) => Promise<E | null>;
+export type TreeviewFilterMatchCallback<E, K> = (filterText: string, element: E, node: TreeviewNode<E, K>) => boolean;
 export type TreeviewContextMenuProvider<E, K> = (element: E, node: TreeviewNode<E, K>) => TreeviewContextMenuItem<E, K>[];
 export type DropEventCallback<E, K> = (sourceTreeview: Treeview<any, any>, destinationNode: TreeviewNode<E, K>, destinationChildIndex: number, dragKind: DragKind) => void;
 export type OrderChangedCallback<E, K> = (nodesWithNewOrder: TreeviewNode<E, K>[]) => Promise<boolean>;
@@ -132,6 +140,16 @@ export class Treeview<E, K> extends AccordionElement {
     public addFolderButton?: IconButtonComponent;
     /** called after the user closed the filter with Escape in the filter input */
     onFilterEscape?: () => void;
+    /**
+     * Optional: a node matches the filter if its caption contains the filter text or if this callback returns
+     * true. It's called for every node each time the filter is applied.
+     */
+    filterMatchCallback?: TreeviewFilterMatchCallback<E, K>;
+    /**
+     * Only with config.filterAlwaysVisible: called after the user changed or cleared the filter text or moved
+     * with arrow up/down, after the node selected by this has been reported to nodeClickedCallback.
+     */
+    filterChangedCallback?: (filterText: string) => void;
     private filterButton?: IconButtonComponent;
     private filterCancelButton?: IconButtonComponent;
     private filterInput?: HTMLInputElement;
@@ -294,6 +312,8 @@ export class Treeview<E, K> extends AccordionElement {
         this.rootNode = new TreeviewNode<E, K>(this, true, 'Root', undefined, undefined, null, null, true);
 
         this.buildCaption();
+
+        if (this.config.filterAlwaysVisible) this.keepFocusInFilterInput();
 
         if (this.config.keyboardNavigation) {
             this._innerDiv.tabIndex = 0;
@@ -471,7 +491,7 @@ export class Treeview<E, K> extends AccordionElement {
             }, TreeviewMessages.collapseAll())
         }
 
-        if (this.config.buttonFilter) {
+        if (this.config.buttonFilter || this.config.filterAlwaysVisible) {
             this.buildFilterGUI();
         }
 
@@ -492,41 +512,72 @@ export class Treeview<E, K> extends AccordionElement {
     /**
      * Filter button (right of the collapse-all button) and cancel button (shown instead of the filter
      * button while the filter is open), filter input (shown instead of the caption text while the filter is open).
+     * With config.filterAlwaysVisible the caption line only consists of the input and a button which clears it.
      */
     private buildFilterGUI() {
-        this.filterButton = new IconButtonComponent(this.captionLineButtonsLeftDiv, "img_filter",
-            () => this.openFilter(), TreeviewMessages.filter(), false, "append");
+        let permanent = this.config.filterAlwaysVisible;
+        let input = document.createElement("input");
 
-        this.filterCancelButton = new IconButtonComponent(this.captionLineButtonsLeftDiv, "img_filter-cancel",
-            () => this.closeFilter(true), TreeviewMessages.cancelFilter(), false, "append");
+        if (permanent) {
+            this.filterCancelButton = new IconButtonComponent(this.captionLineButtonsRightDiv, "img_filter-cancel",
+                (ev: PointerEvent) => {
+                    this.clearFilter();
+                    if (ev.pointerType == "mouse") input.focus();
+                }, TreeviewMessages.clearFilter(), false, "append");
+        } else {
+            this.filterButton = new IconButtonComponent(this.captionLineButtonsLeftDiv, "img_filter",
+                () => this.openFilter(), TreeviewMessages.filter(), false, "append");
+
+            this.filterCancelButton = new IconButtonComponent(this.captionLineButtonsLeftDiv, "img_filter-cancel",
+                () => this.closeFilter(true), TreeviewMessages.cancelFilter(), false, "append");
+        }
         this.filterCancelButton.divElement.style.display = "none";
 
-        let input = document.createElement("input");
         this.filterInput = input;
         input.type = "text";
         input.spellcheck = false;
         input.classList.add("jo_treeview_filter_input");
-        input.placeholder = TreeviewMessages.filterPlaceholder();
-        input.style.display = "none";
+        input.placeholder = permanent ? TreeviewMessages.quickFilterPlaceholder() : TreeviewMessages.filterPlaceholder();
         this.captionLineTextDiv.after(input);
 
+        if (permanent) {
+            this.captionLineDiv.classList.add("jo_treeview_caption_permanent_filter");
+            this.captionLineExpandCollapseDiv.style.display = "none";
+            this.captionLineTextDiv.style.display = "none";
+        } else {
+            input.style.display = "none";
+        }
+
         input.addEventListener("input", () => {
-            this.filterText = input.value;
-            this.applyFilter(true);
+            if (permanent) {
+                this.onPermanentFilterInput();
+            } else {
+                this.filterText = input.value;
+                this.applyFilter(true);
+            }
         });
 
         input.addEventListener("keydown", (ev) => {
             switch (ev.key) {
                 case "Escape":
+                    if (permanent && input.value == "") break;
                     ev.preventDefault();
                     ev.stopPropagation();
-                    this.closeFilter(true);
-                    this.onFilterEscape?.();
+                    if (permanent) {
+                        this.clearFilter();
+                    } else {
+                        this.closeFilter(true);
+                        this.onFilterEscape?.();
+                    }
                     break;
                 case "Enter":
                     ev.preventDefault();
                     ev.stopPropagation();
-                    this.selectFilterMarkedNode();
+                    if (permanent) {
+                        this.acceptFilterMarkedNode();
+                    } else {
+                        this.selectFilterMarkedNode();
+                    }
                     break;
                 case "ArrowDown":
                 case "ArrowUp":
@@ -542,6 +593,69 @@ export class Treeview<E, K> extends AccordionElement {
         input.addEventListener("pointerdown", (ev) => ev.stopPropagation());
     }
 
+    /**
+     * config.filterAlwaysVisible: a mouse click on a node shall not take the keyboard focus from the filter input,
+     * so that arrow up/down, Enter and Escape keep working. (On touch devices the focus moves, which closes the
+     * on-screen keyboard.)
+     */
+    private keepFocusInFilterInput() {
+        let pointerType: string;
+        this._innerDiv.addEventListener("pointerdown", (ev) => pointerType = ev.pointerType, true);
+        this._innerDiv.addEventListener("mousedown", (ev) => {
+            if (pointerType != "mouse" || document.activeElement != this.filterInput) return;
+            if ((<HTMLElement>ev.target).closest(".jo_treeviewNode")) ev.preventDefault();
+        });
+    }
+
+    private onPermanentFilterInput() {
+        if (this.filterInput.value == "") {
+            this.clearFilter();
+            return;
+        }
+
+        if (!this.filterActive) {
+            this.filterActive = true;
+            this.expandStatesBeforeFilter.clear();
+            this.filterCancelButton.divElement.style.display = "";
+        }
+
+        this.filterText = this.filterInput.value;
+        this.applyFilter(true);
+        this.filterChangedCallback?.(this.filterText);
+    }
+
+    /**
+     * config.filterAlwaysVisible: empties the filter input and shows all nodes again. The selected node stays
+     * selected and visible.
+     */
+    clearFilter() {
+        if (!this.filterInput) return;
+        this.filterInput.value = "";
+        if (!this.filterActive) return;
+
+        this.closeFilter(true);
+
+        let selectedNode = this.currentSelection[0];
+        if (selectedNode) {
+            selectedNode.getParent()?.expand();
+            selectedNode.scrollNodeLineIntoView();
+        }
+
+        this.filterChangedCallback?.("");
+    }
+
+    /** Enter with config.filterAlwaysVisible: the marked node stays selected, the filter gets cleared */
+    private acceptFilterMarkedNode() {
+        let node = this.filterMarkedNode;
+        if (node && !this.isSelected(node)) this.selectNodeByKeyboard(node);
+        this.clearFilter();
+    }
+
+    /** text of the active filter, "" if the filter isn't active */
+    getFilterText(): string {
+        return this.filterActive ? this.filterText : "";
+    }
+
     isFilterActive(): boolean {
         return this.filterActive;
     }
@@ -550,9 +664,15 @@ export class Treeview<E, K> extends AccordionElement {
      * Shows the filter input instead of the caption text and the cancel button instead of the filter button.
      * While the filter text is not empty, only nodes whose caption contains it (case insensitive) and their
      * ancestors are shown, see applyFilter.
+     * With config.filterAlwaysVisible it only focuses the filter input.
      */
     openFilter() {
         if (!this.filterInput) return;
+
+        if (this.config.filterAlwaysVisible) {
+            this.filterInput.focus();
+            return;
+        }
 
         if (!this.filterActive) {
             this.filterActive = true;
@@ -600,10 +720,12 @@ export class Treeview<E, K> extends AccordionElement {
 
         if (this.filterInput) {
             this.filterInput.value = "";
-            this.filterInput.style.display = "none";
-            this.captionLineTextDiv.style.display = "";
-            this.filterButton.divElement.style.display = "";
             this.filterCancelButton.divElement.style.display = "none";
+            if (!this.config.filterAlwaysVisible) {
+                this.filterInput.style.display = "none";
+                this.captionLineTextDiv.style.display = "";
+                this.filterButton.divElement.style.display = "";
+            }
         }
     }
 
@@ -621,12 +743,13 @@ export class Treeview<E, K> extends AccordionElement {
     }
 
     /**
-     * Shows nodes whose caption contains the filter text (case insensitive) and their ancestors, hides all
-     * other nodes, highlights the filter text in the captions, expands the ancestors of matching nodes and
+     * Shows nodes whose caption contains the filter text (case insensitive) or for which filterMatchCallback
+     * returns true, and their ancestors, hides all other nodes, highlights the filter text in the captions, expands the ancestors of matching nodes and
      * marks the first matching non-folder node (selected on Enter, see selectFilterMarkedNode).
      * An empty filter text shows all nodes.
      * @param filterTextChanged true: the marker moves to the first matching non-folder node, which is scrolled
      * into view. false (contents changed): the marker stays where it is as long as its node is visible.
+     * With config.filterAlwaysVisible the marked node also gets selected, see selectMatchingNode.
      */
     private applyFilter(filterTextChanged: boolean) {
         if (!this.filterActive) return;
@@ -651,7 +774,9 @@ export class Treeview<E, K> extends AccordionElement {
 
         if (lowerCaseFilterText.length > 0) {
             for (let node of orderedNodes) {
-                if (node.getCaptionTextForFilter().toLocaleLowerCase().indexOf(lowerCaseFilterText) < 0) continue;
+                let captionMatches = node.getCaptionTextForFilter().toLocaleLowerCase().indexOf(lowerCaseFilterText) >= 0;
+                let callbackMatches = this.filterMatchCallback?.(this.filterText, node.externalObject, node);
+                if (!captionMatches && !callbackMatches) continue;
                 matchingNodes.add(node);
                 for (let p = node.getParent(); p && !p.isRootNode() && !ancestorsOfMatchingNodes.has(p); p = p.getParent()) {
                     ancestorsOfMatchingNodes.add(p);
@@ -674,9 +799,26 @@ export class Treeview<E, K> extends AccordionElement {
             }
         }
 
-        if (filterTextChanged || !this.getVisibleNodes().includes(this.filterMarkedNode)) {
+        if (this.config.filterAlwaysVisible) {
+            if (filterTextChanged) {
+                this.selectMatchingNode(orderedNodes.filter(node => matchingNodes.has(node)));
+            } else if (!this.getVisibleNodes().includes(this.filterMarkedNode)) {
+                this.setFilterMarker(undefined, false);
+            }
+        } else if (filterTextChanged || !this.getVisibleNodes().includes(this.filterMarkedNode)) {
             this.setFilterMarker(orderedNodes.find(node => !node.isFolder && matchingNodes.has(node)), filterTextChanged);
         }
+    }
+
+    /**
+     * config.filterAlwaysVisible: the selected node stays selected if it matches the filter, otherwise the first
+     * matching node (folders included) gets selected.
+     */
+    private selectMatchingNode(matchingNodes: TreeviewNode<E, K>[]) {
+        let selectedNode = this.currentSelection[0];
+        let node = matchingNodes.includes(selectedNode) ? selectedNode : matchingNodes[0];
+        this.setFilterMarker(node, true);
+        if (node && node != selectedNode) this.selectNodeByKeyboard(node);
     }
 
     private setFilterMarker(node: TreeviewNode<E, K> | undefined, scrollIntoView: boolean) {
@@ -691,19 +833,27 @@ export class Treeview<E, K> extends AccordionElement {
     /**
      * Arrow down (direction 1) / arrow up (direction -1) in the filter input: moves the marker to the next/previous
      * visible node (folders included), wrapping around at the end/start.
+     * With config.filterAlwaysVisible the node also gets selected, and the arrows work without filter text, too.
      */
     private moveFilterMarker(direction: 1 | -1) {
-        if (!this.filterActive) return;
+        let permanent = this.config.filterAlwaysVisible;
+        if (!this.filterActive && !permanent) return;
         let visibleNodes = this.getVisibleNodes();
         if (visibleNodes.length == 0) return;
 
-        let index = visibleNodes.indexOf(this.filterMarkedNode);
+        let currentNode = this.filterMarkedNode ?? (permanent ? this.currentSelection[0] : undefined);
+        let index = visibleNodes.indexOf(currentNode);
         if (index < 0) {
             index = direction == 1 ? 0 : visibleNodes.length - 1;
         } else {
             index = (index + direction + visibleNodes.length) % visibleNodes.length;
         }
-        this.setFilterMarker(visibleNodes[index], true);
+        if (permanent) {
+            this.selectNodeByKeyboard(visibleNodes[index]);
+            this.filterChangedCallback?.(this.getFilterText());
+        } else {
+            this.setFilterMarker(visibleNodes[index], true);
+        }
     }
 
     /**
@@ -733,9 +883,14 @@ export class Treeview<E, K> extends AccordionElement {
     /**
      * Closes the filter (if it is open) such that node stays visible: all folders except node and its
      * ancestors get collapsed. Called if the user selects a node while the filter is open (click or Enter).
+     * With config.filterAlwaysVisible the filter stays, only the marker moves to the node.
      */
     closeFilterAndReveal(node: TreeviewNode<E, K>) {
         if (!this.filterActive) return;
+        if (this.config.filterAlwaysVisible) {
+            this.setFilterMarker(node, false);
+            return;
+        }
         this.closeFilter(false);
         this.collapseAllFoldersExceptAncestorsOf(node);
         if (this.scrollToSelectedElementEnabled()) node.scrollIntoView("nearest");

@@ -4,6 +4,7 @@ import { ExpandCollapseComponent, ExpandCollapseListener, ExpandCollapseState } 
 import { IconButtonComponent } from "../IconButtonComponent.ts";
 import { AccordionMessages } from "./AccordionMessages.ts";
 import { DragKind, Treeview } from "./Treeview.ts";
+import { highlightTextOccurrences } from '../../TextHighlighter.ts';
 import { TreeviewMessages } from "./TreeviewMessages.ts";
 
 export type TreeviewNodeOnClickHandler<E> = (element: E | undefined) => void;
@@ -366,32 +367,8 @@ export class TreeviewNode<E, K> {
         this.captionHighlightsFilterText = false;
         if (!lowerCaseFilterText) return;
 
-        let textNodes: Text[] = [];
-        let walker = document.createTreeWalker(this.captionDiv, NodeFilter.SHOW_TEXT);
-        while (walker.nextNode()) textNodes.push(<Text>walker.currentNode);
-
-        for (let textNode of textNodes) {
-            let text = textNode.data;
-            let lowerCaseText = text.toLocaleLowerCase();
-            if (lowerCaseText.length != text.length) continue;
-            let index = lowerCaseText.indexOf(lowerCaseFilterText);
-            if (index < 0) continue;
-
-            let fragment = document.createDocumentFragment();
-            let start = 0;
-            while (index >= 0) {
-                if (index > start) fragment.append(text.substring(start, index));
-                let matchSpan = document.createElement("span");
-                matchSpan.className = 'jo_treeview_filter_match';
-                matchSpan.textContent = text.substring(index, index + lowerCaseFilterText.length);
-                fragment.append(matchSpan);
-                start = index + lowerCaseFilterText.length;
-                index = lowerCaseText.indexOf(lowerCaseFilterText, start);
-            }
-            if (start < text.length) fragment.append(text.substring(start));
-            textNode.replaceWith(fragment);
-            this.captionHighlightsFilterText = true;
-        }
+        let spans = highlightTextOccurrences(this.captionDiv, lowerCaseFilterText, 'jo_treeview_filter_match');
+        this.captionHighlightsFilterText = spans.length > 0;
     }
 
     public get isFolder(): boolean {
