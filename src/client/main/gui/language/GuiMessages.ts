@@ -305,7 +305,7 @@ export class GuiMessages {
     
 
     static AddOwnSprites = () => lm({
-        "de": "Spritesheet ergänzen ...",
+        "de": "Sprites zum Workspace hinzufügen... ...",
         "en": "Add own sprites to spritesheet ...",
         "fr": "Ajouter vos propres sprites à la feuille de sprites ...",
     })
@@ -640,7 +640,7 @@ export class GuiMessages {
     })
 
     static HelperSpritesheet = () => lm({
-        "de": `Unter "Sprites -> Spritesheet ergänzen" können Sie eigene png-Grafikdateien hochladen und dann als Sprites verwenden. Die Sprites werden je Workspace bzw. je Repository gespeichert.
+        "de": `Unter "Sprites -> Sprites zum Workspace hinzufügen..." können Sie eigene png-Grafikdateien hochladen und dann als Sprites verwenden. Die Sprites werden je Workspace bzw. je Repository gespeichert.
                     <br><br>Die Übersicht der fest in die Online-IDE integrierten Sprites finden Sie jetzt nicht mehr im Hilfe-Menü, sondern auch hier unter "Sprites->Sprite-Bilderübersicht".`,
         "en": `With "Sprites -> Add own sprites to spritesheet" you may upload png files to complement system spritesheet.`,
         "fr": `Sous "Sprites -> Ajouter à la feuille de sprites", vous pouvez télécharger vos propres fichiers graphiques png et les utiliser comme sprites. Les sprites sont enregistrés par espace de travail ou par dépôt.

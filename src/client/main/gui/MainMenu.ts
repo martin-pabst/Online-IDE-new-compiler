@@ -214,12 +214,12 @@ export class MainMenu {
                             },
                             { identifier: "-" },
                             {
-                                identifier: GuiMessages.AddOwnSprites(),
-                                action: () => { this.main.spriteManager.show() }
-                            },
-                            {
                                 identifier: GuiMessages.SpriteCatalogue(),
                                 link: serverURL + "spriteLibrary.html?csrfToken=" + csrfToken + "&lang=" + language
+                            },
+                            {
+                                identifier: GuiMessages.AddOwnSprites(),
+                                action: () => { this.main.spriteManager.show() }
                             },
                         ]
                     }

@@ -307,9 +307,9 @@ export class HelpMessages {
     });
 
     static spriteLibraryOwnSpritesHint = () => lm({
-        'de': 'In der IDE: Sprites → Spritesheet ergänzen …',
-        'en': 'In the IDE: Sprites → Spritesheet ergänzen …',
-        'fr': 'Dans l’IDE : Sprites → Spritesheet ergänzen …'
+        'de': 'In der IDE: Sprites → Sprites zum Workspace hinzufügen... …',
+        'en': 'In the IDE: Sprites → Sprites zum Workspace hinzufügen... …',
+        'fr': 'Dans l’IDE : Sprites → Sprites zum Workspace hinzufügen... …'
     });
 
     static spriteLibraryDescriptionFor(name: string): string {
