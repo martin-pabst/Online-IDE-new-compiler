@@ -41,7 +41,7 @@ export var ProgrammingLanguageData: Record<"Java" | "ByAssembly" | "Python" | "E
         monacoLanguageSelector: "myEos",
         fileEndingWithOutDot: "eos",
         translatedName: () => lm({
-            "de": "EOS (Einfache Objektorientierte Sprache)",
+            "de": "EOS (Einfache objektorientierte Sprache)",
             "en": "EOS (simple object-oriented language with German keywords)",
             "fr": "EOS (langage orienté objet simple avec mots-clés allemands)"
         }),

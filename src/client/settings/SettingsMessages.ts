@@ -898,7 +898,7 @@ export class SettingsMessages {
     });
 
     static EosDescription = () => lm({
-        'de': `Einstellungen zur Programmiersprache EOS (Einfache Objektorientierte Sprache).`,
+        'de': `Einstellungen zur Programmiersprache EOS (Einfache objektorientierte Sprache).`,
         'en': `Settings for the programming language EOS.`,
         'fr': `Paramètres pour le langage de programmation EOS.`
     });

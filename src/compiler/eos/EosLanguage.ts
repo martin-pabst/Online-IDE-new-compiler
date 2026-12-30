@@ -26,7 +26,7 @@ class EosLibraryManager implements LibraryManager {
 }
 
 /**
- * EOS (Einfache Objektorientierte Sprache), a language with German keywords for beginners: they draw geometric figures.
+ * EOS (Einfache objektorientierte Sprache), a language with German keywords for beginners: they draw geometric figures.
  * See documentation/claude-tasks/done/eos/eos.md.
  */
 export class EosLanguage extends ProgrammingLanguage {
