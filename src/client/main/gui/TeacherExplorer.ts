@@ -74,7 +74,7 @@ export class TeacherExplorer {
                         this.renderStudents(newCurrentClass.students);
                     }
                 }
-                if (this.main.currentWorkspace.owner_id != this.main.user.id) {
+                if (this.main.workspacesOwnerId != this.main.user.id) {
                     this.onHomeButtonClicked();
                 }
             }
