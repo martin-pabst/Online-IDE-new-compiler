@@ -65,9 +65,19 @@
         color: #000;
     }
 
-    .joe_toggleButton:hover{
+    /* the checked button doesn't change on hover; only the unchecked one (which is clickable) is highlighted */
+    .joe_toggleButton:not(.checked):hover{
         border-color: #ccc;
         color: #fff;
+    }
+
+    /* the unchecked button is the active one (clicking it changes the mode); the checked one is the current mode and shows the standard cursor */
+    .joe_toggleButton:not(.checked){
+        cursor: pointer;
+    }
+
+    .joe_toggleButton.checked{
+        cursor: default;
     }
 
     .joe_toggleButton:not(.active){
