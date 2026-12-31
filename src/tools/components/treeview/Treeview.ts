@@ -1283,7 +1283,19 @@ export class Treeview<E, K> extends AccordionElement {
             dd._outerDiv.classList.toggle("jo_dragdrop", start);
         }
         if (!start) {
-            this.nodes.forEach(node => node.stopDragAndDrop());
+            // ESC or a drop outside a destination ends the drag without dragleave
+            this.clearDragDropHighlights();
+        }
+    }
+
+    /**
+     * Removes drop highlights and insert lines of all treeviews taking part in the current drag. Called at the start
+     * of every dragover, so that only the current destination is highlighted.
+     */
+    clearDragDropHighlights() {
+        let involved = new Set<Treeview<any, any>>([this, ...this.dragDropDestinations, ...this.dragDropSources.map(src => src.treeview)]);
+        for (let tv of involved) {
+            tv.nodes.forEach(node => node.stopDragAndDrop());
         }
     }
 

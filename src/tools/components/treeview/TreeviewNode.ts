@@ -706,6 +706,22 @@ export class TreeviewNode<E, K> {
     }
 
 
+    /** true if the children of this node are listed below it (folder with children, expanded) */
+    areChildrenVisible(): boolean {
+        return this.children.length > 0 && this.expandCollapseComponent.state == "expanded";
+    }
+
+    /** direct child whose line (not its subtree) contains the y coordinate */
+    findChildLineContainingPoint(y: number): TreeviewNode<E, K> | null {
+        for (let child of this.children) {
+            let boundingRect = child.nodeLineDiv.getBoundingClientRect();
+            if (y >= boundingRect.top && y <= boundingRect.top + boundingRect.height) {
+                return child;
+            }
+        }
+        return null;
+    }
+
     findNonFolderElementContainingPoint(y: number): TreeviewNode<E, K> | null {
         let childFound: TreeviewNode<E, K> | null = null;
         for (let child of this.children.filter(c => !c.isFolder)) {
@@ -742,8 +758,7 @@ export class TreeviewNode<E, K> {
             if (mouseY < nodeLineRect.top + zoneHeight) {
                 return { index: -1, insertPosY: nodeLineRect.top - top };
             }
-            let childrenVisible = this.children.length > 0 && this.expandCollapseComponent.state == "expanded";
-            if (!childrenVisible && mouseY > nodeLineRect.bottom - zoneHeight) {
+            if (!this.areChildrenVisible() && mouseY > nodeLineRect.bottom - zoneHeight) {
                 return { index: -1, insertPosY: nodeLineRect.bottom - top };
             }
         }
@@ -834,6 +849,9 @@ export class TreeviewNode<E, K> {
             this.dropzoneDiv.ondragover = (event) => {
                 this._treeview.contextMenu?.hide();
 
+                // stale highlights of nodes the pointer has left are removed before the current destination is marked
+                this._treeview.clearDragDropHighlights();
+
                 let dragSourceTreeview = this._treeview.getCurrentDragAndDropSource();
 
                 if (!dragSourceTreeview) return;
@@ -862,7 +880,8 @@ export class TreeviewNode<E, K> {
                             return; // event bubbles up to parent div's handler
                         }
                         this.dragAndDropDestinationDiv.style.top = (ddi.insertPosY - 1) + "px";
-                        this.dragAndDropDestinationDiv.style.display = "block";
+                        // a closed folder receives the node as its child: no insert line, the folder line is highlighted
+                        this.dragAndDropDestinationDiv.style.display = (!this.isRootNode() && !this.areChildrenVisible()) ? "none" : "block";
 
                         let selectionContainsThisNode = this.selectionContainsThisNode();
                         if (selectionContainsThisNode && dragSourceTreeview.treeview == this.treeview) {
@@ -871,7 +890,13 @@ export class TreeviewNode<E, K> {
                             return;
                         }
 
-                        this.nodeWithChildrenDiv.classList.toggle('jo_treeviewNode_highlightDragDropDestination', true);
+                        if (this.isRootNode()) {
+                            // the root's subtree is the whole treeview: highlight only the line under the pointer
+                            let lineChild = this.findChildLineContainingPoint(event.pageY);
+                            lineChild?.nodeLineDiv.classList.toggle('jo_treeviewNode_highlightDragDropDestination', true);
+                        } else {
+                            this.nodeWithChildrenDiv.classList.toggle('jo_treeviewNode_highlightDragDropDestination', true);
+                        }
                         break;
                     case "intoElement":
                         let childFound = this.findNonFolderElementContainingPoint(event.pageY);
@@ -1045,6 +1070,8 @@ export class TreeviewNode<E, K> {
         this.dragAndDropDestinationDiv.style.display = "none";
 
         this.nodeWithChildrenDiv.classList.toggle('jo_treeviewNode_highlightDragDropDestination', false);
+        // root has no line div
+        this.nodeLineDiv?.classList.toggle('jo_treeviewNode_highlightDragDropDestination', false);
 
     }
 
