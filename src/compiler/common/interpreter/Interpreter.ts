@@ -23,6 +23,7 @@ import { KeyboardManager } from "./KeyboardManager.ts";
 import type { LanguageRuntime } from "./LanguageRuntime.ts";
 import { RunLoop } from "./RunLoop.ts";
 import { Scheduler, type StartMode } from "./Scheduler";
+import type { Program } from "./Program.ts";
 import { SchedulerState } from "./SchedulerState.ts";
 import type { Thread } from "./Thread.ts";
 import type { Throwable } from "./ThrowableType.ts";
@@ -722,12 +723,20 @@ export class Interpreter {
     }
 
     /**
+     * Code which runs at full speed in slow programs and in which single steps don't stop: files hidden from the user
+     * and (unless the user wants to see it) user libraries
+     */
+    isSteppedOver(program: Program | undefined): boolean {
+        return !!program && (program.isHiddenCode || program.isLibraryCode && !this.stepIntoLibraries);
+    }
+
+    /**
      * Called by the scheduler when a thread with speed limit has executed steps
      */
     showProgressOfSlowThread(thread: Thread) {
-        // The thread has just entered code of a user library, which runs at full speed: the program pointer stays at the
-        // call (step over), neither the editor nor the debugger show the library.
-        if (!this.stepIntoLibraries && thread.currentFrame?.program.isLibraryCode) return;
+        // The thread has just entered code of a user library or of a hidden file, which runs at full speed: the program
+        // pointer stays at the call (step over), neither the editor nor the debugger show this code.
+        if (this.isSteppedOver(thread.currentFrame?.program)) return;
 
         if (thread.maxStepsPerSecond! < MAX_STEPS_PER_SECOND_WITH_PROGRAM_POINTER) {
             this.showProgramPointer(thread.getCurrentPosition());

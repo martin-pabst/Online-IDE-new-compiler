@@ -251,6 +251,7 @@ export class JavaDebugger extends Debugger {
     }
 
     private showCallstackPositionInsideProgram(thread: Thread, entry?: DebuggerCallstackEntry) {
+        if (entry?.program.isHiddenCode) thread.scheduler.interpreter.programPointerManager?.hide("callstackEntry");
         if (!entry?.range) return;
         if (entry.program.isReplProgram) {
             thread.scheduler.interpreter.programPointerManager?.hide("callstackEntry");
@@ -296,7 +297,8 @@ export class JavaDebugger extends Debugger {
 
     }
 
-    private showVariablesOfFrame(thread: Thread, frame: Frame | undefined = thread.currentFrame) {
+    /** @param frame null: no variables, undefined: current frame */
+    private showVariablesOfFrame(thread: Thread, frame: Frame | undefined | null = thread.currentFrame) {
         if (!frame) {
             this.showVariablesTreeview.clear();
             this.currentlyVisibleSymbolTableSections = [];
@@ -305,7 +307,11 @@ export class JavaDebugger extends Debugger {
 
         let callstackEntry = new DebuggerCallstackEntry(frame);
 
-        if (!callstackEntry.symbolTable) return;
+        if (!callstackEntry.symbolTable) {
+            // variables of a file hidden from the user: don't keep showing those of another frame
+            if (frame.program.isHiddenCode) this.showVariablesOfFrame(thread, null);
+            return;
+        }
 
         let symbolTablesToShow: BaseSymbolTable[] = [];
         let st1: BaseSymbolTable | undefined = callstackEntry.symbolTable;

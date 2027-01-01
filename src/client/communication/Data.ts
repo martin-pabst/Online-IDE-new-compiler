@@ -25,7 +25,8 @@ export type GuiState = {
         homeButtonHelperDone: boolean,
         stepButtonHelperDone: boolean,
         repositoryButtonDone: boolean,
-        folderButtonDone: boolean
+        folderButtonDone: boolean,
+        fileProtectionHelperDone?: boolean
     },
     //    theme: string,  // old!
     viewModes: ViewModes,
@@ -54,6 +55,9 @@ export type WorkspaceSettings = {
     visualDebugger?: VisualDebuggerConfiguration
 }
 
+/** protection of a file for students: "w" = write-protected, "r" = read-protected (hidden), null = not protected */
+export type FileProtection = "w" | "r" | null;
+
 export type FileData = {
     name: string,
     id: number,
@@ -69,7 +73,9 @@ export type FileData = {
     identical_to_repository_version: boolean,
     isFolder: boolean,
     parent_folder_id: number | null,
-    sorting_order: number
+    sorting_order: number,
+    /** changed with request setFileProtection only, sendUpdates ignores it */
+    protection?: FileProtection
 }
 
 /** own sound of a workspace or repository */
@@ -1067,6 +1073,19 @@ export type UpdateSettingsDataResponse = {
 export type FileOrder = {
     fileId: number,
     order: number
+}
+
+export type SetFileProtectionRequest = {
+    file_id: number,
+    protection: FileProtection,
+    /** true: additionally set the protection of the copies in workspaces of own students */
+    apply_to_copies: boolean
+}
+
+export type SetFileProtectionResponse = {
+    success: boolean,
+    message?: string,
+    changed_copies: number
 }
 
 export type UpdateFileOrderRequest = {

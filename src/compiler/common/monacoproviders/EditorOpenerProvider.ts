@@ -15,6 +15,7 @@ export class EditorOpenerProvider implements monaco.editor.ICodeEditorOpener {
 
 
         let file = this.main.getCurrentWorkspace()?.getFiles().find(file => file.getMonacoModel()?.uri == resource);
+        if (file?.isHiddenFromUser()) return true;     // true: monaco must not open it either
         let model = file?.getMonacoModel();
 
         // file of a user library (e.g. go to definition of a library class): shown read-only (ProjectExplorer)

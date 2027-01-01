@@ -5,7 +5,6 @@ import { MainBase } from "../main/MainBase";
 import { SoundManagerMessages } from "../sounds/gui/SoundManagerMessages";
 import { type ExportedSound, WorkspaceSounds } from "../sounds/WorkspaceSounds";
 import { SpritesheetData } from "../spritemanager/SpritesheetData";
-import { Workspace } from "./Workspace";
 
 export type ExportedRepository = {
     name: string,
@@ -31,15 +30,7 @@ export class RepositoryExporter {
         if (repository.spritesheet_id) {
             try {
                 let sd: SpritesheetData = new SpritesheetData();
-                if (workspace_id != null) {
-                    let workspace = new Workspace("", undefined, undefined);
-                    workspace.id = workspace_id;
-                    workspace.spritesheetId = repository.spritesheet_id;
-                    workspace.spritesheetHash = getRepositoryResponse.spritesheet_hash;
-                    await sd.loadOfWorkspace(workspace);
-                } else {
-                    await sd.loadOfRepository(repository_id, getRepositoryResponse.spritesheet_hash);
-                }
+                await sd.loadByHash(getRepositoryResponse.spritesheet_hash);
                 if(sd.zipFile != null) spritesheetBase64 = bytesToBase64(sd.zipFile);
             } catch (ex){
                 console.log("Fehler beim Laden des Spritesheets.");
@@ -52,8 +43,7 @@ export class RepositoryExporter {
             history: repository.history,
             description: repository.description,
             spritesheetBase64: spritesheetBase64,
-            sounds: await WorkspaceSounds.exportSounds(
-                workspace_id != null ? { workspace_id: workspace_id } : { repository_id: repository_id }, getRepositoryResponse.sounds)
+            sounds: await WorkspaceSounds.exportSounds(getRepositoryResponse.sounds)
         }
     }
 

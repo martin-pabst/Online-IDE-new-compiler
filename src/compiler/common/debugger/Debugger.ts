@@ -72,6 +72,7 @@ export abstract class Debugger {
             if (currentWorkspace) {
                 let files = currentWorkspace.getFiles().slice();
                 for (let file of files) {
+                    if (currentWorkspace.isFileHidden(file)) continue;
 
                     this.fileTreeview.addNode(file.isFolder, file.name,
                         file.isFolder ? undefined : FileTypeManager.filenameToFileType(file.name, this.main.getCurrentProgrammingLanguage()).iconclass, file);
@@ -122,7 +123,7 @@ export abstract class Debugger {
 
                     (<Main>this.main).projectExplorer.lastOpenFile?.saveViewState(editor);
 
-                    editor.updateOptions({ readOnly: this.main.getCurrentWorkspace()?.readonly });
+                    editor.updateOptions({ readOnly: this.main.getCurrentWorkspace()?.readonly || file.isProtectedFromUser() });
                     editor.setModel(file.getMonacoModel());
                     file.restoreViewState(editor);
                 }

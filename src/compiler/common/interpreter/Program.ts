@@ -46,6 +46,9 @@ export class Program {
      */
     isLibraryCode: boolean;
 
+    /** Code of a file which is hidden from the user (read-protected): runs at full speed and is always stepped over */
+    isHiddenCode: boolean;
+
     /**
      * True as soon as all steps have run functions (see compileToJavascriptFunctions). Programs of modules which
      * haven't changed since the last compilation run keep them, so ModuleManager.compileModuleToJavascript skips them.
@@ -59,6 +62,7 @@ export class Program {
     ) {
         module.programsToCompileToFunctions.push(this);
         this.isLibraryCode = !!(<any>module)?.userLibrary;
+        this.isHiddenCode = !!module?.file?.isHiddenFromUser();
 
         const stackFrame = symbolTable?.stackframe;
         if (stackFrame) {

@@ -3,12 +3,11 @@ import { Main } from "../main/Main.js";
 import { CacheManager } from "../../tools/database/CacheManager.js";
 import { Workspace } from "../workspace/Workspace.js";
 import { ajax, ajaxAsync, csrfToken, PerformanceCollector } from "./AjaxHelper.js";
-import { BaseResponse, ClassData, CreateOrDeleteFileOrWorkspaceRequest, CRUDResponse, DatabaseData, DistributeWorkspaceRequest, DistributeWorkspaceResponse, DuplicateWorkspaceRequest, DuplicateWorkspaceResponse, FileData, GetDatabaseRequest, getDatabaseResponse, GetTemplateRequest, JAddStatementRequest, JAddStatementResponse, JRollbackStatementRequest, JRollbackStatementResponse, MoveFileRequest, ObtainSqlTokenRequest, ObtainSqlTokenResponse, SendUpdatesRequest, SendUpdatesResponse, SetRepositorySecretRequest, SetRepositorySecretResponse, UpdateFileOrderRequest, UpdateGuiStateRequest, UpdateGuiStateResponse, UpdateWorkspaceOrderRequest, WorkspaceData, type CreateOrUpdateGradeRequest, type GetGradeRequest, type GetGradeResponse, type GradeData } from "./Data.js";
+import { BaseResponse, ClassData, CreateOrDeleteFileOrWorkspaceRequest, CRUDResponse, DatabaseData, DistributeWorkspaceRequest, DistributeWorkspaceResponse, DuplicateWorkspaceRequest, DuplicateWorkspaceResponse, FileData, FileProtection, GetDatabaseRequest, getDatabaseResponse, GetTemplateRequest, JAddStatementRequest, JAddStatementResponse, JRollbackStatementRequest, JRollbackStatementResponse, MoveFileRequest, ObtainSqlTokenRequest, ObtainSqlTokenResponse, SendUpdatesRequest, SendUpdatesResponse, SetFileProtectionRequest, SetFileProtectionResponse, SetRepositorySecretRequest, SetRepositorySecretResponse, UpdateFileOrderRequest, UpdateGuiStateRequest, UpdateGuiStateResponse, UpdateWorkspaceOrderRequest, WorkspaceData, type CreateOrUpdateGradeRequest, type GetGradeRequest, type GetGradeResponse, type GradeData } from "./Data.js";
 import { PushClientManager } from "./pushclient/PushClientManager.js";
 import { GUIFile } from '../workspace/File.js';
 import type { FileStateToSave } from '../../compiler/common/module/CompilerFile.js';
 import pako from 'pako'
-import { FileTypeManager } from '../../compiler/common/module/FileTypeManager.js';
 import { SecureJSON } from '../../tools/SecureJSON.js';
 
 
@@ -260,6 +259,18 @@ export class NetworkManager {
         return response.success;
     }
 
+    /** @param applyToCopies true: additionally for the copies of the file in workspaces of own students */
+    async sendSetFileProtection(f: GUIFile, protection: FileProtection, applyToCopies: boolean): Promise<SetFileProtectionResponse> {
+        if (this.main.user.is_testuser) return { success: true, changed_copies: 0 };
+
+        let request: SetFileProtectionRequest = {
+            file_id: f.id,
+            protection: protection,
+            apply_to_copies: applyToCopies
+        }
+        return await ajaxAsync("servlet/setFileProtection", request) as SetFileProtectionResponse;
+    }
+
     async sendCreateFile(f: GUIFile, ws: Workspace, owner_id: number): Promise<boolean> {
 
         if (this.main.user.is_testuser) {
@@ -457,6 +468,9 @@ export class NetworkManager {
 
 
 
+        // files of the current workspace whose protection has been changed (by the teacher)
+        let filesWithChangedProtection: GUIFile[] = [];
+
         for (let workspace of this.main.workspaceList) {
             let remoteWorkspace: WorkspaceData = idToRemoteWorkspaceDataMap.get(workspace.id);
             if (remoteWorkspace != null) {
@@ -475,9 +489,17 @@ export class NetworkManager {
                         }
                         workspace.removeFile(file);
                     } else {
+                        let protection = remoteFileData.protection ?? null;
+                        if (file.protection != protection && !this.main.projectExplorer.fileProtectionManager.hasPendingRequest(file)) {
+                            file.protection = protection;
+                            if (workspace == this.main.getCurrentWorkspace()) filesWithChangedProtection.push(file);
+                            // the server doesn't accept changes of this file any more
+                            if (file.isProtectedFromUser()) file.setSaved(true);
+                        }
+
                         // Files changed since the request was sent (not saved) keep their local text: it is newer
                         // than the text on the server and will be sent with the next request.
-                        if (fileIdsSended.indexOf(fileId) < 0 && file.isSaved() && file.getText() != remoteFileData.text) {
+                        if ((fileIdsSended.indexOf(fileId) < 0 || file.isProtectedFromUser()) && file.isSaved() && file.getText() != remoteFileData.text) {
                             file.setText(remoteFileData.text);
                             file.setSaved(true);
                         }
@@ -493,6 +515,10 @@ export class NetworkManager {
                     }
                 }
             }
+        }
+
+        if (filesWithChangedProtection.length > 0) {
+            this.main.projectExplorer.onProtectionChanged(filesWithChangedProtection);
         }
 
         if (newWorkspaceNames.length > 0 && alertIfNewWorkspacesFound) {
@@ -549,16 +575,11 @@ export class NetworkManager {
     private createFile(workspace: Workspace, remoteFile: FileData) {
         let f = this.main.projectExplorer.getNewFile(remoteFile); //new Module(f, this.main);
 
-        let ae: any = null; //AccordionElement
-        if (workspace == this.main.getCurrentWorkspace()) {
-
-            let iconClass = FileTypeManager.filenameToFileType(f.name, this.main.getCurrentProgrammingLanguage()).iconclass;
-            
-            this.main.projectExplorer.fileTreeview.addNode(false, f.name, iconClass, f)
-
-        }
-
         workspace.addFile(f);
+
+        if (workspace == this.main.getCurrentWorkspace()) {
+            this.main.projectExplorer.addFileNode(f);
+        }
 
     }
 

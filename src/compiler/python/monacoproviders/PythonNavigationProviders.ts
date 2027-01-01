@@ -1,10 +1,11 @@
 import * as monaco from 'monaco-editor';
 import type { LspDocumentHighlight, LspLocation, LspRange, LspTextEdit, LspWorkspaceEdit } from "../languageserver/LspTypes";
+import { FileProtectionMessages } from "../../../client/main/gui/language/FileProtectionMessages";
 import { DocumentContext, PythonLspProvider } from "./PythonLspProvider";
 
 /**
  * Converts locations reported by the language server into monaco locations. Locations outside of the
- * workspace (e.g. in typeshed stubs) are omitted.
+ * workspace (e.g. in typeshed stubs) and in files hidden from the user are omitted.
  */
 function toMonacoLocations(provider: PythonLspProvider & { convertRange(r: LspRange): monaco.IRange },
     context: DocumentContext, locations: LspLocation[] | LspLocation | null | undefined): monaco.languages.Location[] {
@@ -13,7 +14,7 @@ function toMonacoLocations(provider: PythonLspProvider & { convertRange(r: LspRa
     const result: monaco.languages.Location[] = [];
     for (const location of locations) {
         const model = context.documents.getModel(location.uri);
-        if (!model) continue;
+        if (!model || context.documents.findFileByModel(model)?.isHiddenFromUser()) continue;
         result.push({ uri: model.uri, range: provider.convertRange(location.range) });
     }
     return result;
@@ -77,6 +78,14 @@ export class PythonRenameProvider extends PythonLspProvider implements monaco.la
 
     async provideRenameEdits(model: monaco.editor.ITextModel, position: monaco.Position, newName: string,
         token: monaco.CancellationToken): Promise<monaco.languages.WorkspaceEdit & monaco.languages.Rejection | undefined> {
+        const result = await this.#computeEdits(model, position, newName);
+        if (!result || token.isCancellationRequested) return undefined;
+        if (result.concernsProtectedFile) return { edits: [], rejectReason: FileProtectionMessages.renameConcernsProtectedFile() };
+        return { edits: result.edits };
+    }
+
+    async #computeEdits(model: monaco.editor.ITextModel, position: monaco.Position, newName: string):
+        Promise<{ edits: monaco.languages.IWorkspaceTextEdit[], concernsProtectedFile: boolean } | undefined> {
         const context = this.getDocumentContext(model);
         if (!context) return undefined;
         context.documents.syncAll();
@@ -85,12 +94,14 @@ export class PythonRenameProvider extends PythonLspProvider implements monaco.la
             position: this.toLspPosition(position),
             newName: newName
         });
-        if (!edit || token.isCancellationRequested) return undefined;
+        if (!edit) return undefined;
 
         const edits: monaco.languages.IWorkspaceTextEdit[] = [];
+        let concernsProtectedFile = false;
         const addEdits = (uri: string, textEdits: LspTextEdit[]) => {
             const targetModel = context.documents.getModel(uri);
             if (!targetModel) return;
+            if (textEdits.length > 0 && context.documents.findFileByModel(targetModel)?.isProtectedFromUser()) concernsProtectedFile = true;
             for (const textEdit of textEdits) {
                 edits.push({ resource: targetModel.uri, textEdit: { range: this.toRange(textEdit.range), text: textEdit.newText }, versionId: undefined });
             }
@@ -101,7 +112,7 @@ export class PythonRenameProvider extends PythonLspProvider implements monaco.la
         for (const change of edit.documentChanges ?? []) {
             if ("textDocument" in change) addEdits(change.textDocument.uri, change.edits);
         }
-        return { edits: edits };
+        return { edits: edits, concernsProtectedFile: concernsProtectedFile };
     }
 
     async resolveRenameLocation(model: monaco.editor.ITextModel, position: monaco.Position,
@@ -115,10 +126,11 @@ export class PythonRenameProvider extends PythonLspProvider implements monaco.la
         if (!result) {
             return { range: new monaco.Range(position.lineNumber, position.column, position.lineNumber, position.column), text: "", rejectReason: "-" };
         }
-        if ("placeholder" in result) {
-            return { range: this.toRange(result.range), text: result.placeholder };
-        }
-        const range = this.toRange(result);
-        return { range: range, text: model.getValueInRange(range) };
+        const range = this.toRange("placeholder" in result ? result.range : result);
+        const text = "placeholder" in result ? result.placeholder : model.getValueInRange(range);
+        // Monaco shows a rejectReason to the user only if it comes from this method, not if it comes from
+        // provideRenameEdits. The new name isn't known yet, but the positions don't depend on it.
+        const concernsProtectedFile = (await this.#computeEdits(model, position, text + "_"))?.concernsProtectedFile;
+        return { range: range, text: text, rejectReason: concernsProtectedFile ? FileProtectionMessages.renameConcernsProtectedFile() : undefined };
     }
 }

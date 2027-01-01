@@ -6,3 +6,30 @@
 .jo_explorer_pruefungCaption {
     color: rgba(97, 106, 215, 0.801);
 }
+
+/* lock icon of files, see FileProtectionManager. It is the first of the icons which are always visible, so it is
+   beside the delete button. */
+.jo_treeviewNode_buttons_always_visible > .joe_fileProtection {
+    order: -1;
+}
+
+/* not protected: only visible while the mouse is over the file, but it always needs its space, so that the icon
+   doesn't move when its state changes */
+.joe_fileProtection_none {
+    visibility: hidden;
+}
+
+.jo_treeviewNode:hover .joe_fileProtection_none {
+    visibility: visible;
+}
+
+.joeCssFence .joe_fileProtection_passive, .joeCssFence .joe_fileProtection_passive:hover, .joeCssFence .joe_fileProtection_passive:active {
+    cursor: default;
+    filter: none;
+    transform: none;
+}
+
+.joe_fileProtection_helperIcon {
+    display: inline-block;
+    vertical-align: middle;
+}

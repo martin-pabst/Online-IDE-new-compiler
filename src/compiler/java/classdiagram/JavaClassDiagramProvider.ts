@@ -38,6 +38,7 @@ export class JavaClassDiagramProvider implements ClassDiagramProvider {
         let usedSystemClasses: Set<DiagramType> = new Set();
 
         for (let file of workspace.getFiles()) {
+            if (file.isHiddenFromUser()) continue;
             let module = <JavaCompiledModule>this.compiler.findModuleByFile(file);
             let typeList = module?.types;
             if (typeList == null) continue;

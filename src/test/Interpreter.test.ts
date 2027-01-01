@@ -12,6 +12,7 @@ import { SchedulerState } from "../compiler/common/interpreter/SchedulerState";
 import type { Thread } from "../compiler/common/interpreter/Thread";
 import { ThreadState } from "../compiler/common/interpreter/ThreadState";
 import { CompilerFile } from "../compiler/common/module/CompilerFile";
+import { DebuggerCallstackEntry } from "../compiler/common/debugger/DebuggerCallstackEntry";
 import { StepFuser } from "../compiler/common/interpreter/StepFuser";
 import { JavaCompiler } from "../compiler/java/JavaCompiler";
 import { StoreOutputPrintManager } from "./StoreOutputPrintManager";
@@ -30,6 +31,8 @@ class ProgramTest {
     interpreter: Interpreter;
     compiler = new JavaCompiler();
     file = new EditableFile("Main.java");
+    /** further files of the workspace */
+    otherFiles: CompilerFile[] = [];
     events: string[] = [];
 
     constructor(components: InterpreterComponents = {}) {
@@ -47,7 +50,7 @@ class ProgramTest {
 
     async compile(program: string) {
         this.file.setText(program);
-        this.compiler.setFiles([this.file]);
+        this.compiler.setFiles([this.file, ...this.otherFiles]);
         const executable = (await this.compiler.compileIfDirty())!;
         expect(executable.getAllErrors().filter(e => e.level == "error").map(e => e.message)).toEqual([]);
         this.interpreter.setExecutable(executable);
@@ -871,6 +874,89 @@ describe("control buttons", () => {
         expect(isStartButtonVisible(info(SchedulerState.paused, { hasStartableModule: false }))).toBe(true);
     });
 
+});
+
+describe("code of files hidden from the user", () => {
+
+    /** file of a student which has been read-protected by the teacher (see GUIFile) */
+    class HiddenFile extends CompilerFile {
+        isHiddenFromUser(): boolean {
+            return true;
+        }
+    }
+
+    async function compileWithHiddenFile(program: string): Promise<ProgramTest> {
+        const t = new ProgramTest();
+        const hiddenFile = new HiddenFile("Hidden.java");
+        hiddenFile.setText(`public class Hidden {
+   public static int sum(int n) {
+      int s = 0;
+      for (int i = 0; i < n; i++) s += i;
+      return s;
+   }
+   public static void callBack(Runnable r) {
+      r.run();
+   }
+   public static void fail() {
+      int[] a = new int[1];
+      a[1] = 2;
+   }
+}`);
+        t.otherFiles.push(hiddenFile);
+        await t.compile(program);
+        return t;
+    }
+
+    test("step into doesn't stop in hidden code, even with setting stepIntoLibraries", async () => {
+        const t = await compileWithHiddenFile(`int a = Hidden.sum(3);\nHidden.callBack(() -> {\n   println("callback");\n});\nprintln(a);`);
+        t.interpreter.stepIntoLibraries = true;
+        t.interpreter.executeOneStep(true);
+        t.tick();
+        let lines: number[] = [];
+        while (t.state == "paused" && lines.indexOf(3) < 0) {
+            t.interpreter.executeOneStep(true);
+            expect(t.interpreter.scheduler.getCurrentThread()?.currentFrame?.program.isHiddenCode).toBe(false);
+            lines.push(t.line!);
+        }
+        expect(lines.filter(l => l != 1)).toEqual([2, 3]);
+        t.interpreter.start();
+        t.interpreter.runSynchronously();
+        expect(t.output).toBe("callback\n3\n");
+    });
+
+    test("hidden code runs at full speed and is never shown in a slow program", async () => {
+        const t = await compileWithHiddenFile(`int a = Hidden.sum(500);\nprintln(a);`);
+        const shown: boolean[] = [];
+        const original = t.interpreter.showProgramPointer.bind(t.interpreter);
+        t.interpreter.showProgramPointer = (position?: any, tag?: string) => {
+            shown.push(!!position?.programOrmoduleOrFile?.isHiddenCode);
+            original(position, tag);
+        };
+        t.interpreter.setStepsPerSecond(10, false);
+        t.interpreter.start();
+        const t0 = performance.now();
+        await t.runUntilNotRunning();
+        expect(t.output).toBe("124750\n");
+        expect(performance.now() - t0).toBeLessThan(2000);
+        expect(shown.length).toBeGreaterThan(0);
+        expect(shown.every(isHidden => !isHidden)).toBe(true);
+    });
+
+    test("call stack entries of hidden code have neither position nor variables", async () => {
+        const t = await compileWithHiddenFile(`Hidden.fail();`);
+        const entries: DebuggerCallstackEntry[] = [];
+        const thread = () => t.interpreter.scheduler.getCurrentThread();
+        t.interpreter.executeOneStep(true);
+        t.tick();
+        while (thread()?.currentFrame && !thread()!.currentFrame!.program.isHiddenCode) thread()!.run(1, false);
+        for (const frame of thread()?.frames ?? []) entries.push(new DebuggerCallstackEntry(frame));
+        const hidden = entries.filter(entry => entry.program.isHiddenCode);
+        expect(hidden.length).toBe(1);
+        expect(hidden[0].range).toBeUndefined();
+        expect(hidden[0].symbolTable).toBeUndefined();
+        expect(hidden[0].getCaption()).not.toMatch(/:\d/);
+        t.interpreter.stop(false);
+    });
 });
 
 describe("code of user libraries", () => {

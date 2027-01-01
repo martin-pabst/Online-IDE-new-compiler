@@ -1,3 +1,4 @@
+import { FileProtectionMessages } from "../../main/gui/language/FileProtectionMessages.js";
 import { openContextMenu } from "../../../tools/HtmlTools";
 import { Treeview } from "../../../tools/components/treeview/Treeview";
 import { h, clear } from "../../spritemanager/gui/Dom";
@@ -251,6 +252,10 @@ export class ManageLibrariesDialog extends FullPageView {
      * New version from the given workspace (the source workspace, or another one which becomes the source)
      */
     #publishVersion(library: UserLibraryInfo, workspace: Workspace) {
+        if (workspace.hasHiddenFiles()) {
+            this.#showMessage(FileProtectionMessages.cantPublishHiddenFiles(), true);
+            return;
+        }
         this.#run(async () => {
             this.#showMessage(M.compiling(), false);
             let publisher = new LibraryPublisher(this.main);

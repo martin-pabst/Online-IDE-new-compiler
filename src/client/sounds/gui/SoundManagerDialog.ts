@@ -230,7 +230,7 @@ export class SoundManagerDialog {
     async #load() {
         await WorkspaceSounds.updateList(this.#workspace);
         const sounds = await Promise.all(this.#workspace.sounds.map(async (sound): Promise<SoundEntry> => {
-            const blob = await WorkspaceSounds.fetchSound({ workspace_id: this.#workspace.id }, sound);
+            const blob = await WorkspaceSounds.fetchSound(sound);
             const playable = blob && new PlayableSound(blob, getSuffixOfSound(sound.mime_type));
             return {
                 identifier: sound.identifier, mimeType: sound.mime_type, soundId: sound.sound_id,

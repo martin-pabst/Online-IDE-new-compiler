@@ -60,6 +60,7 @@ export class OutlineTab extends Tab {
         let nodes: OutlineNode[] = [];
         this.#fileOfNode.clear();
         for (let file of workspace?.getFiles() ?? []) {
+            if (file.isHiddenFromUser()) continue;
             let text = file.getText();
             let fileNodes: OutlineNode[] = [];
             try {

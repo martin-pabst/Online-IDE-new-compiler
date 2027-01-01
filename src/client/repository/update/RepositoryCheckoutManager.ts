@@ -166,7 +166,7 @@ export class RepositoryCheckoutManager {
             caption: RepocheckoutManagerMessages.createNewWorkspace(),
             object: null,
             value: -1
-        }].concat(this.main.workspaceList.filter(ws => ws.repository_id == null && !ws.isFolder).map(ws => {
+        }].concat(this.main.workspaceList.filter(ws => ws.repository_id == null && !ws.isFolder && ws.mayUseRepository()).map(ws => {
             return {
                 caption: ws.name,
                 object: ws,

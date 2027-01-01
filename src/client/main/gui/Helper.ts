@@ -2,6 +2,7 @@ import { Main } from "../Main.js";
 import { MainBase } from "../MainBase.js";
 import jQuery from "jquery";
 import { GuiMessages } from "./language/GuiMessages.js";
+import { FileProtectionMessages } from "./language/FileProtectionMessages.js";
 
 
 export type HelperDirection = "top" | "bottom" | "left" | "right";
@@ -136,6 +137,11 @@ export class Helper {
                     text = GuiMessages.HelperConsole();
                     direction = "bottom";
                     $element = jQuery(main.bottomDiv.console.consoleCommandline);
+                    break;
+                case "fileProtectionHelper":
+                    text = FileProtectionMessages.helperText();
+                    // the file may be anywhere in the treeview: open the box where there is enough space
+                    direction = $element.offset().top < window.innerHeight / 2 ? "top" : "bottom";
                     break;
                 case "spritesheetHelper":
                     text = GuiMessages.HelperSpritesheet();

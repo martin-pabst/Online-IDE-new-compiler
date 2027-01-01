@@ -90,6 +90,43 @@ export class Workspace extends CompilerWorkspace {
         return this.files;
     }
 
+    /**
+     * true if the user must not see the file: read-protected file of a student or folder which contains files, all of
+     * them hidden
+     */
+    isFileHidden(file: GUIFile): boolean {
+        if (!file.isFolder) return file.isHiddenFromUser();
+        let containedFiles = file.getFolderContentsRecursively(this.files).filter(f => !f.isFolder);
+        return containedFiles.length > 0 && containedFiles.every(f => f.isHiddenFromUser());
+    }
+
+    /**
+     * true if the user must not rename, move or delete the file: protected file of a student or folder which contains
+     * such a file
+     */
+    isFileLocked(file: GUIFile): boolean {
+        if (!file.isFolder) return file.isProtectedFromUser();
+        return file.getFolderContentsRecursively(this.files).some(f => f.isProtectedFromUser());
+    }
+
+    hasHiddenFiles(): boolean {
+        return this.files.some(f => f.isHiddenFromUser());
+    }
+
+    /** protected from the user, not just marked by a teacher for the copies of students */
+    hasLockedFiles(): boolean {
+        return this.files.some(f => f.isProtectedFromUser());
+    }
+
+    getFirstVisibleFile(): GUIFile | undefined {
+        return this.files.find(f => !f.isFolder && !f.isHiddenFromUser());
+    }
+
+    /** Repositories store files without protection, so workspaces of students with protected files can't use them. */
+    mayUseRepository(): boolean {
+        return !this.hasLockedFiles();
+    }
+
     getPath(file: GUIFile): string[] {
 
         let path: string[] = [];
@@ -183,13 +220,13 @@ export class Workspace extends CompilerWorkspace {
 
         let myMain: Main = <Main><any>this.main;
 
-        button.setVisible(this.repository_id != null && this.owner_id == myMain.user.id);
+        button.setVisible(this.repository_id != null && this.owner_id == myMain.user.id && this.mayUseRepository());
 
     }
 
     synchronizeWithRepository() {
         let myMain: Main = <Main><any>this.main;
-        if (this.repository_id != null && this.owner_id == myMain.user.id) {
+        if (this.repository_id != null && this.owner_id == myMain.user.id && this.mayUseRepository()) {
             myMain.networkManager.sendUpdatesAsync(true).then(() => {
                 myMain.synchronizationManager.synchronizeWithWorkspace(this);
             });

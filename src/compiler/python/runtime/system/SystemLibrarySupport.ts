@@ -74,7 +74,7 @@ export class SystemLibrarySupport {
                 return true;
             case "writeFile": {
                 const file = this.files[message.file]?.file;
-                if (file) file.setText(message.append ? file.getText() + message.text : message.text);
+                if (file && !file.isProtectedFromUser()) file.setText(message.append ? file.getText() + message.text : message.text);
                 return true;
             }
             case "systemInput":

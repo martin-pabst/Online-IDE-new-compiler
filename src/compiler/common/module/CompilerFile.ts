@@ -34,6 +34,19 @@ export class CompilerFile {
         this.name = name || "";
     }
 
+    /**
+     * true: the current user must not see the text of this file (read-protected file of a student's workspace, see
+     * GUIFile). It is part of the program, but the GUI shows neither its text nor positions inside of it.
+     */
+    isHiddenFromUser(): boolean {
+        return false;
+    }
+
+    /** true: the current user must not change this file (write- or read-protected file of a student's workspace) */
+    isProtectedFromUser(): boolean {
+        return false;
+    }
+
     getText() {
         return this.__textWhenMonacoModelAbsent;
     }

@@ -55,6 +55,9 @@ export class TreeviewNode<E, K> {
         this.deleteButton?.setVisible(value);
     }
 
+    /** false: this node can't be renamed by the user (unlike readOnly this doesn't concern its children) */
+    public renamable: boolean = true;
+
     private _readOnly: boolean = false;
 
     public get readOnly(): boolean {
@@ -569,7 +572,7 @@ export class TreeviewNode<E, K> {
         this.contextmenuHandler = (event: MouseEvent) => {
             let contextMenuItems: ContextMenuItem[] = [];
             if (!this.readOnly) {
-                if (this.treeview.renameCallback != null) {
+                if (this.treeview.renameCallback != null && this.renamable) {
                     contextMenuItems.push({
                         caption: TreeviewMessages.rename(),
                         callback: () => {
@@ -578,7 +581,7 @@ export class TreeviewNode<E, K> {
                     })
                 }
 
-                if (isIPad()) {
+                if (isIPad() && this.deletable) {
                     contextMenuItems.push({
                         caption: TreeviewMessages.delete(),
                         callback: () => {

@@ -439,7 +439,9 @@ export class PythonRuntime implements ExternalRuntime, DebugInfoSource {
                 runId: this.runId,
                 files: this.files.map(f => ({
                     path: f.path, text: f.file.getText(),
-                    alias: f.displayPath != f.path ? f.displayPath : undefined
+                    alias: f.displayPath != f.path ? f.displayPath : undefined,
+                    hidden: f.file.isHiddenFromUser() || undefined,
+                    writeProtected: f.file.isProtectedFromUser() || undefined
                 })),
                 entry: this.entry,
                 userLibraries: this.userLibraries,

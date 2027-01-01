@@ -4,6 +4,7 @@ ide_ctl is a javascript module registered by PythonEngine.ts. Its blocking funct
 waitForCommand, waitForPermit) block the python thread in mode "sab" (Atomics.wait) and return a promise in
 mode "jspi" which is awaited by block() (stack switching). In mode "basic" they don't block.
 """
+import linecache
 import re
 import sys
 import traceback
@@ -24,6 +25,11 @@ STOP = "__ide_stop__"
 # files of the current run: (path in the IDE, path relative to PROJECT), in the order of the run request (the paths
 # differ for python files without suffix, see PythonCompiler.#collectRunFiles)
 RUN_FILES = []
+
+# files of RUN_FILES (paths relative to PROJECT) which a teacher has protected: HIDDEN_FILES mustn't be seen by the user,
+# WRITE_PROTECTED_FILES (including the hidden ones) mustn't be changed
+HIDDEN_FILES = set()
+WRITE_PROTECTED_FILES = set()
 
 # language of the IDE ("de", "en"), set by ide_runner for each run
 LANGUAGE = ["de"]
@@ -104,6 +110,22 @@ def is_library_file(filename: str) -> bool:
     return filename.startswith(USERLIBS + "/")
 
 
+def set_protected_files(hidden: list, write_protected: list) -> None:
+    """Called by ide_runner before each run."""
+    global HIDDEN_FILES, WRITE_PROTECTED_FILES
+    for path in HIDDEN_FILES:
+        linecache.cache.pop(f"{PROJECT}/{path}", None)
+    HIDDEN_FILES = set(hidden)
+    WRITE_PROTECTED_FILES = set(write_protected)
+    for path in HIDDEN_FILES:
+        # tracebacks (and inspect.getsource) find no source lines; modification time None: the entry is always valid
+        linecache.cache[f"{PROJECT}/{path}"] = (0, None, [], f"{PROJECT}/{path}")
+
+
+def is_hidden_file(filename: str) -> bool:
+    return bool(HIDDEN_FILES) and relative(filename) in HIDDEN_FILES
+
+
 def relative(filename: str) -> str:
     return filename[len(PROJECT) + 1:] if is_user_file(filename) else filename
 
@@ -120,6 +142,8 @@ def describe_error(error: BaseException) -> dict:
     user_frames = [f for f in details.stack if is_user_file(f.filename)]
     # frames of user libraries are shown in the traceback, too (e.g. "mylib/graph.py (library)")
     details.stack = traceback.StackSummary.from_list([f for f in details.stack if is_user_file(f.filename) or is_library_file(f.filename)])
+    if isinstance(error, SyntaxError) and is_hidden_file(error.filename or ""):
+        details.text = None
     text = "".join(details.format())
     for shown, path in RUN_FILES:
         if shown != path:

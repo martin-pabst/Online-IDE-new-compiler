@@ -45,7 +45,7 @@ export class TestTreeviewEntry {
 
     showPosition() {
         let position = this.node?.position;
-        if (position) {
+        if (position && !position.module.file.isHiddenFromUser()) {
             this.testrunner.main.showProgramPosition(position.module.file, position.range);
         }
     }
@@ -186,9 +186,13 @@ export class TestTreeviewEntry {
         let line = this.testrunner.printLine(html, 'jo_junitReportFirstLine');
 
         let linkSpan = <HTMLSpanElement>line.getElementsByClassName("jo_junitLink")[0];
-        linkSpan.addEventListener("click", () => {
-            this.showPosition();
-        })
+        if (this.node?.position?.module.file.isHiddenFromUser()) {
+            linkSpan.classList.remove("jo_junitLink");
+        } else {
+            linkSpan.addEventListener("click", () => {
+                this.showPosition();
+            })
+        }
 
         for (let failure of this.failures) {
             this.testrunner.printFailure(failure);

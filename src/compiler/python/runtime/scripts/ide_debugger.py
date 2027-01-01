@@ -15,6 +15,7 @@ import signal
 import sys
 import time
 
+import ide_base
 import ide_ctl
 from ide_base import MODE, before_wait, block, flush_output
 from ide_inspect import CONSOLE, Inspector
@@ -33,6 +34,7 @@ SIGATTENTION = 10
 class _State:
     active = False
     file_index: dict = {}       # absolute filename -> index of file in run request
+    hidden_files: set = set()   # absolute filenames (files of file_index the user mustn't see)
     breakpoints: set = set()    # (file index, line)
     once: set = set()           # one-time breakpoints (also contained in breakpoints)
     paced = False
@@ -44,7 +46,7 @@ class _State:
     counting_complete = True    # False as soon as code ran with line events off
     speed = -1                  # lines per second, -1: maximum speed (SystemTools.get_speed)
     next_yield = 0.0
-    console_lines = 0           # lines of console statements executed (mode "jspi", see _on_line_intern)
+    console_lines = 0           # lines of console statements and hidden files executed (mode "jspi", see _on_line_intern)
 
 
 S = _State()
@@ -179,6 +181,16 @@ def _on_line_intern(code, line):
             return None
         return DISABLE      # library code: never stop there
 
+    if code.co_filename in S.hidden_files:
+        # file hidden from the user: never stop there and run it at full speed
+        S.counting_complete = False
+        if MODE != "jspi":
+            return DISABLE
+        S.console_lines += 1
+        if (S.console_lines & 127) == 0:
+            _yield_to_event_loop()
+        return None
+
     S.count += 1
 
     if MODE == "jspi" and (S.count & 127) == 0:
@@ -241,6 +253,7 @@ def start(file_paths: list, pause_at_start: bool) -> None:
     M.register_callback(TOOL, LINE, _on_line)
 
     S.file_index = {path: index for index, path in enumerate(file_paths)}
+    S.hidden_files = {path for path in file_paths if ide_base.is_hidden_file(path)}
     S.breakpoints = set()
     S.once = set()
     S.paced = False

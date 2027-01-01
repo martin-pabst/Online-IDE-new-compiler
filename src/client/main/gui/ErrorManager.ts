@@ -45,6 +45,12 @@ export class ErrorManager {
 
         for (let file of files) {
 
+            if (file.isHiddenFromUser()) {
+                let errorCount = this.#showErrorsOfHiddenFile(file);
+                errorCountMap.set(file, errorCount);
+                if (errorCount > 0) hasErrors = true;
+                continue;
+            }
 
             let $errorList: JQuery<HTMLElement>[] = [];
 
@@ -109,6 +115,29 @@ export class ErrorManager {
 
         return errorCountMap;
 
+    }
+
+    /**
+     * A file hidden from the user may contain errors because of the user's program, e.g. if a method used by hidden tests
+     * is missing. Only the messages are shown: no positions, no links, no warnings.
+     * @returns number of errors
+     */
+    #showErrorsOfHiddenFile(file: GUIFile): number {
+        let errors = this.main.getCompiler().getSortedAndFilteredErrors(file).filter(error => error.level == "error");
+        if (errors.length == 0) return 0;
+
+        let $group = jQuery('<section class="jo_error-file jo_error-hiddenFile"></section>');
+        let $file = jQuery('<div class="jo_error-filename"></div>');
+        $file.append(jQuery('<span class="jo_error-filenameText"></span>').text(file.name));
+        $group.append($file);
+        for (let error of errors) {
+            let $div = jQuery('<div class="jo_error-line jo_error-error"></div>');
+            $div.append(jQuery('<span class="jo_error-severity jo_error_category"></span>').text(ErrorManagerMessages.error()),
+                jQuery('<div class="jo_error-text"></div>').text(error.message));
+            $group.append($div);
+        }
+        this.$errorDiv.append($group);
+        return errors.length;
     }
 
     moveCurrentFileToTop() {

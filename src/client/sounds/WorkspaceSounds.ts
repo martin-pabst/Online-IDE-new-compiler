@@ -3,8 +3,9 @@ import { PythonLanguageServer } from "../../compiler/python/languageserver/Pytho
 import { RequiredResources } from "../../compiler/common/interpreter/RequiredResources";
 import { base64ToBytes, bytesToBase64 } from "../../tools/Base64";
 import { type OwnSound, PlayableSound } from "../../tools/SoundPlayer";
-import { ajaxAsync, fetchBinary, uploadFormData } from "../communication/AjaxHelper";
+import { ajaxAsync, uploadFormData } from "../communication/AjaxHelper";
 import type { GetSoundsOfWorkspaceResponse, SaveSoundsRequest, SaveSoundsResponse, SoundData } from "../communication/Data";
+import { fetchFileByHash } from "../communication/HashFiles";
 import type { MainBase } from "../main/MainBase";
 import type { Workspace } from "../workspace/Workspace";
 import { getSuffixOfSound } from "./SoundFileType";
@@ -16,7 +17,7 @@ export type ExportedSound = {
     base64: string
 }
 
-/** the server checks whether the user may load the sounds of this workspace or repository */
+/** the server checks whether the user may change the sounds of this workspace or repository */
 export type SoundOwner = { workspace_id: number } | { repository_id: number };
 
 /** new sound (file) or sound which the workspace or repository already contains (sound_id) */
@@ -43,7 +44,7 @@ export class WorkspaceSounds {
         const exported = workspace.soundsFromFile;
         this.#activate(main, exported
             ? exported.map(sound => ({ ...sound, load: async () => toBlob(sound) }))
-            : workspace.sounds.map(sound => ({ ...sound, load: () => this.fetchSound({ workspace_id: workspace.id }, sound) })));
+            : workspace.sounds.map(sound => ({ ...sound, load: () => this.fetchSound(sound) })));
     }
 
     static #activate(main: MainBase, sounds: { identifier: string, mime_type: string, load: () => Promise<Blob | undefined> }[]) {
@@ -68,12 +69,10 @@ export class WorkspaceSounds {
     }
 
     /**
-     * The browser caches the file; the url contains the hash, so it never gets an outdated one.
      * @returns undefined if the sound couldn't be loaded
      */
-    static async fetchSound(owner: SoundOwner, sound: SoundData): Promise<Blob | undefined> {
-        const parameters = new URLSearchParams({ ...toParameters(owner), hash: sound.hash });
-        const result = await fetchBinary("servlet/getSound?" + parameters, "audio/");
+    static async fetchSound(sound: SoundData): Promise<Blob | undefined> {
+        const result = await fetchFileByHash("sounds", sound.hash);
         return result.bytes && new Blob([result.bytes], { type: sound.mime_type });
     }
 
@@ -103,17 +102,17 @@ export class WorkspaceSounds {
 
     static async exportSoundsOfWorkspace(workspace: Workspace): Promise<ExportedSound[] | undefined> {
         if (workspace.soundsFromFile) return workspace.soundsFromFile;
-        return this.exportSounds({ workspace_id: workspace.id }, workspace.sounds);
+        return this.exportSounds(workspace.sounds);
     }
 
     /**
      * Sounds which can't be loaded are left out
      * @returns undefined if there are no sounds
      */
-    static async exportSounds(owner: SoundOwner, sounds: SoundData[] | undefined): Promise<ExportedSound[] | undefined> {
+    static async exportSounds(sounds: SoundData[] | undefined): Promise<ExportedSound[] | undefined> {
         const result: ExportedSound[] = [];
         for (const sound of sounds ?? []) {
-            const blob = await this.fetchSound(owner, sound);
+            const blob = await this.fetchSound(sound);
             if (blob) {
                 result.push({
                     identifier: sound.identifier, mime_type: sound.mime_type,
@@ -136,8 +135,4 @@ export class WorkspaceSounds {
 
 function toBlob(sound: ExportedSound): Blob {
     return new Blob([base64ToBytes(sound.base64)], { type: sound.mime_type });
-}
-
-function toParameters(owner: SoundOwner): Record<string, string> {
-    return Object.fromEntries(Object.entries(owner).map(([key, value]) => [key, "" + value]));
 }

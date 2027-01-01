@@ -1,5 +1,5 @@
 import { base64ToBytes, bytesToBase64 } from "../../tools/Base64";
-import { WorkspaceSettings } from "../communication/Data";
+import { FileProtection, WorkspaceSettings } from "../communication/Data";
 import { Main } from "../main/Main";
 import { SpritesheetData } from "../spritemanager/SpritesheetData";
 import { getSuffixOfSound } from "../sounds/SoundFileType";
@@ -13,6 +13,7 @@ import { TreeviewNode } from "../../tools/components/treeview/TreeviewNode";
 import { WorkspaceImportMessages } from "../main/gui/language/WorkspaceImportMessages";
 import { NetworkManager } from "../communication/NetworkManager";
 import { uploadSpritesheet } from "../spritemanager/gui/SpritesheetUploader";
+import { FileProtectionMessages } from "../main/gui/language/FileProtectionMessages";
 import { ProgressIndicator } from "../main/gui/ProgressIndicator";
 import JSZip from "jszip";
 import type { ExportedUserLibrary } from "../userlibraries/UserLibraryData.js";
@@ -46,7 +47,9 @@ export type ExportedFile = {
     identical_to_repository_version: boolean,
 
     isFolder: boolean,
-    parent_folder_id?: number
+    parent_folder_id?: number,
+    /** only if the file is protected; students can't import it */
+    protection?: FileProtection
 }
 
 
@@ -60,6 +63,16 @@ export class WorkspaceExporter {
 
     /** number of library versions which couldn't be loaded during the last exports (see exportWorkspace) */
     static missingLibraryVersions: number = 0;
+
+    /** ids of the files which have been left out during the last exports because they are hidden from the user */
+    static #hiddenFileIds: Set<number> = new Set();
+
+    static #filesToExport(workspace: Workspace): GUIFile[] {
+        for (let file of workspace.getFiles()) {
+            if (file.isHiddenFromUser()) WorkspaceExporter.#hiddenFileIds.add(file.id);
+        }
+        return workspace.getFiles().filter(file => !workspace.isFileHidden(file));
+    }
 
     static async exportAllWorkspaces(main: Main): Promise<ExportedWorkspace[]> {
         let exportedWorkspaces: ExportedWorkspace[] = [];
@@ -163,7 +176,7 @@ export class WorkspaceExporter {
         return {
             name: workspace.name,
             id: workspace.id,
-            modules: workspace.getFiles().map(file => WorkspaceExporter.exportFile(file)),
+            modules: WorkspaceExporter.#filesToExport(workspace).map(file => WorkspaceExporter.exportFile(file)),
             settings: workspace.settings,
             spritesheetBase64: spritesheetBase64,
             sounds: await WorkspaceSounds.exportSoundsOfWorkspace(workspace),
@@ -174,19 +187,24 @@ export class WorkspaceExporter {
     }
 
     /**
-     * Each exported workspace contains the library versions it uses (with their files), so that it can be imported
-     * into other schools and servers. Versions which can't be loaded are left out (missingLibraryVersions).
+     * Tells the user if library versions or files couldn't be exported (call after an export)
      */
-    /**
-     * Tells the user if library versions couldn't be exported (call after an export)
-     */
-    static reportMissingLibraries() {
+    static reportNotExported() {
+        if (WorkspaceExporter.#hiddenFileIds.size > 0) {
+            alert(FileProtectionMessages.hiddenFilesNotExported(WorkspaceExporter.#hiddenFileIds.size));
+        }
+        WorkspaceExporter.#hiddenFileIds.clear();
+
         if (WorkspaceExporter.missingLibraryVersions > 0) {
             alert(UserLibraryMessages.librariesNotExported(WorkspaceExporter.missingLibraryVersions));
         }
         WorkspaceExporter.missingLibraryVersions = 0;
     }
 
+    /**
+     * Each exported workspace contains the library versions it uses (with their files), so that it can be imported
+     * into other schools and servers. Versions which can't be loaded are left out (missingLibraryVersions).
+     */
     static async exportUserLibraries(workspace: Workspace): Promise<ExportedUserLibrary[] | undefined> {
         let manager = WorkspaceExporter.userLibraryManager;
         let ids = workspace.userLibraryVersionIds ?? [];
@@ -234,15 +252,16 @@ export class WorkspaceExporter {
         }
 
         for (let sound of workspace.sounds) {
-            let blob = await WorkspaceSounds.fetchSound({ workspace_id: workspace.id }, sound);
+            let blob = await WorkspaceSounds.fetchSound(sound);
             if (blob) zipFile.folder("sounds").file(sound.identifier + "." + getSuffixOfSound(sound.mime_type), await blob.arrayBuffer());
         }
 
-        let uniqueFileNames: Map<number, string> = WorkspaceExporter.getUniqueNames(workspace.getFiles());
+        let files = WorkspaceExporter.#filesToExport(workspace);
+        let uniqueFileNames: Map<number, string> = WorkspaceExporter.getUniqueNames(files);
         let folderStack: JSZip[] = [zipFile];
         let folderIdStack: number[] = [undefined];
 
-        for (let file of workspace.getFiles()) {
+        for (let file of files) {
             let filename = uniqueFileNames.get(file.id);
             console.log("      Exporting file: " + filename + " (id: " + file.id + ", parent_folder_id: " + file.parent_folder_id + ")");
             while (file.parent_folder_id != folderIdStack[folderIdStack.length - 1] && folderStack.length > 1) {
@@ -268,7 +287,8 @@ export class WorkspaceExporter {
             is_copy_of_id: file.is_copy_of_id,
             repository_file_version: file.repository_file_version,
             isFolder: file.isFolder,
-            parent_folder_id: file.parent_folder_id
+            parent_folder_id: file.parent_folder_id,
+            protection: file.protection ?? undefined
         }
     }
 
@@ -443,6 +463,8 @@ export class WorkspaceImporter {
         file.repository_file_version = ef.repository_file_version;
         file.isFolder = ef.isFolder || false;
         file.parent_folder_id = null;
+        // the server ignores it if a student creates a file
+        if (this.main instanceof Main && !this.main.isStudent()) file.protection = ef.protection ?? null;
 
         if (this.networkManager) {
             let success = await this.networkManager.sendCreateFile(file, ws, this.owner_id);

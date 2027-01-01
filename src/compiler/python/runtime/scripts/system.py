@@ -106,20 +106,23 @@ def _workspace_file(filename) -> tuple:
     name = _text(filename, "filename").replace("\\", "/")
     while name.startswith("./"):
         name = name[2:]
-    files = ide_base.RUN_FILES
-    for index, (ide_path, path) in enumerate(files):
+    files = [(index, ide_path, path) for index, (ide_path, path) in enumerate(ide_base.RUN_FILES)
+             if path not in ide_base.HIDDEN_FILES]
+    for index, ide_path, path in files:
         if name in (ide_path, path):
             return index, path
-    for index, (ide_path, path) in enumerate(files):
+    for index, ide_path, path in files:
         if name == ide_path.rsplit("/", 1)[-1]:
             return index, path
-    names = ", ".join(repr(ide_path) for ide_path, _ in files[:20]) + (", ..." if len(files) > 20 else "")
+    names = ", ".join(repr(ide_path) for _, ide_path, _ in files[:20]) + (", ..." if len(files) > 20 else "")
     raise FileNotFoundError(f"The workspace has no file {filename!r}. Files of the workspace: {names}")
 
 
 def _write(filename, text, append: bool) -> None:
     _text(text, "text")
     index, path = _workspace_file(filename)
+    if path in ide_base.WRITE_PROTECTED_FILES:
+        raise PermissionError(f"File {filename!r} is write-protected.")
     # the program reads the new content (Files.read, open) at once, the IDE changes the file of the workspace
     with open(os.path.join(PROJECT, path), "a" if append else "w", encoding="utf-8", newline="") as file:
         file.write(text)

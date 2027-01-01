@@ -2,6 +2,7 @@ import { MainBase } from "../main/MainBase.js";
 import { Workspace } from "../workspace/Workspace.js";
 import { PixiSpritesheetData } from "./PixiSpritesheetData.js";
 import { ajaxAsync, fetchBinary } from "../communication/AjaxHelper.js";
+import { fetchFileByHash } from "../communication/HashFiles.js";
 import { JavaEnum } from "../../compiler/java/types/JavaEnum.js";
 import * as UPNG from 'upng-js'
 import JSZip from 'jszip'
@@ -27,8 +28,6 @@ export class SpritesheetData {
         if (workspace.spritesheetId != null || typeof spritesheetURLOrBlob == "string") {
             try {
                 if (workspace.spritesheetId != null) {
-                    // other users may have changed the sprites of the repository
-                    if (workspace.repository_id != null) await SpritesheetData.updateSpritesheetId(workspace);
                     await this.loadOfWorkspace(workspace);
                 } else {
                     await this.loadFromURL(<string>spritesheetURLOrBlob);
@@ -78,27 +77,19 @@ export class SpritesheetData {
 
 
     /**
-     * Loads the spritesheet of a workspace. The server only sends it to users who may open the workspace. The browser
-     * caches it; the url contains the hash, so it never gets an outdated one.
+     * Loads the current spritesheet of a workspace: it may have been changed in another tab or by another user (repository).
+     * The file of the former hash still exists then, so the current hash has to be fetched first.
      */
     async loadOfWorkspace(workspace: Workspace, alertIfSpritesheetMissing: boolean = true): Promise<void> {
         if (workspace.spritesheetId == null) return;
 
-        let result = await SpritesheetData.#fetch({ workspace_id: workspace.id, hash: workspace.spritesheetHash });
-        if (result.status == 404) {
-            // the sprites have been changed in another tab or by another user
-            await SpritesheetData.updateSpritesheetId(workspace);
-            if (workspace.spritesheetId == null) return;
-            result = await SpritesheetData.#fetch({ workspace_id: workspace.id, hash: workspace.spritesheetHash });
-        }
-        await this.#unpackLoadedZip(result, alertIfSpritesheetMissing);
+        await SpritesheetData.updateSpritesheetId(workspace);
+        if (workspace.spritesheetId == null) return;
+        await this.loadByHash(workspace.spritesheetHash, alertIfSpritesheetMissing);
     }
 
-    /**
-     * Only for the owner of the repository
-     */
-    async loadOfRepository(repositoryId: number, hash: string, alertIfSpritesheetMissing: boolean = true): Promise<void> {
-        await this.#unpackLoadedZip(await SpritesheetData.#fetch({ repository_id: repositoryId, hash: hash }), alertIfSpritesheetMissing);
+    async loadByHash(hash: string | undefined, alertIfSpritesheetMissing: boolean = true): Promise<void> {
+        await this.#unpackLoadedZip(await fetchFileByHash("sprites", hash), alertIfSpritesheetMissing);
     }
 
     /**
@@ -114,11 +105,6 @@ export class SpritesheetData {
         if (!response?.success) return;
         workspace.spritesheetId = response.spritesheet_id;
         workspace.spritesheetHash = response.spritesheet_hash;
-    }
-
-    static #fetch(parameters: { workspace_id?: number, repository_id?: number, hash: string | undefined }) {
-        let searchParams = Object.entries(parameters).map(([key, value]) => [key, "" + (value ?? "")]);
-        return fetchBinary("servlet/getSpritesheet?" + new URLSearchParams(searchParams), "application/zip");
     }
 
     async #unpackLoadedZip(result: { status: number, bytes?: Uint8Array<ArrayBuffer> }, alertIfSpritesheetMissing: boolean) {

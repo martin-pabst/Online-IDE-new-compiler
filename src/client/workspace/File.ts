@@ -2,7 +2,7 @@ import { IMain } from "../../compiler/common/IMain";
 import { CompilerFile } from "../../compiler/common/module/CompilerFile";
 import { FileTypeManager } from "../../compiler/common/module/FileTypeManager";
 import { ProgrammingLanguage } from "../../compiler/common/programminglanguage/ProgrammingLanguage";
-import { FileData } from "../communication/Data";
+import { FileData, FileProtection } from "../communication/Data";
 import { Main } from "../main/Main";
 import { Patcher } from "./Patcher";
 import { Workspace } from "./Workspace";
@@ -30,6 +30,9 @@ export class GUIFile extends CompilerFile {
     sorting_order: number;
 
     readOnly: boolean = false;
+
+    /** protection of this file for students; for teachers it has no effect (see isProtectedFromUser) */
+    protection: FileProtection = null;
 
     /** set for the files of user libraries: they are read-only and not part of the workspace (see UserLibrary) */
     userLibrary?: UserLibrary;
@@ -61,7 +64,8 @@ export class GUIFile extends CompilerFile {
             forceUpdate: false,
             isFolder: this.isFolder,
             parent_folder_id: this.parent_folder_id,
-            sorting_order: this.sorting_order
+            sorting_order: this.sorting_order,
+            protection: this.protection
         }
 
         return fd;
@@ -83,10 +87,23 @@ export class GUIFile extends CompilerFile {
         file.isFolder = f.isFolder;
         file.parent_folder_id = f.parent_folder_id;
         file.sorting_order = f.sorting_order;
+        file.protection = f.protection ?? null;
 
         return file;
     }
 
+
+    isHiddenFromUser(): boolean {
+        return this.protection == "r" && this.#protectionConcernsUser();
+    }
+
+    isProtectedFromUser(): boolean {
+        return this.protection != null && this.#protectionConcernsUser();
+    }
+
+    #protectionConcernsUser(): boolean {
+        return !this.main.isEmbedded() && (<Main>this.main).isStudent();
+    }
 
     getMonacoModel(): monaco.editor.ITextModel | undefined {
         let hadMonacoModel: boolean = this.hasMonacoModel();

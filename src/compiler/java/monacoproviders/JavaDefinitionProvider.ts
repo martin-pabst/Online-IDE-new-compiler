@@ -28,7 +28,7 @@ export class JavaDefinitionProvider extends BaseMonacoProvider implements monaco
         let usagePosition = this.getUsagePosition(main, position, editor);
 
         let file = usagePosition?.symbol.module.file;
-        if(!(file instanceof GUIFile)) return;
+        if(!(file instanceof GUIFile) || file.isHiddenFromUser()) return;
 
         let targetModel = file.getMonacoModel();
         let uri = targetModel?.uri;

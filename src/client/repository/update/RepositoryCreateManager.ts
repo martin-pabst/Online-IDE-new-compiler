@@ -1,6 +1,7 @@
 import jQuery from 'jquery';
 import { getSelectedObject, makeDiv, SelectItem, setSelectItems } from "../../../tools/HtmlTools.js";
 import { Main } from "../../main/Main.js";
+import { FileProtectionMessages } from "../../main/gui/language/FileProtectionMessages.js";
 import { Workspace } from "../../workspace/Workspace.js";
 import { RepositoryCreateManagerMessages } from '../language/RepositoryMessages.js';
 
@@ -26,6 +27,9 @@ export class RepositoryCreateManager {
 
     constructor(public main: Main) {
     }
+
+    /** repositories don't store the protection of files */
+    $protectionWarning: JQuery<HTMLElement>;
 
     initGUI() {
         this.guiReady = true;
@@ -66,6 +70,10 @@ export class RepositoryCreateManager {
         this.$repoPublishedTo =
             jQuery('<select id="createRepo-publishedTo" class="createUpdateRepo-inputcolumn"></select>');
         this.$settingsDiv.append($publishedToLabel, this.$repoPublishedTo);
+
+        this.$protectionWarning = jQuery('<div class="jo_repo_protectionWarning"></div>')
+            .text(FileProtectionMessages.repositoryLosesProtection());
+        this.$settingsDiv.append(this.$protectionWarning);
 
         let $buttonDiv = makeDiv("createRepo-buttonDiv", "jo_repo_actionbar");
         this.$cancelButton = jQuery(
@@ -126,6 +134,7 @@ export class RepositoryCreateManager {
             RepositoryCreateManagerMessages.createRepositoryAndConnectToWorkspace(workspace.name)
         );
         this.$createButton.show();
+        this.$protectionWarning.toggle(workspace.getFiles().some(file => file.protection != null));
         this.$repoName.val(workspace.name);
         this.$repoDescription.val("");
     }

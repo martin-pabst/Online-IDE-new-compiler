@@ -672,6 +672,13 @@
         padding-bottom: 12px;
     }
 
+    .jo_repo_protectionWarning {
+        grid-column: 1 / -1;
+        padding: 8px 10px;
+        border-left: 3px solid #d08a00;
+        color: var(--fontColorNormal);
+    }
+
     #createRepo-buttonDiv {
         flex-shrink: 0;
     }

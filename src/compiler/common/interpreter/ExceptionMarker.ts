@@ -18,7 +18,7 @@ export class ExceptionMarker {
 
     this.removeExceptionMarker();
 
-    if (!file || !range) return;
+    if (!file || !range || file.isHiddenFromUser()) return;
 
     let ppm = this.main.getInterpreter().programPointerManager;
     if (!ppm) return;

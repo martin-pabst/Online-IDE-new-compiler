@@ -181,15 +181,14 @@ export async function extractLanguageFromGetRequest(retrieveNewCsrfToken: boolea
 
 /**
  * GET request for a file
- * @param expectedContentType beginning of the content type: a servlet may answer with a text instead of the file
  * @returns bytes: undefined if the file couldn't be loaded; status: http status, 0 if the server isn't reachable
  */
-export async function fetchBinary(url: string, expectedContentType?: string): Promise<{ status: number, bytes?: Uint8Array<ArrayBuffer> }> {
+export async function fetchBinary(url: string): Promise<{ status: number, bytes?: Uint8Array<ArrayBuffer> }> {
     try {
-        const isServlet = url.startsWith("servlet/");
-        const response = await fetch(url, { headers: isServlet && csrfToken ? { "x-token-pm": csrfToken } : {} });
-        const typeOk = !expectedContentType || (response.headers.get("content-type") ?? "").startsWith(expectedContentType);
-        if (!response.ok || !typeOk) return { status: response.status };
+        const response = await fetch(url);
+        if (!response.ok) return { status: response.status };
+        // some web servers answer with a html page if the file is missing
+        if ((response.headers.get("content-type") ?? "").startsWith("text/html")) return { status: 404 };
         return { status: response.status, bytes: new Uint8Array(await response.arrayBuffer()) };
     } catch (exception) {
         console.log("Couldn't load " + url, exception);

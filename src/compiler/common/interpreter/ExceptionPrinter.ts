@@ -61,6 +61,10 @@ export class ExceptionPrinter {
             }
             if (!ste.range) continue;
             let stacktraceDiv = DOM.makeDiv(outerDiv, 'jo_exceptionPrinter_stacktrace');
+            if (ste.file.isHiddenFromUser()) {
+                stacktraceDiv.textContent = `at ${ste.methodIdentifierWithClass} (File ${ste.file.name})`;
+                continue;
+            }
             let location;
             if(ste.methodIdentifierWithClass.endsWith("."+JavaCompilerStringConstants.mainMethodIdentifier)){
                 stacktraceDiv.innerHTML = `in main program (<span class="jo_stacktraceLink">File ${ste.file.name} ${ste.range.startLineNumber}:${ste.range.startColumn}</span>)`;
@@ -86,7 +90,9 @@ export class ExceptionPrinter {
         let headingDiv = DOM.makeDiv(outerDiv, 'jo_exceptionPrinter_heading');
         headingDiv.textContent = message;
 
-        if(range){
+        if(range && file.isHiddenFromUser()){
+            DOM.makeDiv(outerDiv, 'jo_exceptionPrinter_stacktrace').textContent = `at File ${file.name}`;
+        } else if(range){
             let stacktraceDiv = DOM.makeDiv(outerDiv, 'jo_exceptionPrinter_stacktrace');
             stacktraceDiv.innerHTML = `at <span class="jo_stacktraceLink">File ${file.name} ${range.startLineNumber}:${range.startColumn}</span>`;
     

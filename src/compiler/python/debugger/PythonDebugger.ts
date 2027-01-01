@@ -254,6 +254,10 @@ export class PythonDebugger extends Debugger {
         const generation = this.#generation;
         const frameKey = this.#frameKey();
         const stackEntry = this.#snapshot!.stack[this.#frame];
+        if (this.#isHidden(stackEntry)) {
+            this.#variablesTreeview.clear();
+            return;
+        }
         const response = await this.#source!.requestDebugInfo({ kind: "frame", frame: this.#frame });
         if (generation != this.#generation) return;
 
@@ -481,9 +485,15 @@ export class PythonDebugger extends Debugger {
         });
     }
 
+    /** frame of a file which the user mustn't see: neither line nor variables are shown */
+    #isHidden(stackEntry: StackEntry): boolean {
+        return !!this.#runtime?.getRunFile(stackEntry.file)?.file.isHiddenFromUser();
+    }
+
     #frameCaption(stackEntry: StackEntry): string {
         const stack = this.#snapshot!.stack;
         const name = stackEntry.function == "<module>" ? DebM.mainProgram() : stackEntry.function;
+        if (this.#isHidden(stackEntry)) return `${name} (${this.#runtime?.getRunFile(stackEntry.file)?.displayPath})`;
         // the outermost frame is the start file: frames of other files show their file name
         if (stackEntry.file == stack[stack.length - 1].file) return `${name}:${stackEntry.line}`;
         const path = this.#runtime?.getRunFile(stackEntry.file)?.displayPath ?? "?";

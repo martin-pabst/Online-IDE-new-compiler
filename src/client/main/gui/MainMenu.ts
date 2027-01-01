@@ -79,7 +79,7 @@ export class MainMenu {
                                     if (pruefung != null) {
                                         name = pruefung.name.replace(/\//g, "_") + " (" + user.familienname + " " + user.rufname + "; " + user.username + ")";
                                     }
-                                    downloadFile(await WorkspaceExporter.exportWorkspace(ws), name + ".json"); WorkspaceExporter.reportMissingLibraries();
+                                    downloadFile(await WorkspaceExporter.exportWorkspace(ws), name + ".json"); WorkspaceExporter.reportNotExported();
                                 }
                             },
                             {
@@ -88,7 +88,7 @@ export class MainMenu {
                                     let name: string = "all_workspaces";
                                     let user = this.main.user;
                                     let workspaces = await WorkspaceExporter.exportAllWorkspaces(this.main);
-                                    downloadFile(workspaces, name + ".json"); WorkspaceExporter.reportMissingLibraries();
+                                    downloadFile(workspaces, name + ".json"); WorkspaceExporter.reportNotExported();
                                     alert(GuiMessages.ExportAllWorkspacesDone());
                                 }
                             },
@@ -98,7 +98,7 @@ export class MainMenu {
                                     let name: string = "all_workspaces.zip";
                                     let workspaces = await WorkspaceExporter.exportAllWorkspacesToZipfile(this.main);
                                     let blob = <Uint8Array<ArrayBuffer>>await workspaces.generateAsync({ type: "uint8array" })
-                                    downloadFile(new Blob([blob]), name, true); WorkspaceExporter.reportMissingLibraries();
+                                    downloadFile(new Blob([blob]), name, true); WorkspaceExporter.reportNotExported();
                                     alert(GuiMessages.ExportAllWorkspacesDone());
                                 }
                             }

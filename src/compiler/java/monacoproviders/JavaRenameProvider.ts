@@ -6,6 +6,7 @@ import { JavaLanguage } from "../JavaLanguage.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
 import * as monaco from 'monaco-editor'
 import { JavaMethod } from "../types/JavaMethod.ts";
+import { FileProtectionMessages } from "../../../client/main/gui/language/FileProtectionMessages.ts";
 import { RecordComponentSymbols } from "./RecordComponentSymbols.ts";
 
 
@@ -31,43 +32,28 @@ export class JavaRenameProvider extends BaseMonacoProvider implements monaco.lan
             return;
         }
 
-        let symbol = usagePosition.symbol;
-        if(usagePosition.symbol instanceof JavaMethod && usagePosition.symbol.isConstructor){
-            symbol = usagePosition.symbol.classEnumInterface;
-        }
-
         let edits: monaco.languages.IWorkspaceTextEdit[] = [];
-
-        // record component: its field, accessor and canonical constructor parameter are renamed together
-        let modules = <JavaCompiledModule[]>main.getCompiler().getAllModules();
-        let recordComponentUsages = RecordComponentSymbols.usagePositions(symbol, modules);
-
         let ranges: Set<string> = new Set();
-        for (let module of modules) {
 
-            let allUsagePositions = recordComponentUsages?.filter(up => up.file === module.file)
-                ?? (<JavaCompiledModule>module).getUsagePositionsForSymbol(symbol);
-
-            if (!allUsagePositions) continue;
-
-            for (let up of allUsagePositions) {
-                if(up.file instanceof GUIFile){
-                    if(ranges.has(up.range.startLineNumber + "_" + up.range.startColumn))
-                        if (!up.file.getMonacoModel()!?.uri) continue;
-                    let id: string = up.file.name + "_" + up.range.startLineNumber + "_" + up.range.startColumn;
-                    
-                    if(ranges.has(id)) continue;
-                    ranges.add(id);
-    
-                    edits.push({
-                        resource: up.file.getMonacoModel()!.uri,
-                        versionId: up.file.getMonacoModel()!.getVersionId(),
-                        textEdit: { range: up.range, text: newName }
-                    })
+        for (let up of this.getAllUsagePositions(main, usagePosition)) {
+            if(up.file instanceof GUIFile){
+                if(up.file.isProtectedFromUser()) {
+                    return { edits: [], rejectReason: FileProtectionMessages.renameConcernsProtectedFile() };
                 }
+                if(ranges.has(up.range.startLineNumber + "_" + up.range.startColumn))
+                    if (!up.file.getMonacoModel()!?.uri) continue;
+                let id: string = up.file.name + "_" + up.range.startLineNumber + "_" + up.range.startColumn;
+
+                if(ranges.has(id)) continue;
+                ranges.add(id);
+
+                edits.push({
+                    resource: up.file.getMonacoModel()!.uri,
+                    versionId: up.file.getMonacoModel()!.getVersionId(),
+                    textEdit: { range: up.range, text: newName }
+                })
             }
         }
-
 
         return {
             edits: edits
@@ -83,10 +69,31 @@ export class JavaRenameProvider extends BaseMonacoProvider implements monaco.lan
 
         let usagePosition = this.getUsagePosition(main, position, editor);
         if (!usagePosition) return;
+
+        // Monaco shows a rejectReason to the user only if it comes from this method, not if it comes from provideRenameEdits
+        let concernsProtectedFile = this.getAllUsagePositions(main, usagePosition)
+            .some(up => up.file instanceof GUIFile && up.file.isProtectedFromUser());
+
         return {
             range: usagePosition?.range,
-            text: usagePosition?.symbol.identifier
+            text: usagePosition?.symbol.identifier,
+            rejectReason: concernsProtectedFile ? FileProtectionMessages.renameConcernsProtectedFile() : undefined
         }
+    }
+
+    /** all positions in the workspace which have to be changed when the symbol at the given position is renamed */
+    private getAllUsagePositions(main: IMain, usagePosition: UsagePosition): UsagePosition[] {
+        let symbol = usagePosition.symbol;
+        if(usagePosition.symbol instanceof JavaMethod && usagePosition.symbol.isConstructor){
+            symbol = usagePosition.symbol.classEnumInterface;
+        }
+
+        // record component: its field, accessor and canonical constructor parameter are renamed together
+        let modules = <JavaCompiledModule[]>main.getCompiler().getAllModules();
+        let recordComponentUsages = RecordComponentSymbols.usagePositions(symbol, modules);
+
+        return modules.flatMap(module => recordComponentUsages?.filter(up => up.file === module.file)
+            ?? module.getUsagePositionsForSymbol(symbol) ?? []);
     }
 
     getUsagePosition(main: IMain, position: monaco.Position, editor: monaco.editor.ICodeEditor): UsagePosition | undefined {

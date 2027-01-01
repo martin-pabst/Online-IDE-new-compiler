@@ -276,6 +276,10 @@ export interface ProjectFile {
      * under its name in the IDE, and tracebacks show this name.
      */
     alias?: string;
+    /** the file is hidden from the user: the debugger steps over its code, tracebacks don't contain its lines */
+    hidden?: boolean;
+    /** library system: programs mustn't change the file with Files.write/append */
+    writeProtected?: boolean;
 }
 
 /**

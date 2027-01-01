@@ -732,6 +732,8 @@ export class PythonEngine {
             files: this.#files, entry: request.entry, pauseAtStart: request.pauseAtStart,
             libraryModules: request.libraryModules,
             aliases: Object.fromEntries(request.files.filter(f => f.alias).map(f => [f.path, f.alias])),
+            hidden: request.files.filter(f => f.hidden).map(f => f.path),
+            writeProtected: request.files.filter(f => f.writeProtected).map(f => f.path),
             statement: request.statement, newSession: request.newSession, tests: request.tests,
             languageId: this.#languageId
         });

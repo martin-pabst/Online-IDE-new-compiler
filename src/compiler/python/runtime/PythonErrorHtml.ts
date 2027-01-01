@@ -17,6 +17,7 @@ export function pythonErrorRange(line: number | null, column: number | null): IR
 /**
  * Error of a python program as shown in the output and in the test runner: "Type: message", then its frames in
  * project files (innermost first, as in java stack traces) with links to their lines.
+ * Files hidden from the user: only their names.
  * @param getRunFile file of ProgramError.file and of its frames' file indices
  */
 export function pythonErrorHtml(error: ProgramError, getRunFile: (index: number) => RunFile | undefined,
@@ -38,6 +39,10 @@ export function pythonErrorHtml(error: ProgramError, getRunFile: (index: number)
         const range = index == 0 && errorRange ? errorRange : pythonErrorRange(frame.line, 1)!;
         const div = DOM.makeDiv(outerDiv, 'jo_exceptionPrinter_stacktrace');
         const where = frame.function == "<module>" ? PythonMessages.inMainProgram() : PythonMessages.inFunction(frame.function);
+        if (runFile.file.isHiddenFromUser()) {
+            DOM.makeSpan(div).textContent = `${where} (${runFile.displayPath})`;
+            return;
+        }
         DOM.makeSpan(div).textContent = where + " (";
         const link = DOM.makeSpan(div, "jo_stacktraceLink");
         link.textContent = PythonMessages.fileAndLine(runFile.displayPath, frame.line);

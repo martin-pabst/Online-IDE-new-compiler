@@ -125,6 +125,11 @@ export class Main implements MainBase {
 
     isProduction: boolean = false;
 
+    /** neither teacher nor admin nor school admin: protected files are protected from this user */
+    isStudent(): boolean {
+        return !(this.user?.is_teacher || this.user?.is_admin || this.user?.is_schooladmin);
+    }
+
     showFile(file?: CompilerFile): void {
         if (!file || !(file instanceof GUIFile)) return;
         this.projectExplorer.setFileActive(<GUIFile>file);
@@ -463,6 +468,7 @@ export class Main implements MainBase {
     }
 
     showProgramPosition(file?: CompilerFile, positionOrRange?: IPosition | IRange, setCursor: boolean = true) {
+        if (file?.isHiddenFromUser()) return;
         this.showFile(file);
         if (!positionOrRange) return;
         if (positionOrRange["startLineNumber"]) positionOrRange = Range.getStartPosition(<IRange>positionOrRange);

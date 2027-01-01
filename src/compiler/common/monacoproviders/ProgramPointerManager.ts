@@ -56,6 +56,11 @@ export class ProgramPointerManager {
             file = position.programOrmoduleOrFile;
         }
 
+        if(file?.isHiddenFromUser()){
+            this.hide(style.key);
+            return;
+        }
+
         if(file instanceof GUIFile){
             let model: monaco.editor.ITextModel | undefined = file.getMonacoModel();
     

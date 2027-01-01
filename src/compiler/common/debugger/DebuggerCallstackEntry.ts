@@ -15,6 +15,9 @@ export class DebuggerCallstackEntry {
     constructor(public frame: Frame){
         this.program = frame.program;
 
+        // file hidden from the user: neither position nor variables
+        if(this.program.isHiddenCode) return;
+
         this.symbolTable = this.program.symbolTable;
 
         this.nextStep = frame.nextStep;

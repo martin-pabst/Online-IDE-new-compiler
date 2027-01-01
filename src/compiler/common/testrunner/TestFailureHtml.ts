@@ -13,7 +13,7 @@ export class TestFailureHtml {
     /**
      * Failed assertion: "<assertion> failed (line ...):", then message, expected and actual value.
      * @param expected, actual undefined: the line is left out (e.g. assertTrue has no expected value)
-     * @param position if given, "line ..." is a link to it
+     * @param position if given, "line ..." is a link to it (only the file's name if it is hidden from the user)
      */
     static assertionFailed(main: IMain, assertion: string, message: string, expected: string | undefined, actual: string | undefined,
         position?: { file: CompilerFile | undefined, range: IRange }): HTMLElement {
@@ -30,7 +30,9 @@ export class TestFailureHtml {
         let errorSpan = <HTMLSpanElement>element.querySelector(".jo_junitError");
         errorSpan.append(`${assertion} ${TestRunnerMessages.failed()} `);
         let positionSpan = DOM.makeSpan(errorSpan);
-        if (position) {
+        if (position?.file?.isHiddenFromUser()) {
+            positionSpan.textContent = `(${position.file.name})`;
+        } else if (position) {
             positionSpan.classList.add("jo_junitLink");
             positionSpan.textContent = `(${TestRunnerMessages.line(position.range.startLineNumber, position.range.startColumn)})`;
             positionSpan.addEventListener("click", () => {

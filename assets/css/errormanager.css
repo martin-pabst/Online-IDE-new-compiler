@@ -97,6 +97,12 @@
         border-bottom: 1px solid color-mix(in srgb, var(--fontColorNormal) 8%, transparent);
     }
 
+    /* errors of a file which is hidden from the user: no position, no link */
+    .jo_error-hiddenFile .jo_error-line {
+        grid-template-columns: 6.5em minmax(0, 1fr);
+        cursor: default;
+    }
+
     .jo_error-line:last-child {
         border-bottom: 0;
     }
@@ -107,6 +113,10 @@
 
     .jo_error-line:hover {
         background-color: var(--file-hover);
+    }
+
+    .jo_error-hiddenFile .jo_error-line:hover {
+        background-color: transparent;
     }
 
     .jo_error-line.jo_active:hover {

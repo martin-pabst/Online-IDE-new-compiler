@@ -45,7 +45,7 @@ export class JavaReferenceProvider extends BaseMonacoProvider implements monaco.
 
 
             for(let up of allUsagePositions){
-                if(up.file instanceof GUIFile){
+                if(up.file instanceof GUIFile && !up.file.isHiddenFromUser()){
                     if(!up.file.getMonacoModel()?.uri) continue;
                     locations.push({
                         range: up.range,

@@ -551,6 +551,27 @@
       background-image: url('../icons/dark/lock.svg');
    }
 
+   .img_lock-open {
+      width: 16px;
+      height: 16px;
+      background-repeat: no-repeat;
+      background-image: url('../icons/dark/lock-open.svg');
+   }
+
+   .img_lock-read-write {
+      width: 16px;
+      height: 16px;
+      background-repeat: no-repeat;
+      background-image: url('../icons/dark/lock-read-write.svg');
+   }
+
+   .img_lock-write {
+      width: 16px;
+      height: 16px;
+      background-repeat: no-repeat;
+      background-image: url('../icons/dark/lock-write.svg');
+   }
+
    .img_menu-three-bars {
       width: 16px;
       height: 16px;
@@ -1058,6 +1079,9 @@
    .img_lightbulb-uni-yellow { background-image: url('../icons/light/lightbulb-uni-yellow.svg'); }
    .img_lightbulb_yellow { background-image: url('../icons/light/lightbulb_yellow.svg'); }
    .img_lock { background-image: url('../icons/light/lock.svg'); }
+   .img_lock-open { background-image: url('../icons/light/lock-open.svg'); }
+   .img_lock-read-write { background-image: url('../icons/light/lock-read-write.svg'); }
+   .img_lock-write { background-image: url('../icons/light/lock-write.svg'); }
    .img_menu-three-bars { background-image: url('../icons/light/menu-three-bars.svg'); }
    .img_methoddeclaration { background-image: url('../icons/light/methoddeclaration.svg'); }
    .img_monitor-mode { background-image: url('../icons/light/monitor-mode.svg'); }

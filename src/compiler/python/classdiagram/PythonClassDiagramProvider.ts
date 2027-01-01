@@ -85,7 +85,7 @@ export class PythonClassDiagramProvider implements ClassDiagramProvider {
         if (runFiles.length == 0 && files.some(file => !(<{ isFolder?: boolean }>file).isFolder)) return undefined;
 
         this.#withSystemClasses = options.withSystemClasses;
-        this.#workspaceModules = runFiles.map(runFile => PythonClassDiagramProvider.#sourceModule(
+        this.#workspaceModules = runFiles.filter(runFile => !runFile.file.isHiddenFromUser()).map(runFile => PythonClassDiagramProvider.#sourceModule(
             runFile.path.replace(/\.py$/, "").replace(/\//g, "."), runFile.module!.getClassScan(), runFile.displayPath, runFile.file));
 
         const refs: ClassRef[] = this.#workspaceModules.flatMap(module => Array.from(module.classes.values()));

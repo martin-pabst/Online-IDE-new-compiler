@@ -150,6 +150,7 @@ def run(request_json: str):
     request = json.loads(request_json)
     file_paths = [f"{PROJECT}/{path}" for path in request["files"]]
     ide_base.RUN_FILES = [(request.get("aliases", {}).get(p, p), p) for p in request["files"]]
+    ide_base.set_protected_files(request.get("hidden", []), request.get("writeProtected", []))
     statement = request.get("statement")
     tests = request.get("tests")
     # console statements continue in the console's namespace: modules imported there stay

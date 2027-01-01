@@ -112,6 +112,7 @@ export class HomeworkManager {
 
         workspaces.forEach(ws => {
             ws.getFiles().forEach(file => {
+                if (file.isHiddenFromUser()) return;
 
                 let dateString = file.submitted_date;
                 if (dateString != null) {

@@ -182,6 +182,14 @@ User-visible strings are lambdas returning `lm({"de": ..., "en": ...})` (`src/to
 ### Client (`src/client/`)
 `main/` (Online-IDE: `Main.ts`, `MainBase.ts` shared interface, GUI, login, exams in `pruefung/`), `embedded/` (`MainEmbedded`, `EmbeddedStarter`, IndexedDB storage), `communication/` (server requests, push websocket), `workspace/`, `repository/` (group-work repositories, sync), `spritemanager/` (the workspace's own sprites: data and zip/png handling in `SpritesheetData`/`EditableSpritesheet`, GUI in `spritemanager/gui/`: `SpriteManager` view, `SpriteManagerModel` with undo/redo, `SpriteImportDialog` that cuts images into grids), `sounds/` (own sounds of the workspace: `WorkspaceSounds` loads, saves, exports and activates them, dialog in `sounds/gui/`), `libraries/java/` (client-dependent library classes such as database). `src/tools/` holds shared helpers (HTML/DOM tools, treeview component, sql.js database worker).
 
+#### Protected files of students
+
+Teachers set `GUIFile.protection` (`w`: read-only, `r`: hidden) with the lock icon in the file treeview (`FileProtectionManager`). Hidden files stay part of the workspace: they are compiled, executed and their tests run, but the student's GUI must not show their text. Ask `file.isHiddenFromUser()` / `isProtectedFromUser()` (`CompilerFile`: always false; true only for students), never `protection`:
+
+- New code which shows source text, positions or links has to check `isHiddenFromUser()`; code which changes files has to check `isProtectedFromUser()`. Add files to the treeview only with `ProjectExplorer.addFileNode`.
+- Debugger: `Program.isHiddenCode` is stepped over like library code (`Interpreter.isSteppedOver`); Python gets the file names with `set_protected_files` (`ide_base.py`).
+- Monaco shows a rename's `rejectReason` only if it comes from `resolveRenameLocation`.
+
 ### Build-time constants
 `vite.config-common.ts` defines `APP_VERSION` and `BUILD_DATE`, and strips code under the `DEBUG:` label (`build.rolldownOptions.transform.dropLabels`) in builds.
 
