@@ -383,6 +383,7 @@ export class SpriteClass extends ShapeClass {
             }
 
             let sprite: PIXI.Sprite = <PIXI.Sprite>this.container;
+            let oldTexture = sprite?.texture;
             if (sprite == null) {
                 sprite = new PIXI.Sprite(texture);
                 this.container = sprite;
@@ -395,19 +396,19 @@ export class SpriteClass extends ShapeClass {
                 this.hitPolygonDirty = true;
             }
 
-            let oldCenterX = this.centerXInitial;
-            let oldCenterY = this.centerYInitial;
-
             this.centerXInitial = sprite.width / this.scaleFactor / 2;
             this.centerYInitial = sprite.height / this.scaleFactor / 2;
 
-            let dx = oldCenterX - this.centerXInitial;
-            let dy = oldCenterY - this.centerYInitial;
+            if (oldTexture == null || this.isTileSprite) return;
 
+            // The middle of the image stays where it is. The shift is calculated from the sizes of the images
+            // (in local, unscaled coordinates) and not from centerXInitial, which may have been changed by defineCenter.
+            let dx = (oldTexture.width - texture.width) / 2;
+            let dy = (oldTexture.height - texture.height) / 2;
 
-            if (this.belongsToGroup && dx * dx + dy * dy > 1e-10) {
+            if (dx != 0 || dy != 0) {
 
-                this.container.setFromMatrix(this.container.localTransform.append(new PIXI.Matrix().translate(oldCenterX - this.centerXInitial, oldCenterY - this.centerYInitial)));
+                this.container.setFromMatrix(this.container.localTransform.append(new PIXI.Matrix().translate(dx, dy)));
 
                 this.container.updateLocalTransform();
                 //@ts-ignore
